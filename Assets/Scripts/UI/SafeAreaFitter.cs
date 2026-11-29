@@ -339,9 +339,10 @@ public class SafeAreaFitter : MonoBehaviour
     /// 编辑器模拟刘海的安全区顶高（占屏高比例）。主流安卓刘海/挖孔的安全区顶内缩
     /// 约为屏高 3.5%（1080×2340 机型约 80~90px）。
     /// 【2026-11-01 主人「往下移动的有点多了 减少20%」】0.035 → 0.028。
+    /// 【2026-11-29 主人「编辑器里顶条又往下移了，应该是往上才对」】0.028 → 0（去掉编辑器模拟刘海，顶条回屏幕最顶）。
     /// 与真机量出值有出入时只调这一个数。
     /// </summary>
-    public const float EditorNotchHeightRatio = 0.028f;
+    public const float EditorNotchHeightRatio = 0f;
 
     /// <summary>
     /// 编辑器模拟刘海的顶高（屏幕像素）。只在编辑器生效：

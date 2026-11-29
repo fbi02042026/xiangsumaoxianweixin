@@ -624,25 +624,19 @@ public class FirstRunGuide : MonoBehaviour
             false, 0f);
 
         // 【2026-11-25 主人追加】领完奖顺带看一眼里程商店：点侧栏 Emblem 进店，看完自己关掉回日志页。
-        // 店铺 900 层盖住气泡 620 层，店内无法再弹气泡 → 引导话全走进店那一刻的看板娘 toast
-        //（11000 层，ShowPersona 统一人设出口，多行自动撑高底板）。
         // 【2026-11-29 主人反馈「把这句话放到里程商店那里 不要出来后再说了」】
-        // 原「关店后再弹收尾气泡」整段删除；那句收尾话并进进店 toast，边沿只报一次。
-        // 完成判据仍＝进过店且已关掉（shopWasOpened && !MileageShopOpen）。
+        // 原「关店后再弹收尾气泡」整段删除；收尾话并进本步引导气泡，点图标前说完。
+        // 【2026-11-29 主人再反馈「引导最后那个还是用引导框，不要用 toast」】
+        // 店铺 900 层盖住气泡 620 层，店内弹不出气泡 → 话放在进店前这一步的气泡里，
+        // 不再走 ShowPersona toast。完成判据仍＝进过店且已关掉（shopWasOpened && !MileageShopOpen）。
         bool shopWasOpened = false;
-        yield return CoPoint("点这个图标就行——里程商店。",
+        yield return CoPoint("点这个图标就行——里程商店。这儿攒够点数好东西随便挑～\n"
+            + "我就教到这里了，以后有事随时来找我～",
             MileageShopEmblemRect,
             () =>
             {
                 bool open = MileageShopOpen();
-                if (open && !shopWasOpened)
-                {
-                    shopWasOpened = true;
-                    // force=true：进店瞬间任何看板娘/对话气泡占屏时也要把这句收尾话放出来，
-                    // 不能走默认 ShowPersona 的 AnyBubbleShowing 闸门被静默吞掉（10-20 同类事故）。
-                    GlobalToastUI.ShowPersona("这儿是里程商店，攒够点数好东西随便挑～\n"
-                        + "我就教到这里了。以后有事随时来找我——我随时都在这里等你～", true);
-                }
+                if (open && !shopWasOpened) shopWasOpened = true;
                 return shopWasOpened && !open;
             },
             false, 0f);
