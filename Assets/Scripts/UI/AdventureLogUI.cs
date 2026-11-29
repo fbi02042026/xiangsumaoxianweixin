@@ -21,6 +21,22 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
 
     public string BodyText => _probeBody ?? "";
 
+    /// <summary>
+    /// 【2026-11-29 主人报「第一次点商店先闪一下冒险日志界面再自动进商店」】
+    /// 从城镇直接开商店时，日志页必须先 ShowPage（商店面板是它的子节点），
+    /// 以前靠协程等 2 帧 → 玩家看见日志页闪一下。改为「挂一个待办标记，ShowPage 末尾同帧直接弹商店」，
+    /// 页面显示与商店弹出在同一帧完成，肉眼看不到中间态。
+    /// </summary>
+    bool _shopAfterShow;
+    int _shopAfterShowFrame;   // 请求时的帧号：超过若干帧还没 ShowPage 就作废，防切页被取消后「下次开日志莫名弹商店」
+
+    /// <summary>请求：本页下次 ShowPage 末尾直接把里程商店弹出来（城镇商店入口用）。</summary>
+    public void RequestShopOnNextShow()
+    {
+        _shopAfterShow = true;
+        _shopAfterShowFrame = Time.frameCount;
+    }
+
     enum LogTab
     {
         MainStory = 0,
@@ -138,7 +154,18 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
         RedDot.RefreshCommon();
         BindSidebarTabIcons();
         SelectTab(LogTab.MainStory, force: true);
+        // 末尾同帧弹商店（城镇商店入口挂的待办）：ShowPage 内的 SelectTab 已把面板收起，这里再弹才不会被收掉。
+        if (_shopAfterShow)
+        {
+            // 只在「刚请求的这一次显示」生效：切页被取消/延迟太久时作废，免得下次开日志莫名弹商店。
+            bool fresh = Time.frameCount - _shopAfterShowFrame <= ShopAfterShowFrameLimit;
+            _shopAfterShow = false;
+            if (fresh) OpenMileageShop();
+        }
     }
+
+    /// <summary>商店待办的有效帧窗口（切页罩子 1~2 帧 + 首次整页构建，给到 15 帧仍算同一次点击）。</summary>
+    const int ShopAfterShowFrameLimit = 15;
 
     /// <summary>【2026-11-23】首次引导领奖步专用：只重建主线页行表。
     /// 不跑 ShowPage 那一整套（存档对齐/成就结算/抬层级/刷红点），避免引导遮罩期间的无谓副作用。
@@ -160,6 +187,7 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
 
     public void HidePage()
     {
+        _shopAfterShow = false;   // 页面收起：作废「下次显示直接弹商店」，防跑到别的页再回来莫名弹商店
         AchievementMilestoneUI.Hide();
         if (_root != null) _root.SetActive(false);
         gameObject.SetActive(false);
@@ -726,7 +754,8 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             Debug.LogError("[AdventureLogUI] 预制体缺 Root/Frame/Sidebar/Emblem，里程商店入口接不上");
     }
 
-    void OpenMileageShop()
+    /// <summary>打开里程商店（侧栏 Emblem + 主界面左列 MileageShopEntryUI 共用唯一出口）。</summary>
+    public void OpenMileageShop()
     {
         _phase3 = AdventureLogPhase3Panel.Ensure(this);
         _phase3?.OpenShopPanel();
@@ -885,25 +914,40 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
         _mileageIcon.sprite = icon;
         _mileageIcon.preserveAspect = true;
         _mileageIcon.raycastTarget = false;
+        // 【2026-11-29 主人反馈「图标挡住数字」】初始就放文字右侧之外：
+        // 万一 UpdateMileageIconPos 首帧量不到宽度早退，也不能停在 (0,0) 文字中心压住数字。
+        rt.anchoredPosition = new Vector2(_mileageText.rectTransform.rect.width * 0.5f + 24f, 0f);
         UpdateMileageIconPos();
     }
 
-    /// <summary>【2026-11-29 主人反馈「图标被数字挡住」】按文字实际渲染宽度算，不写死偏移。</summary>
+    /// <summary>【2026-11-29 主人反馈「图标还是压住数字」】按【真实渲染宽度】算，图标恒在数字右边。</summary>
     void UpdateMileageIconPos()
     {
         if (_mileageIcon == null || _mileageText == null) return;
-        // 【2026-11-29 真根因】旧算法 anchoredPosition.x = textW/2 + 6 + 10 的 10 是写死半宽（原 20 图标），
-        // 图标改大后左缘往回吃，且首帧 preferredWidth 未就绪时用 40 兜底 → 图标压在数字上。
-        // 修法：用 GetGenerationSettings 显式量整行文字宽（不读可能被富文本标签影响的 preferredWidth），
-        // 图标中心 = 文字右缘 + 6 呼吸 + 图标半宽；半宽从 rect 现读，尺寸改了自动跟随。
-        var settings = _mileageText.GetGenerationSettings(new Vector2(99999f, 99999f));
-        settings.horizontalOverflow = HorizontalWrapMode.Overflow;
-        settings.verticalOverflow = VerticalWrapMode.Overflow;
-        float ppu = _mileageText.pixelsPerUnit > 0.01f ? _mileageText.pixelsPerUnit : 1f;
-        float textW = _mileageText.cachedTextGeneratorForLayout.GetPreferredWidth(_mileageText.text, settings) / ppu;
-        if (textW <= 1f) return;   // 字体首帧未就绪：保持上次位置，不用错误兜底把图标塞进数字
+        // 【2026-11-29 诊断出的真根因 —— 连改两版都压字的元凶】
+        // 前两版用 Text.preferredWidth 量宽，但它走的是 cachedTextGeneratorForLayout +
+        // GetGenerationSettings，后者不带 resizeTextForBestFit → 恒定按 prefab 的 m_FontSize=20 量。
+        // 本节点 prefab 开了 BestFit（m_BestFit:1，20~38 号），真实渲染字号远大于 20，
+        // 于是图标按 20 号的宽度摆，正好落进放大后的数字里；再怎么调 6/24 这些偏移都是治标。
+        // 正解：不再"猜字号 + 量宽"，直接读文字【实际渲染出来的顶点】最右缘。
+        // TextGenerator.verts 是像素坐标（Text.OnPopulateMesh 里乘 1/pixelsPerUnit 才转成 UI 局部坐标），
+        // 所以 rightPx / pixelsPerUnit 就是文字右缘相对 rect 中心的局部 x —— 与肉眼所见同一口径。
+        // 这样 BestFit 放大、富文本、字号改动全都自动跟随，也不用 TextGenerator 上不存在的 preferredWidth。
+        Canvas.ForceUpdateCanvases();
+        var gen = _mileageText.cachedTextGenerator;
+        if (gen == null) return;   // 字体首帧真未就绪：保持创建时的右侧安全位，不回中心
+        var verts = gen.verts;
+        if (verts == null || verts.Count == 0) return;
+        float rightPx = float.NegativeInfinity;
+        for (int i = 0; i < verts.Count; i++)
+        {
+            float x = verts[i].position.x;
+            if (x > rightPx) rightPx = x;
+        }
+        if (rightPx <= 0.01f) return;   // 顶点未就绪：保持创建时的右侧安全位，不回中心
+        float textRight = rightPx / Mathf.Max(0.01f, _mileageText.pixelsPerUnit);
         float iconHalf = _mileageIcon.rectTransform.rect.width * 0.5f;
-        _mileageIcon.rectTransform.anchoredPosition = new Vector2(textW * 0.5f + 6f + iconHalf, 0f);
+        _mileageIcon.rectTransform.anchoredPosition = new Vector2(textRight + 6f + iconHalf, 0f);
     }
 
     void FillMain(out string title, out string desc, out string objective, out string progress, List<LogRow> rows)

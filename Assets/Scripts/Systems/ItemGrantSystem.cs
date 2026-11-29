@@ -82,4 +82,46 @@ public static class ItemGrantSystem
             return false;
         }
     }
+
+    /// <summary>
+    /// 发一件<b>已构造好的完整装备实例</b>入随身仓库（legacyEquipPool，全字段含 attrBonus）。
+    /// 【2026-11-29 D8 传奇剑 · A 方案】用于「属性写死在配表、造好实例再发」的场景：
+    /// 与上面的 GrantEquip（只写 equipId/rarity/star、会丢属性）不同，本方法走
+    /// PersistentEquipConverter.ToPersistent 整条映射，attrBonus / 槽位 / 命名全随存档固化，
+    /// 出战 FromPersistent 还原时属性不缩水。调用方先经 LoginEquipTable.BuildInstance 造实例。
+    /// </summary>
+    public static bool GrantEquipInstance(EquipInstance inst)
+    {
+        if (inst == null || string.IsNullOrEmpty(inst.templateId))
+        {
+            Debug.LogError("[ItemGrant] 发放装备实例失败：实例为空或缺 templateId");
+            return false;
+        }
+        try
+        {
+            var data = SaveSystem.Instance?.Data;
+            if (data == null) return false;
+            // 与 BattleBagSystem 带出快照同一口径：job 取当前职业，qualityScore 按稀有度滚。
+            int job = (int)PlayerJobDefs.GetSelected();
+            var rec = PersistentEquipConverter.ToPersistent(inst, job,
+                PersistentEquipConverter.RollQualityScore(inst.rarity, 0));
+            if (rec == null)
+            {
+                Debug.LogError("[ItemGrant] 发放装备实例失败：ToPersistent 返回 null（" + inst.templateId + "）");
+                return false;
+            }
+            rec.isLegacy = true;
+            data.legacyEquipPool ??= new System.Collections.Generic.List<EquipmentData>();
+            data.legacyEquipPool.Add(rec);
+            SaveSystem.Instance.Save();
+            Debug.Log($"[ItemGrant] 发放装备实例 {inst.equipName}（{inst.templateId}，稀有度{(int)inst.rarity}）"
+                      + $" → 随身仓库，{inst.attrBonus?.Count ?? 0} 条属性随存档固化");
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[ItemGrant] 发放装备实例失败：" + e.Message);
+            return false;
+        }
+    }
 }

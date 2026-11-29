@@ -9,14 +9,14 @@
     }
   ],
   "dependencies": {
-    "com.qq.weixin.minigame": "https://gitee.com/wechat-minigame/minigame-tuanjie-transform-sdk.git#915d4bf4f60ef0cd1c29316a8d67257185d609a7",
+    "com.google.external-dependency-manager": "file:com.google.external-dependency-manager@1.2.179",
+    "com.qq.weixin.minigame": "https://gitee.com/wechat-minigame/minigame-tuanjie-transform-sdk.git#v0.1.34",
     "com.taptap.sdk.core": "4.10.9",
     "com.taptap.sdk.login": "4.10.9",
-    "com.google.external-dependency-manager": "file:com.google.external-dependency-manager@1.2.179",
-    "com.unity.test-framework": "1.1.33",
     "com.unity.feature.2d": "2.0.1",
     "com.unity.nuget.newtonsoft-json": "3.2.1",
     "com.unity.render-pipelines.universal": "14.2.0-t1",
+    "com.unity.test-framework": "1.1.33",
     "com.unity.ugui": "1.0.0",
     "com.unity.modules.ai": "1.0.0",
     "com.unity.modules.androidjni": "1.0.0",

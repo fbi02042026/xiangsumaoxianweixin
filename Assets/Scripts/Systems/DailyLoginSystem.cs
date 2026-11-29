@@ -392,6 +392,20 @@ public static class DailyLoginSystem
                 }
                 ItemGrantSystem.GrantItem(hireId, amount);
                 break;
+
+            case DailyLoginDefs.Grant.Equip:
+                // 【2026-11-29 主人拍板 D8】登录发装备：hireId 承载 login_equip.csv 的配置 id。
+                // 按 id 查表 → 造完整实例（属性写死在表）→ 走 ItemGrantSystem 唯一出口整条入池（A 方案，随存档固化）。
+                if (string.IsNullOrEmpty(hireId) || !LoginEquipTable.TryGetById(hireId, out var equipRow))
+                {
+                    Debug.LogError("[DailyLogin] 装备类奖励缺配置或配置不存在（login_equip id=" + hireId + "），本格未发放");
+                    break;
+                }
+                int lv = Hero.Instance != null ? Hero.Instance.level : 1;
+                var equipInst = LoginEquipTable.BuildInstance(equipRow, lv);
+                if (!ItemGrantSystem.GrantEquipInstance(equipInst))
+                    Debug.LogError("[DailyLogin] 装备入池失败（login_equip id=" + hireId + "）");
+                break;
         }
         return null;
     }

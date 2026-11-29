@@ -58,8 +58,9 @@ public static class AdventureLogMileageShop
         // 「传奇招募卷」语义升级为「高级招募卷轴」（招募传奇佣兵专用，id 不动，周限购计数照旧）；
         // 2026-11-01 名字精简配合货架 Label 收窄：括号说明删掉（同上，语义在面板顶部库存行）
         new ShopItem { Id = "scroll_l", Name = "高级招募卷轴", CostPoints = 2000, WeeklyLimit = 1, Kind = RewardKind.ScrollLegendary, Amount = 1 },
-        // 【2026-10-21 主人拍板】遗忘药水：洗天赋消耗道具，500 点/周限 1；发放口 = townBagItems（角色页可见）
-        new ShopItem { Id = "forget_potion", Name = "遗忘药水", CostPoints = 500, WeeklyLimit = 1, Kind = RewardKind.Item, Amount = 1, DefId = "item_forget_potion" },
+        // 【2026-11-29 主人拍板 · 下架遗忘药水】洗点链路 11-19 已退场（TalentUI.Interaction 注明「保留为死代码，无入口」），
+        // 遗忘药水成废道具 → 从货架移除，停止产出。item_defs 定义保留（老存档背包可能有存量，删定义会出脏数据）。
+        // 存档 mileageShopBought 按 Id 计数、非按下标，删本条不影响其它商品的周限计数。
         // 【2026-11-13 主人拍板】法系徽记三档固定上架（法师/牧师 × 低级20 / 中级10 / 高级2），
         // 每周补货一次 = 各自 WeeklyLimit 1 + 跨周 mileageShopBought 清零（EnsureWeek 既有机制）。
         // 价格沿原徽记档 500 点锚点分档（500/800/1000），主人没拍板价格，随时可调。
@@ -174,6 +175,22 @@ public static class AdventureLogMileageShop
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// 【2026-11-29 主人拍板「里程商店可购买的亮红点」】里程页签红点判据：
+    /// 只要有**任意一件**商品现在买得起且本周还有余量 → true。
+    /// 含：普通商品 / 每日传奇礼物 / 三把武器（杖·盾·弓）可进化。判定全部复用各自既有出口，不另抄一份。
+    /// </summary>
+    public static bool HasAnyPurchasable()
+    {
+        for (int i = 0; i < Items.Length; i++)
+            if (CanBuy(i, out _)) return true;
+        if (CanBuyDailyLegendaryGift(out _)) return true;
+        if (SpecialWeapons.CanUpgradeStaff(out _)) return true;
+        for (int m = 0; m < AdventureLogMileage.WeaponMilestones.Length; m++)
+            if (AdventureLogMileage.CanUpgradeMilestone(AdventureLogMileage.WeaponMilestones[m], out _)) return true;
+        return false;
     }
 
     public static bool TryBuy(int index, out string msg)

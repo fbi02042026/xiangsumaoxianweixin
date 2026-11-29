@@ -62,7 +62,8 @@ public static class DailyLoginDefs
         MercFragment = 3,      // 指定佣兵的本命碎片（hireId + amount）
         LegendaryFragment = 4, // 随机传说佣兵本命碎片（amount）
         Badge = 5,             // 【2026-10-23 主人拍板 D3】升星职业徽记（hireId 反查职业+档位 + amount）
-        Item = 6,              // 【2026-11-18 主人拍板 D6】通用道具（param=item_defs defId，走 ItemGrantSystem）
+        Item = 6,              // 【2026-11-18 主人拍板 D6 旧】通用道具（param=item_defs defId，走 ItemGrantSystem）
+        Equip = 7,             // 【2026-11-29 主人拍板 D8】登录发装备（param=login_equip 表 id；造完整实例入池）
     }
 
     public struct Reward
@@ -99,6 +100,10 @@ public static class DailyLoginDefs
     static Reward Res(string name, ResourceWallet.ResourceType type, int amount) =>
         new Reward { name = name, grant = Grant.Resource, type = type, amount = amount };
 
+    /// <summary>登录发装备（D8）：hireId 承载 login_equip.csv 的配置 id（造实例时按 id 查表）。</summary>
+    static Reward EquipGrant(string name, string configId) =>
+        new Reward { name = name, grant = Grant.Equip, hireId = configId };
+
     /// <summary>把两份奖励合成一格（峰值日专用）。</summary>
     static Reward Pack(Reward a, Reward b) => new Reward
     {
@@ -130,9 +135,9 @@ public static class DailyLoginDefs
         Badge("中级徽记30",    STARTER_MERC_ID,                           30), // D3（双倍日取消后直发30；原金币×120）
         Res("普通招募卷轴×5",  ResourceWallet.ResourceType.ScrollCommon,   5), // D4（2026-11-18 主人拍板：改普通招募卷轴×5）
         Res("金币500",         ResourceWallet.ResourceType.Gold,          500), // D5（2026-10-23 主人拍板：800→500）
-        new Reward { name = "遗忘药水×1", grant = Grant.Item, hireId = "item_forget_potion", amount = 1 }, // D6（2026-11-18 主人拍板：改遗忘药水×1，走 ItemGrantSystem）
+        Res("高级招募卷轴×1",  ResourceWallet.ResourceType.ScrollLegendary, 1), // D6（2026-11-29 主人拍板：原 D8 的高级卷轴挪到 D6；遗忘药水下线）
         Res("钻石200",         ResourceWallet.ResourceType.Diamond,      200), // D7（2026-10-23 主人拍板：改钻石×200，原金币×200）
-        Res("高级招募卷轴×1",  ResourceWallet.ResourceType.ScrollLegendary, 1), // D8（2026-11-18 主人拍板：改高级招募卷轴×1）
+        EquipGrant("传奇·骑士长剑", "d8_legend_sword"), // D8（2026-11-29 主人拍板：传奇主手剑，属性写死在 login_equip.csv）
     };
 
     /// <summary>
@@ -321,7 +326,8 @@ public static class DailyLoginDefs
             amount = row.amount,
         };
         if (r.grant == Grant.Resource) { r.type = ParseResourceType(row.param); r.hireId = ""; }
-        else if (r.grant == Grant.Merc || r.grant == Grant.MercFragment || r.grant == Grant.Badge || r.grant == Grant.Item) { r.hireId = row.param; }
+        else if (r.grant == Grant.Merc || r.grant == Grant.MercFragment || r.grant == Grant.Badge
+                 || r.grant == Grant.Item || r.grant == Grant.Equip) { r.hireId = row.param; }
         else { r.hireId = ""; }
 
         // 第二份奖励（组合峰值，如「钻石 + 传说碎片」）
@@ -329,7 +335,8 @@ public static class DailyLoginDefs
         r.amount2 = row.amount2;
         r.name2 = row.name2;
         if (r.grant2 == Grant.Resource) { r.type2 = ParseResourceType(row.param2); r.hireId2 = ""; }
-        else if (r.grant2 == Grant.Merc || r.grant2 == Grant.MercFragment || r.grant2 == Grant.Badge || r.grant2 == Grant.Item) { r.hireId2 = row.param2; }
+        else if (r.grant2 == Grant.Merc || r.grant2 == Grant.MercFragment || r.grant2 == Grant.Badge
+                 || r.grant2 == Grant.Item || r.grant2 == Grant.Equip) { r.hireId2 = row.param2; }
         else { r.hireId2 = ""; }
 
         return r;
@@ -345,7 +352,8 @@ public static class DailyLoginDefs
             case "mercfrag": return Grant.MercFragment;
             case "legendfrag": return Grant.LegendaryFragment;
             case "badge": return Grant.Badge;   // 2026-10-23 D3 升星徽记
-            case "item": return Grant.Item;     // 2026-11-18 D6 遗忘药水
+            case "item": return Grant.Item;     // 通用道具（item_defs defId）
+            case "equip": return Grant.Equip;   // 2026-11-29 D8 登录发装备（login_equip 表 id）
             case "none":
             case "":
             default: return Grant.None;

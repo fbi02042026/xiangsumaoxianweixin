@@ -176,8 +176,8 @@ public class SaveData
     public int diamond = 0;
     public int enchantStones = 0;   // 附魔石
     public int decomposeMats = 0;   // 分解材料
-    /// <summary>体力（特殊上限 GameConfig.STAMINA_MAX）</summary>
-    public int stamina = 100;
+    /// <summary>体力（特殊上限 GameConfig.STAMINA_MAX，2026-11-29 新档默认 100 → 80）</summary>
+    public int stamina = 80;
     /// <summary>体力上次结算 Unix 秒（用于回复）</summary>
     public long lastStaminaUtc = 0;
     /// <summary>体力日结算日键 yyyyMMdd（本地日，DayKeyUtil.TodayKey 口径）：StaminaSystem.Tick 跨天补满用

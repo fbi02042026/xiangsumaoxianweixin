@@ -10,7 +10,7 @@ public static class StaminaSystem
     /// <summary>回复 1 点所需秒数（可调）。
     /// 2026-10-17 主人拍板：60 → 300（5 分钟 1 点）；
     /// 【2026-10-29 主人拍板】300 → 600（10 分钟 1 点，纯广告模式收紧自然恢复、抬补给位价值），
-    /// 全局生效，上限 100 攒满一管要约 16.7 小时。</summary>
+    /// 全局生效，上限 80（2026-11-29 主人拍板 100 → 80）攒满一管要约 13.3 小时。</summary>
     public const int REGEN_SECONDS_PER_POINT = 600;
     /// <summary>主线冒险进本消耗。【2026-10-22 主人拍板「打一关回一次」】10 → 5：现在打一个**小关**就回城再进，进本次数变多，单次降价对冲。</summary>
     public const int ADVENTURE_COST = 5;

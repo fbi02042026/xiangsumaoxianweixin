@@ -80,6 +80,7 @@ public class GameDataCooker : IPreprocessBuildWithReport
         CookQuest();
         CookRunTrack();
         CookSlgDrop();
+        CookLoginEquip();
         if (ContentProtection.Enabled)
             CookFingerprint();
         else
@@ -314,6 +315,8 @@ public class GameDataCooker : IPreprocessBuildWithReport
     static void CookRunTrack() { CookTableFromSource(ContentPaths.Source.Tables + "/run_track.csv", null, "run_track"); }
     /// <summary>城镇入口大地图派遣掉落表（近/远 × 点位类型 × 章节）：slg_drop.csv → .bytes，加载器 SlgDropTable.cs。</summary>
     static void CookSlgDrop() { CookTableFromSource(ContentPaths.Source.Tables + "/slg_drop.csv", null, "slg_drop"); }
+    /// <summary>登录发装备配置表（哪天发哪把武器、锚定章节属性）：login_equip.csv → .bytes，加载器 LoginEquipTable.cs。</summary>
+    static void CookLoginEquip() { CookTableFromSource(ContentPaths.Source.Tables + "/login_equip.csv", null, "login_equip"); }
     static void CookTableFromSource(string sourceCsv, string legacyResourcesPath, string outName)
     {
         string csv = null;

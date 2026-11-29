@@ -73,6 +73,22 @@ public static class RedDot
     /// 各礼盒的红点键见 AdMercEventSystem.MilestoneRedDotKey(i)（admerc.m0..m3）。</summary>
     public const string AdMercEvent = "admerc";
 
+    // ==================== 商店三分区红点（2026-11-29 主人拍板）====================
+    // 主人原话：「里程商店可购买的亮红点，金币和钻石只有看广告的亮红点」
+    // 后续补充：「只有特定的才有红点，别一上来三个标签都亮」「里面的物品也加红点：可兑换的、后期可看广告的」。
+    // 三键互相独立：里程看「有点数+有周限余量」；金币/钻石只看**广告档可领**（ADS_ENABLED=false 恒不亮）。
+    // 商品行红点键 = ShopRowPrefix + 行号（行池复用，切分区重算），见 Phase3Panel.SetRowRedDot。
+    // 🔴 判定唯一出口 = AdventureLogPhase3Panel.RefreshShopTabRedDots / SetRowRedDot，别在别处抄第二份。
+
+    /// <summary>里程页签：有可买商品（点数够 + 本周还有余量）时亮。</summary>
+    public const string ShopTabMile = "shop.tab.mile";
+    /// <summary>金币页签：仅「还能看广告领金币」时亮（免费档不算；广告未接入不亮）。</summary>
+    public const string ShopTabGold = "shop.tab.gold";
+    /// <summary>钻石页签：仅「还能看广告领钻石」时亮（广告未接入不亮）。</summary>
+    public const string ShopTabDiamond = "shop.tab.diamond";
+    /// <summary>商店商品行红点键前缀：键 = 本前缀 + 行号（0..N，行池大小）。</summary>
+    public const string ShopRowPrefix = "shop.row.";
+
     public static Sprite Sprite
     {
         get
@@ -214,5 +230,10 @@ public static class RedDot
         AdventureCodex.RefreshRedDots();
         // 【2026-11-25】角色页宠物入口红点：可解锁 / 可喂养（判定与刷新收口在 PetUI，别在这里抄第二份）。
         PetUI.RefreshEntryRedDot();
+        // 【2026-11-29 主人拍板】商店三分区页签红点（里程=有可买 / 金币钻石=还能看广告领补给）。
+        // 判定唯一出口在 AdventureLogPhase3Panel.RefreshShopTabRedDots，别在这里抄第二份。
+        AdventureLogPhase3Panel.RefreshShopTabRedDots();
+        // 顺带接上原本从没亮过的商店入口键：三页签任一有红点 = 商店入口也提示。
+        Set(Shop, Get(ShopTabMile) || Get(ShopTabGold) || Get(ShopTabDiamond));
     }
 }

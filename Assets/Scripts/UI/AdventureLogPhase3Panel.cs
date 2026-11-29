@@ -71,6 +71,16 @@ public class AdventureLogPhase3Panel : MonoBehaviour
     ScrollRect _rowScroll;                             // 2026-10-21 行池化：行列表 ScrollRect（每次打开滚回顶部用）
     bool _missingLogged;
 
+    // ===== 商店三分区页签（2026-11-29 主人拍板）=====
+    // 0=里程 / 1=金币 / 2=钻石；金币/钻石分区商品数据未定义，先给空态提示，页签可切、框架成立。
+    enum ShopTab { Mile = 0, Gold = 1, Diamond = 2 }
+    ShopTab _shopTab = ShopTab.Mile;
+    readonly Image[] _tabImgs = new Image[3];
+    readonly Text[] _tabLabels = new Text[3];
+    Sprite _tabOn;                                     // QuestTabOn（56 字符 guid → 走 Resources 路径加载）
+    Sprite _tabOff;                                    // QuestTabOff
+    GameObject _emptyHint;                             // 金币/钻石分区空态提示（运行时建，不改预制体）
+
     // ===== 配色（RefreshPanel 运行时用；构建用常量已随一键生成脚本删除） =====
     static readonly Color CreamColor = new Color(0.93f, 0.87f, 0.72f, 1f);      // 正文米白
     static readonly Color PriceColorHex = new Color32(232, 200, 134, 255);      // 价格亮金
@@ -82,7 +92,10 @@ public class AdventureLogPhase3Panel : MonoBehaviour
     // 行滚到底会顶进金色边框 → 上收到 -430（行区裁切线留出与底框的间距）。
     const float HandRowH = 83f;
     const float HandRowStep = 70f;
-    const float ListViewportTopY = -7.5f;
+    // 【2026-11-29 主人拍板「里程商店分成里程/金币/钻石三个分区」】视口顶由 -7.5 下移到 -55：
+    // 腾出 y=-5~-45 放三个页签（预制体 Tab_Mile/Tab_Gold/Tab_Diamond，中心 y=-25、高 40）；
+    // 行位置仍由 BuildRowScroll 相对 Content 顶排布，自动跟着下移，不动任何行 prefab 坐标。
+    const float ListViewportTopY = -55f;
     const float ListViewportBottomY = -430f;
     const float ListViewportW = 424f;
 
@@ -218,10 +231,139 @@ public class AdventureLogPhase3Panel : MonoBehaviour
         }
 
         BindButton(inner, CloseXName, ClosePanel);
+        BindShopTabs(inner);
         BuildRowScroll(inner);
         GameFonts.ApplyToHierarchy(root);
         ForcePanelOpaque();   // 2026-10-20 主人拍板：打开必须全不透明，实例化时先拉一遍
         ApplyPanelFit();      // 2026-10-24 主人拍板：实例化即套竖屏放大适配
+    }
+
+    // =====================================================================
+    // 商店三分区页签（2026-11-29 主人拍板「里程商店分成里程/金币/钻石三个分区」）
+    // 预制体只放 Image + Label（56 字符 guid 贴图不写进 prefab），Button 运行时补，
+    // 贴图按工程既定口径走 Resources 路径加载，选中/未选中切 QuestTabOn/Off。
+    // =====================================================================
+
+    void BindShopTabs(Transform inner)
+    {
+        if (inner == null) return;
+        _tabOn = Resources.Load<Sprite>("UI/Quest/QuestTabOn");
+        _tabOff = Resources.Load<Sprite>("UI/Quest/QuestTabOff");
+        if (_tabOn == null || _tabOff == null)
+            Debug.LogError("[Phase3Panel] 页签贴图缺失：UI/Quest/QuestTabOn / QuestTabOff");
+
+        string[] names = { "Tab_Mile", "Tab_Gold", "Tab_Diamond" };
+        // 【2026-11-29 主人拍板】三页签各挂红点：里程=有可买；金币/钻石=仅「还能看广告领补给」。
+        // 键与判定见 RedDot.ShopTabMile/Gold/Diamond 与 RefreshShopTabRedDots（唯一出口）。
+        string[] redDotKeys = { RedDot.ShopTabMile, RedDot.ShopTabGold, RedDot.ShopTabDiamond };
+        for (int i = 0; i < names.Length; i++)
+        {
+            var t = inner.Find(names[i]);
+            if (t == null)
+            {
+                Debug.LogError($"[Phase3Panel] 预制体缺页签节点 Inner/{names[i]}");
+                continue;
+            }
+            _tabImgs[i] = t.GetComponent<Image>();
+            _tabLabels[i] = t.Find("Label")?.GetComponent<Text>();
+            var btn = t.GetComponent<Button>() ?? t.gameObject.AddComponent<Button>();
+            btn.targetGraphic = _tabImgs[i];
+            btn.transition = Selectable.Transition.None;   // 选中态由 RefreshTabVisuals 换图控制，不用 Button 默认 tint
+            int idx = i;
+            btn.onClick.RemoveAllListeners();
+            btn.onClick.AddListener(() => OnShopTab(idx));
+            RedDot.Bind(t, redDotKeys[i]);   // 页签右上角红点（运行时建，不改预制体）
+        }
+        // 🔴 必须在这里就刷一次选中/未选中贴图：prefab 里不存 56 字符 guid 的图，
+        // 不刷则首次打开三页签是空白，点一下才出图（2026-11-29 主人报「一开始三个标签图片不见」）。
+        RefreshTabVisuals();
+        RefreshShopTabRedDots();
+    }
+
+    /// <summary>
+    /// 【2026-11-29 主人拍板 · 唯一出口】三页签红点刷新：
+    /// · 里程页签 = 里程店有任意商品现在买得起且本周有余量（含每日礼物 / 三把武器可进化）
+    /// · 金币页签 = 还能**看广告**领金币（免费档不算；广告未接入不亮）
+    /// · 钻石页签 = 还能**看广告**领钻石（广告未接入不亮）
+    /// 打开商店、切页签、购买后都调本函数；RedDot.RefreshCommon 也转调这里，保证入口红点同步。
+    /// </summary>
+    public static void RefreshShopTabRedDots()
+    {
+        RedDot.Set(RedDot.ShopTabMile, AdventureLogMileageShop.HasAnyPurchasable());
+        RedDot.Set(RedDot.ShopTabGold, AdventureLogCurrencyShop.CanClaimGoldAd());
+        RedDot.Set(RedDot.ShopTabDiamond, AdventureLogCurrencyShop.CanClaimDiamondAd());
+    }
+
+    /// <summary>
+    /// 【2026-11-29 主人「里面的物品也加上红点」】商品行红点唯一出口。
+    /// 键按行号固定（shop.row.N）——行池复用、切分区会重填，所以每次填行都重算该行开关，
+    /// 不用「每店每件一个键」，避免键无限膨胀与切店残留。
+    /// 🔴 行池扩容用 Instantiate(Row_0) 克隆，会把 Row_0 的红点连 key 一起拷过来——
+    /// 这里必须「改键复用」而不是再 Bind 一个，否则同一行出现两个红点、还跟着别人的开关亮。
+    /// </summary>
+    void SetRowRedDot(int rowIdx, bool on)
+    {
+        if (rowIdx < 0 || rowIdx >= _icons.Count || _icons[rowIdx] == null) return;
+        string key = RowRedDotKey(rowIdx);
+        var icon = _icons[rowIdx].transform;
+        var dot = icon.GetComponentInChildren<UIRedDot>(true);
+        if (dot == null)
+        {
+            RedDot.Bind(icon, key, new Vector2(-6f, -6f));
+        }
+        else if (dot.key != key)
+        {
+            RedDot.Unregister(dot);   // 先退掉旧键（克隆带来的源行键），再按本行键登记
+            dot.key = key;
+            RedDot.Register(dot);
+        }
+        RedDot.Set(key, on);
+    }
+
+    static string RowRedDotKey(int rowIdx) => RedDot.ShopRowPrefix + rowIdx;
+
+    /// <summary>切分区：只换状态 + 整面板重刷；里程页原逻辑一行不动。</summary>
+    void OnShopTab(int index)
+    {
+        if (index < 0 || index > 2) return;
+        _shopTab = (ShopTab)index;
+        RefreshTabVisuals();
+        RefreshPanel(true);
+        _host?.RefreshAfterPhase3();
+    }
+
+    /// <summary>页签选中态：选中=QuestTabOn + 亮金字；未选中=QuestTabOff + 米白字。</summary>
+    void RefreshTabVisuals()
+    {
+        int cur = (int)_shopTab;
+        for (int i = 0; i < _tabImgs.Length; i++)
+        {
+            if (_tabImgs[i] != null && _tabOn != null && _tabOff != null)
+                _tabImgs[i].sprite = i == cur ? _tabOn : _tabOff;
+            if (_tabLabels[i] != null)
+                _tabLabels[i].color = i == cur ? PriceColorHex : CreamColor;
+        }
+    }
+
+    /// <summary>金币/钻石分区尚未上架商品的空态提示（运行时建一次，位置跟随视口）。</summary>
+    void EnsureEmptyHint()
+    {
+        if (_emptyHint != null || _inner == null) return;
+        var go = new GameObject("ShopEmptyHint", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        go.transform.SetParent(_inner, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0f, (ListViewportTopY + ListViewportBottomY) * 0.5f);
+        rt.sizeDelta = new Vector2(ListViewportW, 90f);
+        var txt = go.GetComponent<Text>();
+        // 空态在 WireRefs 的 GameFonts.ApplyToHierarchy 之后才建，这里从 Body 继承已就绪的工程字体
+        txt.font = _body != null ? _body.font : null;
+        txt.fontSize = 22;
+        txt.alignment = TextAnchor.MiddleCenter;
+        txt.color = CreamColor;
+        txt.raycastTarget = false;
+        _emptyHint = go;
     }
 
     /// <summary>
@@ -641,65 +783,99 @@ public class AdventureLogPhase3Panel : MonoBehaviour
         }
         else
         {
-            if (_title != null) _title.text = "里程商店";
+            if (_title != null) _title.text = _shopTab == ShopTab.Mile ? "里程商店"
+                                            : _shopTab == ShopTab.Gold ? "金币商店" : "钻石商店";
             if (_body != null)
             {
-                // 【2026-10-20 主人拍板】去掉「本周：周key」行；数字统一用面板已有的价格亮金（PriceColorHex）做颜色。
-                // 【2026-11-12 主人拍板】等级称号前补 Lv 数字；点数数字亮金加粗（里程数变色）。
-                // 【2026-11-13 主人改版预制体顶部：body 字号 24、等级行拆「日志里程等级：」+「Lv 称号 累计/门槛」两行】
-                // → 字号一律跟预制体（去掉 <size=36>），正文只留 点数 + 等级；卷轴/药水行随主人新版式撤下。
                 string gold = ColorUtility.ToHtmlStringRGB(PriceColorHex);
-                int pts = AdventureLogMileage.Points;           // 可消费钱包（点数行展示）
-                int earned = AdventureLogMileage.TotalEarned;   // 累计获得 = 等级进度（2026-10-20 主人拍板：消费不掉级）
-                int lv = AdventureLogMileage.GetLevel();
-                string titleName = AdventureLogMileage.LevelRewards[lv - 1].Label;
-                // 【2026-11-29 主人反馈「Lv1 放到等级那一行，见习跟上面左对齐」】
-                // Lv 从第三行挪到第二行行尾；第三行只留称号 + 进度，顶格即与上行左对齐。
-                string levelDetail = lv >= AdventureLogMileage.MaxLevel
-                    ? $"{titleName} <color=#{gold}>{earned}点（满级）</color>"
-                    : $"{titleName} <color=#{gold}>{earned}/{AdventureLogMileage.NextThreshold()}</color>";
-                // 【2026-11-13 主人拍板】点数恢复 11-12 的大金字（size=36 加粗亮金）：改版式后回正文字号
-                // 被主人报「颜色没变化」，显眼度优先。等级行字号仍跟预制体 24。
-                string pointsLine = $"日志里程点数：<size=36><b><color=#{gold}>{pts}</color></b></size>";
-                _body.text = pointsLine
-                             + $"\n日志里程等级：<color=#{gold}>Lv{lv}</color>"
-                             + $"\n{levelDetail}";
-                EnsureShopMileageIcon(pts);   // 图标跟随数字（数字位数变了会重定位）
+                if (_shopTab == ShopTab.Mile)
+                {
+                    // 【2026-10-20 主人拍板】去掉「本周：周key」行；数字统一用面板已有的价格亮金（PriceColorHex）做颜色。
+                    // 【2026-11-12 主人拍板】等级称号前补 Lv 数字；点数数字亮金加粗（里程数变色）。
+                    // 【2026-11-13 主人改版预制体顶部：body 字号 24、等级行拆「日志里程等级：」+「Lv 称号 累计/门槛」两行】
+                    // → 字号一律跟预制体（去掉 <size=36>），正文只留 点数 + 等级；卷轴/药水行随主人新版式撤下。
+                    int pts = AdventureLogMileage.Points;           // 可消费钱包（点数行展示）
+                    int earned = AdventureLogMileage.TotalEarned;   // 累计获得 = 等级进度（2026-10-20 主人拍板：消费不掉级）
+                    int lv = AdventureLogMileage.GetLevel();
+                    string titleName = AdventureLogMileage.LevelRewards[lv - 1].Label;
+                    // 【2026-11-29 主人反馈「Lv1 放到等级那一行，见习跟上面左对齐」】
+                    // Lv 从第三行挪到第二行行尾；第三行只留称号 + 进度，顶格即与上行左对齐。
+                    string levelDetail = lv >= AdventureLogMileage.MaxLevel
+                        ? $"{titleName} <color=#{gold}>{earned}点（满级）</color>"
+                        : $"{titleName} <color=#{gold}>{earned}/{AdventureLogMileage.NextThreshold()}</color>";
+                    // 【2026-11-13 主人拍板】点数恢复 11-12 的大金字（size=36 加粗亮金）：改版式后回正文字号
+                    // 被主人报「颜色没变化」，显眼度优先。等级行字号仍跟预制体 24。
+                    string pointsLine = $"日志里程点数：<size=36><b><color=#{gold}>{pts}</color></b></size>";
+                    _body.text = pointsLine
+                                 + $"\n日志里程等级：<color=#{gold}>Lv{lv}</color>"
+                                 + $"\n{levelDetail}";
+                    EnsureShopMileageIcon(pts);   // 图标跟随数字（数字位数变了会重定位）
+                    if (_shopMileageIcon != null) _shopMileageIcon.gameObject.SetActive(true);
+                }
+                else
+                {
+                    // 金币/钻石分区：顶部显示对应钱包余额；里程图标隐藏（它是里程点数专属）
+                    var rt = _shopTab == ShopTab.Gold ? ResourceWallet.ResourceType.Gold : ResourceWallet.ResourceType.Diamond;
+                    long bal = ResourceWallet.Get(SaveSystem.Instance?.Data, rt);
+                    string label = _shopTab == ShopTab.Gold ? "持有金币" : "持有钻石";
+                    _body.text = $"{label}：<size=36><b><color=#{gold}>{bal}</color></b></size>";
+                    if (_shopMileageIcon != null) _shopMileageIcon.gameObject.SetActive(false);
+                }
             }
 
-            // 2026-11-29：三把里程武器统一逐档进化，满阶(4)才沉底；已买白/绿/蓝仍留在上面供继续进化。
-            var normal = new List<ShopEntry>();
-            var sunk = new List<ShopEntry>();
-            var staff = new ShopEntry { IsStaff = true };
-            (SpecialWeapons.GetStaffTier() >= SpecialWeapons.StaffTierMax ? sunk : normal).Add(staff);
-            for (int m = 0; m < AdventureLogMileage.WeaponMilestones.Length; m++)
+            // 2026-11-29 三分区：里程页 = 原有全部商品逻辑；金币/钻石页暂无商品数据 → 空态提示。
+            if (_shopTab == ShopTab.Mile)
             {
-                var e = new ShopEntry { IsWeapon = true, WeaponIndex = m };
-                var mile = AdventureLogMileage.WeaponMilestones[m];
-                bool maxed = AdventureLogMileage.GetMilestoneTier(mile.GrantKey) >= SpecialWeapons.StaffTierMax;
-                (maxed ? sunk : normal).Add(e);
+                if (_emptyHint != null) _emptyHint.SetActive(false);   // 切回里程页收起空态
+                // 2026-11-29：三把里程武器统一逐档进化，满阶(4)才沉底；已买白/绿/蓝仍留在上面供继续进化。
+                var normal = new List<ShopEntry>();
+                var sunk = new List<ShopEntry>();
+                var staff = new ShopEntry { IsStaff = true };
+                (SpecialWeapons.GetStaffTier() >= SpecialWeapons.StaffTierMax ? sunk : normal).Add(staff);
+                for (int m = 0; m < AdventureLogMileage.WeaponMilestones.Length; m++)
+                {
+                    var e = new ShopEntry { IsWeapon = true, WeaponIndex = m };
+                    var mile = AdventureLogMileage.WeaponMilestones[m];
+                    bool maxed = AdventureLogMileage.GetMilestoneTier(mile.GrantKey) >= SpecialWeapons.StaffTierMax;
+                    (maxed ? sunk : normal).Add(e);
+                }
+                for (int i = 0; i < AdventureLogMileageShop.Items.Length; i++)
+                {
+                    var e = new ShopEntry { ItemIndex = i };
+                    bool done = AdventureLogMileageShop.RemainThisWeek(AdventureLogMileageShop.Items[i]) <= 0;
+                    (done ? sunk : normal).Add(e);
+                }
+
+                // 2026-10-27 主人拍板：里程商店每日随机 1 件传奇礼物，限量 1（与周限购商品完全独立）
+                var dailyGift = AdventureLogMileageShop.GetDailyLegendaryGift();
+                if (dailyGift != null)
+                    (AdventureLogMileageShop.IsDailyLegendaryBoughtToday() ? sunk : normal).Add(new ShopEntry { IsDailyGift = true });
+
+                // 2026-10-21 行池化：先按实际条目数扩容/缩池（多余行由 EnsureRowCount 隐藏），再逐行填
+                int shopRows = normal.Count + sunk.Count;
+                EnsureRowCount(shopRows);
+                int row = 0;
+                foreach (var e in normal) { FillShopRow(row, e); row++; }
+                // 【2026-11-12 主人拍板】已兑完 / 已领取的条目一律沉到最下面，照样 FillShopRow
+                // 显示「已兑完 / 已领取」并置灰，绝不 SetActive(false)，也不移出列表。
+                foreach (var e in sunk) { FillShopRow(row, e); row++; }
+                UpdateContentHeight(row);
             }
-            for (int i = 0; i < AdventureLogMileageShop.Items.Length; i++)
+            else
             {
-                var e = new ShopEntry { ItemIndex = i };
-                bool done = AdventureLogMileageShop.RemainThisWeek(AdventureLogMileageShop.Items[i]) <= 0;
-                (done ? sunk : normal).Add(e);
+                // 2026-11-29 上架：金币/钻石分区填 AdventureLogCurrencyShop 的商品（全部不限购、无计数）。
+                // 与里程页共用行池 / FillShopRow，只是条目来源不同 —— 三店数据各走各的数组，互不读写。
+                if (_emptyHint != null) _emptyHint.SetActive(false);
+                bool isGold = _shopTab == ShopTab.Gold;
+                var goods = AdventureLogCurrencyShop.ItemsOf(isGold);
+                EnsureRowCount(goods.Length);
+                for (int i = 0; i < goods.Length; i++)
+                    FillShopRow(i, new ShopEntry { IsCurrencyItem = true, CurrencyItemIndex = i });
+                UpdateContentHeight(goods.Length);
             }
 
-            // 2026-10-27 主人拍板：里程商店每日随机 1 件传奇礼物，限量 1（与周限购商品完全独立）
-            var dailyGift = AdventureLogMileageShop.GetDailyLegendaryGift();
-            if (dailyGift != null)
-                (AdventureLogMileageShop.IsDailyLegendaryBoughtToday() ? sunk : normal).Add(new ShopEntry { IsDailyGift = true });
-
-            // 2026-10-21 行池化：先按实际条目数扩容/缩池（多余行由 EnsureRowCount 隐藏），再逐行填
-            int shopRows = normal.Count + sunk.Count;
-            EnsureRowCount(shopRows);
-            int row = 0;
-            foreach (var e in normal) { FillShopRow(row, e); row++; }
-            // 【2026-11-12 主人拍板】已兑完 / 已领取的条目一律沉到最下面，照样 FillShopRow
-            // 显示「已兑完 / 已领取」并置灰，绝不 SetActive(false)，也不移出列表。
-            foreach (var e in sunk) { FillShopRow(row, e); row++; }
-            UpdateContentHeight(row);
+            // 2026-11-29 主人拍板：每次刷新面板都重算三页签红点（买完 / 领完 / 点数变了立刻反映）
+            RefreshShopTabRedDots();
         }
     }
 
@@ -712,6 +888,9 @@ public class AdventureLogPhase3Panel : MonoBehaviour
         public int ItemIndex;
         /// <summary>里程商店每日随机传奇礼物（2026-10-27 主人拍板：每日 1 件、限量 1）。</summary>
         public bool IsDailyGift;
+        /// <summary>金币/钻石店商品（2026-11-29 上架）：CurrencyItemIndex = 该店 ItemsOf 数组下标（按当前 _shopTab 取）。</summary>
+        public bool IsCurrencyItem;
+        public int CurrencyItemIndex;
     }
 
     /// <summary>
@@ -730,7 +909,40 @@ public class AdventureLogPhase3Panel : MonoBehaviour
         }
         string name, meta, desc;
 
-        if (e.IsDailyGift)
+        if (e.IsCurrencyItem)
+        {
+            bool isGold = _shopTab == ShopTab.Gold;
+            var goods = AdventureLogCurrencyShop.ItemsOf(isGold);
+            var ci = goods[e.CurrencyItemIndex];
+            string unit = isGold ? "金" : "钻";
+            name = ci.Name;
+            meta = ci.Price + unit + " · 不限购";
+            switch (ci.Kind)
+            {
+                case AdventureLogCurrencyShop.RewardKind.Gift:
+                    desc = "好感礼物 ×" + ci.Amount + "，送给佣兵提升好感度，解锁羁绊地图。";
+                    break;
+                case AdventureLogCurrencyShop.RewardKind.ScrollLegendary:
+                    desc = "高级招募卷轴 ×1，用于招募传奇品质佣兵。";
+                    break;
+                case AdventureLogCurrencyShop.RewardKind.ScrollCommon:
+                    desc = "普通招募卷轴 ×1，在酒馆招募佣兵时消耗。";
+                    break;
+                case AdventureLogCurrencyShop.RewardKind.Fragment:
+                    {
+                        string who = MercRosterDefs.TryGetByHireId(ci.DefId, out var fd) ? fd.Name : ci.DefId;
+                        desc = $"「{who}」的本命碎片 ×{ci.Amount}，在升星界面为该佣兵升星。";
+                    }
+                    break;
+                case AdventureLogCurrencyShop.RewardKind.Badge:
+                    desc = $"{ci.DefId}徽记（{MercStarSystem.BadgeTierDisplayName(ci.Tier)}）×{ci.Amount}，用于对应品质佣兵升星。";
+                    break;
+                default:
+                    desc = "";
+                    break;
+            }
+        }
+        else if (e.IsDailyGift)
         {
             var gift = AdventureLogMileageShop.GetDailyLegendaryGift();
             name = gift != null ? gift.Name : "每日传奇礼物";
@@ -762,7 +974,8 @@ public class AdventureLogPhase3Panel : MonoBehaviour
             case "stamina_1":      return "使用后恢复 10 点体力，够再进一次冒险。";
             case "scroll_c":       return "普通招募卷轴 ×1，在酒馆招募佣兵时消耗。";
             case "scroll_l":       return "高级招募卷轴 ×1，用于招募传奇品质佣兵。";
-            case "forget_potion":  return "洗点重置天赋时消耗的道具，每周限购 1 瓶。";
+            // 2026-11-29 遗忘药水已从里程货架下架（洗点链路退场），本条保留仅为兼容老档/防误调，不再触发
+            case "forget_potion":  return "洗点重置天赋时消耗的道具（已下架）。";
             default:
                 // 2026-11-13 法系徽记三档（法师/牧师 × 低级20/中级10/高级2）：说明按 id 解析，数量从货架取回
                 if (AdventureLogMileageShop.TryParseBadgeItemId(id, out var bJob, out var bRar))
@@ -827,6 +1040,7 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 _exchangeBtns[rowIdx].onClick.RemoveAllListeners();
                 _exchangeBtns[rowIdx].onClick.AddListener(() => OpenMileageUpgradePopup(true, 0));
             }
+            SetRowRedDot(rowIdx, can);   // 可兑换（点数够且未满阶）→ 行红点
             return;
         }
 
@@ -871,6 +1085,13 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 int weaponIdx = e.WeaponIndex;
                 _exchangeBtns[rowIdx].onClick.AddListener(() => OpenMileageUpgradePopup(false, weaponIdx));
             }
+            SetRowRedDot(rowIdx, can);   // 同杖行：可进化才亮
+            return;
+        }
+
+        if (e.IsCurrencyItem)
+        {
+            FillCurrencyShopRow(rowIdx, e.CurrencyItemIndex);
             return;
         }
 
@@ -886,7 +1107,8 @@ public class AdventureLogPhase3Panel : MonoBehaviour
             string legHex = MercFavorDefs.QualityColorHex(MercFavorDefs.GiftQuality.Legendary);
             if (_actionLabels[rowIdx] != null && gift != null)
                 // 2026-11-01 配合 Label 收窄（prefab 宽 470→230）：分隔空格　→ 半角
-                _actionLabels[rowIdx].text = $"<color=#{legHex}>{gift.Name}</color> <color=#{ColorUtility.ToHtmlStringRGB(PriceColorHex)}>{AdventureLogMileageShop.DailyLegendaryCost}点</color>";
+                // 【2026-11-29】礼物类商品名统一「礼物·」前缀（与金币/钻石店同口径）
+                _actionLabels[rowIdx].text = $"<color=#{legHex}>礼物·{gift.Name}</color> <color=#{ColorUtility.ToHtmlStringRGB(PriceColorHex)}>{AdventureLogMileageShop.DailyLegendaryCost}点</color>";
 
             if (_countTexts[rowIdx] != null)
             {
@@ -911,11 +1133,12 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                     }
                     // 【2026-11-12】购买也走「获得奖励」窗；图标取本行已填好的那张
                     var icon = _icons[rowIdx] != null ? _icons[rowIdx].sprite : null;
-                    RewardPopupUI.ShowClaimGoods(icon, (gift != null ? gift.Name : "传奇礼物") + " ×1");
+                    RewardPopupUI.ShowClaimGoods(icon, "礼物·" + (gift != null ? gift.Name : "传奇礼物") + " ×1");
                     RefreshPanel(false);
                     _host?.RefreshAfterPhase3();   // 补上宿主刷新：里程点数 / 红点跟着变
                 });
             }
+            SetRowRedDot(rowIdx, canBuyDaily);   // 今天的传奇礼物买得起且未兑 → 行红点
             return;
         }
 
@@ -960,6 +1183,160 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 _host?.RefreshAfterPhase3();   // 补上宿主刷新：里程点数 / 红点跟着变
             });
         }
+        SetRowRedDot(rowIdx, canBuy);   // 点数够 + 本周有余量 → 行红点
+    }
+
+    /// <summary>
+    /// 填金币/钻石店商品行（2026-11-29 上架）。逻辑与里程商品行同构，但数据源=AdventureLogCurrencyShop、
+    /// 无周限计数、货币=金币/钻石。钻石店扣费走二次确认门（DiamondSpendGate），金币店直接扣。
+    /// </summary>
+    void FillCurrencyShopRow(int rowIdx, int itemIndex)
+    {
+        bool isGold = _shopTab == ShopTab.Gold;
+        var goods = AdventureLogCurrencyShop.ItemsOf(isGold);
+        if (itemIndex < 0 || itemIndex >= goods.Length) return;
+        var item = goods[itemIndex];
+        string unit = isGold ? "金" : "钻";
+
+        // Label：名称按礼物稀有度变色（复用里程店色板口径）；价格用亮金
+        if (_actionLabels[rowIdx] != null)
+        {
+            string nameHex = ColorUtility.ToHtmlStringRGB(CurrencyItemLabelColor(item));
+            _actionLabels[rowIdx].text = $"<color=#{nameHex}>{item.Name}</color> "
+                + $"<color=#{ColorUtility.ToHtmlStringRGB(PriceColorHex)}>{item.Price}{unit}</color>";
+        }
+
+        // 按钮：只放「购买」（无限购，不会「已兑完」）；余额不足才置灰
+        bool can = AdventureLogCurrencyShop.CanBuy(item, out _);
+        if (_countTexts[rowIdx] != null)
+        {
+            _countTexts[rowIdx].text = "购买";
+            _countTexts[rowIdx].color = can ? _countBaseColors[rowIdx] : DisabledColor;
+        }
+
+        if (_icons[rowIdx] != null) _icons[rowIdx].sprite = CurrencyItemIcon(item);
+
+        if (_exchangeBtns[rowIdx] != null)
+        {
+            SetExchangeState(rowIdx, can);
+            _exchangeBtns[rowIdx].onClick.RemoveAllListeners();
+            int idx = itemIndex;   // lambda 捕获当前值，不随循环变
+            _exchangeBtns[rowIdx].onClick.AddListener(() => BuyCurrencyItem(idx));
+        }
+        // 【2026-11-29】行红点：广告接入且还能看广告领该货币、且这件买得起 → 亮（=主人说的「后期可看广告的」）
+        SetRowRedDot(rowIdx, AdventureLogCurrencyShop.RowDotAllowed(isGold, item));
+    }
+
+    /// <summary>货币店购买：金币直接扣；钻石先过二次确认门、确认回调里才扣费发货（fail-closed）。</summary>
+    void BuyCurrencyItem(int itemIndex)
+    {
+        bool isGold = _shopTab == ShopTab.Gold;
+        var goods = AdventureLogCurrencyShop.ItemsOf(isGold);
+        if (itemIndex < 0 || itemIndex >= goods.Length) return;
+        var item = goods[itemIndex];
+        // 商品名本身已含数量（礼物·香蕉×3 / 马库斯碎片×5 / 狂战徽记·低×20），这里不再拼「×N」防重复。
+        string nameText = item.Name;
+
+        if (isGold)
+        {
+            if (!AdventureLogCurrencyShop.TryBuyGold(item, out string goldMsg))
+            {
+                UIManager.Instance?.ShowToast(goldMsg ?? "购买失败");
+                return;
+            }
+            ShowCurrencyReward(itemIndex, nameText);
+            return;
+        }
+
+        // 钻石：二次确认门（余额不足直接 Toast 不弹窗；充足弹双按钮，确认后才执行回调）
+        DiamondSpendGate.Request(item.Name, $"购买{nameText}。", item.Price, () =>
+        {
+            if (!AdventureLogCurrencyShop.TryBuyDiamondConfirmed(item, out string dgMsg))
+            {
+                UIManager.Instance?.ShowToast(dgMsg ?? "购买失败");
+                return;
+            }
+            ShowCurrencyReward(itemIndex, nameText);
+        });
+    }
+
+    /// <summary>货币店购买成功：弹奖励窗 + 刷新面板（不回顶）+ 宿主刷新余额/红点。</summary>
+    void ShowCurrencyReward(int itemIndex, string nameText)
+    {
+        var goods = AdventureLogCurrencyShop.ItemsOf(_shopTab == ShopTab.Gold);
+        var icon = itemIndex >= 0 && itemIndex < _icons.Count && _icons[itemIndex] != null
+            ? _icons[itemIndex].sprite : null;
+        RewardPopupUI.ShowClaimGoods(icon, nameText);
+        RefreshPanel(false);
+        _host?.RefreshAfterPhase3();
+    }
+
+    /// <summary>货币店商品名颜色：传奇礼物=传奇金、稀有礼物=稀有蓝、卷轴按档；碎片按佣兵稀有度、徽记按档位；其余奶油。</summary>
+    static Color CurrencyItemLabelColor(AdventureLogCurrencyShop.ShopItem item)
+    {
+        switch (item.Kind)
+        {
+            case AdventureLogCurrencyShop.RewardKind.Gift:
+                if (MercFavorDefs.TryGetGift(item.DefId, out var gdef))
+                {
+                    if (gdef.Quality == MercFavorDefs.GiftQuality.Legendary) return RarityPalette.Legendary;
+                    if (gdef.Quality == MercFavorDefs.GiftQuality.Rare) return RarityPalette.Rare;
+                }
+                break;
+            case AdventureLogCurrencyShop.RewardKind.Fragment:
+                // 碎片按该佣兵稀有度上色（传奇金 / 稀有蓝 / 普通奶油），与背包碎片格观感一致
+                if (MercRosterDefs.TryGetByHireId(item.DefId, out var mdef))
+                {
+                    if (mdef.Rarity == MercRosterDefs.MercRarity.Legendary) return RarityPalette.Legendary;
+                    if (mdef.Rarity == MercRosterDefs.MercRarity.Rare) return RarityPalette.Rare;
+                }
+                break;
+            case AdventureLogCurrencyShop.RewardKind.Badge:
+                if (item.Tier == "传奇") return RarityPalette.Legendary;
+                if (item.Tier == "稀有") return RarityPalette.Rare;
+                break;
+            case AdventureLogCurrencyShop.RewardKind.ScrollLegendary:
+                return RarityPalette.Rare;   // 高级招募卷轴
+            case AdventureLogCurrencyShop.RewardKind.ScrollCommon:
+                break;                       // 普通卷轴保持奶油原色
+        }
+        return CreamColor;
+    }
+
+    /// <summary>货币店商品图标：卷轴走通用图；礼物走 MercFavorDefs.IconPath；碎片走碎片底版；徽记走 JobBadge。</summary>
+    static Sprite CurrencyItemIcon(AdventureLogCurrencyShop.ShopItem item)
+    {
+        switch (item.Kind)
+        {
+            case AdventureLogCurrencyShop.RewardKind.ScrollCommon:
+                return CommonIconSprites.Load("icon_hire_scroll");
+            case AdventureLogCurrencyShop.RewardKind.ScrollLegendary:
+                var adv = Resources.Load<Sprite>("UI/Art/Icons/Common/高级招募卷轴");
+                return adv != null ? adv : CommonIconSprites.Load("icon_hire_scroll");
+            case AdventureLogCurrencyShop.RewardKind.Gift:
+                if (MercFavorDefs.TryGetGift(item.DefId, out var gdef))
+                    return LoadResIcon(gdef.IconPath);
+                break;
+            case AdventureLogCurrencyShop.RewardKind.Fragment:
+                // 【2026-11-29 主人「本命碎片商品没有佣兵的头像」】先取该佣兵头像（MercPortraitSprites 统一出口），
+                // 让玩家一眼认出是谁的碎片；头像缺失才退回碎片底版（按稀有度取色）。
+                {
+                    var head = MercPortraitSprites.GetHead(item.DefId);
+                    if (head != null) return head;
+                    string pic = "普通";
+                    if (MercRosterDefs.TryGetByHireId(item.DefId, out var mdef2))
+                    {
+                        if (mdef2.Rarity == MercRosterDefs.MercRarity.Legendary) pic = "传奇";
+                        else if (mdef2.Rarity == MercRosterDefs.MercRarity.Rare) pic = "稀有";
+                    }
+                    return LoadResIcon("UI/Icons/MercFragmentBase/" + pic + "碎片");
+                }
+            case AdventureLogCurrencyShop.RewardKind.Badge:
+                // 徽记图 = JobBadge/{职业}{档位}（普通/稀有/传奇），与里程店徽记同图
+                return LoadResIcon(ContentPaths.Icons.JobBadge + "/" + item.DefId + item.Tier);
+        }
+        Debug.LogError($"[Phase3Panel] 货币店商品 {item.Id} 图标缺失");
+        return null;
     }
 
     /// <summary>

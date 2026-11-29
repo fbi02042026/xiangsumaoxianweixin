@@ -1,0 +1,15 @@
+# 登录发装备配置表（CSV → .bytes）
+# 列：id,day,templateId,rarity,slot,displayName,mainAttr,mainValue,sub1,sub2,sub3,sub4
+# day：对应新手第几天（starter 格）；templateId：ConfigManager 可查的装备模板 id
+# rarity：Common/Uncommon/Rare/Epic/Legendary；slot：MainHand/OffHand（仅描述，实际槽位取模板）
+# displayName：显示名，留空走稀有度前缀 + 模板名
+# mainAttr：要覆盖的主属性（Attack/MagicAttack/Defense）；mainValue：写死的主属性值（>0 才覆盖）
+# subN 副属性：格式 AttrType:Value:IsPercent（IsPercent 1=百分比/0=数值）；从列 8 起任意多条，留空=不加
+# 【2026-11-29 主人第六轮拍板】属性写死在配表（不是代码常量、也不是按章实时算）：
+#   主属性攻击 = 253（第5章传奇档系数中值：怪均攻9.83 × 传奇系数中值5.8 × chapterGrowth 4.428 ≈ 252.5，取整253；
+#       【2026-11-29 主人自检拍板 B】否掉上一版 280——那是「传奇档中值再上调」，不是主人要的口径。
+#       注：第5章武器「按掉落概率加权平均」其实只有≈102、四档算术平均≈139；253 对齐的是传奇档该有的水平，
+#       品质=数值匹配，不上调、不破坏难度曲线。改数值=改本表，代码不出现写死数字。）
+#   副属性给剑盾物理近战向：暴击率12% / 攻速10% / 吸血8% / 物理强度15%。
+id,day,templateId,rarity,slot,displayName,mainAttr,mainValue,sub1,sub2,sub3,sub4
+d8_legend_sword,8,equip_sword_3,Legendary,MainHand,传奇·骑士长剑,Attack,253,CritRate:0.12:1,AttackSpeed:0.10:1,LifeSteal:0.08:1,PhyPower:0.15:0

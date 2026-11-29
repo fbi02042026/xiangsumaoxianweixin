@@ -429,8 +429,8 @@ public static class ResourceStrip
 
     /// <summary>
     /// 天赋石加号（2026-10-25 主人拍板）：切到冒险日志页并直接打开历程（里程）商店。
-    /// 链路 = TownHubController.OpenAdventureLog()（与底栏切页同一条路）→
-    /// AdventureLogPhase3Panel.Ensure(log).OpenShopPanel()（与侧栏 Emblem 徽记同一条路）。
+    /// 【2026-11-29 主人报「先闪一下日志页再进商店」】与 MileageShopEntryUI 同口径：
+    /// 已在日志页→直接弹；否则挂 RequestShopOnNextShow，由 ShowPage 末尾同帧弹商店，无中间态。
     /// </summary>
     static void OpenTalentStoneShop()
     {
@@ -440,20 +440,29 @@ public static class ResourceStrip
             UIManager.Instance?.ShowToast("主界面未就绪，请从底栏打开冒险日志");
             return;
         }
-        hub.OpenAdventureLog();   // 切到冒险日志页（已在日志页时仅保持选中，幂等）
+        // ① 已在日志页：直接弹，不切页
         var log = AdventureLogUI.Instance;
+        if (log != null && log.gameObject.activeInHierarchy)
+        {
+            log.OpenMileageShop();
+            return;
+        }
+        // ② 切页（第二次以后下一帧完成；首次要等罩子一帧）
+        hub.OpenAdventureLog();
+        log = AdventureLogUI.Instance;
         if (log == null)
         {
             Debug.LogError("[ResourceStrip] 冒险日志页实例取不到（AdventureLogUI.Instance）——历程商店打不开");
             return;
         }
-        var phase3 = AdventureLogPhase3Panel.Ensure(log);
-        if (phase3 == null)
+        // ③ 已当帧显示：直接弹
+        if (log.gameObject.activeInHierarchy)
         {
-            Debug.LogError("[ResourceStrip] 三期面板创建失败（AdventureLogPhase3Panel.Ensure）——历程商店打不开");
+            log.OpenMileageShop();
             return;
         }
-        phase3.OpenShopPanel();
+        // ④ 等 ShowPage：挂待办，页面出现那一帧末尾同帧弹商店
+        log.RequestShopOnNextShow();
     }
 
     /// <summary>建根时按 TopBar 当前几何拷贝锚/pivot/尺寸（仅初始占位；借出形态实际由 SyncToHomeWorld 世界对齐，

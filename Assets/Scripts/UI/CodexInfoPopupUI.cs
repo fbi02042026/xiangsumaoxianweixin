@@ -343,6 +343,9 @@ public class CodexInfoPopupUI : MonoBehaviour
                 // 每次 Show 都重设，避免同一弹窗实例在两种按钮间切换时残留上一张图。
                 // 取不到按钮底图直接 LogError，不兜底。
                 var ubImg = ub.GetComponent<Image>();
+                var ubRt = ub.GetComponent<RectTransform>();
+                // 每次 Show 从基准尺寸重设：同一实例在「前往」/「解锁」间切换时不残留上一种几何。
+                ubRt.sizeDelta = new Vector2(240f, 56f);
                 if (ubImg != null)
                 {
                     if (!goStyle) UiKeyedBackgrounds.ApplyLogFrame(ubImg, "字底", false);
@@ -350,9 +353,22 @@ public class CodexInfoPopupUI : MonoBehaviour
                     {
                         var sp = Resources.Load<Sprite>(GoButtonSpritePath);
                         if (sp == null) Debug.LogError("[CodexInfoPopup] 缺「前往」按钮底图：" + GoButtonSpritePath);
-                        else { ubImg.sprite = sp; ubImg.color = Color.white; }
+                        else
+                        {
+                            ubImg.sprite = sp;
+                            ubImg.color = Color.white;
+                            ubImg.type = Image.Type.Simple;
+                            // 【2026-11-29 主人反馈「按钮变形」】底图 100×33（3.03:1）无九宫格，
+                            // 原 240×56（4.29:1）非等比拉伸把斜角/边框拉歪。按底图真实宽高比
+                            // 重设宽度（高度保持 56），用 sprite.rect 现算，换图也自动跟随。
+                            ubRt.sizeDelta = new Vector2(56f * sp.rect.width / Mathf.Max(1f, sp.rect.height), 56f);
+                        }
                     }
                 }
+                // 【2026-11-29 主人反馈「字颜色浅」】绿底白字对比不足 → 深褐（与结算「去提升」钮同口径，
+                // BattleResultScreen.PowerBannerBtnTextColor）；「解锁」样式恢复白字，不受影响。
+                if (unlockButtonLabel != null)
+                    unlockButtonLabel.color = goStyle ? new Color(0.16f, 0.10f, 0.03f, 1f) : Color.white;
             }
         }
         // 【2026-11-07 主人拍板】图鉴详情：头部 top/Name 固定放名字，大字 Title 放出现地点（怪物）/职业（佣兵）。
