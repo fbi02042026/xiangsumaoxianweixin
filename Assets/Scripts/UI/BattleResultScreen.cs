@@ -386,6 +386,16 @@ public class BattleResultScreenUI : MonoBehaviour
             _victoryNode = showNode;
             _victoryRt = showNode as RectTransform;
             SetupRewardPanel(showNode, stats, extraCells);
+            // 【2026-11-29 主人拍板「战斗结束后可提升战力的那几项一直显示 赢了也可以显示」】
+            // 胜利界面挂「提升战力」金框：与失败复活选择窗同一套 BuildPowerUpBanner、
+            // 同一文案真源 FeatureUnlock.PowerUpAdviceItems。框挂在 Root 底部（不进奖励 Panel 的
+            // CanvasGroup），界面淡入即出现、一直显示到点确定/下一关收窗；「去提升」在
+            // OnPowerUpClicked 按胜负分流（胜利 = 收下奖励回城 + 开角色页，不走死亡链）。
+            // 【2026-11-29 主人追加「有新功能开启的就把提升战力的框隐藏」】本关有新解锁时
+            // （_unlockText 非空，与 BuildUnlockBanner 建框判据同源）不建本框，让位给新功能框。
+            // 失败复活窗本就不建新功能框，那一路照常显示战力框，不受此处影响。
+            if (string.IsNullOrEmpty(_unlockText))
+                BuildPowerUpBanner(showNode);
             // 【2026-10-29 v4】订阅分享发奖事件：本次点分享领完回来 → 切「分享过后」排版（OnDestroy 退订）
             ShareService.ShareRewardGranted += OnShareRewardGranted;
             StartCoroutine(CoPlayVictory());
@@ -757,14 +767,25 @@ public class BattleResultScreenUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 【2026-11-28 主人拍板】「去提升」：放弃复活（与【返回】同一条收尾 → 回城），
+    /// 【2026-11-28 主人拍板】失败态「去提升」：放弃复活（与【返回】同一条收尾 → 回城），
     /// 并置一次性旗让城镇页起来后直接打开角色界面（装备/佣兵/天赋都在那）。
+    /// 【2026-11-29 主人拍板「赢了也可以显示」】胜利态也挂本框，按钮改走胜利收尾：
+    /// 等同点【确定】收下奖励 → 正常 onDone（回冒险/结算链）+ 打开角色页，
+    /// 绝不走 _chosen / OnGiveUpClicked 那条失败放弃链（胜利态 _chosen 无人消费会卡住界面）。
     /// </summary>
     void OnPowerUpClicked()
     {
-        if (_chosen) return;
+        if (_choiceMode)
+        {
+            if (_chosen) return;
+            TownHubController.PendingOpenCharacter = true;
+            OnGiveUpClicked();
+            return;
+        }
+        // 胜利态：收下奖励走正常 onDone + 打开角色页；判重沿用 OnConfirmClicked 内的 _finished 守卫
+        if (!_victoryFlow || _finished) return;
         TownHubController.PendingOpenCharacter = true;
-        OnGiveUpClicked();
+        OnConfirmClicked();
     }
 
     // ── 新功能框样式（2026-11-27 下午拍板：素材底框 + 统一金黄字；改观感只动这一组）─────────
