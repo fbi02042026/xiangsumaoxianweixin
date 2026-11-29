@@ -64,6 +64,47 @@ public static class SpecialWeapons
         inst.baseAttrCount = Mathf.Max(inst.baseAttrCount, 1);
     }
 
+    // ── 副属性也按档位确定性化（2026-11-29 主人拍板「副属性改成按档位显示，跟弹窗一致」）──────────
+    // 原问题：弹窗写模板原值（攻速 +5%），发货实例又乘了随机星级×稀有度系数，绿/蓝/橙档实际 5%~10%，
+    // 玩家看到弹窗与穿上后对不上。这里与主属性同口径：只乘档位稀有度系数，不含随机星级，
+    // 弹窗与发货实例共用本函数，显示值与实际值必然一致（显示取整由 EquipUiText.Value 统一）。
+
+    /// <summary>档位 → 副属性系数（只乘稀有度基础系数，不含随机星级）。</summary>
+    public static float TierSubAttrMul(int tier)
+    {
+        return EquipDropRules.RarityBaseMul(RarityForTier(tier));
+    }
+
+    /// <summary>
+    /// 把模板固定副属性覆盖为「模板值 × 档位系数」（只处理基础段、跳过主属性）。
+    /// 随机词条在 baseAttrCount 之后，不受影响；找不到同类型模板条目时原样保留（不猜、不兜底）。
+    /// </summary>
+    public static void OverrideTierSubAttrs(EquipInstance inst, EquipTemplate tpl, AttrType main, int tier)
+    {
+        if (inst?.attrBonus == null || tpl?.baseAttr == null) return;
+        float mul = TierSubAttrMul(tier);
+        int baseCount = Mathf.Clamp(inst.baseAttrCount, 0, inst.attrBonus.Count);
+        for (int i = 0; i < baseCount; i++)
+        {
+            var dst = inst.attrBonus[i];
+            if (dst == null || dst.attrType == main) continue;
+            var src = FindBaseAttr(tpl, dst.attrType, dst.isPercent);
+            if (src == null) continue;
+            dst.value = src.value * mul;
+        }
+    }
+
+    /// <summary>模板基础属性里按类型 + 百分比标记找原值（副属性覆盖用；找不到返回 null）。</summary>
+    static AttrBonusData FindBaseAttr(EquipTemplate tpl, AttrType type, bool isPercent)
+    {
+        for (int i = 0; i < tpl.baseAttr.Count; i++)
+        {
+            var b = tpl.baseAttr[i];
+            if (b != null && b.attrType == type && b.isPercent == isPercent) return b;
+        }
+        return null;
+    }
+
     /// <summary>读取当前杖档位（0=未购买），异常值钳回 0..4。</summary>
     public static int GetStaffTier()
     {
@@ -217,6 +258,8 @@ public static class SpecialWeapons
         inst.templateId = TwilightStaffId;
         // 主属性按档位目标值覆盖（覆盖率口径见 TierMainValue 注释：压同期稀有、不碰传奇）
         OverrideMainAttr(inst, AttrType.MagicAttack, TierMainValue(useTier, AttrType.MagicAttack));
+        // 【2026-11-29】副属性同口径确定性化，弹窗显示与穿上后一致（不含随机星级）
+        OverrideTierSubAttrs(inst, tpl, AttrType.MagicAttack, useTier);
         // 【2026-10-20 主人拍板】获得时从特性池随机附带 1 条（不要 4 条全带）；
         // 数值口径与模板 baseAttr 一致：乘 星级系数×稀有度系数（GenerateFromTemplate 同款公式），
         // 因此升到更高档位时这条特性也会同步变强。

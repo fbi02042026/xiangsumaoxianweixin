@@ -1120,7 +1120,10 @@ public class AdventureLogPhase3Panel : MonoBehaviour
             foreach (var b in tpl.baseAttr)
             {
                 if (b == null || b.attrType == main) continue;   // 主属性已按档位真源显示，不重复
-                string extra = $"{EquipUiText.Attr(b.attrType)} +{EquipUiText.Value(b.attrType, b.value, b.isPercent)}";
+                // 【2026-11-29 主人「副属性改成按档位显示，跟弹窗一致」】副属性也乘档位稀有度系数
+                // （不含随机星级），与发货实例 OverrideTierSubAttrs 同一乘数，弹窗值 = 穿上值。
+                float subVal = b.value * SpecialWeapons.TierSubAttrMul(next);
+                string extra = $"{EquipUiText.Attr(b.attrType)} +{EquipUiText.Value(b.attrType, subVal, b.isPercent)}";
                 // 【2026-11-29 主人「正文都挤到一起」】副属性前插空行分组，与主属性行拉开。
                 if (!line.Contains(extra)) line += "\n\n" + extra;
             }

@@ -298,6 +298,8 @@ public static class AdventureLogMileage
         inst.templateId = tpl.templateId;
         // 主属性 = 档位目标值（已含固定加成口径，见下方不再单独叠 BonusAttr，避免双算）
         SpecialWeapons.OverrideMainAttr(inst, mainAttr, SpecialWeapons.TierMainValue(useTier, mainAttr));
+        // 【2026-11-29】副属性同口径确定性化，弹窗显示与穿上后一致（不含随机星级）
+        SpecialWeapons.OverrideTierSubAttrs(inst, tpl, mainAttr, useTier);
         // requireLevel 钳到生成等级，确保领取 / 开局必能穿上（同暮火之杖口径，防随机到 +1 穿不上）
         inst.requireLevel = Mathf.Min(inst.requireLevel, Mathf.Max(1, heroLevel));
         return inst;
