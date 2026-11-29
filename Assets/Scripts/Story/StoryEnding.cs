@@ -98,7 +98,7 @@ public static class StoryEnding
             case EndingId.BadHome: return "在最深处，先带她走。";
             case EndingId.Happy: return "在最深处，陪她一起往下走。";
             case EndingId.BadGate: return "在最深处，让她坐下。";
-            case EndingId.True: return "八座岛都走完、五张字条都捡到的人，才知道箱子是谁装的。";
+            case EndingId.True: return "八座岛都走完、五份线索都找齐的人，才知道箱子是谁装的。";
             default: return "";
         }
     }

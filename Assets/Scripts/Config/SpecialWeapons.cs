@@ -11,20 +11,117 @@ public static class SpecialWeapons
     public const string DisplayName = "暮火之杖";
     public const string GrantKey = "special:twilight_staff";
 
+    // ── 里程商店装备进化档位（2026-11-29 主人拍板：三把武器统一白→绿→蓝→橙）──────────
+    // 0=未购买；1=白(普通) / 2=绿(优秀) / 3=蓝(稀有) / 4=橙(传奇)。
+    // 各武器档位真源分别在 SaveData.staffUpgradeTier / shieldUpgradeTier / bowUpgradeTier；
+    // 下方品质表 / 价格表是三把武器唯一共用的一份口径（StaffTier* 是历史名，盾/弓同样取用）。
+    // GrantKey 仅留作老档兼容判定与「已拥有」旧判据。
+    public const int StaffTierWhite = 1;
+    public const int StaffTierGreen = 2;
+    public const int StaffTierBlue = 3;
+    public const int StaffTierOrange = 4;
+    public const int StaffTierMax = StaffTierOrange;
+
+    // 索引 = 档位；品质与价格都按档位取，删除档位只需改这两张表。
+    static readonly Rarity[] StaffTierRarity = { Rarity.Common, Rarity.Common, Rarity.Uncommon, Rarity.Rare, Rarity.Legendary };
+
+    // 【2026-11-29 主人拍板「尽量在第二章就能获得橙的武器，属性可以低点」】
+    // 价格 50/70/80/100 = 累计 300 点到橙。第二章纯主线 20 关 ×15 = 300 点正好够，
+    // 加上图鉴/佣兵/成就（约 +200）通常第二章前半段就能拿到；比原 900 点提前约 3 章。
+    // 分摊到四档而不是一次买断：保住「跟不上再升」的阶梯手感。
+    static readonly int[] StaffTierCost = { 0, 50, 70, 80, 100 };
+
+    // ── 档位 → 目标主属性值（三把武器共用口径，2026-11-29 主人拍板「每档在当期最强」）──────
+    // 数值来源 = 该档「对标章节的同期稀有掉落主属性上沿」，只压稀有、不碰传奇，留给战斗掉落。
+    //   白=Ch1关3~5 / 绿=Ch1末~Ch2初 / 蓝=Ch2中 / 橙=Ch2末（橙属性故意给低，兑现「前期最快橙装」）。
+    // 走这里是"覆盖生成结果"，不是乘稀有度倍率 —— 模板区间(5/9/20/61)追不上章节成长曲线。
+    // 索引 = 档位；盾单独一行（防御量级与攻击不同），杖与弓共用攻击行。
+    static readonly float[] TierAtkValue = { 0f, 36f, 46f, 56f, 68f };  // 魔攻(杖) / 物攻(弓)
+    static readonly float[] TierDefValue = { 0f, 22f, 26f, 32f, 38f };  // 防御(盾)
+
+    /// <summary>档位 → 该武器主属性目标值。<paramref name="main"/> 只认武器/盾的三种主属性。</summary>
+    public static float TierMainValue(int tier, AttrType main)
+    {
+        int t = Mathf.Clamp(tier, StaffTierWhite, StaffTierMax);
+        var table = main == AttrType.Defense ? TierDefValue : TierAtkValue;
+        return table[t];
+    }
+
+    /// <summary>
+    /// 把实例的<b>主属性</b>覆盖为档位目标值（找不到同类型条目就插到最前，不新增第二条）。
+    /// 为什么覆盖而不是乘倍率：掉落武器走 enemyAvg×章倍率，商店杖走模板固定区间，两条曲线天差地别；
+    /// 要让「每档在当期最强」只能直接给目标值。星级/稀有度随机不影响这条（确定性更好卖）。
+    /// </summary>
+    public static void OverrideMainAttr(EquipInstance inst, AttrType main, float value)
+    {
+        if (inst?.attrBonus == null || value <= 0f) return;
+        for (int i = 0; i < inst.attrBonus.Count; i++)
+        {
+            var b = inst.attrBonus[i];
+            if (b != null && b.attrType == main && !b.isPercent) { b.value = value; return; }
+        }
+        inst.attrBonus.Insert(0, new AttrBonusData { attrType = main, value = value, isPercent = false });
+        inst.baseAttrCount = Mathf.Max(inst.baseAttrCount, 1);
+    }
+
+    /// <summary>读取当前杖档位（0=未购买），异常值钳回 0..4。</summary>
+    public static int GetStaffTier()
+    {
+        var data = SaveSystem.Instance?.Data;
+        return data == null ? 0 : Mathf.Clamp(data.staffUpgradeTier, 0, StaffTierMax);
+    }
+
+    /// <summary>档位 → 装备品质；非法档位 LogError 后按白档处理（不静默）。</summary>
+    public static Rarity RarityForTier(int tier)
+    {
+        if (tier < StaffTierWhite || tier > StaffTierMax)
+        {
+            Debug.LogError($"[SpecialWeapons] 暮火之杖档位越界：{tier}");
+            return Rarity.Common;
+        }
+        return StaffTierRarity[tier];
+    }
+
+    /// <summary>升到 targetTier 所需里程点数；非法档位返回 0 并报错。</summary>
+    public static int CostForTier(int targetTier)
+    {
+        if (targetTier < StaffTierWhite || targetTier > StaffTierMax)
+        {
+            Debug.LogError($"[SpecialWeapons] 暮火之杖升阶目标档位越界：{targetTier}");
+            return 0;
+        }
+        return StaffTierCost[targetTier];
+    }
+
+    /// <summary>档位名（走 EquipUiText 唯一出口，不抄第二份中文）。</summary>
+    public static string TierName(int tier)
+    {
+        int t = Mathf.Clamp(tier, StaffTierWhite, StaffTierMax);
+        return EquipUiText.RarityName(RarityForTier(t));
+    }
+
+    /// <summary>指定档位的实例名（<see cref="WeaponAffixSystem.RarityPrefix"/> 唯一出口）。</summary>
+    public static string InstanceNameForTier(int tier)
+    {
+        int t = Mathf.Clamp(tier, StaffTierWhite, StaffTierMax);
+        return WeaponAffixSystem.RarityPrefix(RarityForTier(t)) + DisplayName;
+    }
+
     /// <summary>
     /// 2026-10-11 主人拍板：「以后都统一这种命名规则，不管是什么」——
     /// 剧情 / 特殊武器也一律 = 稀有度前缀 + 名字，暮火之杖不再例外。
-    /// 实例显示名走这里（<see cref="WeaponAffixSystem.RarityPrefix"/> 是全项目唯一出口），
-    /// 别再直接拿 <see cref="DisplayName"/>，否则背包里只有它一件没前缀、看着像低一档。
+    /// 2026-11-29 改：前缀按<b>当前档位</b>取（白/绿无前缀、蓝「稀有·」、橙「传奇·」），
+    /// 实例显示名走这里，别再直接拿 <see cref="DisplayName"/>，否则背包里只有它一件没前缀、看着像低一档。
     /// </summary>
-    public static string InstanceName => WeaponAffixSystem.RarityPrefix(Rarity.Rare) + DisplayName;
+    public static string InstanceName => InstanceNameForTier(Mathf.Max(StaffTierWhite, GetStaffTier()));
 
-    /// <summary>第一章全体怪物伤害倍率。</summary>
-    public const float Chapter1DamageMul = 1.4f;
+    /// <summary>第一章全体怪物伤害倍率。【2026-11-29 主人反馈】法师引导期一刀秒怪、缺成长感，
+    /// 暮火杖额外增伤撤掉（1.4→1.0）；只改法师侧，不动怪物配置（避免波及剑盾/游侠）。</summary>
+    public const float Chapter1DamageMul = 1.0f;
     /// <summary>第一章 Boss 额外倍率（叠乘）。</summary>
     public const float Chapter1BossExtraMul = 1.2f;
-    /// <summary>命中额外火伤。</summary>
-    public const float FlatFireOnHit = 8f;
+    /// <summary>命中额外火伤。【2026-11-29 同上反馈】撤掉（8→0）。</summary>
+    public const float FlatFireOnHit = 0f;
 
     static EquipTemplate _twilightTpl;
 
@@ -99,21 +196,35 @@ public static class SpecialWeapons
         return _twilightTpl;
     }
 
-    public static EquipInstance CreateTwilightStaff(int heroLevel = 1)
+    /// <summary>
+    /// 按档位生成暮火之杖实例。<paramref name="tier"/> 传 0 = 读存档当前档位（开局重发 / 角色页显示走这条），
+    /// 传 1~4 = 显式指定（升阶发货走这条）。
+    /// 【2026-11-29 改】必须用 overrideRarity 走 GenerateFromTemplate，属性系数（白1.0/绿1.08/蓝1.15/橙1.65）
+    /// 才会真的随档位涨；旧版只改 inst.rarity 不重算基础属性，那样升阶只有名字变、属性不动。
+    /// 【2026-11-29 二改】生成后再把主属性<b>覆盖</b>为档位目标值（TierMainValue）：
+    /// 模板固定区间 5/9/20/61 追不上掉落武器的章节成长曲线，不覆盖就做不到「每档当期最强」。
+    /// </summary>
+    public static EquipInstance CreateTwilightStaff(int heroLevel = 1, int tier = 0)
     {
+        int useTier = tier > 0 ? Mathf.Clamp(tier, StaffTierWhite, StaffTierMax)
+                               : Mathf.Max(StaffTierWhite, GetStaffTier());
+        var rarity = RarityForTier(useTier);
         var tpl = EnsureTwilightTemplate();
-        var inst = EquipInstance.GenerateFromTemplate(tpl, 0, Mathf.Max(1, heroLevel));
-        inst.rarity = Rarity.Rare;
-        inst.equipName = InstanceName;
+        var inst = EquipInstance.GenerateFromTemplate(tpl, 0, Mathf.Max(1, heroLevel),
+            overrideRarity: true, forcedRarity: rarity);
+        inst.rarity = rarity;
+        inst.equipName = InstanceNameForTier(useTier);
         inst.templateId = TwilightStaffId;
-        // 【2026-10-20 主人拍板】稀有版获得时从特性池随机附带 1 条（不要 4 条全带）；
-        // 玩家对随机结果不满意可删档重玩、重新领取再随机。数值口径与模板 baseAttr 一致：
-        // 乘 星级系数×稀有度系数（与 GenerateFromTemplate 内部同款公式）。
+        // 主属性按档位目标值覆盖（覆盖率口径见 TierMainValue 注释：压同期稀有、不碰传奇）
+        OverrideMainAttr(inst, AttrType.MagicAttack, TierMainValue(useTier, AttrType.MagicAttack));
+        // 【2026-10-20 主人拍板】获得时从特性池随机附带 1 条（不要 4 条全带）；
+        // 数值口径与模板 baseAttr 一致：乘 星级系数×稀有度系数（GenerateFromTemplate 同款公式），
+        // 因此升到更高档位时这条特性也会同步变强。
         var trait = CreateRandomTwilightTrait(inst);
         inst.attrBonus.Add(trait);
         LastGrantedTraitText = EquipUiText.Attr(trait.attrType) + " " + EquipUiText.Value(trait.attrType, trait.value, trait.isPercent);
         // requireLevel 随机区间是 英雄等级-3~+1，抽到 +1 会被装备等级校验挡下；
-        // 本杖所有发放路径（Lv2 领取 / 法师开局重发）都要求必穿，统一在此钳到生成等级。
+        // 本杖所有发放路径（购买 / 法师开局重发）都要求必穿，统一在此钳到生成等级。
         inst.requireLevel = Mathf.Min(inst.requireLevel, Mathf.Max(1, heroLevel));
         return inst;
     }
@@ -121,14 +232,18 @@ public static class SpecialWeapons
     /// <summary>最近一次生成稀有杖随机到的特性文案（弹窗展示用，形如「火焰伤害 9」）。</summary>
     public static string LastGrantedTraitText { get; private set; }
 
-    /// <summary>是否已获得稀有·暮火之杖（领取时写入；法师开局据此替换初始武器）。</summary>
+    /// <summary>
+    /// 是否已拥有暮火之杖（法师开局据此替换初始武器）。
+    /// 真源 = 档位 > 0；GrantKey 仅为旧档兼容（迁移在 SaveData.SyncRuntimeFromLists 里已把旧 Key 折成档位 3）。
+    /// </summary>
     public static bool HasTwilightStaffOwned()
     {
+        if (GetStaffTier() > 0) return true;
         var keys = SaveSystem.Instance?.Data?.logMileageGrantedKeys;
         return keys != null && keys.Contains(GrantKey);
     }
 
-    /// <summary>稀有·暮火之杖特性池：获得时随机附带其中 1 条（原兜底模板那 4 条移到这里随机发）。
+    /// <summary>暮火之杖特性池（各档位共用）：获得时随机附带其中 1 条（原兜底模板那 4 条移到这里随机发）。
     /// 【2026-10-20 主人拍板再平衡】魔攻 21→10（初始武器很快被掉落装替换，固定魔攻给高没意义）；
     /// 魔法强度 0.12→0.25（百分比乘区保值，魔攻越高越值钱）。</summary>
     static readonly AttrBonusData[] TwilightTraitPool =
@@ -152,55 +267,67 @@ public static class SpecialWeapons
         };
     }
 
-    /// <summary>教程结束 / 里程 Lv2：各路径可调，内部防重发。</summary>
-    public static bool TryGrantTwilightStaff(bool showToast = true)
+    /// <summary>
+    /// 里程商店「暮火之杖」升阶唯一出口（2026-11-29 主人拍板：同一把武器重复购买逐档升阶）。
+    /// 顺序：先发货（生成+穿上）→ 成功才扣点并写档位存档，失败不入账可重试。
+    /// 职业门禁用法师唯一真源 PlayerJobDefs.GetSelected()，与面板置灰共用同一判据。
+    /// </summary>
+    public static bool TryUpgradeStaff(out string msg, out int newTier)
     {
+        msg = null;
+        newTier = 0;
         var data = SaveSystem.Instance?.Data;
-        if (data == null) return false;
-        data.logMileageGrantedKeys ??= new HashSet<string>();
-        if (data.logMileageGrantedKeys.Contains(GrantKey)) return false;
+        if (data == null) { msg = "存档未就绪"; return false; }
+        if (PlayerJobDefs.GetSelected() != PlayerJobId.Mage) { msg = "只有法师可以兑换暮火之杖"; return false; }
 
-        if (BattleBagSystem.Instance == null)
-        {
-            Debug.LogWarning("[SpecialWeapons] 背包未就绪，暂缓发放暮火之杖");
-            return false;
-        }
+        int cur = GetStaffTier();
+        if (cur >= StaffTierMax) { msg = "暮火之杖已达最高品阶"; return false; }
+        int next = cur + 1;
+        int cost = CostForTier(next);
+        if (AdventureLogMileage.Points < cost) { msg = $"里程点数不足（需{cost}）"; return false; }
+        if (BattleBagSystem.Instance == null) { msg = "奖励发放失败，请稍后重试"; return false; }
 
         int lv = Hero.Instance != null ? Hero.Instance.level : 1;
-        var inst = CreateTwilightStaff(lv);   // requireLevel 已在 CreateTwilightStaff 内钳制，领取必能穿上
-        // 2026-09-15：装备不再进背包，直接穿上（换下来的自动分解）
+        var inst = CreateTwilightStaff(lv, next);
         if (!BattleBagSystem.Instance.TryEquipDirect(inst))
         {
-            // 2026-10-11：Toast 里的名字跟装备实际显示名保持一致（带「稀有·」前缀），
-            // 写死「暮火之杖」会出现「背包里叫稀有·暮火之杖、Toast 里叫暮火之杖」的错位。
-            if (showToast)
-                UIManager.Instance?.ShowToast($"无法装备「{inst.equipName}」");
+            msg = $"无法装备「{inst.equipName}」";
             return false;
         }
 
-        data.logMileageGrantedKeys.Add(GrantKey);
-        if (showToast)
-            UIManager.Instance?.ShowToast($"获得过渡武器「{inst.equipName}」：第一章森林怪伤害提升");
-
+        // 发货成功才扣点 + 记账（与旧 Lv2 领奖同一口径：失败可重试）
+        if (!AdventureLogMileage.TrySpendPoints(cost, save: false))
+        {
+            Debug.LogError($"[SpecialWeapons] 暮火之杖升阶发货成功但扣点失败（需{cost}）");
+            msg = "扣点失败，请稍后重试";
+            return false;
+        }
+        data.staffUpgradeTier = next;
+        data.logMileageGrantedKeys ??= new HashSet<string>();
+        data.logMileageGrantedKeys.Add(GrantKey);   // 兼容旧判定（开局重发等）
         SaveSystem.Instance.Save();
         RedDot.RefreshCommon();
+        newTier = next;
+        // 【修首购文案】cur=0 时 TierName 会把 0 钳成"普通"，旧写法会弹「暮火之杖从普通进化到普通」。
+        // 首次购买只报「获得 白名」，第二档起才报「从X进化到Y」。
+        msg = cur <= 0 ? $"获得{InstanceNameForTier(next)}"
+                       : $"{DisplayName}从{TierName(cur)}进化到{TierName(next)}";
+        UIManager.Instance?.ShowToast(msg);
         return true;
     }
 
-    /// <summary>
-    /// 【2026-10-20 主人拍板加补偿】修「里程 Lv2 已领但没拿到杖」的存量玩家。
-    /// 背景：旧版 ClaimLevel 先记账后发杖，发放失败被静默吞掉 → 存档里 Lv2 已标已领、
-    /// GrantKey 没写入，玩家永久拿不到杖。命中条件（Lv2 已领 且 无 GrantKey）就补发一次：
-    /// TryGrantTwilightStaff 成功才写 GrantKey → 天然幂等；失败不写任何标记，下次进镇自动重试。
-    /// 唯一入口 = TownSceneBootstrap.BootstrapRoutine（每次进主界面查一次）。
-    /// </summary>
-    public static void RepairMissingLv2Staff()
+    /// <summary>面板置灰 + 弹窗预览共用：当前能否再升一阶。</summary>
+    public static bool CanUpgradeStaff(out string reason)
     {
+        reason = null;
         var data = SaveSystem.Instance?.Data;
-        if (data == null) return;
-        if (data.claimedLogMileageLevels == null || !data.claimedLogMileageLevels.Contains(2)) return;
-        if (HasTwilightStaffOwned()) return;   // GrantKey 已写 = 杖已到手，无需补偿
-        TryGrantTwilightStaff(showToast: true);
+        if (data == null) { reason = "存档未就绪"; return false; }
+        if (PlayerJobDefs.GetSelected() != PlayerJobId.Mage) { reason = "只有法师可以兑换暮火之杖"; return false; }
+        int cur = GetStaffTier();
+        if (cur >= StaffTierMax) { reason = "已达最高品阶"; return false; }
+        int cost = CostForTier(cur + 1);
+        if (AdventureLogMileage.Points < cost) { reason = $"里程点数不足（需{cost}）"; return false; }
+        return true;
     }
 
     /// <summary>对目标的伤害倍率（仅主角装备暮火时）。</summary>

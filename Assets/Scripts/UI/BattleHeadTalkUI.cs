@@ -264,6 +264,14 @@ public class BattleHeadTalkUI : MonoBehaviour
             }
         }
 
+        // 【2026-11-29 主人「助阵第一句台词跑到佣兵头像面板上了 然后才是战场的助阵佣兵说的」】
+        // 本方法是可被外部 yield 的出口：助阵/救场传战斗单位 speaker，但开头「独占气泡」把上一句
+        // PlayLineAt（升级台词等）的 _uiAnchor 补了回来，RefreshFollowPosition 优先认 UI 锚点 →
+        // 第一句气泡跟到头像面板；播完 HideNow 清掉锚点，第二句才回到战场单位头上。
+        // 与 PlayLine 同口径：传了 speaker 就是战斗单位跟随，必须清掉残留 UI 锚点；
+        // CoPlayLineAt / PlayLineAt 传 null speaker 的 UI 锚点模式不受影响。
+        if (speaker != null) { _uiAnchor = null; _uiAnchorLiftExtra = 0f; }
+
         _skipTyping = false;
         _advance = false;
         _typingDone = false;

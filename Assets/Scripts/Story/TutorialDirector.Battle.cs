@@ -341,6 +341,9 @@ public partial class TutorialDirector
         }
         yield return EnsureTutorialStep(bm, 4, forcedTarget: Hero.Instance);
         bm.ClearMonsterForcedTargets();
+        // 【2026-11-29 主人拍板】塔克的全队盾前面普通波一直留住，到精英波才放行：
+        // 放行后靠原有自动 CD 链放出（对白解冻即放），不额外多放一发、不改 CD 数值。
+        merc?.SkillCaster?.ReleaseTeamShieldHold();
         // 【2026-10-16】「组队后佣兵会自动战斗」已提前到塔克入队后（本方法上方二抽头像步收尾处），
         // 这里不再重复 Show —— 原位置压在精英波预告之后，主人报「有点靠后了」。
 

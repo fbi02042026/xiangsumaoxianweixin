@@ -2301,7 +2301,9 @@ public partial class BattleManager
         {
             ResourceWallet.Add(ResourceWallet.ResourceType.Diamond,
                 StageClearRewardDirector.BossChestDiamond, save: false, notify: false);
-            GlobalToastUI.Show($"Boss 关 钻石 +{StageClearRewardDirector.BossChestDiamond}", true);
+            // 【2026-11-29 主人「结算界面显示了钻石就不要单独再加 toast 获得钻石」】
+            // 删掉原来的 GlobalToastUI.Show($"Boss 关 钻石 +N")：同一笔钻石已在结算奖励格显示，
+            // 再弹 toast 重复。入账与奖励格照旧，只去掉这条独立播报。
             // 【2026-11-24 主人拍板「Boss 钻石也按奖励发放」】跳过宝箱链也要进胜利奖励格
             RunStats?.AddActivityReward("钻石", StageClearRewardDirector.BossChestDiamond,
                 CommonIconSprites.Load("icon_diamond_blue"));
@@ -3205,6 +3207,8 @@ public partial class BattleManager
         // 换装弹窗是 DDOL 独立 Canvas，原地换关不自关；与 EndRunAndReturnToTown 同一出口收掉，
         // 并把这笔抽奖作废（CloseIfOpen 语义见 EquipReplaceConfirmUI）—— 绝不把旧局装备落进新一局。
         EquipReplaceConfirmUI.CloseIfOpen();
+        // 换人弹窗同为 DDOL 独立 Canvas：原地换关不自关，作废本次抽奖，别把旧局这次换人带进新一局。
+        MercReplaceConfirmUI.CloseIfOpen();
         BattleBagSystem.Instance?.ClearRunEquipment();
         MercenaryManager.Instance?.ClearAllMercs();
         MercHireSession.ClearHired();
@@ -3335,6 +3339,8 @@ public partial class BattleManager
         // 切场景不自关；收尾统一关掉它（Merc/Skill 两个获得弹窗另由抽奖面板入口关）。
         // 【2026-11-23】口径升级：本出口现在同时把这笔抽奖作废（不落装备/不折币），见 EquipReplaceConfirmUI.CloseIfOpen。
         EquipReplaceConfirmUI.CloseIfOpen();
+        // 换人弹窗同为 DDOL 独立 Canvas：回城不自关，作废本次抽奖，别把旧局这次换人带出战斗。
+        MercReplaceConfirmUI.CloseIfOpen();
         GameSceneManager.Instance?.ReturnToTown();
     }
 

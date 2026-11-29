@@ -296,6 +296,76 @@ public partial class BattleUI : MonoBehaviour
         draftCoinText.text = coins.ToString();
     }
 
+    // 击杀抽奖券增量的顶栏提示（2026-11-29 主人口径：怪身上飘「+N」像加血，改到顶栏资源条上弹）。
+    Text _draftGainText;
+    Coroutine _draftGainCo;
+
+    /// <summary>
+    /// 击杀获得的抽奖券在顶栏 DraftDisplay 上弹一个「+N」。
+    /// 只由击杀发奖点调用；启动金/通关补贴/抽中金币仍只走 UpdateDraftCoin 刷数字，不弹这个。
+    /// 字号/颜色/rect 全部现场读 DraftCoinText，主人改预制体后自动跟随。
+    /// </summary>
+    public void ShowDraftCoinGain(int amount)
+    {
+        if (amount <= 0 || draftCoinText == null || !draftCoinText.gameObject.activeInHierarchy) return;
+        var baseRt = (RectTransform)draftCoinText.transform;
+        if (_draftGainText == null)
+        {
+            var go = new GameObject("DraftCoinGain", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            go.transform.SetParent(baseRt.parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = baseRt.anchorMin;
+            rt.anchorMax = baseRt.anchorMax;
+            rt.pivot = baseRt.pivot;
+            rt.sizeDelta = baseRt.sizeDelta;
+            var t = go.GetComponent<Text>();
+            t.font = draftCoinText.font;
+            t.fontSize = draftCoinText.fontSize;
+            t.fontStyle = draftCoinText.fontStyle;
+            t.alignment = draftCoinText.alignment;
+            t.horizontalOverflow = draftCoinText.horizontalOverflow;
+            t.verticalOverflow = draftCoinText.verticalOverflow;
+            t.raycastTarget = false;
+            _draftGainText = t;
+        }
+        var gainRt = (RectTransform)_draftGainText.transform;
+        gainRt.anchoredPosition = baseRt.anchoredPosition + Vector2.down * 26f; // 只动纵向 y，不遮余额
+        gainRt.localScale = baseRt.localScale;
+        _draftGainText.text = $"+{amount}";
+        Color c = draftCoinText.color;
+        c.a = 1f;
+        _draftGainText.color = c;
+        _draftGainText.gameObject.SetActive(true);
+        if (_draftGainCo != null) StopCoroutine(_draftGainCo);
+        _draftGainCo = StartCoroutine(CoDraftCoinGain());
+    }
+
+    IEnumerator CoDraftCoinGain()
+    {
+        if (_draftGainText == null) { _draftGainCo = null; yield break; }
+        var rt = (RectTransform)_draftGainText.transform;
+        Vector2 from = rt.anchoredPosition;
+        Vector3 baseScale = rt.localScale;
+        Color c = _draftGainText.color;
+        const float dur = 0.6f;
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / dur);
+            float pulse = u < 0.25f
+                ? Mathf.Lerp(0.85f, 1.15f, u / 0.25f)
+                : Mathf.Lerp(1.15f, 1f, (u - 0.25f) / 0.75f);
+            rt.localScale = baseScale * pulse;
+            c.a = u < 0.4f ? 1f : 1f - (u - 0.4f) / 0.6f;
+            _draftGainText.color = c;
+            rt.anchoredPosition = from + Vector2.up * (10f * u);
+            yield return null;
+        }
+        _draftGainText.gameObject.SetActive(false);
+        _draftGainCo = null;
+    }
+
     /// <summary>
     /// 更新进度条：按关卡索引把 PlayerMarker 挂到对应 Node 下；Boss 通关后挂到 EndFlag
     /// </summary>

@@ -25,8 +25,9 @@ public static class AdventureLogMileage
     public static readonly LevelReward[] LevelRewards =
     {
         new LevelReward { Label = "见习记载", Gold = 0 },
-        // 【2026-11-14 主人报「购买暮火之杖还给金币，这个时候不要给金币」】Lv2 只发杖，不发金币。
-        new LevelReward { Label = "森林行者", Gold = 0, Diamond = 0 },   // 原 Diamond = 1
+        // 【2026-11-29 杖归商店购买升阶】原 Lv2 专属发杖已解绑（杖改由里程商店白→绿→蓝→橙逐档购买），
+        // Lv2 改发金币×50；保留 Label 不变，等级行/称号语义不动。
+        new LevelReward { Label = "森林行者", Gold = 50, Diamond = 0 },   // 原 Diamond = 1
         // 【2026-10-17 主人拍板】强化石暂无用途 → 原 Lv3 的附魔石×3 改成天赋石×3（1:1 换资源名，数量不动）
         new LevelReward { Label = "探索者", Gold = 100, TalentPoint = 3 },
         new LevelReward { Label = "裂隙行者", Gold = 200, Diamond = 0 },  // 原 Diamond = 3
@@ -87,12 +88,9 @@ public static class AdventureLogMileage
     public static bool CanClaimLevel(int level)
     {
         if (level < 2 || level > MaxLevel) return false;
-        // 【2026-11-22 主人拍板「不是该职业不能买其他职业的装备武器」「显示但置灰」】
-        // Lv2 唯一奖励 = 暮火之杖（法师主手武器，见上方 LevelRewards Lv2 只发杖），非法师一律不可领。
-        // 真源 = PlayerJobDefs.GetSelected()（选定职业唯一出口），不按职业名/数组下标猜。
-        // 其它等级是金币 / 天赋石 / 称号，无职业限制，不受影响。
-        // 这里同时是 UI 置灰（Phase3Panel FillShopRow 的 can）与领奖出口（ClaimLevel）的真源，一处改两处生效。
-        if (level == 2 && PlayerJobDefs.GetSelected() != PlayerJobId.Mage) return false;
+        // 【2026-11-29 杖归商店购买升阶】Lv2 已改为金币×50，不再有职业限制；
+        // 暮火之杖的职业门禁移到 SpecialWeapons.CanUpgradeStaff（商店购买出口），
+        // 避免「等级奖励」与「商店购买」两处发同一件武器互相打架。
         if (GetLevel() < level) return false;
         return !IsLevelClaimed(level);
     }
@@ -122,17 +120,8 @@ public static class AdventureLogMileage
         var data = SaveSystem.Instance?.Data;
         if (data == null) return false;
 
-        // 【2026-10-20 主人报玩家反馈「里程商店法杖领取不了、没有兑换成功提示」→ 修】
-        // 旧顺序：先把 Lv2 记为已领 → 再发杖 → 发放失败（背包未就绪 / 穿戴失败）被静默吞掉
-        //（TryGrantTwilightStaff 内 showToast:false 压掉了失败 Toast，背包未就绪只 LogWarning），
-        // 且 claimed 已写入并 Save → 玩家永久丢杖、界面无任何成功提示。
-        // 改为「先发货、后记账」：发放失败不入账、不保存，玩家可重试；失败必须可见（LogError + Toast）。
-        if (level == 2 && !SpecialWeapons.TryGrantTwilightStaff(showToast: false))
-        {
-            Debug.LogError("[Mileage] Lv2 暮火之杖发放失败（背包未就绪或穿戴失败），本次领取不入账，玩家可重试");
-            UIManager.Instance?.ShowToast("奖励发放失败，请稍后重试");
-            return false;
-        }
+        // 【2026-11-29 杖归商店购买升阶】原 Lv2 专属发杖整段删除（含「先发货后记账」补偿逻辑），
+        // 暮火之杖唯一出口改为 SpecialWeapons.TryUpgradeStaff；Lv2 现在只发金币，无装备发放失败路径。
 
         data.claimedLogMileageLevels ??= new HashSet<int>();
         if (!data.claimedLogMileageLevels.Add(level)) return false;
@@ -150,55 +139,14 @@ public static class AdventureLogMileage
             // 2026-10-31 称号系统：走唯一出口解锁 + 按稀有度自动切换战斗头顶展示（Lv6 是传说档，
             // 拿到就会顶掉之前的稀有称号）。
             // notify:true —— 里程领取本身没有「领到了什么」的汇总 Toast，静默发放玩家会完全不知道
-            // 自己拿到了称号（Lv2 那把杖有专属弹窗，Lv6 没有）。
+            // 自己拿到了称号（Lv6 是传说档，无专属弹窗）。
             TitleSystem.Unlock(reward.TitleId, notify: true);
         }
 
-        // 设计：里程 Lv2「森林行者」可领暮火之杖（与教程发放共用防重 key）。
-        // 领取即写入存档（防弹窗期间杀进程丢杖，杖已在上方发放成功），随后弹告知窗
-        // 「获得稀有·暮火之杖 + 将替换法师职业初始武器」，玩家点确认关闭；
-        // 法师开局替换见 PlayerJobDefs.ApplyForBattle（HasTwilightStaffOwned 判定）。
-        // 【2026-10-20 主人拍板「这个界面用通用弹窗，并且这个界面点确认无反应」】
-        // 旧实现在 UIManager.ShowTwilightStaffConfirm 里手搓（自建嵌套 Canvas 没补 GraphicRaycaster
-        // → EventSystem 射线收不到这个 Canvas 下的图形，点确认毫无反应；外观也是自己画的圆角块）。
-        // 已整段删除，改走全项目默认弹窗皮（EvacuateConfirmPopup 预制体）+ 单按钮告知模式。
-        if (level == 2 && notify)
+        // 【2026-11-29】杖不再走等级奖励，Lv2 专属告知窗整段删除（升阶购买弹窗在里程商店面板里）。
+        if (notify)
         {
-            string trait = string.IsNullOrEmpty(SpecialWeapons.LastGrantedTraitText)
-                ? "见装备详情"
-                : SpecialWeapons.LastGrantedTraitText;
-            // 【2026-10-21 主人拍板：这个弹窗重新排版】旧版正文 = 一整段左对齐长文案（25 号 / 行距 1.0），
-            // 武器名埋在第一行、和后面的说明挤成六行、底边几乎贴确认键。改成分层富文本：
-            // ① 武器名单独一行、放大 + 品质蓝（稀有度色唯一出口 RarityPalette，现算 hex，不手抄色值）；
-            // ② 随机特性独立一行；③ 空一行；④ 两行补充说明降为灰白，弱化。
-            // 弹窗皮本身的居中 / 行距 1.2 / 标题金色由 StaminaConfirmPopup.ApplyUnifiedTextStyle 统一设
-            // （2026-10-24 全弹窗统一排版，开窗直设、无需关窗还原）。
-            string rareHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Get(Rarity.Rare));
-            string noticeBody =
-                $"<size=30><color=#{rareHex}>「{SpecialWeapons.InstanceName}」</color></size>\n"
-                + $"<size=22>随机特性：{trait}</size>\n"
-                + "\n"
-                + "<size=21><color=#CFCFCF>实力大增，是时候深入裂隙大显身手了！\n"
-                + "此后法师每局开局自动装备它，原初始法杖不再出现。</color></size>";
-            StaminaConfirmPopup.ShowNotice(
-                "恭喜！获得法师限定初始武器",
-                noticeBody,
-                "确认",
-                () =>
-                {
-                    UIManager.Instance?.ShowToast($"法师初始武器已替换：{SpecialWeapons.InstanceName}");
-                    // 告知窗关掉后再弹通用「获得奖励」窗，两个模态不叠加（2026-11-12 主人拍板）
-                    // 【2026-11-14 主人报「而且没有图标」】改走商店购买出口带装备图标；
-                    // ShowClaimRewards 的 extras 是纯文字（icon 恒 null），格子只会是空框。
-                    var tpl = SpecialWeapons.EnsureTwilightTemplate();
-                    var icon = tpl != null ? tpl.icon : null;
-                    if (icon == null) Debug.LogError("[Mileage] 暮火之杖图标缺失（iconFileName=New_Weapon_03）");
-                    RewardPopupUI.ShowClaimGoods(icon, SpecialWeapons.InstanceName);
-                });
-        }
-        else if (notify)
-        {
-            // Lv3+：直接弹「获得奖励」窗；称号这类非资源奖励单列一格
+            // 直接弹「获得奖励」窗；称号这类非资源奖励单列一格
             RewardPopupUI.ShowClaimRewards(reward.Gold, 0, reward.TalentPoint, reward.Diamond,
                 string.IsNullOrEmpty(reward.TitleId) ? null : new string[] { reward.Label });
         }
@@ -222,8 +170,8 @@ public static class AdventureLogMileage
             gold += r.Gold;
             talent += r.TalentPoint;
             diamond += r.Diamond;
-            if (lv == 2) extras.Add(SpecialWeapons.InstanceName);
-            else if (!string.IsNullOrEmpty(r.TitleId)) extras.Add(r.Label);
+            // 2026-11-29 杖已解绑等级奖励，Lv2 只发金币，不再往 extras 塞武器名
+            if (!string.IsNullOrEmpty(r.TitleId)) extras.Add(r.Label);
         }
         if (n > 0) RewardPopupUI.ShowClaimRewards(gold, 0, talent, diamond, extras.ToArray());
         return n;
@@ -231,23 +179,28 @@ public static class AdventureLogMileage
 
     // =====================================================================
     // 武器里程奖励（2026-10-26 主人拍板：与法师暮火之杖同款「攒够累计点数领一次、
-    // 直接穿上」；门槛微微不一样：盾 100）。与等级奖励并行：不走 claimedLogMileageLevels，
+    // 直接穿上」；门槛微微不一样：盾 100 / 弓 120）。与等级奖励并行：不走 claimedLogMileageLevels，
     // 防重发走 logMileageGrantedKeys（同暮火之杖 GrantKey 口径）。
-    // 【2026-11-02 主人拍板】里程奖励的弓（special:rare_bow / 猎手长弓）整条移除，只保留盾；
-    // 盾只在剑盾职业生效（开局重发见 PlayerJobDefs.ApplyForBattle）。
+    // 【2026-11-29 主人拍板】弓（special:rare_bow / 猎手长弓）加回里程奖励；
+    // 各职业只能买自己的武器（显示但置灰，判据见 CanUpgradeMilestone）；
+    // 盾另在剑盾职业开局重发（PlayerJobDefs.ApplyForBattle）。
     // =====================================================================
 
     /// <summary>稀有·钢骨盾的防重发 key（领取写入 logMileageGrantedKeys；剑盾职业开局据此重发）。</summary>
     public const string ShieldGrantKey = "special:rare_shield";
+    /// <summary>稀有·猎手长弓的防重发 key（2026-11-29 加回；游侠专属）。</summary>
+    public const string BowGrantKey = "special:rare_bow";
 
     public struct WeaponMilestone
     {
         public string GrantKey;    // 防重发 key（logMileageGrantedKeys）
         public string TemplateId;  // Config/Equips 模板 id（复用现有掉落模板，发稀有版实例）
         public string Label;       // 列表显示名（不含稀有度前缀；前缀按稀有统一加）
-        public int NeedPoints;     // 领取门槛：累计获得点数（TotalEarned，消费不掉）
+        public int NeedPoints;     // 【2026-11-29 已停止消费】原首购门槛；现价格统一走 SpecialWeapons.CostForTier，此字段仅留档备查
         // 2026-10-26 主人拍板：占格子机制已移除，里程奖励属性再给高一点——
         // 在模板基础值之上固定叠一条加成（固定值不随星级/稀有度再乘，数值一眼可查；只影响里程发放，不掉落池）
+        // 【2026-11-29 已停止消费】主属性改为「档位目标值直接覆盖」(SpecialWeapons.TierMainValue)，
+        // 固定加成会与目标值双算，故发货处不再叠加；下方数据行保留原值仅作历史留档，不参与计算。
         public AttrType BonusAttr;
         public float BonusAttrValue;
     }
@@ -258,7 +211,10 @@ public static class AdventureLogMileage
         //（2026-10-26 主人拍板：+10 太高压到 5，减 50%）
         new WeaponMilestone { GrantKey = ShieldGrantKey, TemplateId = "equip_new_shield_01", Label = "钢骨盾", NeedPoints = 100,
             BonusAttr = AttrType.Defense, BonusAttrValue = 5f },
-        // 【2026-11-02 主人拍板】里程奖励的弓（special:rare_bow / equip_bow_1 / 猎手长弓）整条移除，只保留盾。
+        // 弓：模板攻击+12（稀有版 ≈ 14~15）+ 固定攻击 5 → 总攻击约 19~20
+        //【2026-11-29 主人拍板加回】沿用 11-02 移除前的原值，只恢复商品行；不动开局重发链。
+        new WeaponMilestone { GrantKey = BowGrantKey, TemplateId = "equip_bow_1", Label = "猎手长弓", NeedPoints = 120,
+            BonusAttr = AttrType.Attack, BonusAttrValue = 5f },
     };
 
     public static bool IsWeaponMilestoneClaimed(string grantKey)
@@ -267,31 +223,63 @@ public static class AdventureLogMileage
         return keys != null && keys.Contains(grantKey);
     }
 
-    /// <summary>是否已领稀有·钢骨盾（领取时写入；剑盾职业开局据此替换初始副手，同暮火之杖口径）。</summary>
+    /// <summary>是否已领钢骨盾（剑盾职业开局据此替换初始副手，同暮火之杖口径）。</summary>
     public static bool HasShieldMilestoneOwned()
     {
-        var keys = SaveSystem.Instance?.Data?.logMileageGrantedKeys;
-        return keys != null && keys.Contains(ShieldGrantKey);
+        return GetMilestoneTier(ShieldGrantKey) > 0 || IsWeaponMilestoneClaimed(ShieldGrantKey);
     }
 
-    public static bool CanClaimWeaponMilestone(WeaponMilestone m)
+    /// <summary>【2026-11-29 三把武器统一档位】按 GrantKey 读当前进化档位（0=未买）。</summary>
+    public static int GetMilestoneTier(string grantKey)
     {
-        if (string.IsNullOrEmpty(m.GrantKey) || IsWeaponMilestoneClaimed(m.GrantKey)) return false;
-        // 【2026-11-22 主人拍板「不是该职业不能买其他职业的装备武器」「显示但置灰」】
-        // 当前里程武器奖励只有钢骨盾（剑盾副手；弓奖励 2026-11-02 已移除），非剑盾职业不可领。
-        // 判据走 GrantKey 唯一标识，不按下标猜；与 CanClaimLevel 同口径，UI 置灰 + 出口校验共用。
-        if (m.GrantKey == ShieldGrantKey && PlayerJobDefs.GetSelected() != PlayerJobId.SwordShield) return false;
-        return TotalEarned >= m.NeedPoints;
+        var d = SaveSystem.Instance?.Data;
+        if (d == null) return 0;
+        int tier = grantKey == ShieldGrantKey ? d.shieldUpgradeTier
+                 : grantKey == BowGrantKey ? d.bowUpgradeTier
+                 : grantKey == SpecialWeapons.GrantKey ? d.staffUpgradeTier : 0;
+        return Mathf.Clamp(tier, 0, SpecialWeapons.StaffTierMax);
     }
+
+    /// <summary>按 GrantKey 写档位；真源只在 SaveData 对应字段，档位表三把武器共用。</summary>
+    public static void SetMilestoneTier(string grantKey, int tier)
+    {
+        var d = SaveSystem.Instance?.Data;
+        if (d == null) return;
+        if (grantKey == ShieldGrantKey) d.shieldUpgradeTier = tier;
+        else if (grantKey == BowGrantKey) d.bowUpgradeTier = tier;
+        else if (grantKey == SpecialWeapons.GrantKey) d.staffUpgradeTier = tier;
+        else Debug.LogError($"[Mileage] 未知里程装备 GrantKey：{grantKey}");
+    }
+
+    /// <summary>盾/弓能否再进化一档：职业门禁 + 点数 + 满阶；UI 置灰与发货出口共用。</summary>
+    public static bool CanUpgradeMilestone(WeaponMilestone m, out string reason)
+    {
+        reason = null;
+        if (SaveSystem.Instance?.Data == null) { reason = "存档未就绪"; return false; }
+        // 【2026-11-22 主人拍板「不是该职业不能买其他职业的装备武器」「显示但置灰」】
+        if (m.GrantKey == ShieldGrantKey && PlayerJobDefs.GetSelected() != PlayerJobId.SwordShield)
+        { reason = "只有剑盾可以兑换钢骨盾"; return false; }
+        // 【2026-11-29 弓加回】游侠专属，其余职业照旧显示置灰。
+        if (m.GrantKey == BowGrantKey && PlayerJobDefs.GetSelected() != PlayerJobId.Ranger)
+        { reason = "只有游侠可以兑换猎手长弓"; return false; }
+        int cur = GetMilestoneTier(m.GrantKey);
+        if (cur >= SpecialWeapons.StaffTierMax) { reason = "已达最高品阶"; return false; }
+        int cost = SpecialWeapons.CostForTier(cur + 1);
+        if (Points < cost) { reason = $"里程点数不足（需{cost}）"; return false; }
+        return true;
+    }
+
+    /// <summary>原一次性领取判据保留为「还能进化」的别名，避免面板出现第二份口径。</summary>
+    public static bool CanClaimWeaponMilestone(WeaponMilestone m) => CanUpgradeMilestone(m, out _);
 
     /// <summary>
-    /// 里程奖励稀有版实例的<b>唯一生成出口</b>（领取 / 剑盾职业开局重发共用，属性口径不分叉）：
-    /// 稀有版必须走 forcedRarity 生成 —— 模板底稀有度是 Uncommon，先生成后翻 rarity 的话
-    /// 属性仍按 Uncommon（×1.08）算、词条也按 Uncommon（0 条）滚，稀有名不符实；
-    /// forcedRarity=Rare：属性 ×1.15、按稀有滚 1 条武器词条（与掉落稀有装同一套生成链），
+    /// 里程奖励实例的<b>唯一生成出口</b>（进化发货 / 剑盾职业开局重发共用，属性口径不分叉）：
+    /// tier=0 读当前档位，1~4 显式指定（发货走这条）。
+    /// 【2026-11-29 三把武器统一进化】必须 forcedRarity 走 GenerateFromTemplate，
+    /// 属性系数与词条随档位重算（只改 inst.rarity 会「名字变、属性不变」）；
     /// 再叠加奖励固定加成条，requireLevel 钳到生成等级必能穿上。模板缺失返回 null（LogError 不兜底）。
     /// </summary>
-    public static EquipInstance CreateMilestoneInstance(WeaponMilestone m, int heroLevel)
+    public static EquipInstance CreateMilestoneInstance(WeaponMilestone m, int heroLevel, int tier = 0)
     {
         var tpl = ConfigManager.Instance != null ? ConfigManager.Instance.GetEquipTemplate(m.TemplateId) : null;
         if (tpl == null)
@@ -299,13 +287,19 @@ public static class AdventureLogMileage
             Debug.LogError($"[Mileage] 武器里程奖励模板缺失：{m.TemplateId}");
             return null;
         }
-        var inst = EquipInstance.GenerateFromTemplate(tpl, 0, Mathf.Max(1, heroLevel), overrideRarity: true, forcedRarity: Rarity.Rare);
-        inst.equipName = WeaponAffixSystem.RarityPrefix(Rarity.Rare) + tpl.equipName;
+        int useTier = tier > 0 ? Mathf.Clamp(tier, SpecialWeapons.StaffTierWhite, SpecialWeapons.StaffTierMax)
+                               : Mathf.Max(SpecialWeapons.StaffTierWhite, GetMilestoneTier(m.GrantKey));
+        var rarity = SpecialWeapons.RarityForTier(useTier);
+        // 主属性真源与杖同表（弓=攻击、盾=防御），覆盖生成结果而不是乘稀有度倍率：
+        // 模板固定值（盾防 7 / 弓攻 12）追不上掉落的章节成长曲线，不覆盖做不到「每档当期最强」。
+        var mainAttr = m.GrantKey == ShieldGrantKey ? AttrType.Defense : AttrType.Attack;
+        var inst = EquipInstance.GenerateFromTemplate(tpl, 0, Mathf.Max(1, heroLevel), overrideRarity: true, forcedRarity: rarity);
+        inst.equipName = WeaponAffixSystem.RarityPrefix(rarity) + tpl.equipName;
         inst.templateId = tpl.templateId;
+        // 主属性 = 档位目标值（已含固定加成口径，见下方不再单独叠 BonusAttr，避免双算）
+        SpecialWeapons.OverrideMainAttr(inst, mainAttr, SpecialWeapons.TierMainValue(useTier, mainAttr));
         // requireLevel 钳到生成等级，确保领取 / 开局必能穿上（同暮火之杖口径，防随机到 +1 穿不上）
         inst.requireLevel = Mathf.Min(inst.requireLevel, Mathf.Max(1, heroLevel));
-        // 固定加成条（2026-10-26 主人拍板：占格子移除后属性上调；叠加在模板基础值与随机词条之上）
-        inst.attrBonus.Add(new AttrBonusData { attrType = m.BonusAttr, value = m.BonusAttrValue, isPercent = false });
         return inst;
     }
 
@@ -327,50 +321,51 @@ public static class AdventureLogMileage
     }
 
     /// <summary>
-    /// 领武器里程奖励（先发货后记账，同 Lv2 暮火之杖修好的顺序：发放失败不入账、可重试）。
-    /// 发稀有版实例并直接穿上（换下的旧件自动分解）；grantedName 供 Toast 展示。
+    /// 盾/弓进化购买唯一出口（2026-11-29 主人拍板：与暮火之杖同款逐档进化）。
+    /// 顺序同杖：先生成+穿上 → 成功才扣里程钱包 → 最后写档位存档；失败不入账可重试。
+    /// 职业门禁 / 满阶 / 余额与面板置灰共用 CanUpgradeMilestone；成功 toast 也在本出口统一出。
     /// </summary>
-    public static bool ClaimWeaponMilestone(int index, out string grantedName)
+    public static bool TryUpgradeMilestone(int index, out string msg, out int newTier, out string grantedName)
     {
-        grantedName = null;
-        if (index < 0 || index >= WeaponMilestones.Length) return false;
+        msg = null; newTier = 0; grantedName = null;
+        if (index < 0 || index >= WeaponMilestones.Length) { msg = "兑换项不存在"; return false; }
         var m = WeaponMilestones[index];
-        if (!CanClaimWeaponMilestone(m)) return false;
+        if (!CanUpgradeMilestone(m, out string reason)) { msg = reason; return false; }
         var data = SaveSystem.Instance?.Data;
-        if (data == null) return false;
-        if (BattleBagSystem.Instance == null)
-        {
-            UIManager.Instance?.ShowToast("奖励发放失败，请稍后重试");
-            return false;
-        }
+        if (data == null) { msg = "存档未就绪"; return false; }
+        if (BattleBagSystem.Instance == null) { msg = "奖励发放失败，请稍后重试"; return false; }
 
+        int cur = GetMilestoneTier(m.GrantKey);
+        int next = cur + 1;
+        int cost = SpecialWeapons.CostForTier(next);
         int lv = Hero.Instance != null ? Hero.Instance.level : 1;
-        var inst = CreateMilestoneInstance(m, lv);
-        if (inst == null)
+        var inst = CreateMilestoneInstance(m, lv, next);
+        if (inst == null) { msg = "奖励发放失败，请稍后重试"; return false; }
+        if (!BattleBagSystem.Instance.TryEquipDirect(inst)) { msg = $"无法装备「{inst.equipName}」"; return false; }
+        if (!TrySpendPoints(cost, save: false))
         {
-            UIManager.Instance?.ShowToast("奖励发放失败，请稍后重试");
+            Debug.LogError($"[Mileage] {m.Label} 发货成功但扣点失败（需{cost}）");
+            msg = "扣点失败，请稍后重试";
             return false;
         }
 
-        if (!BattleBagSystem.Instance.TryEquipDirect(inst))
-        {
-            UIManager.Instance?.ShowToast($"无法装备「{inst.equipName}」");
-            return false;
-        }
-
+        SetMilestoneTier(m.GrantKey, next);
         data.logMileageGrantedKeys ??= new HashSet<string>();
         data.logMileageGrantedKeys.Add(m.GrantKey);
-        grantedName = inst.equipName;
-        // 【2026-11-12】装备领奖走「获得奖励」窗，名字上稀有度色 + 框体走唯一出口
-        var tpl = ConfigManager.Instance != null ? ConfigManager.Instance.GetEquipTemplate(m.TemplateId) : null;
-        RewardPopupUI.ShowClaimEquip(grantedName, tpl != null ? tpl.icon : null, Rarity.Rare);
         SaveSystem.Instance.Save();
         RedDot.RefreshCommon();
+        newTier = next;
+        grantedName = inst.equipName;
+        // 【修首购文案】cur=0 时 TierName 会把 0 钳成"普通"，旧写法会弹「钢骨盾从普通进化到普通」。
+        // 首次购买只报「获得 XX」，第二档起才报「从X进化到Y」。
+        msg = cur <= 0 ? $"获得{grantedName}"
+                       : $"{m.Label}从{SpecialWeapons.TierName(cur)}进化到{SpecialWeapons.TierName(next)}";
+        UIManager.Instance?.ShowToast(msg);
         return true;
     }
 
-    /// <summary>防重复发点。返回实际增加点数（0=已发过）。</summary>
-    public static int TryGrantOnce(string sourceKey, int points, bool save = true)
+    /// <summary>防重复发点。返回实际增加点数（0=已发过）。silent=true 时只入账不弹 toast（主线任务领奖窗统一展示）。</summary>
+    public static int TryGrantOnce(string sourceKey, int points, bool save = true, bool silent = false)
     {
         if (string.IsNullOrEmpty(sourceKey) || points <= 0) return 0;
         var data = SaveSystem.Instance?.Data;
@@ -386,7 +381,7 @@ public static class AdventureLogMileage
         // 【2026-11-14 主人拍板「战斗里不要弹这个」】战斗场景内只入账、不弹 toast ——
         // 引导战怪物出场（Monster.Init → MarkMonsterSeen）等战斗中来源全被这一处挡住；
         // 点数照发，回城也不补弹（主人只要求别在战斗里冒出来）。
-        if (!GameSceneGate.IsBattle)
+        if (!silent && !GameSceneGate.IsBattle)
             UIManager.Instance?.ShowToast($"里程点数 +{points}");
         if (save) SaveSystem.Instance.Save();
         RedDot.RefreshCommon();
@@ -481,8 +476,7 @@ public static class AdventureLogMileage
         if (r.Diamond > 0) parts.Add($"钻石×{r.Diamond}");
         if (r.TalentPoint > 0) parts.Add($"天赋石×{r.TalentPoint}");
         if (!string.IsNullOrEmpty(r.TitleId)) parts.Add("称号·传说记录者");
-        // 2026-10-11：奖励预览的名字跟实际发到手上的装备同名（带「稀有·」前缀）
-        if (level == 2) parts.Add(SpecialWeapons.InstanceName);
+        // 2026-11-29 杖已归商店购买，Lv2 只发金币，不再显示武器名
         if (parts.Count == 0) return r.Label;
         return r.Label + "：" + string.Join("，", parts);
     }

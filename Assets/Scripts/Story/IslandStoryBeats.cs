@@ -59,7 +59,7 @@ public static class IslandStoryBeats
             Narration = "草原上的草伏得整整齐齐，像被谁一寸寸压平的。",
             Note      = "「草伏的方向就是安全路线。倒着走。——独眼（这条免费，因为我也不知道为什么）」",
             YouLine   = "免费的消息最贵，上次免费那条差点把我留在岛上。",
-            AfterLine = "风又吹起来了。它等这一天，恐怕比我等转正还久。",
+            AfterLine = "风又吹起来了。这些草等这一天，恐怕比我等转正还久。",
         },
         new IslandText
         {

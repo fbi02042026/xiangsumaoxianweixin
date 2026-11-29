@@ -663,6 +663,21 @@ public class CodexInfoPopupUI : MonoBehaviour
             c.gameObject.SetActive(false);
             Destroy(c.gameObject);
         }
+        // 【2026-11-29 主人「金币x50都不知道什么意思」】任务弹窗奖励行加说明前缀，
+        // 与图标同一行，一眼看懂是「本任务奖励」；图鉴等其它弹窗不加，保持原样。
+        if (_taskLayout)
+        {
+            var title = CreateChipText(_rewardRow.transform, "RewardTitle", "任务奖励：",
+                RewardLabelSize - 4, RewardLabelColor);
+            title.alignment = TextAnchor.MiddleRight;
+            var rowHlg = _rewardRow.GetComponent<HorizontalLayoutGroup>();
+            if (rowHlg != null) rowHlg.spacing = 12f;   // 默认 36 是给多份奖励分栏用的，加前缀后收紧
+        }
+        else
+        {
+            var rowHlg = _rewardRow.GetComponent<HorizontalLayoutGroup>();
+            if (rowHlg != null) rowHlg.spacing = 36f;   // 非任务弹窗还原，DDOL 复用不串味
+        }
         for (int i = 0; i < chips.Length; i++)
         {
             var chip = chips[i];
@@ -905,7 +920,9 @@ public class CodexInfoPopupUI : MonoBehaviour
             _rewardRowRt.anchoredPosition = new Vector2(
                 _rewardRowRt.anchoredPosition.x, top - rowH - rewardGapAbove);
             var hlg = _rewardRow.GetComponent<HorizontalLayoutGroup>();
-            if (hlg != null) hlg.childAlignment = task ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter;
+            // 【2026-11-29 修「排版散」】原写 MiddleRight 与上面「统一左边界」注释相反，
+            // 图标飘到右侧脱离正文块；任务弹窗改回 MiddleLeft，与说明/进度共用左边界。
+            if (hlg != null) hlg.childAlignment = task ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
         }
         // 【2026-11-15 主人报「文字被奖励图标压住」】任务弹窗状态字不再与奖励行同一 y：
         // 有奖励图标时落在图标行底下方 TaskLoreBelowReward；无奖励图标时沿用原式，外观不变。

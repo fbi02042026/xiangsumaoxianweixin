@@ -58,7 +58,10 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     public int critFontSize = 58;
     public float critScale = 1.3f;
     const float EnemyTextMul = 0.9f;
-    const float GlobalSizeMul = 0.9f;
+    // 【2026-11-29 主人要求「战斗飘字再大点」】全套飘字的唯一统一缩放出口：
+    // GetStyle 里每一种文字（敌方普伤/我方普伤/暴击/治疗/闪避/金币）的 fontSize 与 scale 都乘这个常量，
+    // 改这一处 = 全部飘字等比放大，不需要逐个字段调。0.9 → 1.0（视觉约 +11%，像素字号同步变高不糊）。
+    const float GlobalSizeMul = 1.0f;
 
     [Header("前缀 / 后缀")]
     public string incomingPrefix = "-";
@@ -74,8 +77,13 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     public float healScale = 1.05f;
     public Color goldColor = new Color(1f, 0.85f, 0.29f, 1f);
 
-    [Header("动画 — 闪出 / 滑出 / 停 / 上飘")]
-    public float popDuration = 0.05f;
+    [Header("动画 — 弹出(小→冲大→回弹) / 滑出 / 停 / 上飘")]
+    // 【2026-11-29 主人要求「飘字从小瞬间变大带点震动，不要一开始大再变小」】
+    // 起始只有基准的 0.32 倍（先出现小字），前 25% 时间冲到过冲峰值，后 75% 阻尼回弹到基准。
+    // 0.05s 太短看不出回弹，放到 0.18s 仍是「瞬间」，但能看清那一下震动。
+    const float PopStartScaleMul = 0.32f;
+    const float PopPeakTime = 0.25f;
+    public float popDuration = 0.18f;
     public float popOvershootNormal = 1.42f;
     public float popOvershootCrit = 1.68f;
     public float popFlashStrength = 0.55f;
@@ -123,7 +131,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         public MotionPhase phase;
         public float phaseTime;
         public float baseScale;
-        public float popFromScale;
+        public float popPeakMul;   // 过冲峰值倍率（相对 baseScale），弹出后阻尼回弹到 1
         public float slideDistance;
         public float slideDir;
         public Vector3 origin;
@@ -331,7 +339,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         inst.baseScale = scale * worldTextScale * _nextTextScaleMul * MagnitudeScale(magnitude);
         _nextTextScaleMul = 1f;
         float popMul = IsCritDamage(kind) ? ResolvePopOvershootCrit() : ResolvePopOvershootNormal();
-        inst.popFromScale = inst.baseScale * popMul;
+        inst.popPeakMul = popMul;
         inst.kind = kind;
         inst.phase = MotionPhase.Pop;
         inst.phaseTime = 0f;
@@ -348,7 +356,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         inst.totalDuration = popDuration + slideDuration + holdDuration + riseDuration;
         inst.timer = inst.totalDuration;
 
-        inst.go.transform.localScale = Vector3.one * inst.popFromScale;
+        inst.go.transform.localScale = Vector3.one * (inst.baseScale * PopStartScaleMul);
         inst.textMesh.color = inst.flashColor;
 
         if (inst.meshRenderer != null)
@@ -541,6 +549,9 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
             DamageTextInstance inst = _active[i];
             inst.timer -= dt;
             inst.phaseTime += dt;
+            // 位移从生成起累计（Pop 阶段就开滑），不再第一帧停在单位身上等 popDuration。
+            // 与 Slide 共用这条时间轴，阶段切换时位置连续、不回跳。
+            float moveElapsed = inst.totalDuration - inst.timer;
 
             Vector3 pos = inst.anchor;
             float alpha = 1f;
@@ -551,9 +562,26 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
                 case MotionPhase.Pop:
                 {
                     float u = popDuration <= 0.0001f ? 1f : Mathf.Clamp01(inst.phaseTime / popDuration);
+                    // 前段：小字瞬间冲到过冲峰值；后段：阻尼回弹一次（大→略小→回正），形成「震动」而非「由大缩回」。
+                    if (u < PopPeakTime)
+                    {
+                        float t = u / PopPeakTime;
+                        float popEase = 1f - (1f - t) * (1f - t) * (1f - t);
+                        scale = Mathf.Lerp(inst.baseScale * PopStartScaleMul, inst.baseScale * inst.popPeakMul, popEase);
+                    }
+                    else
+                    {
+                        float t = (u - PopPeakTime) / (1f - PopPeakTime);
+                        float wobble = Mathf.Exp(-4f * t) * Mathf.Cos(t * Mathf.PI * 2f);
+                        scale = inst.baseScale * (1f + (inst.popPeakMul - 1f) * wobble);
+                    }
                     float ease = 1f - (1f - u) * (1f - u);
-                    scale = Mathf.Lerp(inst.popFromScale, inst.baseScale, ease);
                     inst.textMesh.color = Color.Lerp(inst.flashColor, inst.baseColor, ease);
+                    float su = slideDuration <= 0.0001f ? 1f : Mathf.Clamp01(moveElapsed / slideDuration);
+                    float slideEase = 1f - (1f - su) * (1f - su);
+                    pos = inst.slideDir == 0f
+                        ? inst.origin + Vector3.up * (inst.slideDistance * 0.35f * slideEase)
+                        : inst.origin + Vector3.right * (inst.slideDir * inst.slideDistance * slideEase);
                     if (inst.phaseTime >= popDuration)
                     {
                         inst.phase = MotionPhase.Slide;
@@ -563,7 +591,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
                 }
                 case MotionPhase.Slide:
                 {
-                    float u = slideDuration <= 0.0001f ? 1f : Mathf.Clamp01(inst.phaseTime / slideDuration);
+                    float u = slideDuration <= 0.0001f ? 1f : Mathf.Clamp01(moveElapsed / slideDuration);
                     float ease = 1f - (1f - u) * (1f - u);
                     if (inst.slideDir == 0f)
                         pos = inst.origin + Vector3.up * (inst.slideDistance * 0.35f * ease);

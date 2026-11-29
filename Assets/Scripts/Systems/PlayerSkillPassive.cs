@@ -54,9 +54,23 @@ public static class PlayerSkillPassive
                     if (IsUnitHpBelow(Hero.Instance, hpRatio)) return true;
                     var mercs = MercenaryManager.Instance != null
                         ? MercenaryManager.Instance.GetActiveMercs() : null;
-                    if (mercs == null) return false;
-                    for (int i = 0; i < mercs.Count; i++)
-                        if (IsUnitHpBelow(mercs[i], hpRatio)) return true;
+                    if (mercs != null)
+                    {
+                        for (int i = 0; i < mercs.Count; i++)
+                            if (IsUnitHpBelow(mercs[i], hpRatio)) return true;
+                    }
+                    // 【2026-11-29 主人反馈「玩家加血技能还是没有给宠物释放」】宠物是 Pet(Mercenary 子类)
+                    // 但不在 GetActiveMercs 里 —— 宠物单独掉血时这条闸过去都返回 false，加血技永不自动释放。
+                    // 11-28 补丁只补了结算/回血出口，漏了这道触发闸。这里按同口径补宠物血线检查，
+                    // 走 ForEachAlivePet 唯一出口（含营救狗），不改治疗目标选择（FindLowestHpAlly 已含宠物）。
+                    var bm = BattleManager.Instance;
+                    if (bm != null)
+                    {
+                        bool petBelow = false;
+                        float ratio = hpRatio;   // struct 内 lambda 不能捕获 this 实例字段（CS1673），先拷到局部
+                        bm.ForEachAlivePet(p => { if (IsUnitHpBelow(p, ratio)) petBelow = true; });
+                        if (petBelow) return true;
+                    }
                     return false;
                 }
                 case TriggerKind.NearbyMonstersAtLeast:

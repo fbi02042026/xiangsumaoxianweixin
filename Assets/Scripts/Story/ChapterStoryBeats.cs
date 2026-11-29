@@ -100,19 +100,13 @@ public static class ChapterStoryBeats
     {
         var beats = new List<StoryBeat>
         {
-            // 【2026-11-17 失踪时间线修正】艾丽娅三个月前带队进裂隙后失踪，不能在本章战前剧情里"本人在场"说话。
-            // 她的话统一改成主角回忆（Narration 无名牌无立绘）；触发时机/句数/顺序不变，第 7 章真人现身时立绘回归作回收。
-            // 【2026-11-17 二次·合理性】三枚铜板是全局最早的情感钩子：原句空降"你想起她曾说过——还记得吗"，
-            // 玩家此时还不认识艾丽娅、也不知这笔账。改成旁白直接讲清"她是谁/账从哪来/她去哪了"，
-            // 让第一次出现就立得住；真源统一为"她欠主角三枚铜板"（对齐 C01 线索、第7章重逢、Happy 结局），
-            // 去掉与设定打架的"三年前"。
-            StoryDirector.Narration("三枚铜板，是她出发前那晚借你的——买了两个面包，一个塞给你，笑着说回来就还。"),
-            StoryDirector.Narration("三个月了，她没回来，钱也没还。你是接她手、第八支小队的队长。"),
-            StoryDirector.Narration("这里是裂隙第一层的暮影森林。怪物是从缝里渗出来的——清完这波，把样本带回去交差。"),
-            // 【2026-11-01 主人拍板「不要回顾剧情这个模式，改成关卡里的」】c1_blade 两句并入战前
-            StoryDirector.Narration("你摸了摸腰间的裂隙之刃，刃口有一道旧缺口。"),
-            StoryDirector.Narration("公会档案写着：这把剑的前一任主人，三年前在森林层失踪。"),
-            StoryDirector.Solo("你", "她还没还那三枚铜板。账不清，我就当她还会回来。走吧。", StoryPortraits.Player),
+            // 【2026-11-29 主人「第七支/第八支没有前言很难懂，说清楚点」】仍是 3 拍，不回退铺垫：
+            // ①先讲清「支」=公会给下裂隙队伍的编号，再点名艾丽娅=第七支、三个月未归 + 欠铜板的人；
+            // ②第八支交到玩家手上 + 地点 + 任务来路（「学者托你收样本」接第2关引言与图鉴 S011）；
+            // ③玩家收尾（铜板钩子留着第7章重逢/Happy 回收）。
+            StoryDirector.Narration("公会给下裂隙的队伍按支编号。第七支是艾丽娅带的，三个月前进去就没回来——她还欠你三枚铜板。"),
+            StoryDirector.Narration("现在第八支交到你手上。裂隙第一层，暮影森林，公会学者托你顺路收点植物样本，怪是从缝里渗出来的。"),
+            StoryDirector.Solo("你", "三枚铜板，回来再算。走吧。", StoryPortraits.Player),
         };
         StoryDirector.Ensure().Play(beats, onDone);
     }
@@ -125,7 +119,7 @@ public static class ChapterStoryBeats
             // 挂图后自带地点揭示黑场（大字取 StoryBackgrounds.DisplayName）；战后 N 同 ID → 同景续话不重复黑场。
             StoryDirector.Narration("幽冥墓园：城外的旧墓园，三年前起埋着的东西开始往外爬。").Bg(StoryBackgrounds.GraveSeven),
             StoryDirector.Narration("你想起艾丽娅曾说过——『这片园里埋着以前的冒险者。公会对外说是地脉波动——你信吗？』"),
-            StoryDirector.Solo("你", "第八支小队之前的七支，全都进过裂缝。一块碑都没立回来。", StoryPortraits.Player),
+            StoryDirector.Solo("你", "第八支小队之前的七支，全都进过裂缝。一个都没回来。", StoryPortraits.Player),
             StoryDirector.Narration("她那时还说——『所以我们才要走到最里面，看看他们到底碰上了什么。』"),
         };
         StoryDirector.Ensure().Play(beats, onDone);
@@ -647,7 +641,9 @@ public static class ChapterStoryBeats
         {
             StoryDirector.Narration("装备科的库房比想象里深。最里面的柜子上了三把锁，锁上贴着同一张封条：内部流转，勿问。"),
             StoryDirector.Narration("柜子里没有钱，也没有装备——只有一摞码得整整齐齐的空纸箱。每个箱面写着一支队伍的编号。"),
-            StoryDirector.Solo("你", "第九支……领用单最后一行的编号，就是这些箱子。进裂隙前一天，这批箱子被人单独领走了。", StoryPortraits.Player),
+            // 【2026-11-29 修编号】领用单日期从十一年前排到三个月前，最后一行＝三个月前＝第七支
+            //（N2 七块碑最后一块＝三个月前＝艾丽娅那支）；全文无「第九支」设定，改回真源编号。
+            StoryDirector.Solo("你", "第七支……领用单最后一行的编号，就是这些箱子。进裂隙前一天，这批箱子被人单独领走了。", StoryPortraits.Player),
             StoryDirector.Narration("箱底压着一张字条，墨迹很新：「想知道答案，就去它们最后停下的地方。」"),
         };
         // 【2026-10-24 主人拍板「黑幕可以加地点或需要玩家知道的字幕」】本段没有背景图，黑幕字幕直接点名地点
@@ -730,7 +726,9 @@ public static class ChapterStoryBeats
     static void BuildTrue(List<StoryBeat> b)
     {
         b.Add(StoryDirector.Narration("沉座崩解的最后，你看到一个不属于这里的东西卡在碎裂的晶体里——一张叠了十一年的纸条。").Bg(StoryBackgrounds.EndTrue).Shake());
-        b.Add(StoryDirector.Solo("梅莉莎", "那是我塞的。第九支队伍的箱子。", StoryPortraits.Melissa));
+        // 【2026-11-29 修编号】上一拍是「叠了十一年的纸条」＝十一年前那支＝灰鸦小队
+        //（N2 第三块碑「M. 灰鸦小队 记录员」、C04 灰鸦墓志）；全文无「第九支」设定，按真源改。
+        b.Add(StoryDirector.Solo("梅莉莎", "那是我塞的。灰鸦小队的箱子。", StoryPortraits.Melissa));
         b.Add(StoryDirector.Narration("她从崩落的那头走过来，径直走到裂隙的中心，走得比你还稳。"));
         b.Add(StoryDirector.Solo("梅莉莎", "我装箱装了十一年。今天开始，我不用装了。", StoryPortraits.Melissa));
         b.Add(StoryDirector.Narration("——《像素冒险：裂隙之刃》 装了十一年箱子的人，今天空着手回家。"));
@@ -1160,12 +1158,12 @@ public static class ChapterStoryBeats
     public static string StageNameOf(int chapter, int sub0)
         => PickStageLine(StageNames, chapter, sub0, "关名");
 
-    /// <summary>每关开场标题：「N · 关名」，N = 章内关号 1..10。</summary>
+    /// <summary>每关开场标题：「N · 关名」，N = 全局连续关号（第2章首关=11；2026-11-29 主人拍板）。</summary>
     public static string StageIntroTitle(int chapter, int sub0)
     {
         string name = StageNameOf(chapter, sub0);
         if (name == null) return null;
-        return (sub0 + 1) + " · " + name;
+        return ActProgressionDefs.GlobalStageNumber(chapter, sub0) + " · " + name;
     }
 
     /// <summary>每关开场正文（两行，含 \n）。</summary>

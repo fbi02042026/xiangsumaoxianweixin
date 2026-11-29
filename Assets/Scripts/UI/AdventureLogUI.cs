@@ -67,6 +67,8 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
     Text _ongoingHeader;
     // 【2026-11-25 主人手加 biaotou/dianshu 节点】首页顶部常驻的当前收集里程；节点样式全由预制体定，代码只写文案。
     Text _mileageText;
+    // 【2026-11-29】dianshu 数字后的里程点数图标（运行时建，不改 prefab；挂在文字下按实际渲染宽度定位）
+    Image _mileageIcon;
     Transform _listContent;
     GameObject _claim;
     // 【2026-11-12 主人拍板】主线/支线行内「可领取」按钮不再代码画色块，
@@ -235,6 +237,8 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
         _mileageText = transform.Find("Root/Frame/biaotou/dianshu")?.GetComponent<Text>();
         if (_mileageText == null)
             Debug.LogError("[AdventureLogUI] 找不到 Root/Frame/biaotou/dianshu，顶部里程不显示");
+        else
+            EnsureMileageIcon();
         BindAchievementClaimButton();
         _activeCard = FindTransform("ActiveCard")?.gameObject;
         var frame = transform.Find("Root/Frame");
@@ -844,7 +848,10 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
         // 【2026-11-25】顶部 dianshu 节点：主人指定文案格式「里程点数XXX」。数值取里程钱包 Points
         //（与里程商店扣点、进账 toast 同一口径）；字号/颜色/几何全用预制体主人手摆值，代码不覆盖。
         if (_mileageText != null)
+        {
             _mileageText.text = "里程点数" + AdventureLogMileage.Points;
+            UpdateMileageIconPos();   // 数字位数变化后图标跟着数字走
+        }
 
         RebuildRows(rows);
 
@@ -862,6 +869,41 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
 
         // 成就领取按钮灰/亮随可领状态走（按钮只在成就页显示，其他页顺手刷新无害）
         UpdateClaimButtonState();
+    }
+
+    /// <summary>顶部 dianshu 数字后的里程点数图标：挂文字下按 preferredWidth 定位；不改 prefab。</summary>
+    void EnsureMileageIcon()
+    {
+        if (_mileageIcon != null) return;
+        var icon = CommonIconSprites.Mileage();
+        if (icon == null || _mileageText == null) return;
+        _mileageIcon = UiFactory.NewImage(_mileageText.transform, "MileagePointIcon", Color.white);
+        var rt = _mileageIcon.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);   // 文字 rect 中心，避开外层拉伸锚点
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(36f, 36f);   // 【2026-11-29 主人「很小」】原 20 → 36（可见内容小于贴图框，给足尺寸）
+        _mileageIcon.sprite = icon;
+        _mileageIcon.preserveAspect = true;
+        _mileageIcon.raycastTarget = false;
+        UpdateMileageIconPos();
+    }
+
+    /// <summary>【2026-11-29 主人反馈「图标被数字挡住」】按文字实际渲染宽度算，不写死偏移。</summary>
+    void UpdateMileageIconPos()
+    {
+        if (_mileageIcon == null || _mileageText == null) return;
+        // 【2026-11-29 真根因】旧算法 anchoredPosition.x = textW/2 + 6 + 10 的 10 是写死半宽（原 20 图标），
+        // 图标改大后左缘往回吃，且首帧 preferredWidth 未就绪时用 40 兜底 → 图标压在数字上。
+        // 修法：用 GetGenerationSettings 显式量整行文字宽（不读可能被富文本标签影响的 preferredWidth），
+        // 图标中心 = 文字右缘 + 6 呼吸 + 图标半宽；半宽从 rect 现读，尺寸改了自动跟随。
+        var settings = _mileageText.GetGenerationSettings(new Vector2(99999f, 99999f));
+        settings.horizontalOverflow = HorizontalWrapMode.Overflow;
+        settings.verticalOverflow = VerticalWrapMode.Overflow;
+        float ppu = _mileageText.pixelsPerUnit > 0.01f ? _mileageText.pixelsPerUnit : 1f;
+        float textW = _mileageText.cachedTextGeneratorForLayout.GetPreferredWidth(_mileageText.text, settings) / ppu;
+        if (textW <= 1f) return;   // 字体首帧未就绪：保持上次位置，不用错误兜底把图标塞进数字
+        float iconHalf = _mileageIcon.rectTransform.rect.width * 0.5f;
+        _mileageIcon.rectTransform.anchoredPosition = new Vector2(textW * 0.5f + 6f + iconHalf, 0f);
     }
 
     void FillMain(out string title, out string desc, out string objective, out string progress, List<LogRow> rows)
@@ -1453,7 +1495,8 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
                 if (def.chapter > MainQuestSystem.CurrentChapter()) lines.Add("先完成当前章节的任务");
                 var curView = MainQuestSystem.CurrentView();
                 if (curView == null || curView.def.id != questId) lines.Add("先完成前面的任务才能前往");
-                lore = string.Join("\n", lines);
+                // 【2026-11-29 主人「排版再优化」】进度与未开启提示之间空一行，两件事不再挤成一坨。
+                lore = string.Join("\n\n", lines);
             }
             // 【2026-11-12 主人拍板】任务详情补「前往」：只给当前该做的那一条显示，
             // 否则 BumpCount 只扫当前章（MainQuestSystem:432），点别章任务会播完对话却不推进。

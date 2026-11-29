@@ -53,6 +53,7 @@ public class AdventureLogPhase3Panel : MonoBehaviour
     GameObject _renwu;   // 预制体根下的装饰人物，跟着面板一起显隐（不接管就会常驻盖住日志标签）
     Text _title;
     Text _body;
+    Image _shopMileageIcon;   // 【2026-11-29】顶部点数后的里程图标（运行时挂 Body 下，不改 prefab）
     Mode _mode;
     readonly GameObject[] _rows = new GameObject[6];   // 预制体手工排版的 6 行（Row_0 兼行池化克隆模板）
     readonly List<GameObject> _rowPool = new List<GameObject>(); // 2026-10-21 行池化：行池（含克隆行），下标与各平行 List 对齐
@@ -652,27 +653,31 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 int earned = AdventureLogMileage.TotalEarned;   // 累计获得 = 等级进度（2026-10-20 主人拍板：消费不掉级）
                 int lv = AdventureLogMileage.GetLevel();
                 string titleName = AdventureLogMileage.LevelRewards[lv - 1].Label;
+                // 【2026-11-29 主人反馈「Lv1 放到等级那一行，见习跟上面左对齐」】
+                // Lv 从第三行挪到第二行行尾；第三行只留称号 + 进度，顶格即与上行左对齐。
                 string levelDetail = lv >= AdventureLogMileage.MaxLevel
-                    ? $"<color=#{gold}>Lv{lv}</color> {titleName} <color=#{gold}>{earned}点（满级）</color>"
-                    : $"<color=#{gold}>Lv{lv}</color> {titleName} <color=#{gold}>{earned}/{AdventureLogMileage.NextThreshold()}</color>";
+                    ? $"{titleName} <color=#{gold}>{earned}点（满级）</color>"
+                    : $"{titleName} <color=#{gold}>{earned}/{AdventureLogMileage.NextThreshold()}</color>";
                 // 【2026-11-13 主人拍板】点数恢复 11-12 的大金字（size=36 加粗亮金）：改版式后回正文字号
                 // 被主人报「颜色没变化」，显眼度优先。等级行字号仍跟预制体 24。
-                _body.text = $"日志里程点数：<size=36><b><color=#{gold}>{pts}</color></b></size>"
-                             + $"\n日志里程等级："
+                string pointsLine = $"日志里程点数：<size=36><b><color=#{gold}>{pts}</color></b></size>";
+                _body.text = pointsLine
+                             + $"\n日志里程等级：<color=#{gold}>Lv{lv}</color>"
                              + $"\n{levelDetail}";
+                EnsureShopMileageIcon(pts);   // 图标跟随数字（数字位数变了会重定位）
             }
 
-            // 2026-10-26 主人拍板：暮火之杖行保留，只去掉「Lv2里程奖励」那句字（先前理解岔了整行删掉，已恢复）；
-            // 加上盾/弓武器里程奖励；未领取的奖励 / 未兑完的商品在前，已领/兑完的沉底。
+            // 2026-11-29：三把里程武器统一逐档进化，满阶(4)才沉底；已买白/绿/蓝仍留在上面供继续进化。
             var normal = new List<ShopEntry>();
             var sunk = new List<ShopEntry>();
             var staff = new ShopEntry { IsStaff = true };
-            (AdventureLogMileage.IsLevelClaimed(2) ? sunk : normal).Add(staff);
+            (SpecialWeapons.GetStaffTier() >= SpecialWeapons.StaffTierMax ? sunk : normal).Add(staff);
             for (int m = 0; m < AdventureLogMileage.WeaponMilestones.Length; m++)
             {
                 var e = new ShopEntry { IsWeapon = true, WeaponIndex = m };
-                bool claimed = AdventureLogMileage.IsWeaponMilestoneClaimed(AdventureLogMileage.WeaponMilestones[m].GrantKey);
-                (claimed ? sunk : normal).Add(e);
+                var mile = AdventureLogMileage.WeaponMilestones[m];
+                bool maxed = AdventureLogMileage.GetMilestoneTier(mile.GrantKey) >= SpecialWeapons.StaffTierMax;
+                (maxed ? sunk : normal).Add(e);
             }
             for (int i = 0; i < AdventureLogMileageShop.Items.Length; i++)
             {
@@ -698,7 +703,7 @@ public class AdventureLogPhase3Panel : MonoBehaviour
         }
     }
 
-    /// <summary>商店条目：IsStaff=里程 Lv2 等级奖励（暮火之杖）、IsWeapon=武器里程奖励（盾/弓），否则为商店商品（ItemIndex）。</summary>
+    /// <summary>商店条目：IsStaff=里程商店暮火之杖（重复购买逐档升阶）、IsWeapon=武器里程奖励（盾/弓），否则为商店商品（ItemIndex）。</summary>
     struct ShopEntry
     {
         public bool IsStaff;
@@ -710,31 +715,22 @@ public class AdventureLogPhase3Panel : MonoBehaviour
     }
 
     /// <summary>
-    /// 点行图标 → 通用信息弹窗（CodexInfoPopupUI，与图鉴 / 任务详情同一套格式）。
-    /// 2026-11-07 主人「点击图标的时候弹出个信息框介绍一下东西内容 用通用的格式」。
-    /// 只做介绍、不触发兑换；兑换唯一出口仍是 ExchangeBtn。
-    /// 四类行（杖 / 武器里程奖励 / 每日礼物 / 普通商品）共用这一个出口，不各写一套。
+    /// 点行 icon：杖 / 盾 / 弓 → 购买 / 升阶通用确认弹窗（与行按钮同一出口）；
+    /// 每日礼物 / 普通商品 → 纯介绍信息框（没有升阶语义，维持 11-07 口径不变）。
     /// </summary>
     void OnClickRowIcon(int rowIdx)
     {
         if (rowIdx < 0 || rowIdx >= _rowEntries.Count) return;
         var e = _rowEntries[rowIdx];
+        // 【2026-11-29 主人反馈】截图里的「商品信息」介绍框不要了：三把里程武器点图标直接弹购买/升阶窗。
+        if (e.IsStaff || e.IsWeapon)
+        {
+            OpenMileageUpgradePopup(e.IsStaff, e.WeaponIndex);
+            return;
+        }
         string name, meta, desc;
 
-        if (e.IsStaff)
-        {
-            name = SpecialWeapons.InstanceName;
-            meta = "需 " + AdventureLogMileage.LevelThresholds[1] + " 点累计里程";
-            desc = "里程等级 Lv2 的稀有武器奖励。累计里程达到门槛后可领取，领取后直接替换当前武器。";
-        }
-        else if (e.IsWeapon)
-        {
-            var m = AdventureLogMileage.WeaponMilestones[e.WeaponIndex];
-            name = WeaponAffixSystem.RarityPrefix(Rarity.Rare) + m.Label;
-            meta = "需 " + m.NeedPoints + " 点累计里程";
-            desc = "累计里程达到门槛后可领取的稀有武器，领取后直接装备。";
-        }
-        else if (e.IsDailyGift)
+        if (e.IsDailyGift)
         {
             var gift = AdventureLogMileageShop.GetDailyLegendaryGift();
             name = gift != null ? gift.Name : "每日传奇礼物";
@@ -795,21 +791,25 @@ public class AdventureLogPhase3Panel : MonoBehaviour
 
         if (e.IsStaff)
         {
-            bool claimed = AdventureLogMileage.IsLevelClaimed(2);
-            // 【2026-11-14 主人「在里程商店买任何东西都要扣点，只扣里程点数」】杖行也扣可消费钱包：
-            // 标「需N点」即扣 N 点，钱包不足置灰点不了；累计点数（等级行）不动、消费不掉级。
-            bool can = AdventureLogMileage.CanClaimLevel(2)
-                       && AdventureLogMileage.Points >= AdventureLogMileage.LevelThresholds[1];
-            // 2026-10-26 主人拍板：杖行只留武器名（稀有蓝），「Lv2里程奖励」那句字去掉；
-            // 2026-11-01 主人拍板：消耗点数挪到左边条上，按钮只放「购买」
-            string staffHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Rare);
+            // 【2026-11-29 主人拍板】杖行改成「同一把武器重复购买逐档升阶」：白→绿→蓝→橙。
+            // 取消原 Lv2 一次性领取口径；档位真源 = SpecialWeapons.GetStaffTier()，
+            // 按钮可点判据与发货出口共用 SpecialWeapons.CanUpgradeStaff，不在面板另写一份。
+            int tier = SpecialWeapons.GetStaffTier();
+            int nextTier = tier + 1;
+            bool maxed = tier >= SpecialWeapons.StaffTierMax;
+            bool can = SpecialWeapons.CanUpgradeStaff(out _);
+            Rarity shownRarity = SpecialWeapons.RarityForTier(Mathf.Max(1, tier));
+            string rarityHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Get(shownRarity));
+            string priceHex = ColorUtility.ToHtmlStringRGB(PriceColorHex);
             if (_actionLabels[rowIdx] != null)
-                // 2026-11-01 配合 Label 收窄（prefab 宽 470→230）：分隔空格　→ 半角，防长行折行被裁
-                _actionLabels[rowIdx].text = $"<color=#{staffHex}>{SpecialWeapons.InstanceName}</color> <color=#{ColorUtility.ToHtmlStringRGB(PriceColorHex)}>需{AdventureLogMileage.LevelThresholds[1]}点</color>";
+                // 行内 Label 收窄（prefab 宽 230）：分隔空格用半角，防长行折行被裁
+                _actionLabels[rowIdx].text = maxed
+                    ? $"<color=#{rarityHex}>{SpecialWeapons.InstanceNameForTier(tier)}</color> <color=#{priceHex}>已满阶</color>"
+                    : $"<color=#{rarityHex}>{SpecialWeapons.InstanceNameForTier(Mathf.Max(1, tier))}</color> <color=#{priceHex}>需{SpecialWeapons.CostForTier(nextTier)}点</color>";
 
             if (_countTexts[rowIdx] != null)
             {
-                _countTexts[rowIdx].text = claimed ? "已领取" : "购买";
+                _countTexts[rowIdx].text = maxed ? "已满阶" : (tier > 0 ? "升阶" : "购买");
                 _countTexts[rowIdx].color = can ? _countBaseColors[rowIdx] : DisabledColor;
             }
 
@@ -825,47 +825,34 @@ public class AdventureLogPhase3Panel : MonoBehaviour
             {
                 SetExchangeState(rowIdx, can);
                 _exchangeBtns[rowIdx].onClick.RemoveAllListeners();
-                _exchangeBtns[rowIdx].onClick.AddListener(() =>
-                {
-                    // ClaimLevel 内部：先发杖 → 发放成功才记账入存档；发放失败内部已 Toast 并可重试，
-                    // 这里只在「真的不可领」时补「暂不可领取」，避免失败场景双重弹字
-                    if (!AdventureLogMileage.ClaimLevel(2))
-                    {
-                        if (!AdventureLogMileage.CanClaimLevel(2))
-                            UIManager.Instance?.ShowToast("暂不可领取");
-                        return;
-                    }
-                    // 发货成功后才扣点（先发货后记账口径）；can 已保证钱包够，扣失败只报错不吞。
-                    // save:true 立即落盘 —— ClaimLevel 内部的 Save 在扣点之前，不补这次会丢扣点。
-                    if (!AdventureLogMileage.TrySpendPoints(AdventureLogMileage.LevelThresholds[1], save: true))
-                        Debug.LogError("[Phase3Panel] 里程商店杖行扣点失败（发货已成功）");
-                    // 2026-11-12：统一由 ClaimLevel 弹「获得奖励」窗，不再 Toast
-                    RefreshPanel();
-                    _host?.RefreshAfterPhase3();
-                });
+                _exchangeBtns[rowIdx].onClick.AddListener(() => OpenMileageUpgradePopup(true, 0));
             }
             return;
         }
 
         if (e.IsWeapon)
         {
-            // 2026-10-26 主人拍板：盾/弓武器里程奖励。与法师同款机制：攒够累计点数领一次、直接穿上；
-            // 门槛微微不一样（盾 100 / 弓 120）；名字带稀有前缀（2026-10-26 主人点名），不再挂「里程奖励」价签
+            // 2026-11-29 主人拍板：盾/弓与法杖同款逐档进化；门槛盾100/弓120 只作首购锚点，
+            // 后续每档价格走三把武器共用表。累计里程决定等级，扣的是可消费钱包。
             var m = AdventureLogMileage.WeaponMilestones[e.WeaponIndex];
-            bool claimed = AdventureLogMileage.IsWeaponMilestoneClaimed(m.GrantKey);
-            // 同杖行口径（2026-11-14）：武器里程奖励也扣可消费钱包，累计点数不动。
-            bool can = AdventureLogMileage.CanClaimWeaponMilestone(m)
-                       && AdventureLogMileage.Points >= m.NeedPoints;
+            int tier = AdventureLogMileage.GetMilestoneTier(m.GrantKey);
+            int nextTier = tier + 1;
+            bool maxed = tier >= SpecialWeapons.StaffTierMax;
+            bool can = AdventureLogMileage.CanUpgradeMilestone(m, out _);
 
-            // 2026-11-01 主人拍板：消耗点数挪到左边条上，按钮只放「购买」
-            string rareHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Rare);
+            Rarity shownRarity = SpecialWeapons.RarityForTier(Mathf.Max(SpecialWeapons.StaffTierWhite, tier));
+            string shownHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Get(shownRarity));
+            string priceHex = ColorUtility.ToHtmlStringRGB(PriceColorHex);
+            string shownName = WeaponAffixSystem.RarityPrefix(shownRarity) + m.Label;
             if (_actionLabels[rowIdx] != null)
-                // 2026-11-01 配合 Label 收窄（prefab 宽 470→230）：分隔空格　→ 半角
-                _actionLabels[rowIdx].text = $"<color=#{rareHex}>{WeaponAffixSystem.RarityPrefix(Rarity.Rare)}{m.Label}</color> <color=#{ColorUtility.ToHtmlStringRGB(PriceColorHex)}>需{m.NeedPoints}点</color>";
+                // 行内 Label 收窄（prefab 宽 230）：分隔空格用半角，防长行折行被裁
+                _actionLabels[rowIdx].text = maxed
+                    ? $"<color=#{shownHex}>{shownName}</color> <color=#{priceHex}>已满阶</color>"
+                    : $"<color=#{shownHex}>{shownName}</color> <color=#{priceHex}>需{SpecialWeapons.CostForTier(nextTier)}点</color>";
 
             if (_countTexts[rowIdx] != null)
             {
-                _countTexts[rowIdx].text = claimed ? "已领取" : "购买";
+                _countTexts[rowIdx].text = maxed ? "已满阶" : (tier > 0 ? "升阶" : "购买");
                 _countTexts[rowIdx].color = can ? _countBaseColors[rowIdx] : DisabledColor;
             }
 
@@ -882,23 +869,7 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 SetExchangeState(rowIdx, can);
                 _exchangeBtns[rowIdx].onClick.RemoveAllListeners();
                 int weaponIdx = e.WeaponIndex;
-                _exchangeBtns[rowIdx].onClick.AddListener(() =>
-                {
-                    // ClaimWeaponMilestone 内部：先发货（直接穿上）→ 成功才记账入存档；
-                    // 发放失败内部已 Toast 并可重试，这里只在「真的不可领」时补「暂不可领取」
-                    if (!AdventureLogMileage.ClaimWeaponMilestone(weaponIdx, out _))
-                    {
-                        if (!AdventureLogMileage.CanClaimWeaponMilestone(AdventureLogMileage.WeaponMilestones[weaponIdx]))
-                            UIManager.Instance?.ShowToast("暂不可领取");
-                        return;
-                    }
-                    // 同杖行口径：发货成功后按行上「需N点」扣可消费钱包并立即落盘。
-                    if (!AdventureLogMileage.TrySpendPoints(AdventureLogMileage.WeaponMilestones[weaponIdx].NeedPoints, save: true))
-                        Debug.LogError("[Phase3Panel] 里程商店武器里程奖励扣点失败（发货已成功）");
-                    // 2026-11-12：统一由 ClaimWeaponMilestone 弹「获得奖励」窗，不再 Toast
-                    RefreshPanel();
-                    _host?.RefreshAfterPhase3();
-                });
+                _exchangeBtns[rowIdx].onClick.AddListener(() => OpenMileageUpgradePopup(false, weaponIdx));
             }
             return;
         }
@@ -989,6 +960,172 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 _host?.RefreshAfterPhase3();   // 补上宿主刷新：里程点数 / 红点跟着变
             });
         }
+    }
+
+    /// <summary>
+    /// 【2026-11-29 主人反馈「里程商店的数后面加里程点数图标」】运行时在 Body 下挂图标，
+    /// 按第一行数字末尾定位；不改 prefab。数字位数变化会随每次刷新重定位。
+    /// </summary>
+    void EnsureShopMileageIcon(int points)
+    {
+        var sp = CommonIconSprites.Mileage();
+        if (sp == null || _body == null) return;
+        if (_shopMileageIcon == null)
+        {
+            _shopMileageIcon = UiFactory.NewImage(_body.transform, "ShopMileagePointIcon", Color.white);
+            var rt = _shopMileageIcon.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);   // Body 中心，与 MiddleLeft 正文同一坐标系
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(40f, 40f);   // 【2026-11-29 主人反馈「图标大点」】原 28
+            _shopMileageIcon.preserveAspect = true;
+            _shopMileageIcon.raycastTarget = false;
+        }
+        _shopMileageIcon.sprite = sp;
+        _shopMileageIcon.gameObject.SetActive(true);
+
+        // 【2026-11-29 主人反馈「图标被数字挡住，应在数字右边」】真根因：上一版量含 <size=36> 富文本的
+        // 整行 preferredWidth，TextGenerator 对富文本标签的宽度口径偏小 → 图标落回数字里。
+        // 修法：拆两段按各自字号量——前缀「日志里程点数：」用正文 24，数字用 size=36，相加即数字右缘。
+        // 不读 TextGenerator 字符表（本引擎无 chars 属性）；只量宽，不写死任何坐标。
+        var settings = _body.GetGenerationSettings(new Vector2(99999f, 99999f));
+        settings.horizontalOverflow = HorizontalWrapMode.Overflow;
+        settings.verticalOverflow = VerticalWrapMode.Overflow;
+        var gen = _body.cachedTextGeneratorForLayout;
+        float ppu = _body.pixelsPerUnit > 0.01f ? _body.pixelsPerUnit : 1f;
+        // 【2026-11-29 主人「图标太靠上」】总量三行文本高（在改 fontSize 前量，保留正文 24 基准），
+        // 用于算第一行中心 Y；原代码把「第一行行高」当成「第一行中心」，图标被顶到面板顶。
+        float bodyTextH = gen.GetPreferredHeight(_body.text, settings) / ppu;
+        float prefixW = gen.GetPreferredWidth("日志里程点数：", settings) / ppu;
+        settings.fontSize = 36;   // 与 pointsLine 的 <size=36> 同字号
+        float numW = gen.GetPreferredWidth(points.ToString(), settings) / ppu;
+        float lineW = prefixW + numW;
+        if (lineW <= 0f) lineW = _body.rectTransform.rect.width * 0.77f;   // 字体首帧未就绪兜底
+        // 【2026-11-29 主人「图标太靠上」】Body 是 MiddleLeft（垂直居中）：
+        // 三行整体居中于 rect，第一行中心 = 总高/2 - 第一行行高/2（不是行高本身）。
+        // 原写 firstLineH=36*lineSpacing=54 当 Y → 图标顶到第一行的上沿之上，看着「太靠上」。
+        float firstLineH = 36f * Mathf.Max(1f, _body.lineSpacing);
+        float firstLineCenterY = bodyTextH > firstLineH
+            ? (bodyTextH - firstLineH) * 0.5f : firstLineH * 0.5f;
+        float x = lineW - _body.rectTransform.rect.width * 0.5f + 20f + 6f;   // 图标半宽 20 + 6 呼吸
+        _shopMileageIcon.rectTransform.anchoredPosition = new Vector2(x, firstLineCenterY);
+    }
+
+    /// <summary>
+    /// 里程商店三把武器（杖/盾/弓）共用的进化确认弹窗（2026-11-29 主人拍板）。
+    /// 内容四块：下一档名字 / 属性 / 「可升阶」 / 花费，按钮首次「购买」、之后「升阶」。
+    /// 成功不关窗：图标播一次佣兵升级同款粒子 + 属性原地刷新为下一档，玩家可继续连点；
+    /// toast 由发货出口统一弹，满阶或点数不足才关窗。
+    /// </summary>
+    void OpenMileageUpgradePopup(bool isStaff, int weaponIdx)
+    {
+        var mile = isStaff ? default(AdventureLogMileage.WeaponMilestone) : AdventureLogMileage.WeaponMilestones[weaponIdx];
+        string grantKey = isStaff ? SpecialWeapons.GrantKey : mile.GrantKey;
+        int cur = isStaff ? SpecialWeapons.GetStaffTier() : AdventureLogMileage.GetMilestoneTier(grantKey);
+        bool can = isStaff ? SpecialWeapons.CanUpgradeStaff(out _)
+                           : AdventureLogMileage.CanUpgradeMilestone(mile, out _);
+        if (!can)
+        {
+            UIManager.Instance?.ShowToast(cur >= SpecialWeapons.StaffTierMax ? "已达最高品阶" : "暂不可进化");
+            return;
+        }
+
+        int next = cur + 1;
+        int cost = SpecialWeapons.CostForTier(next);
+        Rarity nextRarity = SpecialWeapons.RarityForTier(next);
+        // 【2026-11-29 主人反馈「重要字变色、排版别都混在一起」】属性行与花费数字走亮金，
+        // 三块信息之间插空行分组（Body 字号 25、行距 1.2 → 4 行），不压到上移后的按钮区。
+        // 【2026-11-29 主人反馈「标题已写兑换暮火之杖，图标下面别再写名字」】武器名整行删掉。
+        // 富文本预制体已开 m_RichText: 1。
+        string goldHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Gold);
+        string priceHex = ColorUtility.ToHtmlStringRGB(PriceColorHex);
+        // 【2026-11-29 主人反馈「文案有点少 / 把 50 点数放到购买按钮上面」】
+        // 正文只留属性（主属性 + 模板副属性 + 下一阶变化）与「兑换后自动装备」；价格行改走 ShowChoice 的
+        // priceLabel/priceIcon，挂按钮上方。值与发货实例同源（TierMainValue / 模板 baseAttr），不写死。
+        string body = $"<color=#{goldHex}>{UpgradeAttrLine(isStaff, weaponIdx, cur, next)}</color>";
+
+        // 【2026-11-29 主人拍板】里程商店三把武器的弹窗底框换成像素幻想宠物头像框（九宫格切片现成）。
+        var frameSp = Resources.Load<Sprite>("UI/Pet/像素幻想宠物头像框");
+        if (frameSp == null) Debug.LogError("[Phase3Panel] 里程商店弹窗底框缺图 UI/Pet/像素幻想宠物头像框");
+        StaminaConfirmPopup.ShowChoice(
+            isStaff ? "兑换暮火之杖" : "兑换里程武器",
+            body,
+            cur <= 0 ? "购买" : "升阶",
+            "取消",
+            () =>
+            {
+                bool ok;
+                string msg;
+                int newTier;
+                if (isStaff) ok = SpecialWeapons.TryUpgradeStaff(out msg, out newTier);
+                else ok = AdventureLogMileage.TryUpgradeMilestone(weaponIdx, out msg, out newTier, out _);
+                if (!ok) { UIManager.Instance?.ShowToast(msg ?? "进化失败，请稍后重试"); return; }
+
+                // 成功 toast 已在发货出口统一弹；粒子挂在弹窗图标节点上才有弹窗层级。
+                var iconRoot = StaminaConfirmPopup.NoticeIconRoot;
+                if (iconRoot != null) StartCoroutine(MileageUpgradeFx.PlayOnce(iconRoot));
+                RefreshPanel(false);
+                _host?.RefreshAfterPhase3();
+
+                bool canNext = isStaff ? SpecialWeapons.CanUpgradeStaff(out _)
+                                       : AdventureLogMileage.CanUpgradeMilestone(mile, out _);
+                // 还能继续进化就原地刷新弹窗下一档；满阶 / 点数不足才收窗。
+                if (newTier < SpecialWeapons.StaffTierMax && canNext)
+                    OpenMileageUpgradePopup(isStaff, weaponIdx);
+                else
+                    StaminaConfirmPopup.Close();
+            },
+            null, null, keepOpenOnOk: true, icon: NextTierIcon(isStaff, weaponIdx), panelSprite: frameSp,
+            // 【2026-11-29 主人「图标和下面正文往下移一行」】图标与正文同一参数整体下移：
+            // 30 → 60（正文行高 25×1.2=30，正好一行）；bodyShift 只管正文额外微调，保持 12 不动。
+            minPanelHeight: 560f, panelPpu: 0.41f, bodyExtraShift: 60f,
+            iconFrame: EquipRarityFrame.SpriteOf(nextRarity), buttonLift: 40f, buttonCenter: 0.30f,
+            titleDrop: 50f, priceIcon: CommonIconSprites.Mileage(), bodyShift: 12f,
+            priceLabel: $"需 <color=#{priceHex}><b>{cost}</b></color>",
+            titleColor: RarityPalette.Get(nextRarity));
+    }
+
+    /// <summary>弹窗图标：同一把武器各档位共用模板图标，走模板真源，不手写路径。</summary>
+    Sprite NextTierIcon(bool isStaff, int weaponIdx)
+    {
+        var tpl = isStaff ? SpecialWeapons.EnsureTwilightTemplate()
+                          : ConfigManager.Instance?.GetEquipTemplate(AdventureLogMileage.WeaponMilestones[weaponIdx].TemplateId);
+        return tpl != null ? tpl.icon : null;
+    }
+
+    /// <summary>
+    /// 弹窗属性行：直接读档位目标值（<see cref="SpecialWeapons.TierMainValue"/>），
+    /// 与发货实例同一真源 —— 不能再用「模板值×稀有度系数」，那样弹窗显示 5→9、实际发 36→46，玩家一眼看出对不上。
+    /// 只展示确定性主属性，不展开随机词条。
+    /// </summary>
+    string UpgradeAttrLine(bool isStaff, int weaponIdx, int cur, int next)
+    {
+        var tpl = isStaff ? SpecialWeapons.EnsureTwilightTemplate()
+                          : ConfigManager.Instance?.GetEquipTemplate(AdventureLogMileage.WeaponMilestones[weaponIdx].TemplateId);
+        if (tpl == null) return "属性随品阶提升";
+        AttrType main = isStaff ? AttrType.MagicAttack
+                      : (weaponIdx == 0 ? AttrType.Defense : AttrType.Attack);
+        float newVal = SpecialWeapons.TierMainValue(next, main);
+        // 【2026-11-29 主人「第一次购买只显示当前的攻击和属性；已经进阶时显示对比的属性」】
+        // 首购 cur=0（还没武器）：只写新武器当前档属性，不写 0 → 36 这种凭空对比；
+        // 已拥有后再升阶才写「当前档 → 下一档」的真实对比。
+        // 副属性从模板 baseAttr 真源逐条列（暮火之杖 asset 有攻速 5%；盾/弓只有主属性一条，自动不显示）。
+        float oldVal = cur <= 0 ? 0f : SpecialWeapons.TierMainValue(cur, main);
+        // 【2026-11-29 主人选方案 B「文案太简单」】属性行加语义标签：「当前」指本档位数值，
+        // 副属性用 + 表增益；末行「兑换后自动装备」与发货出口一致（两处发货都 TryEquipDirect）。
+        string line = cur <= 0
+            ? $"当前{EquipUiText.Attr(main)} {newVal:0}"
+            : $"当前{EquipUiText.Attr(main)} {oldVal:0} → {newVal:0}";
+        if (tpl.baseAttr != null)
+        {
+            foreach (var b in tpl.baseAttr)
+            {
+                if (b == null || b.attrType == main) continue;   // 主属性已按档位真源显示，不重复
+                string extra = $"{EquipUiText.Attr(b.attrType)} +{EquipUiText.Value(b.attrType, b.value, b.isPercent)}";
+                // 【2026-11-29 主人「正文都挤到一起」】副属性前插空行分组，与主属性行拉开。
+                if (!line.Contains(extra)) line += "\n\n" + extra;
+            }
+        }
+        return line + "\n兑换后自动装备";
     }
 
     /// <summary>

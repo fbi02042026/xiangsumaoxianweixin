@@ -34,6 +34,28 @@ public static class StaminaConfirmPopup
     static Action _onCancel;
     /// <summary>【2026-11-15】点暗底放弃时的可选回调（仅裂隙进本确认用，默认 null = 老语义只关窗）。</summary>
     static Action _onDimDismiss;
+    /// <summary>
+    /// 【2026-11-29 里程商店装备进化】确认后是否保持弹窗打开（默认 false = 老语义先关再回调）。
+    /// 进化场景需要连点：成功后回调内原地刷新标题/正文/按钮为下一档，玩家不用反复开关窗。
+    /// </summary>
+    static bool _keepOpenOnOk;
+    /// <summary>【2026-11-29】弹窗底框换图（里程商店用宠物头像框）：只改运行时实例，关窗/下次开窗还原预制体图。</summary>
+    static Image _panelImg;
+    static Sprite _panelPrefabSprite;
+    static float _panelPrefabPpu;
+
+    // 双按钮临时几何（里程商店「上移 + 收拢」）：真值在 Bind 时从预制体捕获，关窗/下次开窗还原
+    static RectTransform _cancelRt;
+    static float _okPrefabAnchorX, _cancelPrefabAnchorX, _okPrefabY, _cancelPrefabY;
+
+    // 标题临时下移（里程商店专用）：真值在 Bind 时从预制体捕获，关窗/下次开窗还原
+    static RectTransform _titleRt;
+    static float _titlePrefabY;
+
+    // 进化弹窗价格行（里程商店专用）：文本+图标挂 Panel、按钮上方（2026-11-29 主人截图反馈「50点数放到购买按钮上面」）。
+    // 运行时建，关窗/下次开窗收起；其它弹窗不传 priceText，行为不变。
+    static Text _priceRowText;
+    static Image _priceIcon;
 
     // 单按钮告知模式的几何快照（第一次切单按钮前从预制体捕获，切回双按钮时原样还原）
     static RectTransform _okRt;
@@ -63,6 +85,10 @@ public static class StaminaConfirmPopup
         if (_rootPanel == null) return;
         ApplySingleButton(false);   // 双按钮确认框（体力/清除数据）：取消键必须在
         ApplyNoticeIcon(null);      // 上一次图标告知若未收窗，这里还原正文位 + 收图标
+        ApplyPanelSprite(null);     // 还原预制体底框（防上次里程商店换图残留）
+        ApplyButtonLayout(0f, 0f);  // 还原预制体按钮位
+        ApplyTitleDrop(0f);         // 还原预制体标题位
+        ApplyPriceRow(null, null, 0f, 0f);   // 收起里程价格行（防上次进化窗残留）
         if (_title != null) _title.text = title ?? "体力提示";
         if (_body != null) _body.text = body ?? "";
         if (_okLabel != null) _okLabel.text = okLabel ?? "确认";
@@ -71,6 +97,7 @@ public static class StaminaConfirmPopup
         _onOk = onConfirm;
         _onCancel = null;           // 普通确认框：副按钮仍是「取消」语义（只关窗）
         _onDimDismiss = null;
+        _keepOpenOnOk = false;      // 普通确认框保持老语义；只有 ShowChoice 显式传 true 才连点
         _okGray = false;            // 每次开窗还原置灰钩子（竞技场商店按当次余额重新决定）
         ApplyOkGray();
         _rootPanel.SetActive(true);
@@ -92,8 +119,25 @@ public static class StaminaConfirmPopup
     /// </summary>
     /// <param name="okLabel">主按钮（右侧）文案，如「继续第 11 层」。</param>
     /// <param name="cancelLabel">副按钮（左侧）文案，如「暂不进入」。</param>
+    /// <param name="keepOpenOnOk">true = 确认后不关窗，由 onOk 原地刷新内容（里程装备连续进化用）；默认 false 行为不变。</param>
+    /// <param name="icon">非空时在正文上方显示装备图标（里程商店进化预览用）；默认 null 行为不变。</param>
+    /// <param name="panelSprite">非空时替换底框图（里程商店用宠物头像框）；默认 null 用预制体原图。</param>
+    /// <param name="minPanelHeight">0 = 沿用底框自适应；&gt;0 = 该窗至少这么高（里程商店头像框比例用）。</param>
+    /// <param name="panelPpu">0 = 预制体原值；里程商店按主人截图设为 0.41。</param>
+    /// <param name="bodyExtraShift">图标模式下正文再下移量（给图标框留位）。</param>
+    /// <param name="bodyShift">正文单独再下移量（图标/框不动）；0 = 其它弹窗行为不变。</param>
+    /// <param name="iconFrame">非空时垫在图标下方当稀有度图标框。</param>
+    /// <param name="buttonLift">双按钮整体上移量；0 = 预制体位。</param>
+    /// <param name="buttonCenter">双按钮锚点收拢到的 x（如 0.30）；0 = 预制体位。</param>
+    /// <param name="titleDrop">标题下移量；0 = 预制体位（其它弹窗默认不受影响）。</param>
+    /// <param name="priceLabel">按钮上方的价格行文本（富文本，如「需 50」）；null = 不显示（其它弹窗默认不受影响）。</param>
+    /// <param name="priceIcon">价格行文本后的里程点数图标；null = 不显示。</param>
     public static void ShowChoice(string title, string body, string okLabel, string cancelLabel,
-        Action onOk, Action onCancel, Action onDimDismiss = null)
+        Action onOk, Action onCancel, Action onDimDismiss = null, bool keepOpenOnOk = false,
+        Sprite icon = null, Sprite panelSprite = null, float minPanelHeight = 0f, float panelPpu = 0f,
+        float bodyExtraShift = 0f, Sprite iconFrame = null, float buttonLift = 0f, float buttonCenter = 0f,
+        float titleDrop = 0f, Sprite priceIcon = null, float bodyShift = 0f, string priceLabel = null,
+        Color? titleColor = null)
     {
         Ensure();
         if (_rootPanel == null)
@@ -104,19 +148,28 @@ public static class StaminaConfirmPopup
             return;
         }
         ApplySingleButton(false);   // 双钮
-        ApplyNoticeIcon(null);
+        ApplyNoticeIcon(icon, bodyExtraShift, iconFrame, bodyShift);
+        ApplyPanelSprite(panelSprite, panelPpu);
+        ApplyButtonLayout(buttonLift, buttonCenter);
+        ApplyTitleDrop(titleDrop);
         if (_title != null) _title.text = title ?? "";
         if (_body != null) _body.text = body ?? "";
         if (_okLabel != null) _okLabel.text = okLabel ?? "确定";
         if (_cancelLabel != null) _cancelLabel.text = cancelLabel ?? "取消";
         ApplyUnifiedTextStyle(_title, _body);
+        // 【2026-11-29 主人「品阶是白的话为什么标题是绿的」】颜色跟着本次目标品阶走：
+        // 不传 = 沿用统一报喜金（其它弹窗零改动）；里程兑换弹窗传品阶色，白阶就是白。
+        if (titleColor.HasValue && _title != null) _title.color = titleColor.Value;
+        ApplyPriceRow(priceLabel, priceIcon, buttonLift, buttonCenter);   // 价格行挂按钮上方（与正文互不挤占）
         _onOk = onOk;
         _onCancel = onCancel;
         _onDimDismiss = onDimDismiss;
+        _keepOpenOnOk = keepOpenOnOk;
         _okGray = false;
         ApplyOkGray();
         _rootPanel.SetActive(true);
-        ApplyPanelFit();
+        ApplyPanelFit(icon != null ? NoticeIconBlock : 0f);
+        ApplyPanelMinHeight(minPanelHeight);
         _host.transform.SetAsLastSibling();
         var canvas = _host.GetComponent<Canvas>();
         if (canvas != null)
@@ -146,7 +199,9 @@ public static class StaminaConfirmPopup
     // 关窗/下次开窗按预制体真值还原（快照只捕一次）。底盘自适应允许按图标占位涨高。
     const float NoticeIconSize = 72f;
     const float NoticeIconBlock = 88f;   // 图标区占位（图 72 + 呼吸）
+    const float NoticeFrameSize = 88f;   // 稀有度图标框（图 72 + 8 呼吸，下缘正好接正文）
     static RectTransform _noticeIcon;
+    static RectTransform _noticeIconFrame;
     static float _bodyPrefabY = float.NaN;   // 预制体正文起点 y（首次捕获）
 
     /// <summary>
@@ -164,7 +219,11 @@ public static class StaminaConfirmPopup
             onClose?.Invoke();
             return;
         }
+        ApplyButtonLayout(0f, 0f);  // 先还原双钮几何，再让 ApplySingleButton 居中确认键
+        ApplyTitleDrop(0f);         // 还原预制体标题位
+        ApplyPriceRow(null, null, 0f, 0f);   // 收起里程价格行
         ApplySingleButton(true);
+        ApplyPanelSprite(null);     // 告知窗一律用预制体底框
         if (_title != null) _title.text = title ?? "";
         if (_body != null) _body.text = body ?? "";
         if (_okLabel != null) _okLabel.text = okLabel ?? "确认";
@@ -184,7 +243,7 @@ public static class StaminaConfirmPopup
     }
 
     /// <summary>告知窗图标显隐 + 正文让位（唯一出口；icon=null 时还原预制体正文位）。</summary>
-    static void ApplyNoticeIcon(Sprite icon)
+    static void ApplyNoticeIcon(Sprite icon, float extraShift = 0f, Sprite iconFrame = null, float bodyShift = 0f)
     {
         bool iconMode = icon != null;
         if (_body != null)
@@ -192,12 +251,14 @@ public static class StaminaConfirmPopup
             if (float.IsNaN(_bodyPrefabY))
                 _bodyPrefabY = _body.rectTransform.anchoredPosition.y;   // 首次捕获预制体真值
             var bodyRt = _body.rectTransform;
+            // bodyShift 只动正文：主人要「正文往下、图标不动」，图标坐标仍只吃 extraShift。
             bodyRt.anchoredPosition = new Vector2(bodyRt.anchoredPosition.x,
-                iconMode ? _bodyPrefabY - NoticeIconBlock : _bodyPrefabY);
+                iconMode ? _bodyPrefabY - NoticeIconBlock - extraShift - Mathf.Max(0f, bodyShift) : _bodyPrefabY);
         }
         if (!iconMode)
         {
             if (_noticeIcon != null) _noticeIcon.gameObject.SetActive(false);
+            if (_noticeIconFrame != null) _noticeIconFrame.gameObject.SetActive(false);
             return;
         }
         if (_noticeIcon == null)
@@ -211,12 +272,136 @@ public static class StaminaConfirmPopup
             _noticeIcon.pivot = new Vector2(0.5f, 1f);
         }
         _noticeIcon.gameObject.SetActive(true);
-        _noticeIcon.anchoredPosition = new Vector2(0f, _bodyPrefabY - 8f - NoticeIconSize);
+        // pivot 在顶边：anchoredPosition.y 就是图标顶边，不能再减一个图标高度（那样图标会整块压在正文上）。
+        _noticeIcon.anchoredPosition = new Vector2(0f, _bodyPrefabY - 8f - extraShift);
         _noticeIcon.sizeDelta = new Vector2(NoticeIconSize, NoticeIconSize);
         var img = _noticeIcon.GetComponent<Image>();
         img.sprite = icon;
         img.preserveAspect = true;
         img.raycastTarget = false;
+
+        // 稀有度图标框垫在图标下面：框 88、图 72，同轴居中。
+        // 【2026-11-29 修正「为什么不显示图标」】框中心是实心深底（EquipRarityFrame 注释），
+        // 必须作为图标的**兄弟节点且排在图标之前**（先绘制）。原来 SetParent(_noticeIcon)
+        // 把框做成图标子节点 → 子节点永远画在父 Image 之上，实心框把武器图整个盖住，
+        // 截图里只剩灰方块。绝不改回子节点。
+        if (_noticeIconFrame == null)
+        {
+            var frameGo = new GameObject("NoticeIconFrame", typeof(RectTransform), typeof(Image));
+            frameGo.transform.SetParent(_noticeIcon.parent, false);
+            frameGo.transform.SetAsFirstSibling();
+            _noticeIconFrame = frameGo.GetComponent<RectTransform>();
+            _noticeIconFrame.anchorMin = _noticeIconFrame.anchorMax = new Vector2(0.5f, 1f);
+            _noticeIconFrame.pivot = new Vector2(0.5f, 1f);
+            _noticeIconFrame.sizeDelta = new Vector2(NoticeFrameSize, NoticeFrameSize);
+            var frameImg = frameGo.GetComponent<Image>();
+            frameImg.preserveAspect = true;
+            frameImg.raycastTarget = false;
+        }
+        _noticeIconFrame.gameObject.SetActive(iconFrame != null);
+        if (iconFrame != null)
+        {
+            var frameImg = _noticeIconFrame.GetComponent<Image>();
+            frameImg.sprite = iconFrame;
+            // 顶锚：框顶 = 图顶 + (88-72)/2，框与图的中心才重合
+            _noticeIconFrame.anchoredPosition = new Vector2(0f,
+                _noticeIcon.anchoredPosition.y + (NoticeFrameSize - NoticeIconSize) * 0.5f);
+        }
+    }
+
+    /// <summary>底框换图 / PPU 唯一出口：null 与 0 = 还原预制体原值与原图，不改 Image.type（贴图自带九宫格边）。</summary>
+    static void ApplyPanelSprite(Sprite sprite, float ppu = 0f)
+    {
+        if (_panelImg == null) return;
+        _panelImg.sprite = sprite != null ? sprite : _panelPrefabSprite;
+        _panelImg.pixelsPerUnitMultiplier = ppu > 0f ? ppu : _panelPrefabPpu;
+    }
+
+    /// <summary>双按钮几何唯一出口：lift=0 且 center=0 时按预制体真值还原（锚点 x 对称收拢、y 整体上移）。</summary>
+    static void ApplyButtonLayout(float lift, float center)
+    {
+        if (_okRt == null || _cancelRt == null) return;
+        float okX = center > 0f ? center : _okPrefabAnchorX;
+        float cancelX = center > 0f ? 1f - center : _cancelPrefabAnchorX;
+        _okRt.anchorMin = _okRt.anchorMax = new Vector2(okX, 0f);
+        _okRt.anchoredPosition = new Vector2(0f, _okPrefabY + lift);
+        _cancelRt.anchorMin = _cancelRt.anchorMax = new Vector2(cancelX, 0f);
+        _cancelRt.anchoredPosition = new Vector2(0f, _cancelPrefabY + lift);
+    }
+
+    /// <summary>标题下移唯一出口：drop=0 还原预制体真值（其它弹窗不传，行为不变）。</summary>
+    static void ApplyTitleDrop(float drop)
+    {
+        if (_titleRt == null) return;
+        _titleRt.anchoredPosition = new Vector2(_titleRt.anchoredPosition.x,
+            _titlePrefabY - Mathf.Max(0f, drop));
+    }
+
+    /// <summary>
+    /// 【2026-11-29 主人反馈「把 50 点数放到购买按钮上面 / 图标大点」】价格行唯一出口：
+    /// 整行（文本 + 里程图标）挂 Panel 底锚、按钮正上方居中；label=null 收起。不改 prefab。
+    /// 价格行与正文分离，正文行数变化不再挤占按钮区。
+    /// </summary>
+    static void ApplyPriceRow(string label, Sprite icon, float buttonLift, float buttonCenter)
+    {
+        bool show = !string.IsNullOrEmpty(label) && _rootPanel != null;
+        var panel = _rootPanel != null ? _rootPanel.transform.Find("Panel") : null;
+        if (show && panel != null && _priceRowText == null)
+        {
+            _priceRowText = UiFactory.NewText(panel, "MileagePriceRow", "", 25, TextAnchor.MiddleCenter);
+            var rt = _priceRowText.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);   // Panel 底锚，与按钮同坐标系
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(300f, 44f);
+        }
+        if (show && panel != null && _priceIcon == null)
+        {
+            _priceIcon = UiFactory.NewImage(panel, "MileagePriceIcon", Color.white);
+            var rt = _priceIcon.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(40f, 40f);   // 主人：图标大点（原 26）
+            _priceIcon.preserveAspect = true;
+        }
+        if (_priceRowText == null && _priceIcon == null) return;
+        if (_priceRowText != null) _priceRowText.gameObject.SetActive(show);
+        if (_priceIcon != null) _priceIcon.gameObject.SetActive(show && icon != null);
+        if (!show) return;
+
+        _priceRowText.text = label;
+        _priceRowText.color = RarityPalette.Gold;
+        // 2026-11-29「50和图标离很远」：MiddleLeft + 固定宽300 + pivot0.5 → 文字实际左移 (300-textW)/2，
+        // 图标却按 textW 定位，两者拉开上百像素；MiddleCenter 才与下方 rowLeft+textW 的图标定位对齐。
+        _priceRowText.alignment = TextAnchor.MiddleCenter;
+        _priceRowText.supportRichText = true;
+        // 按钮锚 y = 预制体 28 + lift；按钮顶缘 = 锚 y + 实高（33×1.7）；价格行中心再抬 8px 呼吸。
+        float btnH = _okRt != null ? _okRt.rect.height * _okRt.localScale.y : 56.1f;   // rect.height=33，×1.7 才是实高
+        float btnTop = _okPrefabY + buttonLift + btnH;
+        float rowY = btnTop + 8f + 22f;
+        // 整行居中：文本 preferredWidth + 图标宽 40 + 间距 6，文本从整行左缘起。
+        Canvas.ForceUpdateCanvases();
+        float textW = _priceRowText.preferredWidth;
+        float iconW = icon != null ? 40f : 0f;
+        float gap = icon != null ? 6f : 0f;
+        float totalW = textW + gap + iconW;
+        // 【2026-11-29 主人「需50放到购买按钮上面」】整行中心跟「购买」按钮同一锚点，
+        // 不再写死面板中轴（双按钮收拢到 0.30 后，中轴正好落在两钮之间）。
+        float rowCenterX = 0f;
+        if (_okRt != null)
+        {
+            var panelRt = _okRt.parent as RectTransform;
+            float panelW = panelRt != null ? panelRt.rect.width : 520f;
+            rowCenterX = (_okRt.anchorMin.x - 0.5f) * panelW;
+        }
+        float rowLeft = rowCenterX - totalW * 0.5f;
+        var trt = _priceRowText.rectTransform;
+        trt.anchoredPosition = new Vector2(rowLeft + textW * 0.5f, rowY);
+        if (icon != null)
+        {
+            _priceIcon.sprite = icon;
+            _priceIcon.rectTransform.anchoredPosition =
+                new Vector2(rowLeft + textW + gap + iconW * 0.5f, rowY);
+        }
     }
 
     /// <summary>
@@ -301,14 +486,31 @@ public static class StaminaConfirmPopup
         FitPanelToBody(panel, _body, _okRt, extraMaxHeight);
     }
 
+    /// <summary>【2026-11-29】里程商店头像框专用加高：底图 150×175 在 520 宽下被压扁，抬到 560 恢复比例。
+    /// 只在此窗调用，其它弹窗仍走 FitPanelToBody 的预制体尺寸。</summary>
+    static void ApplyPanelMinHeight(float minHeight)
+    {
+        if (minHeight <= 0f) return;
+        var panel = _rootPanel != null ? _rootPanel.transform.Find("Panel") as RectTransform : null;
+        if (panel == null || panel.sizeDelta.y >= minHeight) return;
+        var size = panel.sizeDelta;
+        size.y = minHeight;
+        panel.sizeDelta = size;
+    }
+
     public static void Close()
     {
         if (_rootPanel != null) _rootPanel.SetActive(false);
         ApplyNoticeIcon(null);      // 收窗还原正文位 + 收图标（下次体力/清除数据等无图标告知不受污染）
+        ApplyPanelSprite(null);     // 底框还原预制体图 + PPU
+        ApplyButtonLayout(0f, 0f);  // 按钮还原预制体位
+        ApplyTitleDrop(0f);         // 标题还原预制体位
+        ApplyPriceRow(null, null, 0f, 0f);   // 里程价格行收起
         ApplySingleButton(false);   // 收窗即还原，下次撤离/体力确认仍是双按钮
         _onOk = null;
         _onCancel = null;
         _onDimDismiss = null;
+        _keepOpenOnOk = false;
     }
 
     /// <summary>
@@ -317,6 +519,10 @@ public static class StaminaConfirmPopup
     /// 「直达预览」的弹窗已关对账仍走这里。
     /// </summary>
     public static bool IsOpen => _rootPanel != null && _rootPanel.activeSelf;
+
+    /// <summary>【2026-11-29】当前弹窗图标节点（里程商店进化特效挂这里才有弹窗层级）；无图标时为 null。</summary>
+    public static Transform NoticeIconRoot =>
+        _noticeIcon != null && _noticeIcon.gameObject.activeSelf ? _noticeIcon : null;
 
     static void Ensure()
     {
@@ -348,14 +554,26 @@ public static class StaminaConfirmPopup
     {
         var rootT = _host.transform.Find("Root")?.gameObject;
         _rootPanel = rootT != null ? rootT : _host;
+        var panelRt = FindDeep(_rootPanel.transform, "Panel");
+        _panelImg = panelRt != null ? panelRt.GetComponent<Image>() : null;
+        _panelPrefabSprite = _panelImg != null ? _panelImg.sprite : null;
+        _panelPrefabPpu = _panelImg != null ? _panelImg.pixelsPerUnitMultiplier : 1f;
+        _noticeIconFrame = null;
         _title = FindDeep(_rootPanel.transform, "Title")?.GetComponent<Text>();
+        _titleRt = _title != null ? _title.rectTransform : null;
+        _titlePrefabY = _titleRt != null ? _titleRt.anchoredPosition.y : 0f;
         _body = FindDeep(_rootPanel.transform, "Body")?.GetComponent<Text>();
         _okBtn = FindDeep(_rootPanel.transform, "EvacuateButton")?.GetComponent<Button>();
         _cancelBtn = FindDeep(_rootPanel.transform, "ContinueButton")?.GetComponent<Button>();
+        _okRt = _okBtn != null ? _okBtn.transform as RectTransform : null;
+        _cancelRt = _cancelBtn != null ? _cancelBtn.transform as RectTransform : null;
+        _okPrefabAnchorX = _okRt != null ? _okRt.anchorMin.x : 0.28f;
+        _cancelPrefabAnchorX = _cancelRt != null ? _cancelRt.anchorMin.x : 0.72f;
+        _okPrefabY = _okRt != null ? _okRt.anchoredPosition.y : 28f;
+        _cancelPrefabY = _cancelRt != null ? _cancelRt.anchoredPosition.y : 28f;
         _dimBtn = FindDeep(_rootPanel.transform, "Dim")?.GetComponent<Button>();
         _okLabel = FindDeep(_rootPanel.transform, "EvacuateButton")?.Find("Label")?.GetComponent<Text>();
         _cancelLabel = FindDeep(_rootPanel.transform, "ContinueButton")?.Find("Label")?.GetComponent<Text>();
-        _okRt = _okBtn != null ? _okBtn.transform as RectTransform : null;
         _okGeoSaved = false;   // 重建后几何要重新捕获（预制体永远是真值）
         _singleButton = false;
         _okGray = false;       // 重建后置灰钩子一并复位（颜色快照随新实例重新捕获）
@@ -393,7 +611,9 @@ public static class StaminaConfirmPopup
     static void OnOkClicked()
     {
         var act = _onOk;
-        Close();
+        // 【2026-11-29】保持打开时不清回调、不关窗：回调内用 ShowChoice 原地刷新下一档内容。
+        // 关窗路径仍先 Close 再回调（老语义一行未变）。
+        if (!_keepOpenOnOk) Close();
         act?.Invoke();
     }
 

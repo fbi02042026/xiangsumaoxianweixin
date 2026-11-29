@@ -30,6 +30,7 @@ public static class Chapter1Story
             // 当时复用第 7 章 abyss_choice（裂隙深渊悬空石台）顶上，与第 1 章暮影森林石碑剑痕对不上。
             // 【2026-11-13 修】改挂 Chapter1Stele（Assets/Resources/Story/Backgrounds/森林.jpg，
             // 与 N2~N7 / 四结局背景同目录、走标准加载），后续台词与选完选项后的剧情自动沿用同一张。
+            // 断行交给 DialogueUI.WrapTextToWidth 按框宽自动排，文案不再写死换行
             StoryDirector.Narration("击败 Boss 后，你在地上发现一道新鲜的剑痕。").Bg(StoryBackgrounds.Chapter1Stele),
             StoryDirector.Solo("你",
                 "有人比我早到一步。这剑痕……有点眼熟。",

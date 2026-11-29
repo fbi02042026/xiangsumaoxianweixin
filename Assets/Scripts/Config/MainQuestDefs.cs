@@ -68,6 +68,11 @@ public struct MainQuestDef
 /// </summary>
 public static class MainQuestDefs
 {
+    /// <summary>【2026-11-29 主人拍板】领主线任务奖励同时发里程点数：每条 5 点。
+    /// 40 条主线合计 200，低于 Lv3 门槛 300，避免里程等级被任务直接刷满；
+    /// 与冒险日志图鉴主线条目（每条 15 点）是两条独立来源，sourceKey 分开防重。</summary>
+    public const int RewardMileagePerQuest = 5;
+
     public const string NpcInnkeeper = "innkeeper";
     public const string NpcGuildmaster = "guildmaster";
     public const string NpcAlia = "alia";

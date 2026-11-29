@@ -140,9 +140,9 @@ public class TownSceneBootstrap : MonoBehaviour
         // 【2026-10-22 施工单 T6】旧存档 mercGrowItems 的 frag:{hireId} 存量一次性迁进城镇背包
         //（碎片一律进背包、无邮件溢出；badge: 不动；标记 mercFragMigrated 防重复执行）。进城镇后跑，此时背包系统已就绪。
         MercGrowInventory.MigrateLegacyFragmentsToBag();
-        // 【2026-10-20 补偿】「Lv2 已领但没拿到暮火之杖」的存量玩家进镇自动补发
-        //（幂等：GrantKey 已写就跳过；失败不写标记，下次进镇重试）。
-        SpecialWeapons.RepairMissingLv2Staff();
+        // 2026-11-29：暮火之杖改由里程商店购买升阶，Lv2 不再发杖。
+        // 原「Lv2 已领但没拿到杖」补发路径已退役——保留会让任何领了 Lv2 金币的新玩家白拿杖；
+        // 存量档迁移改由 SaveData.SyncRuntimeFromLists 把旧 GrantKey 折成档位 3（蓝）。
         // 【2026-11-03「把测试用的那封邮件删掉」/ 2026-11-23「把奖励邮件那几封测试的邮件去掉」】
         // 测试邮件已停发，这里只做收尾清理：清掉存量档里的历史测试邮件
         // （开发组福利 / 升星补给 / 猎手长弓补偿），玩家进主界面自动消失。

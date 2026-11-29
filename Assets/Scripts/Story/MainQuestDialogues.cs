@@ -97,7 +97,7 @@ public static class MainQuestDialogues
                         "你还活着啊——那这杯算我请的。",
                         StoryPortraits.Innkeeper),
                     StoryDirector.Solo(Landlady,
-                        "一个人打太累了罢？去那边挑个搭子，别硬撑。",
+                        "一个人打太累了吧？去那边挑个搭子，别硬撑。",
                         StoryPortraits.Innkeeper),
                 };
             }

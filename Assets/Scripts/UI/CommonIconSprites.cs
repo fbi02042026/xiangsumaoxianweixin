@@ -53,6 +53,16 @@ public static class CommonIconSprites
         return sp;
     }
 
+    /// <summary>里程点数图标唯一出口（2026-11-29 导入 UI/Art/Icons/Common/icon_mileage.png）。
+    /// 顶部里程、进化弹窗价格行、任务领奖窗三处共用；缺图按铁律 14 报错，不静默落空。</summary>
+    public static Sprite Mileage()
+    {
+        var sp = Load("icon_mileage");
+        if (sp == null)
+            Debug.LogError("[CommonIconSprites] 缺里程点数图标：UI/Art/Icons/Common/icon_mileage");
+        return sp;
+    }
+
     static Sprite LoadFromResources(string name)
     {
         string resPath = ResRoot + name;

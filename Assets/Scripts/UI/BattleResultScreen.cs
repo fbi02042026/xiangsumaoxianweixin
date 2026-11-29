@@ -567,8 +567,9 @@ public class BattleResultScreenUI : MonoBehaviour
         txt.horizontalOverflow = HorizontalWrapMode.Overflow;   // 文案已按行写好，不靠自动折行
         txt.verticalOverflow = VerticalWrapMode.Overflow;
         txt.lineSpacing = 1.1f;
-        // 【2026-11-28 主人拍板】标题用「新功能」（原「新功能开启」），下方仍是本关解锁项
-        txt.text = "新功能\n" + _unlockText;
+        // 【2026-11-29 主人「新功能加上开启两个字 + 做成富文本 + 新开的功能换个颜色」】
+        // 标题恢复「新功能开启」，下方功能名用亮青色富文本与金黄标题拉开层次（Unity Text 默认 supportRichText=true）。
+        txt.text = "新功能开启\n<color=#6FE8E0>" + _unlockText + "</color>";
 
         _unlockBannerT = go.transform;
     }
@@ -803,8 +804,9 @@ public class BattleResultScreenUI : MonoBehaviour
     /// <summary>框底边离屏幕底边的距离。
     /// 【2026-11-28 主人「这个框再往下 移到最下面」】原 `PowerBannerGapY=18`（框顶贴按钮行底边）作废，
     /// 现在整框钉在屏幕底部。48 = 给刘海机底部小黑条留的安全量（本界面预制体没挂 SafeAreaFitter，
-    /// 24 那种小值在真机会压到 home indicator 上）；要更贴底只改这一个常量。</summary>
-    const float PowerBottomMarginY = 48f;
+    /// 24 那种小值在真机会压到 home indicator 上）；要更贴底只改这一个常量。
+    /// 【2026-11-29 主人截图「这个框往上50」】48 → 98（底边留白 +50 = 整框上移 50 逻辑像素）。</summary>
+    const float PowerBottomMarginY = 98f;
     const float PowerBtnW         = 150f;   // 【2026-11-28 18:42 框小点】170×56 → 150×50
     const float PowerBtnH         = 50f;    // 宽高比 3.0 ≈ 素材 100×33 的 3.03，拉伸不变形
     /// <summary>清单与按钮的纵向间距。

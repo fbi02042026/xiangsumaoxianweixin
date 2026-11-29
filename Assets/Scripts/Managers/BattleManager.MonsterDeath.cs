@@ -86,7 +86,8 @@ public partial class BattleManager
         // 无限裂隙（2026-10-23 主人拍板「活动副本和无限…这里不掉抽奖币」）：击杀同样不发，
         // 只有每层免费抽 3 次（2026-11-15 口径，唯一出口 SlotMachineDefs.EndlessFreeDrawsForRun）；
         // 通关补贴抽奖币已按同日口径对裂隙停发。
-        // 表现复用 DamageTextSystem.SpawnGoldText 现成入口，怪头顶飘「+N金」。
+        // 【2026-11-29 主人拍板】表现不再用 DamageTextSystem.SpawnGoldText（怪头顶飘像加血），
+        // 改到顶栏 DraftDisplay 抽奖券条上弹「+N」。数字本身仍走 AddRunGold → NotifyPoolGoldChanged。
         if (!IsGoldDungeon && !IsBadgeDungeon && !IsScrollDungeon && !IsGiftDungeon && !IsEndlessRift)
         {
             // 【2026-11-25 主人拍板「后期一关掉一堆抽奖币抽不完」】改按章取值：
@@ -101,7 +102,7 @@ public partial class BattleManager
             if (goldBonus > 0f)
                 killGold = Mathf.Max(1, Mathf.RoundToInt(killGold * (1f + goldBonus)));
             AddRunGold(killGold, countsAsEarned: false);
-            DamageTextSystem.Instance?.SpawnGoldText(m.transform.position, killGold);
+            BattleUI.Instance?.ShowDraftCoinGain(killGold);
         }
         // 【2026-11-09 主人拍板「金币按文案设定来发」】金币本金币改按文案总额逐怪分摊
         //（普通 500 / 困难 800 / 噩梦 1200，= 冒险页详情文案同一真源 GetGoldDungeonClearGold）：
@@ -216,6 +217,10 @@ public partial class BattleManager
             if (merc == null) continue;
             string key = !string.IsNullOrEmpty(merc.hireId) ? merc.hireId : merc.mercId;
             if (string.IsNullOrEmpty(key)) continue;
+            // 【2026-11-29 主人拍板】引导局的塔克是天降替身，还没进队（RunLoadout 无条目）时不吃击杀经验：
+            // 否则一次清多怪就弹「塔克 升至 Lv2」，而转正进队后头像栏账本仍是 Lv1，两处对不上。
+            // 转正（RunDraftDirector.TryAddMerc）之后才开算；正式局无此闸。
+            if (IsTutorialRun && RunLoadout.FindMerc(key) == null) continue;
 
             int gain = merc == killer ? exp : Mathf.Max(1, exp / 2);
             MercLevelSystem.AddExp(key, gain, out int levelsGained);

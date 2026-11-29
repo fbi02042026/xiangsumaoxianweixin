@@ -949,9 +949,9 @@ public partial class BattleManager
         // 【2026-11-28 主人「只有最终boss来助阵 按剧情来」】只在章末大 Boss（BossKind==2，stageIdx0=9）来人；
         // 关5 中 Boss 不再助阵。支线岛本身就是一场单 Boss 战（BossKind 按章号算不到 2），豁免。
         // 「按剧情来」= 章 2/3/4/6/8 没配 Rescue 行 → 仍无援军，不补表。
+        int stageIdx0 = ChapterManager.Instance != null ? ChapterManager.Instance.currentStageIndex : -1;
         if (!IsSideIsland)
         {
-            int stageIdx0 = ChapterManager.Instance != null ? ChapterManager.Instance.currentStageIndex : -1;
             if (ActProgressionDefs.BossKindOfStage(stageIdx0) != 2) yield break;
         }
 
@@ -966,6 +966,11 @@ public partial class BattleManager
         // 现在拆开：**兵力每次 Boss 波都来**（满血三人照常参战），台词/冻场演出只首播一次。
         var data = SaveSystem.Instance?.Data;
         bool storySeen = data != null && data.HasIntruderStorySeen(row.eventId);
+        // 【2026-11-29 主人「让第一次到第 10 关也播剧情版」】EV01 旗可能被前面关位的救场提前消耗，
+        // 老档首次打终 Boss 就只剩「还是我们仨」。主线只要本关还没通关过（= 第一次来）就照常播
+        // 4 句剧情版；通关后再进才走复访版。支线岛沿用原旗口径，不扩范围。
+        if (!IsSideIsland && storySeen && data != null && !data.HasStageCleared(CurrentChapter, stageIdx0))
+            storySeen = false;
         if (!storySeen) data?.MarkIntruderStorySeen(row.eventId);
 
         _rescueShownThisStage = true;
@@ -1249,6 +1254,11 @@ public partial class BattleManager
 
         yield return CoPartyWalkInFromLeft(startX, z);
 
+        // 【2026-11-29】裂隙一进就报「硬性保险触发」根因：FinishBattleIntro 置 _battleIntroFinished=true
+        // 后硬刷闸门立即脱离，而裂隙的 _preBattleStoryPlaying=true 要到 CoPreBattleStoryThenFirstWave
+        // 才置（抽奖阻塞期），闸门在 2.2s 倒计时里不再复查 → 抽奖期间误报并抢跑刷怪。
+        // 裂隙在置 _battleIntroFinished 前先压住闸门；归还仍在原流程（CoPreBattleStoryThenFirstWave :604）。
+        if (IsEndlessRift) _preBattleStoryPlaying = true;
         FinishBattleIntro(follow);
 
         // 【2026-11-23 主人拍板】入场救援（T6）改「战场内演出」，挂点从提前槽挪到这里：

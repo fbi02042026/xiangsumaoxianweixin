@@ -43,12 +43,15 @@ public partial class CharacterUI
         // 头像改由 RefreshIdentity() 按存档槽位设图（与主界面名牌同源，2026-10-26 主人拍板）。
         // 同一件事只留一条路，避免两处设图互相覆盖。
 
-        // 背包底框：战斗「大边框」→ 角色页面板
+        // 背包底框：与预制体设定同款（角色_0002s_0010_图层-7）。
+        // 【2026-11-29 主人反馈】预制体 m_Sprite 的 guid 901ea594 已断链（历史为 0010 图，
+        // 重导成 56 字符后引用失效）；原先这里误设为 0009，导致运行时用不上预制体本意的图。
+        // 改为按 Resources 路径加载 0010，与预制体设定一致。
         var bagPanel = (transform.Find("Content/BackpackPanel") ?? FindDeep(transform, "BackpackPanel"))
                        ?.GetComponent<Image>();
         if (bagPanel != null)
         {
-            var frame = LoadNavArt("角色_0002s_0009_图层-6-拷贝");
+            var frame = LoadNavArt("角色_0002s_0010_图层-7");
             if (frame != null)
             {
                 bagPanel.sprite = frame;

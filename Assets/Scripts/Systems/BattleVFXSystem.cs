@@ -790,6 +790,7 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
             Debug.LogWarning("[BattleVFXSystem] 缺佣兵升级特效 Resources/VFX/Skills/Ally/ally_atk_up");
             return;
         }
+        // 【2026-11-29】特效位置以美术 prefab 为准（主人已手工调整）：直接按传入坐标播，代码不再叠加位移。
         var go = PlayPreparedVfx(_vfxMercLevelUp, position, 1, 1.2f, 1f, prepareParticles: false);
         if (go != null) ApplyFactionLook(go, VfxFaction.Ally);
     }

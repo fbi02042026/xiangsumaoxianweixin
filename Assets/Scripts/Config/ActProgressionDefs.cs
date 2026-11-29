@@ -109,6 +109,19 @@ public static class ActProgressionDefs
         => $"{StartGrandOf(act) + GrandOfSub0(act, sub0) - 1}-{SubInGrand0(act, sub0) + 1}";
 
     /// <summary>
+    /// 【2026-11-29 主人「关号按 11 12 13 这种排」】全局连续关号（纯数字 1~80）：
+    /// 第 1 章 1..10、第 2 章 11..20、第 3 章 21..30……与 <c>ChapterManager.GetStageDisplayName</c> 同公式。
+    /// act = 1-based 章号，sub0 = 0-based 章内节号。冒险界面详情 / 战斗黑幕共此出口。
+    /// </summary>
+    public static int GlobalStageNumber(int act, int sub0)
+    {
+        int a = Mathf.Max(1, act);
+        int before = 0;
+        for (int i = 1; i < a; i++) before += StageCountOf(i);
+        return before + Mathf.Clamp(sub0 + 1, 1, Mathf.Max(1, StageCountOf(a)));
+    }
+
+    /// <summary>
     /// 节类型（只管 Boss / 精英 / 普通三种战斗型）——【路线 B】已转发 <see cref="TypeOfStage"/>：
     /// sub 为 1-based 关号（1..10），实际关型由 TypeOfStage(sub-1) 定；保留签名兼容 Editor 自检等调用点。
     /// </summary>

@@ -39,9 +39,12 @@ public partial class AdventureUI
                 int chapterTotal = ChapterSubTotal(_selectedChapter, SaveSystem.Instance?.Data);
                 int cur = Mathf.Clamp(FirstUnclearedStage(_selectedChapter, chapterTotal, SaveSystem.Instance?.Data, _selectedDiff), 1, chapterTotal);
                 string stageName = StageNameDefs.Get(_selectedChapter, cur);
+                // 【2026-11-29 主人「关号按 11 12 13 排」+ 同日「改成第1关 第2关，不要只有个数」】
+                // 全局连续关号（第2章首关=11），标题写成「第 11 关」而非裸数字。
+                int globalNo = ActProgressionDefs.GlobalStageNumber(_selectedChapter, cur - 1);
                 stageNameLabel.text = string.IsNullOrEmpty(stageName)
-                    ? ActProgressionDefs.GlobalStageLabel(_selectedChapter, cur - 1)
-                    : $"{ActProgressionDefs.GlobalStageLabel(_selectedChapter, cur - 1)}  {stageName}";
+                    ? $"第 {globalNo} 关"
+                    : $"第 {globalNo} 关  {stageName}";
             }
             else stageNameLabel.text = ModeLabel(_selectedMode);
         }
@@ -76,7 +79,15 @@ public partial class AdventureUI
                     $"保存点第 {checkpoint} 层，下次从第 {checkpoint + 1} 层开始。";
             }
             else if (main)
-                stageDescLabel.text = GetChapterIntro(_selectedChapter);
+            {
+                // 【2026-11-29 主人拍板「加范围提示」+「第1关 第2关，不要只有个数」】
+                // 关卡列全局连续关号（1~80 全铺，见 ChestNodes.ChestSpanChapters），牌面上章边界看不见；
+                // 详情描述点明本章关号区间（第 2 章 = 第 11 关-第 20 关），玩家才知道哪 10 关属于选中章。
+                int chapterTotal = ChapterSubTotal(_selectedChapter, SaveSystem.Instance?.Data);
+                int firstNo = ActProgressionDefs.GlobalStageNumber(_selectedChapter, 0);
+                int lastNo = ActProgressionDefs.GlobalStageNumber(_selectedChapter, chapterTotal - 1);
+                stageDescLabel.text = $"{GetChapterIntro(_selectedChapter)}\n本章第 {firstNo} 关-第 {lastNo} 关";
+            }
             else
                 stageDescLabel.text = $"{ModeLabel(_selectedMode)}即将开放。";
         }

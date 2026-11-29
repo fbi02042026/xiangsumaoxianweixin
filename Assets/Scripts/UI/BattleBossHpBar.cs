@@ -390,6 +390,14 @@ public class BattleBossHpBar : MonoBehaviour
             {
                 _affixText = t0;
                 _nameBg = FindDeep(_root, "Namebg");   // Namebg（底板）里找不到就为 null，不兜底
+                // 【2026-11-29 主人「这个没显示全」】prefab 的 Name 槽 200px、字号 30，
+                // HorizontalOverflow=Wrap + VerticalOverflow=Truncate：带词缀的长名字（如
+                // 「森林守护者·荆棘」）放不下就换行，第二行被裁，只剩「森林守护者·荆」。
+                // 只把本实例的横向溢出改成 Overflow——一行画全、不换行不裁字；字号 30
+                // 保持不动（fusion-pixel 点阵字必须 12 的整数倍，BestFit 缩非整数倍会糊字）。
+                // 底板 Namebg 宽 265px > 长名字一行宽，文字仍在底板内；短名字外观零变化。
+                // 不改 prefab / sizeDelta / 锚点 / 字号 / 颜色。
+                t0.horizontalOverflow = HorizontalWrapMode.Overflow;
                 return;
             }
         }

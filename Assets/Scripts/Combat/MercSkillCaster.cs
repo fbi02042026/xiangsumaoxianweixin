@@ -16,6 +16,14 @@ public class MercSkillCaster : MonoBehaviour
     float _retryTimer;
     const float RETRY_INTERVAL = 0.25f;
 
+    // 【2026-11-29 主人拍板】引导局塔克的全队盾「留到精英波再放」：
+    // 前面普通波只拦自动施放、不拦 CD 倒数，精英波放行后解冻即放（不是额外多放一发）。
+    // 实例字段随单位创建/销毁，无跨局残留。
+    bool _holdTeamShieldUntilElite = true;
+
+    /// <summary>引导精英波放行塔克被留住的全队盾（只由 TutorialDirector 精英波调用）。</summary>
+    public void ReleaseTeamShieldHold() => _holdTeamShieldUntilElite = false;
+
     /// <summary>本技能的蓝条定位（无蓝 = 纯 CD，不参与 MP）。</summary>
     MpArchetype _mpType = MpArchetype.None;
 
@@ -84,6 +92,11 @@ public class MercSkillCaster : MonoBehaviour
         // 眩晕/被控期间不自动施放（含引导「原地眩晕」的引导佣兵 H003 塔克）
         if (_merc.IsStunned || _merc.TutorialStunned) return;
         if (_cooldownRemain > 0f) return;
+        // 【2026-11-29】引导塔克 SK008 留到精英波：CD 照常走完，但前面普通波不放盾。
+        if (_holdTeamShieldUntilElite && TutorialRules.Current.Active
+            && _merc.hireId == StoryProgress.TutorialMercHireId
+            && MercSkillExecutor.Resolve(_activeSkillId) == MercSkillExecutor.Kind.TeamShield)
+            return;
         // 【2026-10-23 主人拍板】CD 好但放不出去（场上无怪/蓝不足）时按 0.25s 节流重试，
         // 不再每帧跑 MercSkillNeedsTarget 查表 + FindNearestEnemy 空转。
         // 只影响「放不出去」的局面；能放时 _retryTimer 恒为 0，首发时机与原来完全一致。

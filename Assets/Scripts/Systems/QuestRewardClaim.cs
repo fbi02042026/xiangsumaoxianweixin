@@ -149,6 +149,13 @@ public static class QuestRewardClaim
             if (stone.overflow > 0)
                 overflow.Add(ResourceWallet.DisplayName(ResourceWallet.ResourceType.TalentPoint) + "已满，溢出进邮箱");
         }
+        // 【2026-11-29 主人拍板】里程并入主线任务奖励：与图鉴主线条目（main:）分键防重，
+        // 由同一个领奖窗展示，silent 抑制 TryGrantOnce 的独立 toast；save 由本方法末尾统一做。
+        string[] rewardExtras = null;
+        int gotMileage = AdventureLogMileage.TryGrantOnce("mainQuest:" + questId,
+            MainQuestDefs.RewardMileagePerQuest, save: false, silent: true);
+        if (gotMileage > 0) rewardExtras = new[] { "里程点数 ×" + gotMileage };
+
         // 【2026-11-12 主人拍板】领奖统一弹「获得奖励」窗；溢出提示仍走 Toast（不是奖励本体）
         // 【2026-11-23 修「奖励窗和升级窗叠在一起」】顺序反转：先弹奖励窗，升级窗由关窗回调再弹。
         // 根因：旧顺序先 AddDirectExp(showLevelUpNow:true) → LevelUpPopup.FlushPending 当场弹 996，
@@ -157,7 +164,8 @@ public static class QuestRewardClaim
         // 升级整段留在待弹队列，玩家点掉奖励窗 → onClosed → FlushPending 才弹，与结算链
         // 「奖励展示完再弹升级窗」的既有口径（BattleManager.Settlement）一致。
         // 奖励清单为空时 Show(List,Action) 会直接回调，FlushPending 照常立刻弹，不会卡住。
-        RewardPopupUI.ShowClaimRewards(gotGold, 0, gotStone, 0, null, LevelUpPopup.FlushPending);
+        RewardPopupUI.ShowClaimRewards(gotGold, 0, gotStone, 0, rewardExtras, LevelUpPopup.FlushPending,
+            CommonIconSprites.Mileage());   // 里程奖励格带里程点数图标（其它 extras 调用点不传，行为不变）
 
         // 【2026-11-15 主人拍板「主线任务要给经验」】经验在领取时发放（不在完成瞬间），
         // capLevel=0 不封顶 → 一次领奖可连升；showLevelUpNow=true → 升级当场弹、关掉后可接着领下一条。

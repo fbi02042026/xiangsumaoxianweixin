@@ -193,9 +193,23 @@ public partial class PetUI
                 talk.PlayLineAt(anchor, cries[0], 2.2f, -50f);   // 【2026-11-28】宠物气泡往下 50（独立偏移，不影响战斗/抽卡气泡）
             }
         }
-        GlobalToastUI.Show("喂养 " + def.name + " -" + cost + " 金币，好感 +1，" + attrName + " +" + amount);
+        // 每次喂养都报喜：不显示金币扣费；玩家刚点过按钮，「喂养 XX」是已知信息，直接给
+        // 两项核心反馈（好感 +1 / 本次属性 +N），末尾情绪反馈按「喂完后」的好感进度分档。
+        GlobalToastUI.Show("好感 +1，" + attrName + " +" + amount + "，" + FeedMoodTail(fed + 1));
         RefreshAll();
         PetFeatureGuide.NotifyFed(def.id);
+    }
+
+    /// <summary>
+    /// 喂养 toast 的情绪尾巴：按喂完后的好感进度分 3 档，边界取 PetDefs.FEED_STAR2 / FEED_STAR3
+    /// （每颗心 5 次，与详情页 3 颗心、FeedCost 定价档同源）。
+    /// 传 fed + 1 而非 fed 是有意的：玩家读到的是刚涨完的进度；满星后继续喂沿用最高档。
+    /// </summary>
+    static string FeedMoodTail(int fedAfter)
+    {
+        if (fedAfter < PetDefs.FEED_STAR2) return "它还有点认生";
+        if (fedAfter < PetDefs.FEED_STAR3) return "它开始黏你了";
+        return "它已经离不开你了";
     }
 
     // ── 入口可操作判定（2026-11-25 主人「宠物图标如果能喂养或者解锁要加红点」）──

@@ -248,7 +248,7 @@ public class RewardPopupUI : MonoBehaviour
     /// 不再各自 Toast。图标沿用邮件领取 / 每日登录同款 Common 图标（缺图由 CommonIconSprites 报错）。
     /// extras 放称号、装备名这类没有资源图标的奖励，每条一格；清单为空时不弹窗。
     /// </summary>
-    public static void ShowClaimRewards(long gold, long mats, long talent, long diamond, string[] extras = null, System.Action onClosed = null)
+    public static void ShowClaimRewards(long gold, long mats, long talent, long diamond, string[] extras = null, System.Action onClosed = null, Sprite extrasIcon = null)
     {
         var items = new List<Entry>();
         if (gold > 0) items.Add(new Entry(CommonIconSprites.Load("icon_gold"), "金币 ×" + gold));
@@ -258,7 +258,7 @@ public class RewardPopupUI : MonoBehaviour
         if (extras != null)
         {
             for (int i = 0; i < extras.Length; i++)
-                if (!string.IsNullOrEmpty(extras[i])) items.Add(new Entry(null, extras[i]));
+                if (!string.IsNullOrEmpty(extras[i])) items.Add(new Entry(extrasIcon, extras[i]));
         }
         Show(items, onClosed);
     }

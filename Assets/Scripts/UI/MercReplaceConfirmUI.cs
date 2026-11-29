@@ -48,6 +48,21 @@ public class MercReplaceConfirmUI : MonoBehaviour
     /// <summary>弹窗是否开着（波次推进要等它收场，唯一判据）。</summary>
     public static bool IsOpen => _inst != null && _inst._root != null && _inst._root.activeSelf;
 
+    /// <summary>
+    /// 局已收尾（下一关直进 / 回城）时作废本次替换并收窗。
+    /// 与 <see cref="EquipReplaceConfirmUI.CloseIfOpen"/> 同口径：没开着就空操作，不新建实例。
+    /// 只 Hide 不够 —— 15 秒超时会 AutoPickWeaker → ReplaceRunMercAt，把旧局这次抽奖换进新一局，
+    /// 所以必须置 <c>_answered</c> 断掉 Update，并清掉 <c>_onPick</c> 不让回调发出。
+    /// </summary>
+    public static void CloseIfOpen()
+    {
+        var ui = _inst;
+        if (ui == null || ui._root == null || !ui._root.activeSelf) return;
+        ui._answered = true;
+        ui._onPick = null;
+        ui._root.SetActive(false);
+    }
+
     GameObject _root;
     Transform _panel;
     Transform _colNew;

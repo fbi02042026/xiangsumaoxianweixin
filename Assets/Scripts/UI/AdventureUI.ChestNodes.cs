@@ -20,8 +20,9 @@ using UnityEngine.EventSystems;
 //   【2026-10-23 主人「最下面的层级在最上面，现在被上面那个岛挡住了」】槽位兄弟序反转：
 //   下面的岛画在上面（当前关 ×1.35 放大后压住上方岛，而不是被压）—— ApplySlotZOrder，只调层级不动位置。
 // · 【2026-10-26 主人「1-5 后面就不显示了，后面应该接上 2-1 并能滑动」】关卡列改跨章连续：
-//   从选中章起向上连续铺 ChestSpanChapters 个大关（1-5 上面接 2-1…2-5、3-1…），各章按各自的
-//   通关/领取进度让位、未解锁章按难度整章灰锁；铺出的槽位向上堆（瘦屏 Fit 重排基准），
+//   【2026-11-29 主人「第二章不能回到第一章了，应该从第一关到第 80 关都有」】铺列起点固定
+//   第 1 章第 1 关（不看选中章），一路铺到末章，共 80 槽 = 全局关号 1~80；各章按各自的
+//   通关/领取进度显示状态、未解锁章按难度整章灰锁；铺出的槽位向上堆（瘦屏 Fit 重排基准），
 //   超出视口的部分成为滚动余量，窗口定位 ScrollChestToCurrent 真正生效（点头像回位同理）。
 // · 【2026-10-29 主人拍板「打过一次后关卡变灰然后往下移 上面的关卡从锁定变成关闭的状态」】
 //   通关的关不再让位消失：以「领取后」灰图留在列里（列序底→顶=早→晚，灰关天然在未打关下方）；
@@ -95,14 +96,16 @@ public partial class AdventureUI
     /// <summary>新岛开启起始缩放（相对基准的倍数）。</summary>
     const float BranchGrowFromScale = 0.15f;
 
-    /// <summary>关卡列跨章连续数（2026-10-26 主人「1-5 后面就不显示了，后面应该接上 2-1 并能滑动」）：
-    /// 从选中章起向上连续铺几章；超过章上限（ChestRouteMaxChapter）自然截断。</summary>
-    const int ChestSpanChapters = 3;
+    /// <summary>关卡列跨越章数。
+    /// 【2026-11-29 主人拍板「为什么第二章不能回到第一章了，应该从第一关到第80关都有」】
+    /// 原 3 = 从选中章起铺 3 章（选第2章只有 11~40，滑不回第一章）；改为铺满全部 8 章。
+    /// 铺列起点固定第 1 章第 1 关（见 RebuildSlotContents），与选中章无关。</summary>
+    const int ChestSpanChapters = 8;
     /// <summary>章号上限（与 ChapterRouteTable 的 1~8 口径一致；跨章铺列钳住，不铺 8 之上的假章）。</summary>
     const int ChestRouteMaxChapter = 8;
 
-    /// <summary>窗口槽位上限 = 跨章数 × 每章关卡数（路线 B：每章 10 关（StageCountOf 真源）→ 30 槽铺满 3 章；
-    /// 旧口径 2026-11-01 批 B3：每章 10 关卡。瘦屏 Fit 只把「可见 5 关」排进带，多出的槽位向视口下方溢出成滚动余量）。</summary>
+    /// <summary>槽位上限 = 跨章数 × 每章关卡数（路线 B：每章 10 关（StageCountOf 真源）× 8 章 = 80 槽，
+    /// 全局关号 1~80 全在列里、可从头滑到尾。瘦屏 Fit 只把「可见 5 关」排进带，多出的槽位溢出视口成滚动余量）。</summary>
     static int MaxSlotCount => Mathf.Max(4, ActProgressionDefs.StageCountOf(1) * ChestSpanChapters);
 
     /// <summary>当前浮动槽位下标（2026-10-23 主人「只有当前开放的宝箱关卡有浮动」：仅关闭态槽位浮动，
@@ -840,7 +843,7 @@ public partial class AdventureUI
     }
 
     /// <summary>
-    /// 重排槽位内容（【2026-10-26 跨章连续列】关卡依次入槽，本章铺完接下一章，直至铺满槽位上限；
+    /// 重排槽位内容（【2026-11-29 全铺】从第 1 章第 1 关起铺，本章铺完接下一章，直至铺满 80 槽；
     /// 【2026-10-29 主人拍板】通关的关不再让位——灰图（领取后）留在列里、天然位于未打关下方；
     /// 各章按难度锁章；skipSlot=退场中的槽位不写内容）。
     /// 内容下移一档的槽位给 +rhythm 滑动偏移，由 Update 逐帧衰减实现补位滑动。
@@ -857,24 +860,13 @@ public partial class AdventureUI
         }
 
         float rhythm = SlotRhythm();
-        // 跨章铺列的最后一章（选中章起连续 ChestSpanChapters 章，钳到章上限）
-        int lastChapter = Mathf.Min(_selectedChapter + ChestSpanChapters - 1, ChestRouteMaxChapter);
-        int curCh = _selectedChapter;
+        // 【2026-11-29 主人拍板「从第一关到第 80 关都有」】铺列固定从第 1 章第 1 关起，
+        // 一路铺到末章末关，与选中章无关（选中章只决定详情/高亮/滚动落点）。
+        // 8 章 × 每章 10 关 = 80 槽，全局关号 1~80 全在列里，可向上滑回第一章。
+        int lastChapter = Mathf.Min(ChestSpanChapters, ChestRouteMaxChapter);
+        int curCh = 1;
         int curTotal = ChapterSubTotal(curCh, data);
-        // 窗口起点 = 当前关卡第 1 节（章内 1 起）；已打完的关卡不再回溯展示（与旧「3 章窗口」同口径）。
-        // 30 个槽位 = 3 章 × 10 关卡，跨章时自然接上「下一章的 1-1」。
-        // 🔴 大关号一律从 clearedStages 实时推导（DerivedGrandProgressFromClearedStages），
-        // 不读 grandProgress 缓存——缓存可能脏，clearedStages 是唯一真源（同 ChapterManager.StartChapter 口径）。
-        int curStage;
-        if (data != null)
-        {
-            int totalGrands = ActProgressionDefs.GrandCountOf(curCh);
-            // 【2026-11-05 难度隔离】窗口起点按当前选中难度取该难度真源（普通读 clearedStages）
-            int derivedGrand = data.DerivedGrandProgressFromClearedStagesAtDiff(curCh, _selectedDiff);
-            int grand = derivedGrand >= totalGrands ? 1 : derivedGrand + 1;   // 整篇通关 → 重打从第 1 座
-            curStage = Mathf.Clamp(ActProgressionDefs.Sub0Of(curCh, grand, 0), 0, Mathf.Max(0, curTotal - 1));
-        }
-        else curStage = 0;
+        int curStage = 0;
         int currentSlot = -1;
         for (int slot = 0; slot < _slotNodes.Count; slot++)
         {
@@ -914,8 +906,10 @@ public partial class AdventureUI
             if (!_slotNodes[slot].gameObject.activeSelf)
                 _slotNodes[slot].gameObject.SetActive(true);
             WriteSlotContent(slot, sCh, sStage, sCur, sLocked, data);
-            // 「进行中的当前关」（下一关）：列里最早的命中槽 = 进度前沿（多章内只会有一个）
-            if (!sLocked && sStage == sCur && sStage <= sTotal && currentSlot < 0)
+            // 【2026-11-29 全铺补丁】当前关浮动/头像标示只认选中章。原「列里最早命中」在
+            // 1~80 全铺后会命中第 1 章的当前关（8 章各有一个 current），导致头像与滚动落点
+            // 永远停在第 1 章、切章也回不去选中章。
+            if (sCh == _selectedChapter && !sLocked && sStage == sCur && sStage <= sTotal && currentSlot < 0)
                 currentSlot = slot;
             // 内容下移一档（新关来自更上面的旧槽，跨章按章号比）→ +rhythm 偏移；内容上移/新出现直接就位
             if (slot < _slotSlideOffset.Count)
@@ -939,7 +933,9 @@ public partial class AdventureUI
         // 「后关已通、前关未通」的记录（clearedStages 只有 1_1 没有 1_0），
         // 旧写法 stage <= chMaxCleared 会把 1-1 误判已通 → 显示领取后灰图。
         bool isCleared = !chLocked && data != null && data.HasStageClearedAtDiff(chapter, stage - 1, _selectedDiff);
-        bool isCurrent = !chLocked && stage == chCurrent;
+        // 【2026-11-29 全铺补丁】×1.35 放大只给选中章的当前关。全铺 8 章后每章各有一个
+        // FirstUnclearedStage，若不按章收窄会同时出现 8 个放大槽（原来只铺 3 章最多 3 个）。
+        bool isCurrent = !chLocked && chapter == _selectedChapter && stage == chCurrent;
 
         // 换图（【2026-10-29 主人拍板「打过一次后关卡变灰往下移，上面的从锁定变关闭」】）：
         // 胜利奖励已在战斗结果界面直接发放，冒险页不走「点宝箱领取」——
@@ -985,13 +981,14 @@ public partial class AdventureUI
             if (islandSp != null) islandImg.sprite = islandSp;
         }
 
-        // 编号（全局关卡号-节号，如 1-5 / 11-1 / 21-10；2026-11-01 批 B3 主人拍板跨章连续编号）
+        // 编号（2026-11-29 主人拍板：全局连续关号，第2章首关=11；同日再拍板「改成第1关 第2关，
+        // 不要只有个数」→ 牌面加「第/关」字样，关号数值仍走 GlobalStageNumber 唯一出口）
         var lbl = _slotLabels[slot];
         if (lbl != null)
         {
-            // 「21-10」比旧「1-5」宽：溢出展开防折行（只动文字展示属性，不动牌面排版）
+            // 溢出展开防折行（只动文字展示属性，不动牌面排版）
             lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
-            lbl.text = ActProgressionDefs.GlobalStageLabel(chapter, stage - 1);
+            lbl.text = $"第{ActProgressionDefs.GlobalStageNumber(chapter, stage - 1)}关";
         }
     }
 

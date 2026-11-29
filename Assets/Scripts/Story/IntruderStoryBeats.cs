@@ -78,7 +78,7 @@ public static class IntruderStoryBeats
         StoryDirector.Solo("阿刃", "雷哥别废话，我手痒三天了，就等贴脸开大这波。", BanditBlade),
         StoryDirector.Solo("独眼老雷", "急什么。来，先把牌子看仔细——正面：此路可通；背面：进去的，没一个回来过。", BanditBoss),
         StoryDirector.Solo("你", "我勒个豆？！谁家路标还搞双面的啊！", StoryPortraits.Player),
-        StoryDirector.Solo("你", "行吧，那我就当这个「第一个回来的」。", StoryPortraits.Player),
+        StoryDirector.Solo("你", "行吧，那我就当第一个回来的。", StoryPortraits.Player),
     };
 
     /// <summary>第4章 · 夜薇单人（女法初遇）：远程法系，换个威胁类型。</summary>
@@ -232,7 +232,7 @@ public static class IntruderStoryBeats
     {
         return new List<EntryBattleLine>
         {
-            L(EntrySpeaker.Gabriel, "让开道——我们三个，这一关跟你一起打。", 1.6f),
+            L(EntrySpeaker.Gabriel, "别紧张——这一关，我们三个跟你一起打。", 1.6f),
             L(EntrySpeaker.Player,  "你们谁啊？我可没叫外援。", 1.6f),
             L(EntrySpeaker.Ella,    "有人托的。名字，打完再说。", 1.6f),
             L(EntrySpeaker.Lina,    "血我盯着，往前冲就行。", 1.6f),

@@ -792,6 +792,16 @@ public class SaveData
     /// logMileagePoints 是可消费钱包，商店花钱只扣它不扣这里，消费不掉级。
     /// 老存档迁移：加载时取 Max(旧值, 当前钱包) 兜底。</summary>
     public int logMileageTotalEarned = 0;
+    /// <summary>
+    /// 里程商店「暮火之杖」当前升阶档位：0=未购买，1=白(普通)，2=绿(优秀)，3=蓝(稀有)，4=橙(传奇)。
+    /// 2026-11-29 主人拍板改为「购买同一把武器逐档升阶」，档位是本字段唯一真源；
+    /// 老存档迁移就在本类 SyncRuntimeFromLists（已领稀有杖 → 档位 3，不倒退）。
+    /// </summary>
+    public int staffUpgradeTier = 0;
+    /// <summary>里程商店「钢骨盾」当前进化档位，口径同 staffUpgradeTier（0 未买 / 1 白 / 2 绿 / 3 蓝 / 4 橙）。</summary>
+    public int shieldUpgradeTier = 0;
+    /// <summary>里程商店「猎手长弓」当前进化档位，口径同 staffUpgradeTier。</summary>
+    public int bowUpgradeTier = 0;
     public List<IntIdEntry> claimedLogMileageLevelEntries = new List<IntIdEntry>();
     [NonSerialized] public HashSet<int> claimedLogMileageLevels = new HashSet<int>();
     public List<StringIdEntry> logMileageGrantEntries = new List<StringIdEntry>();
@@ -1282,6 +1292,16 @@ public class SaveData
             claimedLogMileageLevels.Add(e.id);
         }
         logMileageGrantedKeys = ToIdSet(logMileageGrantEntries);
+        // 【2026-11-29 暮火之杖升阶】老档迁移：旧版「已领稀有杖」= GrantKey 在集合里，
+        // 映射到蓝档(3)，既不倒退成白、也保留继续升橙的空间。新档(字段=0 且无 key)保持未购买。
+        if (staffUpgradeTier <= 0 && logMileageGrantedKeys.Contains(SpecialWeapons.GrantKey))
+            staffUpgradeTier = 3;
+        // 【2026-11-29 盾/弓也逐档进化】旧「已领稀有盾 / 稀有弓」同样折成蓝档(3)，
+        // 保留继续升橙空间；字段非 0 时以字段为真源，不倒退。
+        if (shieldUpgradeTier <= 0 && logMileageGrantedKeys.Contains(AdventureLogMileage.ShieldGrantKey))
+            shieldUpgradeTier = 3;
+        if (bowUpgradeTier <= 0 && logMileageGrantedKeys.Contains(AdventureLogMileage.BowGrantKey))
+            bowUpgradeTier = 3;
 
         logFragments = new Dictionary<string, int>();
         for (int i = 0; i < logFragmentEntries.Count; i++)

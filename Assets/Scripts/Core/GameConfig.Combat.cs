@@ -1677,8 +1677,9 @@ public static partial class GameConfig
     // 【2026-11-15 主人「盾在小 10% 再往下 20 / 尘土小一半往上 10」】
     // 设计像素 → 世界：正交相机全高 2*orthoSize 对应 DESIGN_HEIGHT 个设计像素（1px = 0.0084375 世界）。
     // 缩放走倍率、prefab 原值不动；尺寸真源仍是 prefab，本处只承担「再小多少」这一份口径。
+    // 【2026-11-29 主人「剑盾冲锋时的盾往上20」】原「再往下20」= DROP +20；现在往上 20 = 抵消这 20 → DROP 0（世界位置正好上移 20 设计像素）。换算口径不变。
     public const float CAREER_CHARGE_SHIELD_SCALE_MUL = 0.9f;
-    public const float CAREER_CHARGE_SHIELD_DROP_WORLD = 20f * (2f * GameConfig.CAMERA_ORTHO_SIZE / GameConfig.DESIGN_HEIGHT);
+    public const float CAREER_CHARGE_SHIELD_DROP_WORLD = 0f * (2f * GameConfig.CAMERA_ORTHO_SIZE / GameConfig.DESIGN_HEIGHT);
     public const float CAREER_CHARGE_DUST_SCALE_MUL = 0.5f;
     public const float CAREER_CHARGE_DUST_UP_WORLD = 10f * (2f * GameConfig.CAMERA_ORTHO_SIZE / GameConfig.DESIGN_HEIGHT);
     // 【2026-11-14 主人报「没看到剑盾的冲撞」】剑盾是近战，攒满 8 次普攻时目标早已贴身，

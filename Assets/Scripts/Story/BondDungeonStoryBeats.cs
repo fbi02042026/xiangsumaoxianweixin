@@ -30,7 +30,7 @@ public static class BondDungeonStoryBeats
         var beats = new List<StoryBeat>
         {
             StoryDirector.Narration("心防试炼：好感攒满才会打开的门，门后是" + name + "最不愿意被人看见的那段路。"),
-            StoryDirector.Narration(name + "：「你真要进去？里面没什么好看的，就是我当" + job + "那会儿，没扛住的那几次。」"),
+            StoryDirector.Narration(name + "：「你真要进去？里面没什么好看的，就是我当" + job + "那会儿没扛住的几件事。」"),
             // 【2026-11-11 主人拍板「剧情不要光叙事」】玩家的回应改成真对话（名牌 + 立绘），不再旁白装对白。
             StoryDirector.Solo("你", "那就一起再走一遍。这次不是你一个人。", StoryPortraits.Player),
             StoryDirector.Narration("门在身后合上。风里全是旧铁锈的味道。"),
@@ -73,7 +73,7 @@ public static class BondDungeonStoryBeats
         var beats = new List<StoryBeat>
         {
             StoryDirector.Narration("影子散了。地上只剩一枚旧徽章，边缘磨得发亮。"),
-            StoryDirector.Narration("「走吧，回镇上。今天这顿我请。」"),
+            StoryDirector.Narration("同伴说：「走吧，回镇上。今天这顿我请。」"),
             StoryDirector.Narration("从这一刻起，有些话不用说，对方也知道了。"),
         };
         var dir = StoryDirector.Ensure();
