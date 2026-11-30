@@ -73,8 +73,25 @@ public partial class BattleUI : MonoBehaviour
 
     [Header("=== 角色栏 ===")]
     public CharacterSlotUI playerSlot;      // 玩家槽位
-    public CharacterSlotUI mercSlot1;       // 佣兵槽位1（需酒馆1级解锁）
-    public CharacterSlotUI mercSlot2;       // 佣兵槽位2（需酒馆2级解锁）
+    public CharacterSlotUI mercSlot1;       // 佣兵槽位1（三选一招募解锁）
+    public CharacterSlotUI mercSlot2;       // 佣兵槽位2（三选一招募解锁）
+    public CharacterSlotUI mercSlot3;       // 佣兵槽位3（三选一招募解锁，2026-11-30 上限 2→3）
+
+    /// <summary>
+    /// 佣兵槽按下标取（下标 = 编队位，与 RunLoadout.Mercs() 同一顺序）。
+    /// 槽位数组的<b>唯一出口</b>：以后再加卡只补这里 + AutoBindMissingRefs 的绑定行，
+    /// 别在业务代码里写 <c>index == 0 ? mercSlot1 : mercSlot2</c> 这种二元三目（加第三槽必漏）。
+    /// </summary>
+    public CharacterSlotUI MercSlotAt(int index)
+    {
+        switch (index)
+        {
+            case 0: return mercSlot1;
+            case 1: return mercSlot2;
+            case 2: return mercSlot3;
+            default: return null;
+        }
+    }
 
     [Header("=== 网格背包 ===")]
     public GridLayoutGroup gridLayout;       // 网格布局组
@@ -255,16 +272,27 @@ public partial class BattleUI : MonoBehaviour
         // Canvas 尺寸这时才是最终值，越界判断必须放在这之后
         ClampCharacterBarInsideParent();
         HeroThunderUltimate.Instance?.EnsureBattleUi();
-        Debug.Log($"[BattleUI] HUD已刷新 — playerSlot={playerSlot?.root!=null} merc1={mercSlot1?.root!=null} merc2={mercSlot2?.root!=null} progressNodes={progressNodes?.Count} marker={playerMarker!=null}");
+        Debug.Log($"[BattleUI] HUD已刷新 — playerSlot={playerSlot?.root!=null} merc1={mercSlot1?.root!=null} merc2={mercSlot2?.root!=null} merc3={mercSlot3?.root!=null} progressNodes={progressNodes?.Count} marker={playerMarker!=null}");
     }
 
     float _liveBarTimer;
 
     float _lastPlayerHp = -1f, _lastPlayerMaxHp = -1f, _lastPlayerEnergy = -1f, _lastPlayerExp = -1f;
-    float _lastMerc1Hp = -1f, _lastMerc2Hp = -1f;
+    // 佣兵槽逐槽差异闸缓存（下标 = 编队位 = RunLoadout.Mercs() 顺序，长度 = RunLoadout.MaxRunMercs）。
+    // 同步加第三张佣兵卡时不再复制 _lastMercNHp/_lastMercNExp 字段，循环里按下标取。
+    // 初值一律 -1（与旧 _lastMerc1Hp 口径一致）：保证首帧必写一次，0 血 / 0 经验的佣兵也不会被闸掉。
+    readonly float[] _lastMercHp = FilledCache(-1f);
     // 【2026-11-28】佣兵头像下第二条改为经验条，差异闸改盯「当前级内经验/升级门槛」
-    int _lastMerc1Exp = -1, _lastMerc1ExpNeed = -1;
-    int _lastMerc2Exp = -1, _lastMerc2ExpNeed = -1;
+    readonly int[] _lastMercExp = FilledCache(-1);
+    readonly int[] _lastMercExpNeed = FilledCache(-1);
+
+    /// <summary>差异闸缓存的唯一构造口：按 MaxRunMercs 开数组并填同一初值。</summary>
+    static T[] FilledCache<T>(T value)
+    {
+        var a = new T[RunLoadout.MaxRunMercs];
+        for (int i = 0; i < a.Length; i++) a[i] = value;
+        return a;
+    }
     const float LiveBarInterval = 0.1f;
 
     void Update()
@@ -342,41 +370,30 @@ public partial class BattleUI : MonoBehaviour
         BuildMercSlotLists(out var slotMercIds, out var slotMercHireIds, mm);
         var mercs = AlignActiveMercsToSlots(slotMercIds, slotMercHireIds, mm);
 
-        // 未解锁槽不刷数值，保持美术默认
-        if (maxSlots > 0 && mercSlot1 != null && mercs != null && mercs.Count > 0 && mercs[0] != null)
+        // 未解锁槽不刷数值，保持美术默认；槽位/血量/经验一律按下标循环（上限 = RunLoadout.MaxRunMercs）
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
         {
-            var m = mercs[0];
+            var slot = MercSlotAt(i);
+            if (slot == null) continue;
+            if (i >= maxSlots) continue;
+            if (mercs == null || i >= mercs.Count || mercs[i] == null) continue;
+
+            var m = mercs[i];
             float maxHp = m.attr.GetAttr(AttrType.MaxHp);
-            string expKey1 = !string.IsNullOrEmpty(m.hireId) ? m.hireId : m.mercId;
-            int exp1 = MercLevelSystem.ExpOf(expKey1);
-            int need1 = MercLevelSystem.ExpForLevel(MercLevelSystem.LevelOf(expKey1));
-            if (!Mathf.Approximately(_lastMerc1Hp, m.currentHp) || _lastMerc1Exp != exp1 || _lastMerc1ExpNeed != need1)
-            {
-                _lastMerc1Hp = m.currentHp;
-                _lastMerc1Exp = exp1;
-                _lastMerc1ExpNeed = need1;
-                // 2026-10-11 拍板：头像栏名字一律真名（与 SetupMercSlot / 场景头顶名同源 DisplayName），
-                // 旧写法 GetJobName 每帧把名字覆盖回职业名（如「水系法师」），已纠正。
-                mercSlot1.UpdateSlot(m.DisplayName, m.mercLevel, m.currentHp, maxHp, showLevel: true);
-                mercSlot1.SetExpBar(exp1, need1);
-            }
-        }
-        if (maxSlots > 1 && mercSlot2 != null && mercs != null && mercs.Count > 1 && mercs[1] != null)
-        {
-            var m = mercs[1];
-            float maxHp = m.attr.GetAttr(AttrType.MaxHp);
-            string expKey2 = !string.IsNullOrEmpty(m.hireId) ? m.hireId : m.mercId;
-            int exp2 = MercLevelSystem.ExpOf(expKey2);
-            int need2 = MercLevelSystem.ExpForLevel(MercLevelSystem.LevelOf(expKey2));
-            if (!Mathf.Approximately(_lastMerc2Hp, m.currentHp) || _lastMerc2Exp != exp2 || _lastMerc2ExpNeed != need2)
-            {
-                _lastMerc2Hp = m.currentHp;
-                _lastMerc2Exp = exp2;
-                _lastMerc2ExpNeed = need2;
-                // 同上：真名，不再用职业名覆盖
-                mercSlot2.UpdateSlot(m.DisplayName, m.mercLevel, m.currentHp, maxHp, showLevel: true);
-                mercSlot2.SetExpBar(exp2, need2);
-            }
+            string expKey = !string.IsNullOrEmpty(m.hireId) ? m.hireId : m.mercId;
+            int exp = MercLevelSystem.ExpOf(expKey);
+            int need = MercLevelSystem.ExpForLevel(MercLevelSystem.LevelOf(expKey));
+            if (Mathf.Approximately(_lastMercHp[i], m.currentHp)
+                && _lastMercExp[i] == exp && _lastMercExpNeed[i] == need)
+                continue;
+
+            _lastMercHp[i] = m.currentHp;
+            _lastMercExp[i] = exp;
+            _lastMercExpNeed[i] = need;
+            // 2026-10-11 拍板：头像栏名字一律真名（与 SetupMercSlot / 场景头顶名同源 DisplayName），
+            // 旧写法 GetJobName 每帧把名字覆盖回职业名（如「水系法师」），已纠正。
+            slot.UpdateSlot(m.DisplayName, m.mercLevel, m.currentHp, maxHp, showLevel: true);
+            slot.SetExpBar(exp, need);
         }
     }
 

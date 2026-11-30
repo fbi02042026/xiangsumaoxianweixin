@@ -89,6 +89,7 @@ public partial class Monster
         if (_worldHpBar != null)
         {
             _worldHpBar.ApplyBarMetricsFromUnit();
+            PlaceHealthBarAboveHead();   // 【2026-11-30】贴图就绪后重排也要保持头顶锚点
         }
     }
 

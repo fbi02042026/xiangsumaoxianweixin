@@ -90,7 +90,7 @@ public partial class MercObtainPopupUI : MonoBehaviour
         _zuoImg = _root.transform.Find("Panel/zuo")?.GetComponent<Image>();
         _role = _root.transform.Find("Panel/Role")?.GetComponent<Image>();
 
-        // 满星节点：预制体只摆了 3 个（满星1/满星2/满星3）
+        // 满星节点：2026-11-30 起 4 颗（满星1~满星4）；第 4 颗由主人在 prefab 里加，缺失只报错不兜底
         _stars = new GameObject[MaxStarNodes];
         var rating = _root.transform.Find("Panel/you/Rating");
         if (rating == null)
@@ -100,6 +100,9 @@ public partial class MercObtainPopupUI : MonoBehaviour
             _stars[0] = rating.Find("满星1")?.gameObject;
             _stars[1] = rating.Find("满星2")?.gameObject;
             _stars[2] = rating.Find("满星3")?.gameObject;
+            _stars[3] = rating.Find("满星4")?.gameObject;
+            if (_stars[3] == null)
+                Debug.LogError("[MercObtainPopup] 缺节点 Panel/you/Rating/满星4 —— 4 星档亮不出来，请主人补 prefab");
 
             // 【2026-10-14 主人拍板】星级要 1 颗 / 2 颗 / 3 颗都居中 —— 记下满星布局原始位置，
             // Fill 时按激活数量整组平移（见 CenterActiveStars）。

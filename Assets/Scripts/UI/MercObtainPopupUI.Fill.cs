@@ -215,16 +215,16 @@ public partial class MercObtainPopupUI : MonoBehaviour
         MercPowerBadge.Paint(_powerTitle, _powerDigits,
             PowerCalc.MercPowerOf(hireId, def.AssetId, savedLevel));
 
-        // 5) 星星（预制体只摆了 3 个满星节点，正好对上局外星上限 MaxOutStar=3）。
-        //    【2026-10-24 主人拍板】星级显示统一 = 已拥有的局外星级（MercStarSystem.OutStarOf，
-        //    唯一出口）：没升过星的一律 0 星（整排不亮）；招募候选 / 战斗头像详情 / 复活框同口径。
+        // 5) 星星（4 个满星节点，2026-11-30 起上限 4 星；第 4 颗由主人补 prefab）。
+        //    【2026-10-24 主人拍板 / 11-30 档位后移】星级显示统一 = 已拥有的局外星级（MercStarSystem.OutStarOf，
+        //    唯一出口）：首次获得 1 星（亮 1 颗）；招募候选 / 战斗头像详情 / 复活框同口径。
         //    局内 star（1~5）体系不动 —— card.Star 是局内战力口径，不再用于显示。
         int outStar = MercStarSystem.OutStarOf(hireId);
-        if (outStar < 0) outStar = 0;   // 非花名册（Fill 上方已保证能查到 def，理论到不了）按 0 星显示
-        int star = Mathf.Clamp(outStar, 0, MaxStarNodes);
+        if (outStar < 0) outStar = 1;   // 非花名册（Fill 上方已保证能查到 def，理论到不了）按 1 星显示
+        int star = Mathf.Clamp(outStar, 1, MaxStarNodes);
         for (int i = 0; i < _stars.Length; i++)
             if (_stars[i] != null) _stars[i].SetActive(i < star);
-        if (star > 0) CenterActiveStars(star);   // 0 星全灭，无需居中
+        CenterActiveStars(star);
 
         // 5.5) 等级 LvX：真源 = 调用方传入的 card.MercLevel（战斗内传本局等级、战斗外传存档等级）；
         //      美术节点 = Panel/zuo/LV，本弹窗不自己查等级表。

@@ -1282,6 +1282,23 @@ public static partial class GameConfig
     public static float BANDIT_NIGHTWEI_BLINK_CD => CombatTuningTable.Get("BANDIT_NIGHTWEI_BLINK_CD", 9.0f);
     public const string BANDIT_NIGHTWEI_STARFALL_VFX_ALIAS = "ally_starfall";
 
+    // ---- 【2026-11-30 主人拍板】强盗第二招：被玩家击败过一次后学会，每人只多这一招 ----
+    // 解锁不存新字段：读「首战章强盗关(0-based 6)是否已通关」推导，打赢过 = 击败过他一次。
+    // 阿刃·背刺：闪到另一个脆皮背后打一发必暴（复用夜薇那套压扁遁走演出，不造新资源）。
+    public static float BANDIT_ARENS_STAB_CD => CombatTuningTable.Get("BANDIT_ARENS_STAB_CD", 9.0f);
+    public static float BANDIT_ARENS_STAB_MUL => CombatTuningTable.Get("BANDIT_ARENS_STAB_MUL", 2.2f);
+    /// <summary>落点相对目标背侧的偏移（战斗单位）：站到背对方向这么远，不与人重叠。</summary>
+    public static float BANDIT_ARENS_STAB_BEHIND_DIST => CombatTuningTable.Get("BANDIT_ARENS_STAB_BEHIND_DIST", 0.9f);
+    // 老雷·铁山靠：普攻命中的同一下顺带震一圈，范围内我方一起僵住（坦克的第二招是控场，不加伤害）。
+    public static float BANDIT_OLDLEI_CHARGE_CD => CombatTuningTable.Get("BANDIT_OLDLEI_CHARGE_CD", 12.0f);
+    public static float BANDIT_OLDLEI_CHARGE_RADIUS => CombatTuningTable.Get("BANDIT_OLDLEI_CHARGE_RADIUS", 3.0f);
+    public static float BANDIT_OLDLEI_CHARGE_STUN_SEC => CombatTuningTable.Get("BANDIT_OLDLEI_CHARGE_STUN_SEC", 1.2f);
+    // 夜薇·霜环：闪现起跳点爆开，贴身我方受伤并被钉住一拍（用眩晕代减速，不新增减速系统）。
+    public static float BANDIT_NIGHTWEI_FROST_CD => CombatTuningTable.Get("BANDIT_NIGHTWEI_FROST_CD", 10.0f);
+    public static float BANDIT_NIGHTWEI_FROST_RADIUS => CombatTuningTable.Get("BANDIT_NIGHTWEI_FROST_RADIUS", 2.5f);
+    public static float BANDIT_NIGHTWEI_FROST_STUN_SEC => CombatTuningTable.Get("BANDIT_NIGHTWEI_FROST_STUN_SEC", 0.6f);
+    public static float BANDIT_NIGHTWEI_FROST_DMG_MUL => CombatTuningTable.Get("BANDIT_NIGHTWEI_FROST_DMG_MUL", 0.8f);
+
     // ==================== 【2026-10-20 主人拍板】远程精英/Boss 双弹幕技 ====================
     /// <summary>
     /// 【2026-11-13 主人拍板「boss 可以带，但是要有 cd 稍微长点，现在感觉一直在放」】

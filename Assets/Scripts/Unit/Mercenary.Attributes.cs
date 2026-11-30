@@ -159,7 +159,7 @@ public partial class Mercenary : UnitBase
     /// 外层乘区（attr.AddAttr isPercent，与局内 tempBuffs 同一条乘法链）；移速不动；
     /// 不改 MercRosterDefs.ApplyCombatStats 内部。
     /// hireId 未设（Init 时序）或非花名册佣兵 → 跳过且<b>不置位</b>，等 SetHireId 再来；
-    /// 0 星佣兵数值与现在完全一致。数值唯一真源 = MercStarDefs。
+    /// 首次获得 1 星即吃一档加成（2026-11-30 拍板，老档 0→1 平移后战力相应上一档）。数值唯一真源 = MercStarDefs。
     /// </summary>
     public void ApplyOutStarBonus()
     {

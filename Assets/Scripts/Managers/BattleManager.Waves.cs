@@ -35,6 +35,13 @@ public partial class BattleManager
     // 字段本身没有读取方了，按不留死字段的口径整段删掉（播报条件见波清链 crossRound）。
     // 【2026-10-17 主人报「切屏回来战斗卡住，人物站着不动」】波次闸门看门狗计时（真实时间）
     float _waveGateStuckSec;
+    // 【2026-11-30 主人「什么时候都不要卡住关卡」】关卡流转看门狗计时（真实时间，见 TickStageFlowWatchdog）
+    float _stageSettleStuckSec;
+    float _cutsceneReleaseStuckSec;
+    /// <summary>场清波尽却没人结算，连续多少秒判定为流程卡死（只兜卡死，不兜挂机：场上必须有怪才不累计）。</summary>
+    const float STAGE_SETTLE_STUCK_SEC = 3f;
+    /// <summary>演出占用战场却迟迟不释放的容忍秒数（正常狗营救全程 10s 内，30s 说明协程被切/异常）。</summary>
+    const float CUTSCENE_RELEASE_STUCK_SEC = 30f;
     /// <summary>连杀计数</summary>
     private int _killCombo;
     private float _lastKillTime;
@@ -397,6 +404,9 @@ public partial class BattleManager
         _rescueWaveEndHandled = false;          // 批次4 T8（关卡级）：波末成败/撤场闸随换关复位
         _petRescueStageActive = false;          // 【2026-11-23】换关允许关 3 未通关时再演狗剧情
         ResetBattleCutscene();                  // 【2026-11-23 统一编排器】停演出协程 + 清占用标志，防串台
+        // 【2026-11-30】关卡流转看门狗计时随换关清零，防上一关的静止秒数带进新一关
+        _stageSettleStuckSec = 0f;
+        _cutsceneReleaseStuckSec = 0f;
         _battleIntroFinished = false;
         _battleStartTime = Time.unscaledTime;
         _reviveUsedThisStage = false;   // 【2026-10-24】复活每关一次，关卡开始重置
@@ -2059,6 +2069,12 @@ public partial class BattleManager
                     }
                     if (!done) Debug.LogWarning("[BattleManager] 敌对乱入剧情 5 分钟未完成，强制放行本波");
                 }
+                // 【2026-11-30 修·强盗波一开打抽奖按钮整组消失】上面那次 Hide() 走的是 Finish()：
+                // 它把 _liveMode 置 false + SetDraftVisible(false) 整组收掉（语义只是「别压住剧情窗」），
+                // 而剧情播完这里原本没有任何还原 → 这一波从开打一路到结算都没有抽奖入口（1-7 实机反馈）。
+                // 还原出口 = EnterLiveStart(null)：onFight == null 表示已经开打，不会再挂一个点了没反应的
+                // 「开始战斗」（BeginLive 注释同口径）。本局本来就是 LiveMode 常显（intruderGate 限定正式主线）。
+                BattleEntryDraftPanel.EnterLiveStart(null);
             }
 
             yield return BattleWaveAnnounceUI.CoPlay(kind, announce);
@@ -2359,6 +2375,10 @@ public partial class BattleManager
             StartStageClearRewardSequence();
         }
 
+        // 【2026-11-30 主人「什么时候都不要卡住关卡」】上面是正常通关判定；这里只兜「已经没事可做却没人结算」
+        // 的卡死（含一怪未刷出的空关、演出占用标志没归还），全玩法单一出口，详见方法注释。
+        TickStageFlowWatchdog();
+
         // 通关：门开了 → 玩家先走、佣兵隔一个身位跟着进（详见 TickPortalWalkIn）
         if (_portalActive && !_stageCleared && _portalGate != null)
             TickPortalWalkIn();
@@ -2384,6 +2404,74 @@ public partial class BattleManager
         // 正式关 / 单人局 / 引导局三套分支合并成一个出口，不再有「自动模式就归零」的旧逻辑。
         TickMercMp(Time.deltaTime);
         TickPlayerMp(Time.deltaTime);
+    }
+
+    /// <summary>
+    /// 【2026-11-30 主人「再检查一下所有关卡，加一个兜底，什么时候都不要卡住关卡」】
+    /// 关卡流转看门狗 —— <b>关卡结算卡死的唯一兜底出口</b>，所有玩法（主线/活动副本/裂隙/支线岛/竞技场）共用。
+    ///
+    /// <para>只兜一种卡死：<b>本关已经没有任何可推进的事，却没进结算</b>。两种情况：</para>
+    /// <para>① 场清波尽：无活怪、无未刷波、没在刷怪/预告/流式/三选一/剧情/替换弹窗，3 秒仍没结算 ——
+    /// 典型成因是「本关一只怪都没刷出来」（totalSpawned==0，主结算闸要求 &gt;0 会把它挡在门外）
+    /// 或某条结算链被漏调。这里补一次 <see cref="StartStageClearRewardSequence"/>（自带幂等双闸）。</para>
+    /// <para>② 演出占用：清场已成立，<see cref="CutsceneOccupyingBattlefield"/> 却 30 秒不释放（协程被切/异常没走 finally）——
+    /// 先 <see cref="ResetBattleCutscene"/> 收演出（含解冻/还血条），下一帧自然落进①结算。</para>
+    ///
+    /// <para>🔴 边界（都不碰）：引导局 <see cref="SuppressStageClear"/> 全程不介入；开战演出未结束不判；
+    /// 场上还有活怪不累计（挂机/打不动不算卡死，绝不自动判胜）；不刷怪、不改数值、不写存档。</para>
+    /// </summary>
+    void TickStageFlowWatchdog()
+    {
+        // —— 已经不在「等结算」的合法状态：清计时 ——
+        // _runClosed：撤离/阵亡收尾已开始，别再补结算（死亡链自己走结算门）。
+        if (!isInBattle || _runClosed || _stageCleared || _portalActive || _rewardSequenceStarted || SuppressStageClear)
+        {
+            _stageSettleStuckSec = 0f;
+            _cutsceneReleaseStuckSec = 0f;
+            return;
+        }
+        // —— 本关还没打完：有活怪 / 还有波没刷 / 正在刷怪 —— 一律不算静止（挂机永远走不到这里，不会自动判胜）——
+        if (_spawnWaveCo != null || FindNextUnspawnedWaveIndex() >= 0 || CountAliveMonsters() > 0)
+        {
+            _stageSettleStuckSec = 0f;
+            _cutsceneReleaseStuckSec = 0f;
+            return;
+        }
+
+        float dt = Time.unscaledDeltaTime;
+        // —— ② 演出占用卡死（此时可能正冻着场，UnitsCanAct=false，所以本档不能要求可行动）——
+        if (CutsceneOccupyingBattlefield)
+        {
+            _stageSettleStuckSec = 0f;
+            _cutsceneReleaseStuckSec += dt;
+            if (_cutsceneReleaseStuckSec >= CUTSCENE_RELEASE_STUCK_SEC)
+            {
+                _cutsceneReleaseStuckSec = 0f;
+                Debug.LogError($"[BattleManager] 关卡看门狗：演出占用战场超过 {CUTSCENE_RELEASE_STUCK_SEC:0}s 未释放（协程被切/异常），强制收演出并放行结算");
+                ResetBattleCutscene();
+            }
+            return;   // 本帧只收演出，结算交给下一帧的①
+        }
+        _cutsceneReleaseStuckSec = 0f;
+
+        // —— ① 场清波尽的静止卡死：排除一切「正在等某件正常事件」的状态 ——
+        if (!_battleIntroFinished || !UnitsCanAct || Time.timeScale <= 0.01f
+            || _waveAnnounceRunning || _waveAnnounceCo != null || _waveStreamCo != null
+            || _waveDraftPending || _preBattleStoryPlaying
+            || (StoryDirector.Instance != null && StoryDirector.Instance.IsPlaying)
+            || MercReplaceConfirmUI.IsOpen)
+        {
+            _stageSettleStuckSec = 0f;
+            return;
+        }
+
+        _stageSettleStuckSec += dt;
+        if (_stageSettleStuckSec < STAGE_SETTLE_STUCK_SEC) return;
+        _stageSettleStuckSec = 0f;
+        _allWavesSpawned = true;
+        StopWaveCountdown();
+        Debug.LogError($"[BattleManager] 关卡看门狗：场清波尽 {STAGE_SETTLE_STUCK_SEC:0}s 仍未进结算（本关累计刷怪 {_totalMonstersSpawnedThisStage} 只，模式={StageModeName}），强制进清场奖励链");
+        StartStageClearRewardSequence();
     }
 
     /// <summary>

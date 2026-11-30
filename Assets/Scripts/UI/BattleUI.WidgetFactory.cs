@@ -711,7 +711,7 @@ public partial class BattleUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 佣兵自带技能槽：挂在各自角色卡下（MercSlot1/skill、MercSlot2/skill）。
+    /// 佣兵自带技能槽：挂在各自角色卡下（MercSlot1/skill、MercSlot2/skill、MercSlot3/skill）。
     /// 与底部 4 个「玩家被动技能」槽是**两套不同的东西**，不要合并、也不要互相顶替：
     /// 玩家 4 槽走 BackpackPanel/SkillBar，佣兵技能走角色卡里的 skill 节点。
     /// </summary>
@@ -719,10 +719,16 @@ public partial class BattleUI : MonoBehaviour
     {
         if (mercSkillSlots == null) mercSkillSlots = new List<SkillAvatarUI>();
         mercSkillSlots.Clear();
-        mercSkillSlots.Add(BuildMercSkillSlot(mercSlot1));
-        mercSkillSlots.Add(BuildMercSkillSlot(mercSlot2));
-        Debug.Log($"[BattleUI] 佣兵技能槽绑定 " +
-                  $"1={(mercSkillSlots[0].root != null)} 2={(mercSkillSlots[1].root != null)}");
+        // 槽数 = RunLoadout.MaxRunMercs（战斗 HUD 有几张佣兵卡就绑几个），别再写死两条 Add
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
+            mercSkillSlots.Add(BuildMercSkillSlot(MercSlotAt(i)));
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < mercSkillSlots.Count; i++)
+        {
+            if (i > 0) sb.Append(' ');
+            sb.Append(i + 1).Append('=').Append(mercSkillSlots[i].root != null);
+        }
+        Debug.Log($"[BattleUI] 佣兵技能槽绑定 {sb}");
     }
 
     static SkillAvatarUI BuildMercSkillSlot(CharacterSlotUI slot)

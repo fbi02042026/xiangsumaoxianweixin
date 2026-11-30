@@ -61,6 +61,9 @@ public partial class UnitBase
         // 只给 isAlly，敌方狂战（含强盗阿刃）不吃，避免已嫌硬的强盗更快。
         if (isAlly && IsBerserkerUnit())
             atkSpd *= GameConfig.BERSERKER_ATTACK_SPEED_MUL;
+        // 【2026-11-30 主人拍板】所有玩家侧职业攻速 +50%（isAlly 闸排除怪物与竞技场敌方，独立乘区）
+        if (isAlly)
+            atkSpd *= GameConfig.ALL_JOB_ATTACK_SPEED_MUL;
         return 1f / Mathf.Max(0.05f, atkSpd);
     }
 

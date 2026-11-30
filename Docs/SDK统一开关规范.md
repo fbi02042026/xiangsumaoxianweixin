@@ -16,7 +16,9 @@ TapTap 其实已有开关雏形，只是被写死成「常开」，而且业务�
 | 开关宏 | `ProjectSettings/ProjectSettings.asset:1250-1252` | Android 组 `scriptingDefineSymbols` 为空；编辑器里默认不带 `TAPSDK_ENABLED` |
 | 恒开点 | `Assets/Editor/CliAndroidBuild.cs:52-56` | 每次出包无条件 `AddDefine(baseDefines, TapDefine)`；第 90 行注释明写「TAPSDK_ENABLED 不回滚：Android 出包固定带 TapTap」 |
 | SDK 调用 | `Assets/Scripts/Core/TapTapBootstrap.cs`（103/175/188/267/304/336/353 行）、`Assets/Scripts/Core/GameAnalytics.cs`（54/94/115/130/149/367/382 行） | 全部已包在 `#if TAPSDK_ENABLED` 内，**这部分本身合规**，关宏不会编译失败 |
-| 业务侧 | `Assets/Scripts/UI/LoginUI.cs:194-212, 229, 562`、`Assets/Scripts/UI/TapTapRatePopup.cs:25-35`、`Assets/Scripts/Managers/BattleManager.Settlement.cs:2336`、`Assets/Scripts/UI/TownHubController.cs:81` | 无开关判断。只关宏的话登录按钮仍在、点了会刷 `[TapTap] 未定义 TAPSDK_ENABLED` 的 LogError，章末好评链路仍会走 |
+> 注（2026-11-30 行号校正）：`BattleManager.Settlement.cs` 已拆成 6 个 partial，本文旧行号失效；按**方法名**查 [BattleManager_方法位置索引.md](BattleManager_方法位置索引.md)。
+
+| 业务侧 | `Assets/Scripts/UI/LoginUI.cs:194-212, 229, 562`、`Assets/Scripts/UI/TapTapRatePopup.cs:25-35`、`Assets/Scripts/Managers/BattleManager.Settlement.cs` `SettleNormalStageClear()`、`Assets/Scripts/UI/TownHubController.cs:81` | 无开关判断。只关宏的话登录按钮仍在、点了会刷 `[TapTap] 未定义 TAPSDK_ENABLED` 的 LogError，章末好评链路仍会走 |
 | 包依赖 | `Packages/manifest.json:13-15` | `com.taptap.sdk.core/login` 4.10.9 + EDM 内嵌包；2026-11-06 拍板常驻，SDK 包相关改动不入库 |
 
 **结论**：编辑器默认关、命令行出包恒开，两处真值不一致；且只关宏「等于没关」——玩家仍看得到入口并吃到报错。因此统一成「一个真值、三层生效、所有 SDK 同规格」。
@@ -100,7 +102,7 @@ TapTap 其实已有开关雏形，只是被写死成「常开」，而且业务�
 | 3 | `Assets/Editor/CliAndroidBuild.cs:14-16, 52-56, 87-97` | 删无条件 `AddDefine`；保持现有 SDK 宏不动，只处理 `SPOTLIGHT_BUILD`；构建前打印各 SDK 宏 ON/OFF | 出包日志能看到 `TAPSDK_ENABLED=ON/OFF`；开与关各出一次 APK 均成功 | 最小改动，不动其它构建参数；关宏不自动补、不报错中断 |
 | 4 | `ProjectSettings/ProjectSettings.asset:1251` | Android 组填入 `TAPSDK_ENABLED`（默认开），入库跨机一致 | `git pull` 后新机器无需额外配置即与当前行为一致 | 改 YAML 前备份，只动这一行，别碰 WeixinMiniGame 组 |
 | 5 | `Assets/Scripts/UI/LoginUI.cs:194-212, 216, 229, 562` | `TapLoginClosed` 常量改读 `!SdkFeatures.TapTapEnabled`（**必须取反**）：关时隐藏 `TapLoginButton`、不调 `OnClickTapLogin`；`:562` 的 `Ensure()` **保留、不加开关判断**（主人拍板，关闭态靠 `#else` 静默走游客身份、继续生成 `TapTapGuestId`） | 关宏进 Play：登录页无 Tap 按钮、Console 无 `[TapTap]` 报错；开宏时按钮与登录流程与现在完全一致 | 复用现有隐藏分支，不动预制体、不动按钮美术；`:229` 由按钮隐藏自然不走 |
-| 6 | `Assets/Scripts/UI/TapTapRatePopup.cs:25-35` | `ConsumePendingPrompt` 并列加「SDK 关 → 清残留 `PendingPrompt` 直接返回」，与既有 `TAPTAP_RATE_ENABLED` 各管一件事 | 章末通关置位后回城不弹、无残留 | `BattleManager.Settlement.cs:2336` 置位点不改，最小增量 |
+| 6 | `Assets/Scripts/UI/TapTapRatePopup.cs:25-35` | `ConsumePendingPrompt` 并列加「SDK 关 → 清残留 `PendingPrompt` 直接返回」，与既有 `TAPTAP_RATE_ENABLED` 各管一件事 | 章末通关置位后回城不弹、无残留 | `BattleManager.Settlement.cs` `SettleNormalStageClear()` 置位点不改，最小增量 |
 | 7 | `Assets/Scripts/Core/TapTapBootstrap.cs:153-159`（可选） | `#else` 分支降噪：开关主动关闭时静默走游客身份，不 LogError「未定义」 | 关闭态零噪音 | 按 2.7 定性，属预期行为不是兜底 |
 | 8 | 追加 `Docs/接入第三方SDK情况说明.md` | 在 TapTap 条目注明「接入方式遵循 `Docs/SDK统一开关规范.md`」 | 两份文档互相指向，新增 SDK 时不会漏 | 与本规范同批或随后一次落地，勿改合规正文 |
 

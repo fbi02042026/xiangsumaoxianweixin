@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// 几何一个像素不动；缺节点 LogError 不兜底建（AGENTS.md §4）。节点口径（主人 dump 实测）：
 ///   Root/Panel(800×1050)
 ///     top/namebg/Name 佣兵名、top/Role 职业徽记位、top/Iconmask/Icon 大立绘
-///     zuo / you 结构相同：AttrPanel 七行（AttrXxxRoot/AttrXxx）+ Rating 三星（满星1/2/3）+ Skill 行（只读，不归本类管）
+///     zuo / you 结构相同：AttrPanel 七行（AttrXxxRoot/AttrXxx）+ Rating 四星（满星1/2/3/4）+ Skill 行（只读，不归本类管）
 ///     碎片/{碎片数量、yongbingsuipian(主人碎片预制体嵌套实例)}
 ///     徽记/{碎片数量、Icon、iconbg}（2026-10-23 主人手摆，替代旧「金币行克隆」方案）
 ///     进阶成功/{成功(大图)、effect(粒子+音效)}（2026-10-24 主人手摆：升星成功时猛的弹出 + 特效齐播）
@@ -75,7 +75,7 @@ public class MercAscendUI : MonoBehaviour
     Text[] _rightVals;         // 右（下一星预览）七行数值
     GameObject[] _leftRowRoots;   // 左七行 Root 节点（物攻/魔攻行二选一隐藏用，2026-10-22 主人拍板）
     GameObject[] _rightRowRoots;  // 右七行 Root 节点（同上）
-    GameObject[] _leftStars;   // 满星1→满星2→满星3 顺序
+    GameObject[] _leftStars;   // 满星1→满星2→满星3→满星4 顺序
     GameObject[] _rightStars;
 
     /// <summary>技能行（2026-11-08）：zuo/you 各两行。预制体里是「技能名字 / 为自身及周围友军恢复生命值。」占位文案，
@@ -325,7 +325,7 @@ public class MercAscendUI : MonoBehaviour
     {
         vals = new Text[RowRootNames.Length];
         rowRoots = new GameObject[RowRootNames.Length];
-        stars = new GameObject[3];
+        stars = new GameObject[MercStarDefs.MaxOutStar];   // 2026-11-30：4 星档，prefab 由主人补「满星4」
         if (side == null) return;
 
         var attrPanel = side.Find("AttrPanel");
@@ -350,7 +350,7 @@ public class MercAscendUI : MonoBehaviour
             Debug.LogError("[MercAscend] 缺节点 " + sideName + "/Rating");
             return;
         }
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < stars.Length; i++)
         {
             stars[i] = rating.Find("满星" + (i + 1))?.gameObject;
             if (stars[i] == null) Debug.LogError("[MercAscend] 缺节点 " + sideName + "/Rating/满星" + (i + 1));
@@ -623,7 +623,7 @@ public class MercAscendUI : MonoBehaviour
             if (_rightVals != null && i < _rightVals.Length && _rightVals[i] != null) _rightVals[i].text = rightStrs[i];
         }
 
-        // ---- 星星：亮的颗数 = 星数，点亮顺序 满星1→满星2→满星3，多余隐藏，0 星全隐藏 ----
+        // ---- 星星：亮的颗数 = 星数，点亮顺序 满星1→满星2→满星3→满星4，多余隐藏 ----
         SetStars(_leftStars, cur);
         SetStars(_rightStars, maxed ? cur : cur + 1);
 
@@ -672,7 +672,7 @@ public class MercAscendUI : MonoBehaviour
         // ---- 徽记行（2026-10-23 主人拍板）：两行「{职业}·{档位}徽记\n{有}/{需}」。
         // 【2026-11-08 主人拍板】第一行补职业名（直接取 MercGrowSprites.JobKey 唯一出口，职业用词「游侠」），
         // 档位名保留不丢（删档位会丢实用信息）；数量改「有/需」，与碎片区同口径。
-        // 【2026-11-10 主人拍板】所有品质 0→1 星起每星都要徽记（只是职业与档位不同），未满星时 badgeNeed 恒 >0 → 徽记行常显。
+        // 【2026-11-10 拍板 / 11-30 档位后移】所有品质 1→2 星起每星都要徽记（只是职业与档位不同），未满星时 badgeNeed 恒 >0 → 徽记行常显。
         // 下面 badgeNeed==0 的隐藏分支只保留给满星与异常值，不许改回「普通/稀有首档不用徽记」的旧口径。
         // 显示文案「{职业}·{档位}徽记\n{有}/{需}」。
         // 图标 = MercGrowSprites 按职业+档位取图，缺图报错不兜底；档位名唯一出口 = MercStarSystem.BadgeTierDisplayName。

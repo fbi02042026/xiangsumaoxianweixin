@@ -308,8 +308,10 @@ public class SkillCastNotifyController : MonoBehaviour
     }
 
     /// <summary>敌人技能释放通知（右侧，走 SkillUI1）。
-    /// 图标用敌人自身形象（怪物 SpriteRenderer 当前 sprite）；怪物技能 id 在玩家图标表里没图，传 skillId 只会白框。</summary>
-    public static void PushEnemySkill(string skillId, string enemyName, Sprite enemySprite = null)
+    /// 图标用敌人自身形象（怪物 SpriteRenderer 当前 sprite）；怪物技能 id 在玩家图标表里没图，传 skillId 只会白框。
+    /// <paramref name="asHeadPortrait"/> = true（强盗专属头像）时按「方头像」处理：与我方条同款尺寸等比缩入，
+    /// 见 <see cref="Push"/>；false（普通怪 / 竞技场敌方佣兵）仍按怪物整身图塞满自身模板框。</summary>
+    public static void PushEnemySkill(string skillId, string enemyName, Sprite enemySprite = null, bool asHeadPortrait = false)
     {
         var c = Instance;
         if (c == null) return;
@@ -319,7 +321,7 @@ public class SkillCastNotifyController : MonoBehaviour
         if (icon == null)
             Debug.LogWarning($"[SkillCastNotify] 敌人技能条无头像：enemy={enemyName} skillId={skillId} " +
                              $"enemySprite={(enemySprite == null ? "null" : "有")}，图标表也无该技能图");
-        c.Push(icon, LabelOf(enemyName, skillId), true);
+        c.Push(icon, LabelOf(enemyName, skillId), true, asHeadPortrait);
     }
 
     /// <summary>名字优先取显示名，空则退回 skillId（再空则退回 displayName）。</summary>
@@ -334,7 +336,7 @@ public class SkillCastNotifyController : MonoBehaviour
     // 内部：生成 / 推进 / 回收
     // ============================================================
 
-    void Push(Sprite icon, string label, bool isEnemy)
+    void Push(Sprite icon, string label, bool isEnemy, bool asHeadPortrait = false)
     {
         var side = isEnemy ? _enemy : _ally;
         if (side == null || side.template == null) return;   // 侧绑定失败已在 Awake LogError
@@ -384,8 +386,21 @@ public class SkillCastNotifyController : MonoBehaviour
 
         if (entry.icon != null)
         {
+            // 【2026-11-30 主人拍板「强盗技能条头像不要拉伸，跟左边玩家佣兵一致；是怪才按怪的模式」】
+            // 池化条目可能上一条改过尺寸，每次先复位到本侧模板尺寸（我方 100×100 / 敌人 150×150）。
+            if (side.tplIcon != null)
+                entry.icon.rectTransform.sizeDelta = side.tplIcon.rectTransform.sizeDelta;
             entry.icon.sprite = icon;
-            // 玩家/佣兵侧放释放者头像，敌人侧放怪物全身图（非正方形），统一保持比例不拉伸
+            if (asHeadPortrait && icon != null)
+            {
+                // 强盗头像 = 与我方条完全同款：框取我方模板 Icon 的尺寸（预制体 100×100，与玩家/佣兵一版大小），
+                // 图按自身默认比例缩进框内居中（Image.preserveAspect 负责，不拉伸）。
+                // 只换框不换比例：bandit_blade 200×165 会得到 100×82.5 且居中，bandit_boss/witch 200×200 得 100×100。
+                Vector2 box = HeadPortraitBox(side);
+                if (box.x > 0.01f && box.y > 0.01f)
+                    entry.icon.rectTransform.sizeDelta = box;
+            }
+            // 我方/佣兵头像、敌人整身图、强盗方头像统一按图自身比例，任何来源都不拉伸
             entry.icon.preserveAspect = true;
         }
         if (entry.label != null) entry.label.text = label ?? "";
@@ -394,6 +409,17 @@ public class SkillCastNotifyController : MonoBehaviour
         // 最新一条插到队首（占模板原位），旧条目 index 变大后平滑下移
         list.Insert(0, entry);
         entry.rt.anchoredPosition = entry.startPos;
+    }
+
+    /// <summary>
+    /// 强盗方头像用的框 = 我方条 `skill/Icon` 的尺寸（预制体 100×100，与左边玩家/佣兵头像同一把尺）。
+    /// 我方模板缺失（理论上 Awake 已整体禁用）时退回本侧模板框，不写死数字。
+    /// </summary>
+    Vector2 HeadPortraitBox(SideContext side)
+    {
+        var tpl = _ally != null && _ally.tplIcon != null ? _ally.tplIcon
+            : (side != null ? side.tplIcon : null);
+        return tpl != null ? tpl.rectTransform.sizeDelta : Vector2.zero;
     }
 
     void TickList(SideContext side, float dt)

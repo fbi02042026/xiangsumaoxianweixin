@@ -96,8 +96,16 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     public float slideDistanceDodge = 0.42f;
 
     [Header("散开范围（多段伤害）")]
-    public float spreadRadiusX = 0.22f;
-    public float spreadRadiusY = 0.15f;
+    // 【2026-11-30 主人报「受击多的时候飘字会叠到一起看不清」】原来 ±0.22 × 0~0.15 世界单位的散开
+    // 比一个字号还小，密集连击时新字几乎正好压在上一条上。横/纵各放大到肉眼能分开的量级，
+    // 仍贴着受害者，不做满屏乱飘。
+    public float spreadRadiusX = 0.45f;
+    public float spreadRadiusY = 0.30f;
+    // 同点连击阶梯：附近已有 N 条飘字没消失 → 本条再抬高 N 档（封顶 PileMax 档），
+    // 保证同时受击的那几条至少错开一个字高。PileStepY 设 0 即退回纯随机散开。
+    const float PileStepY = 0.32f;
+    const int PileMax = 3;
+    const float PileRadius = 0.65f;
     public float worldTextScale = 1.188f;
 
     [Header("通用")]
@@ -308,6 +316,8 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
             ox *= 0.55f;
             oy *= 0.65f;
         }
+        // 同一受害者短时间内连续受击：附近还活着几条就再抬高几档，避免新字正好盖住上一条
+        oy += Mathf.Min(CountPiledNear(pos), PileMax) * PileStepY;
 
         inst.origin = pos + new Vector3(ox, oy, 0f);
         inst.anchor = inst.origin;
@@ -459,6 +469,22 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         inst.goldIcon.transform.localPosition =
             new Vector3(mb.max.x + gap + iconHalfWidth, mb.center.y, 0f);
         inst.goldIcon.enabled = true;
+    }
+
+    /// <summary>
+    /// 数这个受击点附近还活着几条飘字（四个阶段全算）。只服务于连击阶梯上抬；
+    /// 半径取得比怪与怪的间距小，免得把旁边另一只怪的飘字也算进来。
+    /// </summary>
+    int CountPiledNear(Vector3 pos)
+    {
+        int n = 0;
+        float r2 = PileRadius * PileRadius;
+        for (int i = 0; i < _active.Count; i++)
+        {
+            Vector3 d = _active[i].go.transform.position - pos;
+            if (d.x * d.x + d.y * d.y <= r2) n++;
+        }
+        return n;
     }
 
     void GetStyle(TextKind kind, out Color color, out int fontSize, out float scale)

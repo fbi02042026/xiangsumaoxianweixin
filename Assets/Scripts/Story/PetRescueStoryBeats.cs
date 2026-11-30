@@ -20,15 +20,24 @@ public static class PetRescueStoryBeats
     public const string SeenKey = "petRescue_1_3";
 
     /// <summary>
-    /// 当前关是否符合狗营救剧情（整数制关 3 + 未通关 + 正式主线 + 普通难度）。唯一真源：
-    /// 波次编排（WavePlanner.Plan 拆 3 波）与演出激活（BattleManager.TryPetRescueActivate）共用，
+    /// 狗营救剧本关的**关位**判定（1 章 1 大关关 3），不含「未通关」：关位是关卡结构属性，
+    /// 波数这类结构口径必须按关位排，不能随通关状态漂移（消费方 = WavePlanner.ExtraWave）。
+    /// </summary>
+    public static bool IsDogRescueStageSlot()
+    {
+        var cm = ChapterManager.Instance;
+        if (cm == null || cm.currentChapter != 1 || cm.currentGrand != 1) return false;
+        return cm.CurrentSubIndex0 == 2;   // 整数制关 3（0 基 sub0=2）
+    }
+
+    /// <summary>
+    /// 当前关是否符合狗营救剧情（关位 + 未通关 + 正式主线 + 普通难度）。唯一真源：
+    /// 演出激活（BattleManager.TryPetRescueActivate）走本判定；波次编排只认关位（IsDogRescueStageSlot）。
     /// 禁在别处再写第二份关卡判定。
     /// </summary>
     public static bool IsDogRescueStage()
     {
-        var cm = ChapterManager.Instance;
-        if (cm == null || cm.currentChapter != 1 || cm.currentGrand != 1) return false;
-        if (cm.CurrentSubIndex0 != 2) return false;   // 整数制关 3（0 基 sub0=2）
+        if (!IsDogRescueStageSlot()) return false;
         var save = SaveSystem.Instance?.Data;
         return save != null && !save.HasStageCleared(1, 2);
     }

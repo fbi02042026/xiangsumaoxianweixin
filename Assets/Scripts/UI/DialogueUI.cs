@@ -135,6 +135,14 @@ public partial class DialogueUI : MonoBehaviour
         float maxWidth = label.rectTransform.rect.width - WrapEdgePad;
         if (maxWidth <= 1f) return s; // rect 还没算出来（如刚激活的选项面板）：原样输出，不制造错断行
 
+        // 【2026-11-30 修·1-7 强盗剧情首行只放「第 1」】本函数已经按真实字宽把每行排满了，
+        // 这时 UGUI 自己的 Wrap 只会在「差 1~2 px」时再折一次：它把中文整句当成一个不可断的「词」，
+        // 我们排满的那行（第 1 章的路口，一个提着大剑的家伙堵在道）它认为放不下 → 整个词连后面所有字
+        // 一起推到下一行，只剩空格前的「第 1」留在首行（截图实锤）。
+        // 行宽既然由本函数负责，显示就必须严格照插好的 '\n' 走 → 关掉二次折行。
+        if (label.horizontalOverflow != HorizontalWrapMode.Overflow)
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+
         int fontSize = label.fontSize;
         FontStyle style = label.fontStyle;
         // 动态字体：先把整段字请求进图集，否则 GetCharacterInfo 取不到字宽

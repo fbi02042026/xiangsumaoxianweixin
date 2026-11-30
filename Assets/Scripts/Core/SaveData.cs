@@ -977,8 +977,13 @@ public class SaveData
     /// </summary>
     public bool mercFragMigrated = false;
 
+    /// <summary>【2026-11-30 主人拍板】局外星级 0~3 → 1~4 一次性迁移标记：false=老档待整体 +1，true=已迁。
+    /// 新档 JsonUtility 缺字段默认 false → CreateFreshSave/FinalizeLoadedData 都走 SyncRuntimeFromLists，
+    /// 空表迁完即置位，不会二次 +1。</summary>
+    public bool mercOutStarV2Migrated = false;
+
     // === 佣兵局外升星（2026-10-22 施工单 T7）===
-    // key = 花名册 HireId（H001…），value = 局外星 outStar（0~MaxOutStar=3，默认 0）。
+    // key = 花名册 HireId（H001…），value = 局外星 outStar（1~MaxOutStar=4，首次获得 1 星）。
     // 为什么按 hireId 存：已拥有的真源是 unlockedMercIds（hireId 集合），多数佣兵没有 MercenaryData
     // 实例可挂 outStar —— 键控字典才兜得住。局内 star（1~5）与 RunLoadout.MaxMercStar 一概不动。
     public List<StringIntEntry> mercOutStarEntries = new List<StringIntEntry>();
@@ -998,25 +1003,25 @@ public class SaveData
     /// <summary>在途/待结算行军单（真实计时 + 广告加速；到达未结算的会持续保留，跨Session）。旧档兼容。</summary>
     public List<SlgMarchEntry> slgMarches = new List<SlgMarchEntry>();
 
-    /// <summary>查佣兵局外星（hireId；没有记录 = 0 星，旧存档兼容）。</summary>
+    /// <summary>查佣兵局外星（hireId；没有记录 = 1 星 = 首次获得档）。【2026-11-30 主人拍板】</summary>
     public int GetMercOutStar(string hireId)
     {
-        if (string.IsNullOrEmpty(hireId)) return 0;
-        return mercOutStars != null && mercOutStars.TryGetValue(hireId, out int v) ? v : 0;
+        if (string.IsNullOrEmpty(hireId)) return 1;
+        return mercOutStars != null && mercOutStars.TryGetValue(hireId, out int v) ? Math.Max(1, v) : 1;
     }
 
-    /// <summary>写佣兵局外星（只落运行时字典；entries 由 SyncListsFromRuntime 在存档时镜像）。</summary>
+    /// <summary>写佣兵局外星（只落运行时字典；entries 由 SyncListsFromRuntime 在存档时镜像）。下限 1 星。</summary>
     public void SetMercOutStar(string hireId, int star)
     {
         if (string.IsNullOrEmpty(hireId)) return;
         mercOutStars ??= new Dictionary<string, int>();
-        mercOutStars[hireId] = Math.Max(0, star);
+        mercOutStars[hireId] = Math.Max(1, star);
     }
 
     // === 佣兵等级（2026-11-26 主人拍板：<b>只在战斗内</b>，抽到同一个佣兵 +1 级）===
     // 涨级方式：局内三选一/抽奖再抽到「已在本局队伍」的佣兵 → 该佣兵等级 +1（MercLevelSystem）。
     // 为什么不走击杀经验：主人 11-26 拍板「打怪升级玩家会刷」；为什么不走局内升星：会与局外
-    // MercStarSystem（★0~3）撞车。
+    // MercStarSystem（★1~4）撞车。
     // 【彻底隔离】战斗外界面读 permanentMercs.level（招募随机 1~10 那套），两边互不读写：
     // 本字典<b>不镜像</b> permanentMercs，无记录也不回落它（无记录 = Lv1）。
     // key = 花名册 HireId（H001…），与 mercOutStars 同口径（已拥有真源 unlockedMercIds，多数佣兵没有实例）。
@@ -1378,7 +1383,7 @@ public class SaveData
                 if (e != null && !string.IsNullOrEmpty(e.id)) slgPointCd[e.id] = e.value;
             }
 
-        // 【2026-10-22 施工单 T7】局外星重建：旧存档没有 mercOutStarEntries → 空字典 = 全员 0 星，兼容
+        // 【2026-10-22 施工单 T7】局外星重建：旧存档没有 mercOutStarEntries → 空字典（下面统一给 1 星初始档）
         mercOutStars = new Dictionary<string, int>();
         if (mercOutStarEntries != null)
         {
@@ -1388,6 +1393,15 @@ public class SaveData
                 if (e == null || string.IsNullOrEmpty(e.id)) continue;
                 mercOutStars[e.id] = Math.Max(0, e.value);
             }
+        }
+        // 【2026-11-30 主人拍板】老档 0~3 星整体 +1 平移到 1~4 星（升星次数不变，战力相应 +15% 一档）。
+        // 一次性：标记随存档落盘，新档空表也置位，绝不二次 +1。
+        if (!mercOutStarV2Migrated)
+        {
+            var starKeys = new List<string>(mercOutStars.Keys);
+            for (int i = 0; i < starKeys.Count; i++)
+                mercOutStars[starKeys[i]] = Math.Max(1, mercOutStars[starKeys[i]] + 1);
+            mercOutStarV2Migrated = true;
         }
 
         // 【2026-11-26】佣兵等级重建：旧存档没有这个列表 → 空字典 = 等回落历史等级，兼容
@@ -3038,11 +3052,11 @@ public class MercenaryData
     /// <summary>星级 1～5</summary>
     public int star = 1;
     /// <summary>
-    /// 局外升星（2026-10-22 施工单 T7）：0~MercStarDefs.MaxOutStar，默认 0（获得时零星，旧存档兼容）。
+    /// 局外升星（2026-10-22 施工单 T7）：1~MercStarDefs.MaxOutStar=4，默认 1（获得时 1 星，2026-11-30 拍板）。
     /// ⚠ 与局内 star（1~5，局内升星卡体系）是两套，绝不混用；权威存储 = SaveData.mercOutStars（hireId 键），
     /// 本字段供已有 MercenaryData 实例（hiredMercs 等）随单携带。
     /// </summary>
-    public int outStar = 0;
+    public int outStar = 1;
     /// <summary>佩戴主动技能（SK 系列；普通佣兵可为空）</summary>
     public string skillId;
     /// <summary>佩戴被动技能（SK 系列；稀有佣兵可为空）</summary>

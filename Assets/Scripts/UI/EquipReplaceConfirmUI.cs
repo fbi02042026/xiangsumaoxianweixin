@@ -53,6 +53,14 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     public const string PrefabPath = "Prefabs/Battle/EquipReplaceConfirmPopup";
 
     static EquipReplaceConfirmUI _inst;
+
+    /// <summary>
+    /// 【2026-11-30】借壳抑制：换人弹窗（MercReplaceConfirmUI）复用本弹窗预制体作底，
+    /// 实例化瞬间本组件会随 prefab 一起 Awake；若 _inst 非空，原 Awake 会 Destroy(gameObject)，
+    /// 把刚挂好控制器的整窗一并毁掉（手机上先抽过装备时必现：只见 Toast 不见换人窗）。
+    /// 只在 MercReplaceConfirmUI.Ensure 的 Instantiate 前后成对置位，其它流程恒 false。
+    /// </summary>
+    public static bool BorrowShellInstantiating;
     GameObject _root;
     Text _title;
     Text _verdict;
@@ -242,6 +250,8 @@ public class EquipReplaceConfirmUI : MonoBehaviour
 
     void Awake()
     {
+        // 借壳实例化：本组件随后由 Destroy(stale) 单独清掉，别抢单例、更别毁掉整窗。
+        if (BorrowShellInstantiating) return;
         if (_inst != null && _inst != this)
         {
             Destroy(gameObject);

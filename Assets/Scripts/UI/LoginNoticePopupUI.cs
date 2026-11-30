@@ -17,24 +17,24 @@ public class LoginNoticePopupUI : MonoBehaviour
     /// 已读记录在 PlayerPrefs：老玩家点「清除数据」走 SaveSystem.DeleteLocalSaveAndReset（不碰 PlayerPrefs），
     /// 所以清完档不会再弹；SaveSystem 版本自动清档的 DeleteAll 会把它一起清掉（= 新版正好重弹一次，与清档同节奏）。
     /// </summary>
-    // 【2026-11-27 主人「公告改成欢迎新玩家的」】升期号 = 全员重弹一次；文案从老玩家回归口径改欢迎新人。
-    public const string CurrentNoticeId = "2026-11-27";
+    // 【2026-11-29 公告改为版本更新内容】升期号 = 全员重弹一次。
+    public const string CurrentNoticeId = "2026-11-29";
 
     const string SeenPrefKey = "login_notice_seen_id";
 
-    // 欢迎新玩家版本（2026-11-27）：9 行（含 2 空行）、每行最多 12 全角字，24 号字在 360 宽内不折行。
+    // 版本更新公告（2026-11-29）：9 行（含 2 空行）、每行最多 12 全角字，24 号字在 360 宽内不折行。
     // 行高 24×1.4=33.6px ×9≈302px，从框顶(≈173)排到底≈-129，离书本装饰(y<-153)余 ≈24px，不压装饰。
-    // 核心信息：欢迎 → 游戏是什么 → 跟着引导 + 领邮箱欢迎信 → 自动存档 + 祝福。加群号放在欢迎信正文，公告不重复。
+    // 核心信息：优化已知问题 → 佣兵战斗升级 → 战斗中可替换佣兵 → 里程商店武器可升阶。
     const string NoticeBody =
-        "欢迎来到裂隙之刃！\n" +
-        "一款能挂机闯关、\n" +
-        "收集佣兵的像素小游戏。\n" +
+        "本次更新\n" +
+        "优化已知问题，\n" +
+        "战斗体验更流畅。\n" +
         "\n" +
-        "新手先跟着引导走一遍，\n" +
-        "金币钻石已经备好，\n" +
-        "邮箱欢迎信记得领。\n" +
+        "佣兵新增战斗升级，\n" +
+        "战斗中可替换佣兵；\n" +
+        "里程商店武器可升阶。\n" +
         "\n" +
-        "进度自动保存，玩得开心！";
+        "祝冒险愉快！";
 
     static LoginNoticePopupUI _instance;
 

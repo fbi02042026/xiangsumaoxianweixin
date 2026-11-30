@@ -400,7 +400,9 @@ public sealed class SkillCastService
             // 【2026-11-28 主人「三个强盗的头像绑下代码（技能条等按其他单位一样取图）」】
             // 强盗放技能时技能条显示 MercHead/bandit_* 专属头像；非强盗（普通敌 / 竞技场）仍用自身模型 sprite，零影响。
             Sprite enemyIcon = merc.BanditHeadSprite ?? (merc.sr != null ? merc.sr.sprite : null);
-            SkillCastNotifyController.PushEnemySkill(skill.skillId, merc.DisplayName, enemyIcon);
+            // 【2026-11-30 主人拍板】强盗专属头像按「方头像」处理：与我方条同款框等比缩入（不拉伸、不比左边大一圈）；
+            // 竞技场敌方佣兵/普通怪仍用自身模型图、按怪的模式塞满自身模板框。
+            SkillCastNotifyController.PushEnemySkill(skill.skillId, merc.DisplayName, enemyIcon, merc.IsBandit);
         }
         Debug.Log($"[BattleManager] 佣兵技能释放: {merc.mercId} → {skill.skillName} ({skill.skillId}) manual={manual}");
         return true;

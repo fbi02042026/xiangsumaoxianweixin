@@ -9,9 +9,10 @@ using UnityEngine.UI;
 /// 不新建预制体、不重跑生成器。预制体根上的 <see cref="EquipReplaceConfirmUI"/> 实例化后 Destroy 掉，
 /// 与本项目 <c>MercObtainPopupUI.Ensure</c> 处理 stale 组件的既有手法一致。</para>
 ///
-/// <para><b>三栏从哪来</b>：原预制体只有 ColumnNew / ColumnOld 两栏，主人要「新佣兵 + 两位现有」共三栏。
-/// 640 宽面板放不下三栏 254 → 运行时把 ColumnOld 克隆一栏，三栏统一缩到 <see cref="ColScale"/>，
-/// 按钮用同一套克隆（ReplaceButton ×2）+ 原 KeepButton 改成「不要了」，三颗排一行对齐三栏。</para>
+/// <para><b>栏位从哪来</b>：原预制体只有 ColumnNew / ColumnOld 两栏，主人要「新佣兵 + 现有几位」多栏。
+/// 现 prefab（MercReplaceArtPopup）静态做全新 + 2 三栏；2026-11-30 局内佣兵上限 2→3 后，
+/// 满三人时第四栏由 <see cref="EnsureBuilt"/> 从 ColumnOld2 克隆一份（「新 + 3」四栏），
+/// 并按面板宽压到 <see cref="FourColScale"/> 重排 —— 三栏时仍以 prefab authored 位置为准，代码不动。</para>
 ///
 /// <para>⚠ 排版不是预制体 authored 的，是下面几个常量摆的（改位置只改常量，别动预制体）。
 /// 编辑器里看着不对就把 <see cref="ColScale"/> / <see cref="ColX"/> / <see cref="BtnY"/> 调一调。</para>
@@ -68,8 +69,12 @@ public class MercReplaceConfirmUI : MonoBehaviour
     Transform _colNew;
     Transform _colOldA;
     Transform _colOldB;
+    /// <summary>第三位现有佣兵的栏 / 替换钮（2026-11-30 局内佣兵上限 2→3）：
+    /// prefab 只有新+2 三栏，这一栏运行时从 ColumnOld2 克隆一份，默认隐藏，满 3 人才亮。</summary>
+    Transform _colOldC;
     Button _btnA;
     Button _btnB;
+    Button _btnC;
     Button _cancelBtn;
     Button _dimBtn;
     Text _title;
@@ -77,9 +82,11 @@ public class MercReplaceConfirmUI : MonoBehaviour
     bool _built;
     /// <summary>true = prefab 静态已做全三栏三钮（新 MercReplaceArtPopup），位置以 prefab 为准不重摆。</summary>
     bool _staticTriad;
+    /// <summary>true = 当前按「四栏」摆过位；切回三栏时要复位成 prefab authored 位置。</summary>
+    bool _fourColApplied;
 
     RunMercEntry _newEntry;
-    /// <summary>结果回调：0/1 = 换下第几位；-1 = 不要了 / 没得选。</summary>
+    /// <summary>结果回调：0/1/2 = 换下第几位；-1 = 不要了 / 没得选。</summary>
     System.Action<int> _onPick;
     bool _answered;
     float _timer;
@@ -89,7 +96,7 @@ public class MercReplaceConfirmUI : MonoBehaviour
     // ============================================================
 
     /// <summary>
-    /// 弹「换下谁」。回调只发一次：0/1 = 换下第几位；-1 = 玩家点「不要了」或弹窗建不起来。
+    /// 弹「换下谁」。回调只发一次：0/1/2 = 换下第几位；-1 = 玩家点「不要了」或弹窗建不起来。
     /// 调用方（<see cref="RunDraftDirector"/>）在此回调里做账本替换 + 场上撤离。
     /// </summary>
     public static void Show(RunMercEntry newEntry, System.Action<int> onPick)
@@ -131,7 +138,13 @@ public class MercReplaceConfirmUI : MonoBehaviour
             return null;
         }
 
-        var go = Instantiate(prefab);
+        // 【2026-11-30】本 prefab 根上还挂着 EquipReplaceConfirmUI：其 Awake 见 _inst 非空会
+        // Destroy(gameObject)，把借壳的整窗一起毁掉。借壳期间压住它，本组件随后由下面的
+        // Destroy(stale) 单独清掉，真的装备替换弹窗单例不受影响。
+        EquipReplaceConfirmUI.BorrowShellInstantiating = true;
+        GameObject go = null;
+        try { go = Instantiate(prefab); }
+        finally { EquipReplaceConfirmUI.BorrowShellInstantiating = false; }
         go.name = "MercReplaceConfirmPopup";
         // 借底不借逻辑：装备替换的控制器必须干掉，否则它也在同一个 Root 上抢按钮/刷内容
         var stale = go.GetComponent<EquipReplaceConfirmUI>();
@@ -238,8 +251,23 @@ public class MercReplaceConfirmUI : MonoBehaviour
         }
         SetLabel(_cancelBtn, "不要了");
 
+        // 第三位现有佣兵的栏 + 替换钮：prefab 里没有第四栏，这里克隆 ColumnOld2 / ReplaceButton2
+        // （运行时实例，不改预制体文件）。默认隐藏，Fill 时按队伍人数亮。
+        // 只在静态三栏母版下克隆：旧底回退分支（640 面板只摆得下三栏）克隆了也无处可放，
+        // 宁可少一栏并让 ApplyLayout 报错，也不要克隆个没摆位的栏叠在第二位身上。
+        if (_staticTriad && _colOldB != null)
+        {
+            _colOldC = Instantiate(_colOldB.gameObject, _colOldB.parent).transform;
+            _colOldC.name = "ColumnOld3";
+        }
+        if (_staticTriad && _btnB != null)
+            _btnC = CloneButton(_btnB, "ReplaceBtnC");
+        if (_colOldC != null) _colOldC.gameObject.SetActive(false);
+        if (_btnC != null) _btnC.gameObject.SetActive(false);
+
         _btnA.onClick.AddListener(() => Answer(0));
         _btnB.onClick.AddListener(() => Answer(1));
+        if (_btnC != null) _btnC.onClick.AddListener(() => Answer(2));
         _cancelBtn.onClick.RemoveAllListeners();
         _cancelBtn.onClick.AddListener(() => Answer(-1));
         // 点暗带也当「不要了」：玩家必须给个结果，但不要卡死；与装备替换「不许点空白关」不同，
@@ -283,6 +311,77 @@ public class MercReplaceConfirmUI : MonoBehaviour
         rt.localScale = new Vector3(BtnScale, BtnScale, 1f);
     }
 
+    // ============================================================
+    // 栏位摆放（2026-11-30 局内佣兵上限 2 → 3）
+    // 三栏（新 + 2）是美术在 MercReplaceArtPopup 里逐像素摆的，代码一像素不动；
+    // 满三人才是四栏，550 宽面板放不下 4 × 144，统一压到 FourColScale 后重排。
+    // ============================================================
+
+    /// <summary>四栏缩比：200 宽栏 ×0.62 = 124，四栏 + 三间隙 ≤ 550。</summary>
+    const float FourColScale = 0.62f;
+    /// <summary>四栏横向间距（124 栏宽 + 13 间隙；对称摆，两侧各留 ~27）。</summary>
+    const float FourColStep = 137f;
+    /// <summary>prefab authored 的三栏几何（ColumnNew/Old/Old2 与三颗钮的 y / 缩比 / 间距）。</summary>
+    const float AuthoredColY = -259f;
+    const float AuthoredBtnY = -410f;
+    const float AuthoredColScale = 0.72f;
+    const float AuthoredColStep = 150f;
+
+    /// <summary>
+    /// 栏位摆放的唯一出口：新 + 现有 <paramref name="oldCount"/> 位。
+    /// ≤2 位 = prefab authored 三栏（从四栏切回来要复位）；3 位 = 四栏重排，否则第四栏挤出面板。
+    /// 旧底回退分支（<c>_staticTriad == false</c>）不在这里管，它有自己的 640 面板常量。
+    /// </summary>
+    void ApplyLayout(int oldCount)
+    {
+        if (!_staticTriad)
+        {
+            // 旧底回退分支只管三栏（新 + 2）。真出现 3 位现有佣兵说明母版没做全，报出来别静默丢人。
+            if (oldCount > 2)
+                Debug.LogError("[MercReplace] 旧底矩阵摆不下「新 + 3」四栏（缺 MercReplaceArtPopup），第 3 位佣兵不可选");
+            return;
+        }
+
+        if (oldCount < 3)
+        {
+            if (_fourColApplied) { RestoreAuthoredLayout(); _fourColApplied = false; }
+            return;
+        }
+
+        var cols = new[] { _colNew, _colOldA, _colOldB, _colOldC };
+        var btns = new[] { _cancelBtn, _btnA, _btnB, _btnC };
+        for (int i = 0; i < cols.Length; i++)
+        {
+            float x = (i - 1.5f) * FourColStep;
+            PlaceAt(cols[i], x, AuthoredColY, FourColScale);
+            PlaceAt(btns[i] != null ? btns[i].transform : null, x, AuthoredBtnY, FourColScale);
+        }
+        _fourColApplied = true;
+    }
+
+    /// <summary>复位成 prefab authored 的三栏位置（四栏 → 三栏时才需要）。</summary>
+    void RestoreAuthoredLayout()
+    {
+        var cols = new[] { _colNew, _colOldA, _colOldB };
+        var btns = new[] { _cancelBtn, _btnA, _btnB };
+        for (int i = 0; i < cols.Length; i++)
+        {
+            float x = (i - 1f) * AuthoredColStep;
+            PlaceAt(cols[i], x, AuthoredColY, AuthoredColScale);
+            PlaceAt(btns[i] != null ? btns[i].transform : null, x, AuthoredBtnY, AuthoredColScale);
+        }
+    }
+
+    static void PlaceAt(Transform t, float x, float y, float scale)
+    {
+        var rt = t as RectTransform;
+        if (rt == null) return;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(x, y);
+        rt.localScale = new Vector3(scale, scale, 1f);
+    }
+
     static void SetLabel(Button btn, string text)
     {
         if (btn == null) return;
@@ -306,17 +405,27 @@ public class MercReplaceConfirmUI : MonoBehaviour
         // 第一栏 = 新佣兵（只读，没有替换钮）
         FillColumn(_colNew, _newEntry, isNew: true);
 
-        // 后两栏 = 现有两位（有替换钮）；没有第二位就把整栏和按钮藏掉
-        FillColumn(_colOldA, mercs != null && mercs.Count > 0 ? mercs[0] : null, isNew: false);
-        bool hasB = mercs != null && mercs.Count > 1;
+        // 后 N 栏 = 现有每位佣兵各一栏（有替换钮）；人不够就把整栏和按钮藏掉
+        int count = mercs != null ? mercs.Count : 0;
+        FillColumn(_colOldA, count > 0 ? mercs[0] : null, isNew: false);
+        bool hasB = count > 1;
         FillColumn(_colOldB, hasB ? mercs[1] : null, isNew: false);
         if (_colOldB != null) _colOldB.gameObject.SetActive(hasB);
         if (_btnB != null) _btnB.gameObject.SetActive(hasB);
 
+        // 第三位（2026-11-30 局内佣兵上限 2→3）：栏与钮是克隆件，人不够就整组藏掉
+        bool hasC = count > 2;
+        FillColumn(_colOldC, hasC ? mercs[2] : null, isNew: false);
+        if (_colOldC != null) _colOldC.gameObject.SetActive(hasC);
+        if (_btnC != null) _btnC.gameObject.SetActive(hasC);
+
+        // 摆位唯一出口：三栏沿用 prefab authored；满 3 人（四栏）按面板宽重排
+        ApplyLayout(count);
+
         // 只有一位（理论不该发生：满员才弹）→ 旧底把左钮居中；静态三栏位置已定，不挪。
         if (!hasB && _btnA != null && !_staticTriad) PlaceButton(_btnA, 0f);
 
-        if (_btnA != null) _btnA.gameObject.SetActive(mercs != null && mercs.Count > 0);
+        if (_btnA != null) _btnA.gameObject.SetActive(count > 0);
 
         if (_root != null)
         {
@@ -476,16 +585,18 @@ public class MercReplaceConfirmUI : MonoBehaviour
         if (mercs == null || mercs.Count == 0) return -1;
         if (mercs.Count == 1) return 0;
 
-        var a = mercs[0];
-        var b = mercs[1];
-        if (a != null && a.fallen && (b == null || !b.fallen)) return 0;
-        if (b != null && b.fallen && (a == null || !a.fallen)) return 1;
-
-        int pa = a == null ? 0 : PowerCalc.MercPowerOf(
-            string.IsNullOrEmpty(a.hireId) ? a.mercId : a.hireId, a.mercId, Mathf.Max(1, a.level));
-        int pb = b == null ? 0 : PowerCalc.MercPowerOf(
-            string.IsNullOrEmpty(b.hireId) ? b.mercId : b.hireId, b.mercId, Mathf.Max(1, b.level));
-        return pa <= pb ? 0 : 1;
+        // 优先换阵亡的；没有阵亡就换战力最低的（并列取靠前那位）。人数上限走 RunLoadout.MaxRunMercs，别写死两位。
+        int best = -1;
+        int bestPower = int.MaxValue;
+        for (int i = 0; i < mercs.Count; i++)
+        {
+            var m = mercs[i];
+            if (m != null && m.fallen) return i;
+            int p = m == null ? 0 : PowerCalc.MercPowerOf(
+                string.IsNullOrEmpty(m.hireId) ? m.mercId : m.hireId, m.mercId, Mathf.Max(1, m.level));
+            if (p < bestPower) { bestPower = p; best = i; }
+        }
+        return best < 0 ? 0 : best;
     }
 
     void Answer(int index)

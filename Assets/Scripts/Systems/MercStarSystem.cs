@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// 佣兵局外升星系统（2026-10-22 施工单 T7/T11）。
 ///
-/// 数据真源：SaveData.mercOutStars（hireId → outStar，默认 0）。为什么按 hireId 存而不只挂在
+/// 数据真源：SaveData.mercOutStars（hireId → outStar，默认 1 = 首次获得档；2026-11-30 拍板）。为什么按 hireId 存而不只挂在
 /// MercenaryData.outStar：当前版本「已拥有」的真源是 unlockedMercIds（hireId 集合），
 /// 大多数已解锁佣兵并没有 MercenaryData 实例（permanentMercs 只是历史兼容），
 /// 按 uid 找不到记录就没法升星 —— 所以落 hireId 键，MercenaryData.outStar 字段保留
@@ -22,21 +22,22 @@ using UnityEngine;
 public static class MercStarSystem
 {
     /// <summary>
-    /// 查该佣兵当前局外星级（0~MaxOutStar）。
-    /// hireId / AssetId 都吃；非花名册佣兵返回 -1（调用方据此跳过加成，不误当 0 星）。
+    /// 查该佣兵当前局外星级（1~MaxOutStar=4）。
+    /// hireId / AssetId 都吃；非花名册佣兵返回 -1（调用方据此跳过加成，不误当 1 星）。
     /// </summary>
     public static int OutStarOf(string hireIdOrAssetId)
     {
         string hireId = MercRosterDefs.ResolveHireId(hireIdOrAssetId);
         if (string.IsNullOrEmpty(hireId)) return -1;
         var data = SaveSystem.Instance?.Data;
-        return data != null ? data.GetMercOutStar(hireId) : 0;
+        return data != null ? data.GetMercOutStar(hireId) : 1;
     }
 
     /// <summary>
-    /// 战斗内抽卡用的局内星级映射（2026-10-22 主人拍板 T13）：
-    /// 已拥有 → 局内星级 = outStar；未拥有 = 0 星；0 星直接用现 ★1 档（MpProfile/PowerCalc
-    /// 都是 max(1, star)，天然对齐）→ 返回值恒 ≥1，局内 star（1~5）体系不动。
+    /// 战斗内抽卡用的局内星级映射（2026-10-22 主人拍板 T13，2026-11-30 口径后移）：
+    /// 已拥有 → 局内星级 = outStar（1~4）；未拥有 = ★1 档。返回值恒 ≥1，
+    /// 局内 star（1~5）体系与 RunLoadout.MaxMercStar 不动 —— 本映射只是入场初值，
+    /// 局外星攻防加成另由 Mercenary.ApplyOutStarBonus 按存档 outStar 乘。
     /// </summary>
     public static int InRunStarOf(string hireIdOrAssetId)
     {
@@ -44,7 +45,7 @@ public static class MercStarSystem
         if (string.IsNullOrEmpty(hireId)) return 1;
         var data = SaveSystem.Instance?.Data;
         if (data == null) return 1;
-        if (!data.IsMercUnlocked(hireId)) return 1;   // 未拥有 = 0 星 = ★1 档
+        if (!data.IsMercUnlocked(hireId)) return 1;   // 未拥有 = ★1 档
         int outStar = data.GetMercOutStar(hireId);
         return outStar < 1 ? 1 : outStar;
     }

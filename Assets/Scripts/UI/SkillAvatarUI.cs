@@ -200,6 +200,32 @@ public class SkillAvatarUI
         if (labelText != null) labelText.gameObject.SetActive(visible);
     }
 
+    /// <summary>
+    /// 【2026-11-30 主人拍板】队伍主动技位没分到这个佣兵 → 技能槽<b>保留但置灰</b>。
+    /// 与 SetMpShortage（蓝不够）分开口径：这里是"这个人这轮不放技"，不是"放不出"。
+    /// 整槽隐藏会被玩家当成 bug（以为招人把技能弄丢了），灰显才看得出"人在、技位被占了"。
+    /// 幂等；只动图标与底框两层，不动布局、不建节点。
+    /// </summary>
+    public void SetBenched(bool benched)
+    {
+        if (avatarImage != null)
+        {
+            // 基准色由 SetAvatar 每次设图时刷新（见 SetMpShortage 的注释），这里只按它调灰，
+            // 绝不自己「首次抓一次」—— 那正是 2026-10-11 图标被刷成透明的老坑。
+            var c = _avatarBaseColor;
+            if (benched)
+            {
+                float g = (c.r + c.g + c.b) / 3f * 0.45f;
+                avatarImage.color = new Color(g, g, g, c.a * 0.55f);
+            }
+            else
+            {
+                avatarImage.color = c;
+            }
+        }
+        SetEmptyDim(benched);
+    }
+
     /// <summary>把底字换成技能名；没名字时退回占位文案。
     /// 【2026-10-19 主人拍板】nameColor 有值时同步刷名字颜色（战斗技槽传
     /// <see cref="SkillSelectUI.NameColorOf"/>，与角色界面技能弹窗同色）；不传则不动颜色。</summary>

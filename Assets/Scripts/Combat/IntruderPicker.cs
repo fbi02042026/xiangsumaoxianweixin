@@ -68,6 +68,24 @@ public static class IntruderPicker
     }
 
     /// <summary>
+    /// 【2026-11-30 主人拍板】某强盗的「首战章」：从 <see cref="BanditIdsForChapter"/> 反查，
+    /// 改出场组合时自动同步，不另存第二张章节表。强盗第二招（被击败一次后学会）的解锁判定要读它。
+    /// 查不到 → 返回 0，调用方按「未学会」处理并报错，不猜默认章。
+    /// </summary>
+    public static int FirstChapterOf(string assetId)
+    {
+        if (string.IsNullOrEmpty(assetId)) return 0;
+        for (int ch = 1; ch <= 8; ch++)
+        {
+            var ids = BanditIdsForChapter(ch);
+            for (int i = 0; i < ids.Length; i++)
+                if (ids[i] == assetId) return ch;
+        }
+        Debug.LogError($"[IntruderPicker] 强盗 {assetId} 不在任何章节组合里（BanditIdsForChapter 被改？）IntruderPicker.cs FirstChapterOf");
+        return 0;
+    }
+
+    /// <summary>
     /// 【2026-11-26 主人拍板】强盗三人组专属战斗模型（Assets/SPUM/Resources/Units/bandit_*）。
     /// 视觉与数据解耦：上面三个 assetId 继续做花名册/技能/属性/专属行为的真源，一字不改；
     /// 本映射只给 SpawnEnemyMercenary 提供 prefab 名覆盖，强盗不再顶着玩家佣兵的脸。

@@ -119,12 +119,13 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 佣兵蓝条 MP（最多 2 槽）。2026-10-06 主人拍板：由「技能能量」改为真正的蓝条，
+    /// 佣兵蓝条 MP（槽数 = <see cref="RunLoadout.MaxRunMercs"/>，现 3 槽）。2026-10-06 主人拍板：由「技能能量」改为真正的蓝条，
     /// 按<b>槽位</b>存（换佣兵不回满，防「换人刷蓝」）。
+    /// ⚠ 长度必须跟 MaxRunMercs 同步：短了不会崩（有 Length 守卫）但第 3 位佣兵会永远没蓝条。
     /// </summary>
-    readonly float[] mercMp = new float[2];
+    readonly float[] mercMp = new float[RunLoadout.MaxRunMercs];
     /// <summary>本关该槽是否已灌满过：每关开局回满一次，之后只靠自然回复。</summary>
-    readonly bool[] _mercMpFilled = new bool[2];
+    readonly bool[] _mercMpFilled = new bool[RunLoadout.MaxRunMercs];
     #endregion
     #region 佣兵技能与施放
     internal Coroutine _spawnWaveCo;

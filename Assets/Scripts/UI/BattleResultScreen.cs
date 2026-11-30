@@ -595,6 +595,10 @@ public class BattleResultScreenUI : MonoBehaviour
     /// </summary>
     void BuildPowerUpBanner(Transform parent)
     {
+        // 【2026-11-30 主人拍板「引导关不要有提升弹窗」】引导局不建本框。
+        // 真源 BattleManager.IsTutorialRun（= Rules.Active）；唯一出口在此，
+        // 胜利态 / 失败复活窗两条调用路一并覆盖，其余模式零改动。
+        if (BattleManager.Instance != null && BattleManager.Instance.IsTutorialRun) return;
         if (parent == null) return;
         var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
         var items = FeatureUnlock.PowerUpAdviceItems(data);
@@ -624,6 +628,22 @@ public class BattleResultScreenUI : MonoBehaviour
         rt.sizeDelta = new Vector2(PowerBannerWidth, h);
         rt.anchoredPosition = new Vector2(0f, PowerBottomMarginY);
         rt.SetAsLastSibling();
+
+        // 【2026-11-30 主人拍板「按钮不要半透 战力框挡住即可」】清场后抽奖按钮被抬到
+        // BattleResult+1(986)；本框再抬一层到 +2(987) 才盖得住重叠部分。
+        // 与 SetDraftAboveResultScreen 同款嵌套 Canvas：照抄父 Canvas 相机参数
+        // （全 UI 走 ScreenSpaceCamera，禁野 ScreenSpaceOverlay 根）+ GraphicRaycaster（铁律10）。
+        var hostCanvas = GetComponent<Canvas>();
+        var frameCanvas = go.AddComponent<Canvas>();
+        if (hostCanvas != null)
+        {
+            frameCanvas.renderMode = hostCanvas.renderMode;
+            frameCanvas.worldCamera = hostCanvas.worldCamera;
+            frameCanvas.planeDistance = hostCanvas.planeDistance;
+        }
+        go.AddComponent<GraphicRaycaster>();
+        frameCanvas.overrideSorting = true;
+        frameCanvas.sortingOrder = GameConfig.UiSort.BattleResult + 2;
 
         var bg = go.GetComponent<Image>();
         if (frame != null)

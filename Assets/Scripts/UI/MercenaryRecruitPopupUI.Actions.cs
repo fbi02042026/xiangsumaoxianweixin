@@ -230,7 +230,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
     /// <summary>
     /// 【2026-10-25 主人拍板】重复购买已拥有佣兵 = 扣费后转本命碎片（获取碎片途径）。
     /// 口径与名册解锁 TavernUnlockUI.TryUnlock 的重复分支同源：
-    /// ① 满星（OutStarOf ≥ MaxOutStar=3）拦截不扣费；② 支付同首次招募（普通=金币、稀有=普通卷、传奇=稀有卷）；
+    /// ① 满星（OutStarOf ≥ MaxOutStar=4）拦截不扣费；② 支付同首次招募（普通=金币、稀有=普通卷、传奇=稀有卷）；
     /// ③ 转化走统一发碎片入口 MercGrowInventory.ConvertDuplicateMerc（数量 10/5/1，背包优先→溢出邮件，
     ///    其内部已 Save + force Toast）；④ 不解锁、不弹「获得佣兵」演出。
     /// </summary>

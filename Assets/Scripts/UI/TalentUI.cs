@@ -308,9 +308,9 @@ public partial class TalentUI : MonoBehaviour
             }
             if (seenChanged) SaveSystem.Instance.Save();
         }
-        // 【2026-11-19 主人拍板】打开天赋页 = 本次登录的红点已消费：入口红点关闭，本次登录内不再亮
-        //（下次登录进程重启静态清零后重新判定；判定收口见 TalentSystem.RefreshTalentEntryRedDot）。
-        TalentSystem.TalentDotSeenThisSession = true;
+        // 【2026-11-19 拍板 / 2026-11-30 主人 A 案】仅当打开时确实有可买 / 可升天赋才算消费红点，钱不够时打开不算
+        //（下次登录进程重启静态清零后重新判定；置位收口见 TalentSystem.ConsumeTalentEntryRedDot）。
+        TalentSystem.ConsumeTalentEntryRedDot();
         RefreshAll();
     }
 

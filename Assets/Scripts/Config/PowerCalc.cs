@@ -317,11 +317,11 @@ public static class PowerCalc
 
         string id = string.IsNullOrEmpty(hireId) ? assetId : hireId;
 
-        // 局外星 0~3：每星 攻/防/魔攻/魔防/血 各 +15%（MercStarDefs 唯一真源）
+        // 局外星 1~4：每星 攻/防/魔攻/魔防/血 各 +15%（MercStarDefs 唯一真源）
         int star = MercStarSystem.OutStarOf(id);
         if (star < 0)
         {
-            Debug.LogError("[PowerCalc] 查不到局外星：" + id + "（非花名册佣兵，属性按 0 星算）");
+            Debug.LogError("[PowerCalc] 查不到局外星：" + id + "（非花名册佣兵，属性按无加成算）");
             star = 0;
         }
         star = Mathf.Clamp(star, 0, MercStarDefs.MaxOutStar);

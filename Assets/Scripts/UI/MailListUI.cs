@@ -567,6 +567,9 @@ public class MailListUI : MonoBehaviour
     void DoRowClaim(string mailId)
     {
         if (!MailSystem.TryClaim(mailId)) return;
+        // 【2026-11-30 主人「领取邮件要弹个 toast」】行内领取旧实现只把行变灰、无任何提示；
+        // 一键领取（下方 DoClaimAll）本来就是这句式，行内领取对齐同一口径，避免两处文案两种说法。
+        UIManager.Instance?.ShowToast("已领取 1 封邮件");
         GuildHallUI.RefreshAllHudStatic();
         Refresh();   // 全量重建：领完的行走「已领取」模板（灰态+印章），红点/图标同步
     }

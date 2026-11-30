@@ -550,6 +550,11 @@ public class BattleBossHpBar : MonoBehaviour
     void SetRatio(float hp01, bool snapDelay = false)
     {
         hp01 = Mathf.Clamp01(hp01);
+        // 【2026-11-30 主人「阿刃血见底了还扛了好几下才死」】红条按像素线性映射：满宽 ~500px 时
+        // 1px ≈ 5~6 血，血量掉到这个量级后血条已经看不出长度，但单位其实还有血、还能挨 2~3 下。
+        // 故「还有血就至少留 1 像素」，把「看着空了」和「确实死了」对齐；归零仍走 hp01 == 0 不加保底。
+        if (hp01 > 0f && _fullWidth > 8f)
+            hp01 = Mathf.Max(hp01, 1f / _fullWidth);
         _fillRt.sizeDelta = new Vector2(_fullWidth * hp01, _fullHeight);
         if (hp01 < _targetRatio - 0.0001f && !_delayCycleActive)
         {

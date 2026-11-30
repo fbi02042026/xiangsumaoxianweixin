@@ -252,6 +252,11 @@ public partial class Mercenary : UnitBase
         if (banditRole == BanditRole.NightWei && TryBanditBlink())
             return;
 
+        // 【2026-11-30 主人拍板】阿刃第二招·背刺：闪到另一个脆皮背后打一发暴击（详见 Mercenary.Bandit.cs）。
+        // 未学会 / 冷却中 / 没有「另一个脆皮」时首行即 false，零开销。
+        if (banditRole == BanditRole.Arens && TryBanditBackstab())
+            return;
+
         // 【2026-11-06】先刷新冲刺/掉队加速开关，本帧所有移动点统一走 GetCombatMoveSpeed。
         UpdateSpeedBoostState();
 

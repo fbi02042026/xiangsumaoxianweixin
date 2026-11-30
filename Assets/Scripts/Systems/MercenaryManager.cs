@@ -182,7 +182,7 @@ public class MercenaryManager : Singleton<MercenaryManager>
     #region 出战佣兵
 
     /// <summary>
-    /// 已解锁的佣兵槽数（0~2）。
+    /// 已解锁的佣兵槽数：局内 0~<see cref="RunLoadout.MaxRunMercs"/>（现 3）/ 城镇 0~2（酒馆等级）。
     /// 新流程：佣兵靠战斗结束/升级的「三选一」招募解锁 —— 招到几位就解锁几位。
     /// 旧存档 / 未开局时回退到酒馆等级，保证城镇与旧流程仍可用。
     /// </summary>
@@ -194,7 +194,8 @@ public class MercenaryManager : Singleton<MercenaryManager>
             // 引导局脚本化出佣兵时可能还没落进构筑，至少给 1 个槽
             if (recruited <= 0 && TutorialDirector.Instance != null && TutorialDirector.Instance.ShowMercHud)
                 recruited = 1;
-            return Mathf.Clamp(recruited, 0, 2);
+            // 局内上限唯一真源 = RunLoadout.MaxRunMercs（战斗 UI 有几张佣兵卡就是几）
+            return Mathf.Clamp(recruited, 0, RunLoadout.MaxRunMercs);
         }
 
         int tavernLevel = SaveSystem.Instance != null && SaveSystem.Instance.Data != null
@@ -510,6 +511,9 @@ public class MercenaryManager : Singleton<MercenaryManager>
             // 【2026-11-12 主人拍板】每关重新算：佣兵开场 5 秒 CD 不沿用上一关剩余值（第二关起同样先走 5 秒）。
             if (mercs[i].SkillCaster != null) mercs[i].SkillCaster.ResetOpeningCooldown();
         }
+        // 进关时队伍可能换过人 → 重算主动技位（名额按人数给，见 MercTeamSkillSlots）。
+        // 放在重置开场 CD 之后：分配变化者会重新 Bind 并自带开场 CD，未变化者保留上面那次重置。
+        MercTeamSkillSlots.Apply();
     }
 
     public void ClearAllMercs()

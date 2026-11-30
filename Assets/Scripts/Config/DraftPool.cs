@@ -1017,8 +1017,8 @@ public static class DraftPool
             // 永久拦在池外；再叠加「已在本局」过滤把已招募的逐个剔除，池子中期就只剩一两个，
             // 看起来就像「永远抽中队列第一个」。（城镇出战队伍的 IsMercAvailable 门槛不受影响，那是另一条规则。）
 
-            // 【2026-10-22 主人拍板 T13】战斗内抽到已拥有佣兵 → 局内星级 = 该佣兵 outStar（0 星/未拥有
-            // 直接用现 ★1 档，MpProfile/PowerCalc 均 max(1,star) 天然对齐）；旧「按稀有度定 3/2/1 星」作废。
+            // 【2026-10-22 主人拍板 T13，2026-11-30 口径后移】战斗内抽到已拥有佣兵 → 局内星级 = 该佣兵 outStar
+            // （1~4 星；未拥有直接用 ★1 档，MpProfile/PowerCalc 均 max(1,star) 天然对齐）；旧「按稀有度定 3/2/1 星」作废。
             // 局内 star（1~5）与 RunLoadout.MaxMercStar 体系不动，只改入场初值；攻防加成由 T8 按 outStar 另乘。
             int star = MercStarSystem.InRunStarOf(def.HireId);
             // 【2026-11-05 主人拍板「战斗里的佣兵要跟战斗外的属性一致…现在还没开战斗内升级」】
@@ -1078,7 +1078,7 @@ public static class DraftPool
     /// 「抽到同样的佣兵 → 给一份经验」的卡。
     /// <para>【2026-11-28 主人拍板】不再抽一次直接 +1 级：卡面给当前级所需经验的一半，
     /// 经验攒满才升级；日常涨级主要靠打怪（见 BattleManager.GrantMercKillExp）。</para>
-    /// <para>只在队伍满员（2/2）后产出：没满员时佣兵卡应该用来凑人，不该被经验卡挤占。</para>
+    /// <para>只在队伍满员（现 3/3，见 <see cref="RunLoadout.MaxRunMercs"/>）后产出：没满员时佣兵卡应该用来凑人，不该被经验卡挤占。</para>
     /// <para>与换人卡（CollectRecruitMercs）同池，权重略高（MercInSquadWeight : MercOutSquadWeight = 3:2）：抽到队内的 = 给经验，抽到队外的 = 换人。</para>
     /// <para>等级/经验真源唯一 = <see cref="MercLevelSystem"/>（存档）；这里只读它算卡面战力差。</para>
     /// <para>满级的佣兵不产卡（否则会抽到一张没反应的卡）。</para>

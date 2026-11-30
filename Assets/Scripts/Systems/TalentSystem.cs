@@ -157,7 +157,7 @@ public static class TalentSystem
     /// · 亮 = 本次登录还没打开过天赋页（TalentDotSeenThisSession=false）且存在「可解锁/可升级且货币够」的天赋；
     ///   左列金币（CanUnlockLeft）、右列解锁（CanUnlockRightNode）、右列升级（CanUpgradeRightNode，
     ///   【2026-11-14 拍板】升级也算亮）——三个判定都是唯一口径函数，全部自带货币条件。
-    /// · 玩家打开天赋页（TalentUI.Show）→ TalentDotSeenThisSession=true → 关闭，本次登录内不再亮；
+    /// · 玩家打开天赋页（TalentUI.Show）→【2026-11-30 A 案】仅当当时有可买/可升天赋才置 true；钱不够打开不算，领奖后照常亮；
     ///   下次登录（进程重启，静态清零）重新判定。旧口径（11-11 已看等级 / 11-14 已读 id 表）不再用于入口红点，
     ///   存档字段与右列行内「新」字逻辑保留不动。
     /// </summary>
@@ -168,6 +168,18 @@ public static class TalentSystem
         bool on = !TalentDotSeenThisSession && HasAnyAffordableUnlockable(data);
         RedDot.Set(RedDot.Talent, on);
         RedDot.Set(RedDot.Character, on);
+    }
+
+    /// <summary>
+    /// 【2026-11-30 主人拍板 A 案】打开天赋页时消费入口红点的唯一出口：
+    /// 只有打开那一刻确实有「可买/可升且货币够」的天赋才算看过（置 true）；
+    /// 钱不够时打开不算消费——之后领奖 / 打怪金币够了，RefreshCommon 重算红点时照常亮。
+    /// 与 11-19 口径「打开后本次登录不再亮」只差这一条件；下次登录仍靠进程静态清零重判。
+    /// </summary>
+    public static void ConsumeTalentEntryRedDot()
+    {
+        if (HasAnyAffordableUnlockable(SaveSystem.Instance?.Data))
+            TalentDotSeenThisSession = true;
     }
 
     /// <summary>

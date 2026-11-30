@@ -345,6 +345,36 @@ public static class GameAnalytics
         });
     }
 
+    // ==================== 预置事件（后台已内置，零登记；用官方预置事件名与属性名，均带 #） ====================
+    // 【2026-11-30 主人拍板】后台自定义事件/属性登记太繁琐，改用预置事件。
+    // 预置事件是 TapDB 内置、SDK 开箱即收，不需要在后台创建；预置事件名与属性名按官方字典原样带 #。
+    // 注意：这里的 # 是「预置」标识，与上面自定义事件字母开头互不冲突（两套体系）。
+
+    public const string PreDungeonComplete = "#dungeon_complete";
+    public const string PreGacha = "#gacha";
+
+    /// <summary>预置事件：参与副本/关卡（胜负都报）。stageId 用当前关卡序号，isMainQuest 用是否主线。</summary>
+    public static void ReportPresetDungeonComplete(bool isWin, int stageId, bool isMainQuest)
+    {
+        Log(PreDungeonComplete, new Dictionary<string, object>
+        {
+            { "#is_win", isWin ? 1 : 0 },
+            { "#dungeon_id", stageId },
+            { "#is_main_quest", isMainQuest ? 1 : 0 },
+        });
+    }
+
+    /// <summary>预置事件：抽奖。rarity 见 SkillRarity，itemId 取 DraftCard.Id，poolType 0=随机 1=定向。</summary>
+    public static void ReportPresetGacha(int poolType, int rarity, string itemId)
+    {
+        Log(PreGacha, new Dictionary<string, object>
+        {
+            { "#pool_id", poolType },
+            { "#rarity", rarity },
+            { "#item_id", string.IsNullOrEmpty(itemId) ? "unknown" : itemId },
+        });
+    }
+
     // ==================== 账号属性（低频累计） ====================
 
     public static void AddRunCount()

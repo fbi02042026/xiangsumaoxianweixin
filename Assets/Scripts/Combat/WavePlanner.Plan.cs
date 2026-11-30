@@ -56,6 +56,17 @@ public partial class WavePlanner
         // 【历史座数爬坡残留，保留不删】第 1 篇第 5 座起放宽到 3 回合；路线 B 下 grand 恒 1，本分支不触发，
         // ch1 维持 cap=2。StageWaveCap 的其他消费方（非正式关钳制 / Boss 小怪波 / 活动副本）一律不动。
         if (chapter <= 1 && Mathf.Max(1, grandIndex1Based) >= 5 && cap < 3) cap = 3;
+        // 【2026-11-30 主人拍板】除引导关外正式关每关多一波：多开一个回合槽、cap 同步 +1。
+        // 每回合 1 波 → 波数 +1，且新波天然是跨大波边界（「下一波来袭」由波清链的 crossRound 自动播）。
+        // 真源 = ExtraFormalWaveCount()（WavePlanner.ExtraWave.cs），副本 / 羁绊 / 裂隙不吃。
+        int extraWaves = ExtraFormalWaveCount();
+        if (extraWaves > 0)
+        {
+            var ext = new int[counts.Length + extraWaves];
+            System.Array.Copy(counts, 0, ext, 0, counts.Length);
+            counts = ext;
+            cap += extraWaves;
+        }
         for (int r = 0; r < counts.Length; r++)
         {
             // 【路线 B · 合波】每回合 1 小波（FormalRoundSubWaves 恒 1），前 cap 个回合有波、其后为 0。
@@ -238,6 +249,11 @@ public partial class WavePlanner
             //    压平峰值，避免合波后单波爆到 30+（历史钉死首波导致 ch1 单波 45 的坑已废弃）。
             //    首波自然落在均摊值（ch1末≈26 / ch1初≈13 / ch2末≈19 / ch3末≈20 / ch3初≈12），击杀币够抽（经济口径不变）。
             int wantTotal = GameConfig.FormalStageMonsterTotal(CurrentChapter, CurrentGrand, stageIdx);
+            // 【2026-11-30】多出来的那一波要带自己的怪：总量按「新波数/原波数」等比放大，
+            // 每波密度与加波前一致（不是把原来的怪摊薄）。
+            int extraWaves = ExtraFormalWaveCount();
+            if (extraWaves > 0 && waveCount > extraWaves)
+                wantTotal = Mathf.RoundToInt(wantTotal * waveCount / (float)(waveCount - extraWaves));
             total = 0;
             int waveMax = GameConfig.FormalWaveMaxOf(CurrentChapter);
             if (waveCount > 0)
@@ -436,6 +452,8 @@ public partial class WavePlanner
             }
         }
 
+        // 【2026-11-30】非首波怪数加倍：必须在词条配额之前，保证配额比例跟新怪数一致
+        ApplyNonFirstWaveCountScale();
         // 【2026-11-05 主人拍板】词条怪每关配额：铺完波按曲线摊名额（先于事件层；事件改怪数只会让名额更宽松）
         InitAffixQuota(stageIdx);
         PlanStageEvents();
@@ -529,6 +547,8 @@ public partial class WavePlanner
             if (!boss) wave.compositionStyle = RollWaveComposition();
             _waves.Add(wave);
         }
+        // 【2026-11-30】羁绊本非首波加倍（末波 Boss 本体在统一出口里跳过）
+        ApplyNonFirstWaveCountScale();
         PlanStageEvents();   // 候选波 = 非 Boss 且非首波，羁绊本 2 波天然无候选 → 不挂事件
         _totalWaves = _waves.Count;
         GamePerf.Log("[BattleManager] 羁绊副本定死波次：1 波小怪 + 1 波 Boss（章节池），共 " + _totalWaves + " 波");
@@ -590,6 +610,8 @@ public partial class WavePlanner
             if (elitePerWave[i] <= 0 && bossPerWave[i] <= 0) wave.compositionStyle = RollWaveComposition();
             _waves.Add(wave);
         }
+        // 【2026-11-30】活动副本非首波加倍：早于金币权重，逐怪发放金额跟新怪数一致
+        ApplyNonFirstWaveCountScale();
         // 【2026-11-09 主人拍板】金币本逐怪分摊：铺完波就算总权重（普通1/精英2/Boss5，真源 ActivityDungeonDefs），
         // 逐怪发放消费（BattleManager.GrantGoldDungeonKillGold）；三件套在此重置，续局重铺同样归零重算。
         if (bm != null && bm.IsGoldDungeon)
@@ -872,13 +894,17 @@ public partial class WavePlanner
             var formalRoundWaves = RollFormalRoundWaveCounts(CurrentChapter, CurrentGrand);
             formalBossRoundEnd = FormalRoundEndFlags(formalRoundWaves);
             // 【2026-11-13 主人拍板 v5】正式关 Boss 关小怪波下限 2（前期章节由 1 补到 2，给 Gate「下一波来袭」/ 词缀怪配额 / 击杀抽奖币留位置；后期章节仍 2 波不变）；此为 Boss 关例外，普通/精英关与资源副本波数上限仍由 StageWaveCap 管。
-            minionWaves = Mathf.Max(2, GameConfig.StageWaveCap(CurrentChapter) - 1);
+            int bossExtraWaves = ExtraFormalWaveCount();   // 【2026-11-30】Boss 关小怪波同步 +1
+            minionWaves = Mathf.Max(2, GameConfig.StageWaveCap(CurrentChapter) - 1) + bossExtraWaves;
             perWave = new int[minionWaves];
             // 【2026-11-14 主人拍板「后面关卡的怪不能比前面少」】Boss 关小怪波也走定表，不再随机摇 10-15：
             // 取普通关总量的 60% 均摊（剩下 40% 的强度由 Boss 本体承担），单波由 FormalWaveMaxOf(chapter) 峰值封顶 ——
             // 否则 ch3+ 的 Boss 关只有 2 个小怪波，按总量均摊会摊出 39 只/波，直接爆同屏口径。
             int minionTotal = Mathf.RoundToInt(
                 GameConfig.FormalStageMonsterTotal(CurrentChapter, CurrentGrand, stageIdx) * 0.6f);
+            // 【2026-11-30】小怪波多一波：60% 总量等比放大，单波密度不变（仍受 FormalWaveMaxOf 封顶）
+            if (bossExtraWaves > 0 && minionWaves > bossExtraWaves)
+                minionTotal = Mathf.RoundToInt(minionTotal * minionWaves / (float)(minionWaves - bossExtraWaves));
             int perMinion = Mathf.Clamp(minionTotal / Mathf.Max(1, minionWaves), 1,
                 GameConfig.FormalWaveMaxOf(CurrentChapter));
             for (int i = 0; i < minionWaves; i++)
@@ -961,6 +987,8 @@ public partial class WavePlanner
             bossPressureInterval = pressureInterval,
             bossPressureCap = pressureCap
         });
+        // 【2026-11-30】Boss 关小怪波非首波加倍（Boss 本体波在统一出口里跳过）
+        ApplyNonFirstWaveCountScale();
         // 【2026-11-05 主人拍板】Boss 关小怪波同样吃词条怪配额（Boss 本体波不插，见 InitAffixQuota）
         InitAffixQuota(stageIdx);
         PlanStageEvents();

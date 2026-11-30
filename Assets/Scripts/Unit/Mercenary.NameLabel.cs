@@ -54,11 +54,16 @@ public partial class Mercenary : UnitBase
         ApplyNameLabelColor();
     }
 
+    /// <summary>【2026-11-30 主人拍板】战场强盗头顶名一律红色，不吃品阶色；与图鉴普通怪物名红同色。</summary>
+    static readonly Color BanditNameColor = new Color(0.78f, 0.12f, 0.12f, 1f);
+
     void ApplyNameLabelColor()
     {
         if (_nameLabel == null) return;
-        var rarity = RarityPalette.ResolveMercRarity(mercId);
-        _nameLabel.color = RarityPalette.Get(rarity);
+        // 【2026-11-30】强盗走专属红；其余佣兵（含我方/竞技场）品阶色照旧
+        _nameLabel.color = IsBandit
+            ? BanditNameColor
+            : RarityPalette.Get(RarityPalette.ResolveMercRarity(mercId));
         if (_nameOutlineLabels == null) return;
         var outline = RarityPalette.Outline;
         for (int i = 0; i < _nameOutlineLabels.Length; i++)

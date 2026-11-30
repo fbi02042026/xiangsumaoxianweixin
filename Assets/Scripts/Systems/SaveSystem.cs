@@ -30,8 +30,10 @@ public class SaveSystem : Singleton<SaveSystem>
     /// 版本标记在删存档文件【之前】写入并 Save，即使删档失败也不会下次重复清。
     /// ⚠ 只对 bundleVersion（Application.version）变化生效——正式出包必须递增版本号才触发；
     ///   已装过 1.0.6 测试包、且标记已写成 1.0.6 的设备不会重清（stored == current 直接 return）。
+    /// 【2026-11-30 21:2x 主人拍板：关掉】以后打包上传一律不清档，覆盖安装/升版本都保留玩家存档。
+    ///   要恢复清档置回 true（改完需重新编译）。
     /// </summary>
-    public const bool WipeLocalDataOnNewVersion = true;
+    public const bool WipeLocalDataOnNewVersion = false;
 
     protected override void Awake()
     {

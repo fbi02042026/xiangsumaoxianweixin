@@ -3,7 +3,7 @@ using UnityEngine.UI;
 using System.Collections.Generic;
 
 /// <summary>
-/// 角色栏：玩家与两名佣兵的头像、血蓝条、布局修正。
+/// 角色栏：玩家与三名佣兵的头像、血蓝条、布局修正。
 /// BattleUI 的 partial 分部，与 BattleUI.cs 同属一个类，成员签名保持原名。
 /// </summary>
 public partial class BattleUI : MonoBehaviour
@@ -21,7 +21,7 @@ public partial class BattleUI : MonoBehaviour
     /// <summary>
     /// 只刷新玩家头像下的第二条（雷击奥义充能）。
     /// 击杀充能时由 HeroThunderUltimate 回调这里，避免动用完整的 UpdateCharacterSlots
-    /// （那会连带刷新两名佣兵与布局，击杀频繁时没必要）。
+    /// （那会连带刷新三名佣兵与布局，击杀频繁时没必要）。
     /// </summary>
     public void RefreshPlayerUltBar()
     {
@@ -51,8 +51,8 @@ public partial class BattleUI : MonoBehaviour
         }
 
         var mercs = MercenaryManager.Instance != null ? MercenaryManager.Instance.GetActiveMercs() : null;
-        RefreshMercShield(mercSlot1, mercs, 0);
-        RefreshMercShield(mercSlot2, mercs, 1);
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
+            RefreshMercShield(MercSlotAt(i), mercs, i);
     }
 
     static void RefreshMercShield(CharacterSlotUI slot, List<Mercenary> mercs, int index)
@@ -130,8 +130,9 @@ public partial class BattleUI : MonoBehaviour
         var activeMercs = AlignActiveMercsToSlots(mercIds, mercHireIds, mm);
         int maxSlots = ResolveMercSlotCount();
 
-        SetupMercSlot(mercSlot1, 0, mercIds, mercHireIds, activeMercs, maxSlots, mm);
-        SetupMercSlot(mercSlot2, 1, mercIds, mercHireIds, activeMercs, maxSlots, mm);
+        // 槽位顺序 = 入队顺序（与 RunLoadout.Mercs() 同源）；上限走 MaxRunMercs，别再逐张抄一遍
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
+            SetupMercSlot(MercSlotAt(i), i, mercIds, mercHireIds, activeMercs, maxSlots, mm);
     }
 
     /// <summary>
@@ -188,15 +189,15 @@ public partial class BattleUI : MonoBehaviour
     // ============================================================
     // 【2026-10-15 主人拍板】点佣兵头像 → 弹「获得佣兵」详情
     // 获得佣兵弹窗已不再抽中默认弹出（BattleManager 佣兵分支只发 Toast），入口移到这里：
-    // 点 MercSlot1 / MercSlot2 整卡任意处，弹该佣兵的详情（MercObtainPopupUI.ShowFromEntry）。
+    // 点 MercSlot1/2/3 整卡任意处，弹该佣兵的详情（MercObtainPopupUI.ShowFromEntry）。
     // 数据源 = 本局出战名单 RunLoadout（入队顺序即槽序，与 SetupMercSlot 同源）；
     // 槽里还没入队人 = 正常状态（还没抽到），静默不弹，不算错误。
     // 点击接收靠事件冒泡：点中槽内任意 raycast 图元（头像/框/血条）都会冒泡到 root 的 Button。
     // ============================================================
     void EnsureMercAvatarClick()
     {
-        WireMercAvatarClick(mercSlot1, 0);
-        WireMercAvatarClick(mercSlot2, 1);
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
+            WireMercAvatarClick(MercSlotAt(i), i);
     }
 
     void WireMercAvatarClick(CharacterSlotUI slot, int index)
@@ -260,7 +261,8 @@ public partial class BattleUI : MonoBehaviour
             ? (!string.IsNullOrEmpty(starMercs[0].hireId) ? starMercs[0].hireId : StoryProgress.TutorialMercHireId)
             : null;
         RefreshMercSlotStars(mercSlot1, tutHire);
-        RefreshMercSlotStars(mercSlot2, null);
+        for (int i = 1; i < RunLoadout.MaxRunMercs; i++)
+            RefreshMercSlotStars(MercSlotAt(i), null);
         if (mercSlot1 == null || mm == null) return;
         var mercs = mm.GetActiveMercs();
         if (mercs == null || mercs.Count == 0 || mercs[0] == null) return;
@@ -347,7 +349,7 @@ public partial class BattleUI : MonoBehaviour
     static int ResolveMercSlotCount()
     {
         if (RunLoadout.IsActive)
-            return Mathf.Clamp(RunLoadout.Mercs() != null ? RunLoadout.Mercs().Count : 0, 0, 2);
+            return Mathf.Clamp(RunLoadout.Mercs() != null ? RunLoadout.Mercs().Count : 0, 0, RunLoadout.MaxRunMercs);
         return MercenaryManager.Instance != null ? MercenaryManager.Instance.GetMaxMercSlots() : 0;
     }
 
@@ -362,7 +364,7 @@ public partial class BattleUI : MonoBehaviour
         return MercRosterDefs.MercRarity.Common;
     }
 
-    // 星级真源 = MercStarSystem.OutStarOf（局外星 0~3），不用局内 star；空槽 / null 全灭防槽位复用残留
+    // 星级真源 = MercStarSystem.OutStarOf（局外星 1~4），不用局内 star；空槽 / null 全灭防槽位复用残留
     static bool _mercStarNodeMissingLogged;
     static void RefreshMercSlotStars(CharacterSlotUI slot, string hireId)
     {
@@ -373,8 +375,8 @@ public partial class BattleUI : MonoBehaviour
             if (!_mercStarNodeMissingLogged) { _mercStarNodeMissingLogged = true; Debug.LogError("[BattleUI] 佣兵槽找不到 star 容器节点，星级不刷新"); }
             return;
         }
-        int lit = hireId == null ? 0 : Mathf.Clamp(MercStarSystem.OutStarOf(hireId), 0, 3);
-        for (int i = 0; i < 3; i++)
+        int lit = hireId == null ? 0 : Mathf.Clamp(MercStarSystem.OutStarOf(hireId), 0, MercStarDefs.MaxOutStar);
+        for (int i = 0; i < MercStarDefs.MaxOutStar; i++)
         {
             Transform n = stars.Find((i + 1).ToString());
             if (n == null)
@@ -505,8 +507,8 @@ public partial class BattleUI : MonoBehaviour
 
         // 只给已有 LayoutElement 的槽关 flex，未解锁槽不 AddComponent
         SoftFixLayoutElement(playerSlot?.root);
-        SoftFixLayoutElement(mercSlot1?.root);
-        SoftFixLayoutElement(mercSlot2?.root);
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
+            SoftFixLayoutElement(MercSlotAt(i)?.root);
     }
 
     /// <summary>
@@ -583,8 +585,7 @@ public partial class BattleUI : MonoBehaviour
     // 等级数字照旧走 CharacterSlotUI.UpdateSlot → LV 节点；这里只负责「播一次」。
     // 节点缺失只报错，不补建、不造特效。
     // ============================================================
-    Coroutine _levelUpFxCo1;
-    Coroutine _levelUpFxCo2;
+    readonly Coroutine[] _levelUpFxCo = new Coroutine[RunLoadout.MaxRunMercs];
 
     /// <summary>按 hireId / mercId 找到对应头像槽，把该槽的 effect 粒子重播一次。</summary>
     public void PlayMercLevelUpEffect(string hireIdOrMercId)
@@ -603,12 +604,12 @@ public partial class BattleUI : MonoBehaviour
                 { index = i; break; }
             }
         }
-        if (index < 0 || index > 1)
+        if (index < 0 || index >= RunLoadout.MaxRunMercs)
         {
             Debug.LogError("[BattleUI] 佣兵升级特效找不到对应槽位：" + hireIdOrMercId + "（未在局内出战名单）");
             return;
         }
-        var slot = index == 0 ? mercSlot1 : mercSlot2;
+        var slot = MercSlotAt(index);
         // 【2026-11-26 主人追加】effect 节点若因绑定时机没挂上，这里按 root 现找一次（只找不造）；
         // 仍取不到才报错，避免「节点明明在 prefab 里却因初始化顺序跳过特效」。
         if (slot != null && slot.levelUpEffect == null && slot.root != null)
@@ -623,10 +624,8 @@ public partial class BattleUI : MonoBehaviour
         }
 
         // 连抽连中同一个佣兵时，先把上一次的收尾协程停掉，避免它提前关掉本次特效。
-        if (index == 0 && _levelUpFxCo1 != null) { StopCoroutine(_levelUpFxCo1); _levelUpFxCo1 = null; }
-        if (index == 1 && _levelUpFxCo2 != null) { StopCoroutine(_levelUpFxCo2); _levelUpFxCo2 = null; }
-        var co = StartCoroutine(CoPlayLevelUpEffectOnce(slot.levelUpEffect));
-        if (index == 0) _levelUpFxCo1 = co; else _levelUpFxCo2 = co;
+        if (_levelUpFxCo[index] != null) { StopCoroutine(_levelUpFxCo[index]); _levelUpFxCo[index] = null; }
+        _levelUpFxCo[index] = StartCoroutine(CoPlayLevelUpEffectOnce(slot.levelUpEffect));
 
         // 【2026-11-26 主人追加】同一时刻让这个佣兵在头像上冒一句升级台词（通用短句换着说）。
         // 走现成的 BattleHeadTalkUI 固定锚点气泡，不造第二套 UI；正在有别的气泡时不抢。
@@ -656,8 +655,8 @@ public partial class BattleUI : MonoBehaviour
                 { index = i; break; }
             }
         }
-        if (index < 0 || index > 1) return;   // 不在战内出战名单（局外/竞技场）：不飘，不报错
-        var slot = index == 0 ? mercSlot1 : mercSlot2;
+        if (index < 0 || index >= RunLoadout.MaxRunMercs) return;   // 不在战内出战名单（局外/竞技场）：不飘，不报错
+        var slot = MercSlotAt(index);
         if (slot == null || slot.lanBarFill == null) return;
         StartCoroutine(CoPlayExpGainFloat(slot.lanBarFill.transform, gain));
     }

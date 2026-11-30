@@ -54,6 +54,10 @@ public partial class Mercenary
     float _banditBlinkCdUntil;
     bool _banditBlinking;
 
+    // 【2026-11-30 主人拍板】第二招：被玩家击败过一次后学会（每人只多这一招，判定见 LearnedSecondSkill）
+    bool _banditTier2;
+    float _banditTier2CdUntil;
+
     /// <summary>生成链在 SetupBattleSkills 后调用；只有强盗打标才会进来。</summary>
     public void ConfigureBandit(BanditRole role)
     {
@@ -63,6 +67,8 @@ public partial class Mercenary
         _banditLastVictim = null;
         _banditBlinkCdUntil = 0f;
         _banditBlinking = false;
+        _banditTier2 = LearnedSecondSkill(mercId);
+        _banditTier2CdUntil = 0f;
         // 老雷的眩晕挂普攻命中：与被动 OnPassiveBasicAttackHit 同一 OnAttack 出口，不另造事件。
         if (role == BanditRole.OldLei)
         {
@@ -77,7 +83,7 @@ public partial class Mercenary
             case BanditRole.Arens: SetDisplayName("阿刃"); break;
             case BanditRole.NightWei: SetDisplayName("夜薇"); break;
         }
-        Debug.Log($"[Bandit] 强盗配置 mercId={mercId} role={role}");
+        Debug.Log($"[Bandit] 强盗配置 mercId={mercId} role={role} tier2={_banditTier2}");
     }
 
     void OnDisable()
@@ -101,6 +107,8 @@ public partial class Mercenary
         _banditLastVictim = null;
         _banditBlinkCdUntil = 0f;
         _banditBlinking = false;
+        _banditTier2 = false;
+        _banditTier2CdUntil = 0f;
     }
 
     // =====================================================================
@@ -121,6 +129,14 @@ public partial class Mercenary
         target.ApplyStun(GameConfig.BANDIT_OLDLEI_STUN_SEC);
         Debug.Log($"[Bandit] 老雷命中眩晕 target={target.name} " +
                   $"{GameConfig.BANDIT_OLDLEI_STUN_SEC:0.00}s CD={GameConfig.BANDIT_OLDLEI_STUN_CD:0.0}s");
+        // 【2026-11-30 主人拍板】第二招·铁山靠：同一下顺带震一圈，范围内我方一起僵住。
+        // 只加分支，上面原单体眩晕一字不动；CD 独立，不与眩晕 CD 抢。
+        if (_banditTier2 && Time.time >= _banditTier2CdUntil)
+        {
+            _banditTier2CdUntil = Time.time + GameConfig.BANDIT_OLDLEI_CHARGE_CD;
+            BanditAreaHit(GetCombatX(target), GameConfig.BANDIT_OLDLEI_CHARGE_RADIUS,
+                          GameConfig.BANDIT_OLDLEI_CHARGE_STUN_SEC, 0f, "铁山靠");
+        }
     }
 
     // =====================================================================
@@ -209,6 +225,14 @@ public partial class Mercenary
     IEnumerator CoBanditBlink(UnitBase threat)
     {
         _banditBlinking = true;
+        // 【2026-11-30 主人拍板】第二招·霜环：起跳点爆开，贴身我方受伤并被钉住一拍
+        //（用眩晕代减速，不新增减速系统）。只加分支，下面三段遁走演出不动。
+        if (_banditTier2 && Time.time >= _banditTier2CdUntil)
+        {
+            _banditTier2CdUntil = Time.time + GameConfig.BANDIT_NIGHTWEI_FROST_CD;
+            BanditAreaHit(GetCombatX(this), GameConfig.BANDIT_NIGHTWEI_FROST_RADIUS,
+                          GameConfig.BANDIT_NIGHTWEI_FROST_STUN_SEC, GameConfig.BANDIT_NIGHTWEI_FROST_DMG_MUL, "霜环");
+        }
         // 身体根节点：Mercenary 没有 Monster.MoveRoot，用自身 transform（SPUM 子物体随父缩放）
         Transform body = transform;
         Vector3 scale0 = body.localScale;
@@ -312,5 +336,160 @@ public partial class Mercenary
     {
         if (banditRole == BanditRole.NightWei) return GameConfig.BANDIT_NIGHTWEI_STARFALL_VFX_ALIAS;
         return null;
+    }
+
+    // =====================================================================
+    // 【2026-11-30 主人拍板】强盗第二招：被玩家击败过一次后学会，每人只多这一招
+    // 解锁判定不新增存档字段、不加死亡/胜利钩子：读「首战章强盗关是否已通关」推导 ——
+    // 那关打过了 = 玩家赢过他一局；团灭没通关 = 不涨（不会越卡关越强）。
+    // 首战章走 IntruderPicker.FirstChapterOf 反查组合表，改出场组合时自动同步，此处不存章节表。
+    // =====================================================================
+    static bool LearnedSecondSkill(string assetId)
+    {
+        int firstChapter = IntruderPicker.FirstChapterOf(assetId);
+        if (firstChapter <= 0) return false;
+        var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+        return data != null && data.HasStageCleared(
+            firstChapter, IntruderEventDirector.IntruderStageIndexForChapter(firstChapter));
+    }
+
+    /// <summary>AIUpdate 开头调用。返回 true = 本帧已起手背刺、调用方直接 return。</summary>
+    public bool TryBanditBackstab()
+    {
+        if (banditRole != BanditRole.Arens || !_banditTier2) return false;
+        if (isDead || Time.time < _banditTier2CdUntil) return false;
+        if (BattleManager.Instance == null || !BattleManager.Instance.UnitsCanAct) return false;
+        if (unitAnim != null && unitAnim.InAttackLock) return false;
+        if (HealCastBar.IsCasting(this)) return false;
+
+        UnitBase victim = FindBanditBackstabTarget();
+        if (victim == null) return false;
+
+        _banditTier2CdUntil = Time.time + GameConfig.BANDIT_ARENS_STAB_CD;
+        StartCoroutine(CoBanditBackstab(victim));
+        return true;
+    }
+
+    /// <summary>背刺目标：脆皮分最高、但不是当前普攻目标（专挑「另一个」），视口内、可索敌。</summary>
+    UnitBase FindBanditBackstabTarget()
+    {
+        var bm = BattleManager.Instance;
+        if (bm == null || bm.allyUnits == null) return null;
+        UnitBase best = null;
+        float bestScore = float.MinValue;
+        var list = bm.allyUnits;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var u = list[i];
+            if (u == null || u.isDead || !u.gameObject.activeInHierarchy) continue;
+            if (u.isAlly == isAlly) continue;
+            if (u == target) continue;                       // 打「其他人」，不打正在砍的那个
+            if (!GameConfig.CanAcquireTarget(this, u)) continue;
+            if (!GameConfig.IsInCombatViewport(u)) continue;
+            float s = BanditSquishScore(u);
+            if (s > bestScore) { bestScore = s; best = u; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// 背刺演出：压扁遁走 → 闪到目标背侧 → 原地复原 → 一发必暴。
+    /// 节奏与夜薇闪现共用 MONSTER_BLINK_* 四段参数，不造新 VFX、不新增资源。
+    /// </summary>
+    IEnumerator CoBanditBackstab(UnitBase victim)
+    {
+        Transform body = transform;
+        Vector3 scale0 = body.localScale;
+        try
+        {
+            if (rb != null) rb.velocity = Vector2.zero;
+            if (unitAnim != null) unitAnim.SetMove(false, facingDir);
+
+            // ① 压扁遁走
+            float t = 0f;
+            while (t < GameConfig.MONSTER_BLINK_SQUASH_SEC)
+            {
+                if (isDead || this == null || victim == null || victim.isDead) yield break;
+                if (BattleManager.Instance == null || BattleManager.Instance.UnitsCanAct)
+                {
+                    t += Time.deltaTime;
+                    float k = Mathf.Clamp01(t / GameConfig.MONSTER_BLINK_SQUASH_SEC);
+                    body.localScale = new Vector3(scale0.x, scale0.y * Mathf.Lerp(1f, 0f, k * k), scale0.z);
+                }
+                yield return null;
+            }
+            body.localScale = new Vector3(scale0.x, 0f, scale0.z);
+            PortalGate.PlayTeleportVfx(body.position);
+
+            // ② 闪到目标背侧（目标背对的方向），落点夹回战场可视范围
+            float victimX = GetCombatX(victim);
+            int victimFacing = victim.facingDir == 0 ? 1 : victim.facingDir;
+            float toX = victimX - victimFacing * GameConfig.BANDIT_ARENS_STAB_BEHIND_DIST;
+            BattleManager.GetBattleVisibleX(out float vMin, out float vMax);
+            toX = Mathf.Clamp(toX, vMin, vMax);
+            float toY = FootY;
+            float z = body.position.z;
+            GameConfig.SetWorldPosition(body, new Vector3(toX, toY, z));
+            PortalGate.PlayTeleportVfx(new Vector3(toX, toY, z));
+            ApplyFacing(victimX >= toX ? 1 : -1);
+
+            // ③ 原地复原
+            t = 0f;
+            while (t < GameConfig.MONSTER_BLINK_RESTORE_SEC)
+            {
+                if (isDead || this == null) yield break;
+                if (BattleManager.Instance == null || BattleManager.Instance.UnitsCanAct)
+                {
+                    t += Time.deltaTime;
+                    float k = Mathf.Clamp01(t / GameConfig.MONSTER_BLINK_RESTORE_SEC);
+                    body.localScale = new Vector3(scale0.x, scale0.y * Mathf.Lerp(0f, 1f, Mathf.Sqrt(k)), scale0.z);
+                }
+                yield return null;
+            }
+            body.localScale = scale0;
+
+            // ④ 背刺：一发必暴（raw × 倍率，扣防走 TakeDamage 原链路）
+            if (victim != null && !victim.isDead && attr != null)
+            {
+                float raw = DamageFormula.BuildAttackRaw(
+                    attr, out _, GetLowHpCritRateBonus(), IsMagicDamageDealer());
+                victim.TakeDamage(raw * GameConfig.BANDIT_ARENS_STAB_MUL, true, false, true, 0, this);
+                OnBanditTargetHit(victim);   // 记一次命中 → 下轮索敌换人，与「打一下换目标」同口径
+                Debug.Log($"[Bandit] 阿刃背刺 target={victim.name} x{GameConfig.BANDIT_ARENS_STAB_MUL:0.0}");
+            }
+        }
+        finally
+        {
+            if (this != null) body.localScale = scale0;
+        }
+    }
+
+    /// <summary>
+    /// 【2026-11-30】第二招共用的区域判定：横版只有一条战线，按战斗 X 轴比对即可。
+    /// 只命中「非本阵营且活着」的单位；stunSec &gt; 0 才眩晕、dmgMul &gt; 0 才结算伤害。
+    /// 只服务这三招，不接管任何现有 AOE 系统。
+    /// </summary>
+    void BanditAreaHit(float centerX, float radius, float stunSec, float dmgMul, string tag)
+    {
+        var bm = BattleManager.Instance;
+        if (bm == null || bm.allyUnits == null) return;
+        int hit = 0;
+        var list = bm.allyUnits;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var u = list[i];
+            if (u == null || u.isDead || !u.gameObject.activeInHierarchy) continue;
+            if (u.isAlly == isAlly) continue;
+            if (Mathf.Abs(GetCombatX(u) - centerX) > radius) continue;
+            if (stunSec > 0f) u.ApplyStun(stunSec);
+            if (dmgMul > 0f && attr != null)
+            {
+                float raw = DamageFormula.BuildAttackRaw(
+                    attr, out _, GetLowHpCritRateBonus(), IsMagicDamageDealer());
+                u.TakeDamage(raw * dmgMul, false, false, true, 0, this);
+            }
+            hit++;
+        }
+        if (hit > 0) Debug.Log($"[Bandit] {tag} 命中 {hit} 人");
     }
 }

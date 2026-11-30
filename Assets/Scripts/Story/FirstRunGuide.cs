@@ -639,7 +639,7 @@ public class FirstRunGuide : MonoBehaviour
                 if (open && !shopWasOpened) shopWasOpened = true;
                 return shopWasOpened && !open;
             },
-            false, 0f);
+            false, 0f, keepBubbleAfterHoleClick: true);
 
         Hide();
         FinishStep(GuideStep.LogReward, "第一份委托领奖引导");
@@ -675,7 +675,7 @@ public class FirstRunGuide : MonoBehaviour
     /// </summary>
     IEnumerator CoPoint(string text, Func<RectTransform> target, Func<bool> isDone,
         bool tapToAdvance, float timeout, float bindTimeoutOverride = BindTimeout, bool bubbleAbove = false,
-        bool hideOnHoleClick = true, bool instantClose = false)
+        bool hideOnHoleClick = true, bool instantClose = false, bool keepBubbleAfterHoleClick = false)
     {
         _pointOk = false;
         _hiddenByStory = false;   // 上一步可能残留（完成/超时/切场景路径不会走到恢复分支）
@@ -760,7 +760,10 @@ public class FirstRunGuide : MonoBehaviour
             // 玩家点别处也不能让遮罩消失，必须真正点亮天赋才收。只关射线让卡按钮可点、藏气泡框别挡卡。
             if (_holeTriggered && _visible)
             {
-                if (hideOnHoleClick) Hide();
+                // 【2026-11-30 主人拍板「进店前留到关店」】里程商店收尾话：点图标后气泡不收，
+                // 一直留到完成判据（进过店且已关店）成立，由下方 done 分支统一 Hide。
+                if (keepBubbleAfterHoleClick) { }
+                else if (hideOnHoleClick) Hide();
                 else
                 {
                     _holdOverlay = true;

@@ -215,6 +215,7 @@ public partial class BattleUI : MonoBehaviour
         BindCharacterSlot(ref playerSlot, "PlayerSlot", true);
         BindCharacterSlot(ref mercSlot1, "MercSlot1", false);
         BindCharacterSlot(ref mercSlot2, "MercSlot2", false);
+        BindCharacterSlot(ref mercSlot3, "MercSlot3", false);
         // 【2026-10-15 主人拍板】佣兵头像点击 = 查看「获得佣兵」详情（入口已从抽中默认弹出迁来）
         EnsureMercAvatarClick();
 
@@ -414,6 +415,7 @@ public partial class BattleUI : MonoBehaviour
         AddSlot("PlayerSlot", playerSlot);
         AddSlot("MercSlot1", mercSlot1);
         AddSlot("MercSlot2", mercSlot2);
+        AddSlot("MercSlot3", mercSlot3);
 
         Add("SkillBar(主动技槽容器)", skillSlotRoot != null);
         Add("zhuangbei(装备槽容器)", equipSlotRoot != null);
@@ -448,8 +450,9 @@ public partial class BattleUI : MonoBehaviour
         ApplySoloBattleHud();
         int maxSlots = GameConfig.SOLO_PLAYER_BATTLE ? 0
             : MercenaryManager.Instance != null ? MercenaryManager.Instance.GetMaxMercSlots() : 0;
-        if (maxSlots > 0) ApplyFillBars(mercSlot1);
-        if (maxSlots > 1) ApplyFillBars(mercSlot2);
+        // 已解锁几槽就给几槽配 Filled（上限 = RunLoadout.MaxRunMercs；未解锁槽保留美术默认）
+        for (int i = 0; i < RunLoadout.MaxRunMercs && i < maxSlots; i++)
+            ApplyFillBars(MercSlotAt(i));
         WireSlotSkillClicks();
         BindAutoBattleUnavailable();
         UpdateCharacterSlots();
@@ -565,7 +568,7 @@ public partial class BattleUI : MonoBehaviour
         // 【2026-11-28 主人拍板】佣兵头像血条下那条 = 绿色经验条（打怪涨经验）；
         // 玩家槽那条不变（保留技能能量/奥义充能口径）。技能都是 CD 制，能量不再显示。
         slot.ExpBarMode = rootName.StartsWith("MercSlot", System.StringComparison.OrdinalIgnoreCase);
-        // 【2026-11-26 主人拍板】佣兵升级特效节点：美术只在 MercSlot1 / MercSlot2 下各摆了一个
+        // 【2026-11-26 主人拍板】佣兵升级特效节点：美术在每张佣兵卡（MercSlot1~3）下各摆了一个
         // 「effect」（内含 MagicDust，2 秒非循环）。绑定后先收起，升级时由 PlayMercLevelUpEffect
         // 显式播一次；取不到不补建（玩家槽本来就没有，静默跳过）。
         if (slot.levelUpEffect == null && rootName.StartsWith("MercSlot", System.StringComparison.OrdinalIgnoreCase))
@@ -653,11 +656,11 @@ public partial class BattleUI : MonoBehaviour
 
     void ApplySoloBattleHud()
     {
-        // 单人模式也保留三个头像位：未解锁显示「锁定」，不要藏掉第 3 个
+        // 单人模式也保留全部头像位（现 3 张佣兵卡）：未解锁显示「锁定」，不要藏掉后两张
         bool showTutorialMerc = TutorialDirector.Instance != null && TutorialDirector.Instance.ShowMercHud;
         SetSlotRootActive(playerSlot, true);
-        SetSlotRootActive(mercSlot1, true);
-        SetSlotRootActive(mercSlot2, true);
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
+            SetSlotRootActive(MercSlotAt(i), true);
 
         // 2026-10-06 主人拍板：口径变更，玩家名要正常显示（旧口径「玩家卡只留头像」已作废）。
         // 名字由 BattleUI.CharacterBar 的 playerSlot.UpdateSlot(PlayerIdentity.DisplayName, ...) 写入。
@@ -682,14 +685,20 @@ public partial class BattleUI : MonoBehaviour
         else
             mercSlot1?.SetLocked(false);
 
-        if (GameConfig.SOLO_PLAYER_BATTLE || TutorialDirector.IsTutorialBattle)
-            mercSlot2?.ShowUnavailable(MercLockedHint);
-        else
-            mercSlot2?.SetLocked(false);
+        // 第 2 张起的佣兵卡：单人/引导局一律按未解锁处理（清掉占位血量数字），其余模式清锁。
+        // 上限走 RunLoadout.MaxRunMercs —— 加第三张卡时这里自动跟上，不用再抄一段 mercSlot3。
+        bool soloLock = GameConfig.SOLO_PLAYER_BATTLE || TutorialDirector.IsTutorialBattle;
+        for (int i = 1; i < RunLoadout.MaxRunMercs; i++)
+        {
+            var slot = MercSlotAt(i);
+            if (slot == null) continue;
+            if (soloLock) slot.ShowUnavailable(MercLockedHint);
+            else slot.SetLocked(false);
+        }
 
         // 2026-11-12 主人拍板：单人/引导局锁定佣兵槽不显示星级（未招佣兵不该有星）
-        RefreshMercSlotStars(mercSlot1, null);
-        RefreshMercSlotStars(mercSlot2, null);
+        for (int i = 0; i < RunLoadout.MaxRunMercs; i++)
+            RefreshMercSlotStars(MercSlotAt(i), null);
 
         SetAvatarRootActive(merc1SkillAvatar, showTutorialMerc || !(GameConfig.SOLO_PLAYER_BATTLE || TutorialDirector.IsTutorialBattle));
         SetAvatarRootActive(merc2SkillAvatar, !(GameConfig.SOLO_PLAYER_BATTLE || TutorialDirector.IsTutorialBattle));

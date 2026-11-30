@@ -22,6 +22,10 @@ public partial class BattleManager
             RunStats.KillCount++;
             SaveSystem.Instance?.Data?.CountKill(false);   // 机器人非 Boss，照下方 :29 Monster 分支口径传 false
             GrantIntruderScrollReward();
+            // 【2026-11-30 修·阿刃死后不结算】敌方佣兵（敌对乱入/竞技场）也占 wave.aliveCount 与 monsters 列表，
+            // 最后一杀若是它，旧代码在这里直接 return，跳过下方「本波清完 → 推下一波 / 进通关链」的唯一判定
+            // → 场上已无活怪却既不刷下一波也不结算，英雄无目标只能继续推图。与 Monster 分支同一个出口。
+            NotifyWaveClearAfterKill();
             return;
         }
 
@@ -178,13 +182,24 @@ public partial class BattleManager
         }
 
         BattleUI.Instance?.UpdateSkillEnergy(0, PlayerSkillEnergyPeak);
-        BattleUI.Instance?.UpdateSkillEnergy(1, GetMercMp(0));
-        BattleUI.Instance?.UpdateSkillEnergy(2, GetMercMp(1));
+        // 佣兵蓝条按槽循环（长度 = RunLoadout.MaxRunMercs，别再写死第 1/第 2 位）
+        for (int i = 0; i < mercMp.Length; i++)
+            BattleUI.Instance?.UpdateSkillEnergy(i + 1, GetMercMp(i));
 
-        // 本波清完 → 播「下一波来袭」
+        // 本波清完 → 播「下一波来袭」（唯一出口：Monster 与敌方佣兵两条击杀路径都走 NotifyWaveClearAfterKill）
+        NotifyWaveClearAfterKill();
+    }
+
+    /// <summary>
+    /// 【2026-11-30】击杀后的清波判定（原 Monster 分支末尾那段，抽成单一出口）：
+    /// 延迟到本帧列表清理后判断，用协程下一帧。
+    /// <para>必须两条击杀路径都调：<see cref="UnitBase.OnDead"/> 来自 <see cref="Monster"/> 时是常规怪；
+    /// 来自敌方 <see cref="Mercenary"/>（敌对乱入 / 竞技场）时也是本波的一员（生成时已 wave.aliveCount++）。</para>
+    /// </summary>
+    void NotifyWaveClearAfterKill()
+    {
         if (CountAliveMonsters() <= 1) // 含即将移除的自己，下一帧会清；用 <=1 更稳
         {
-            // 延迟到本帧列表清理后判断；用协程下一帧
             if (!Rules.SkipWaveAnnounce && _waveAnnounceCo == null && !_allWavesSpawned)
                 StartCoroutine(CoCheckWaveClearNextFrame());
         }

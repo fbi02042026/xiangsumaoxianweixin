@@ -17,8 +17,8 @@ public partial class MercObtainPopupUI : MonoBehaviour
     /// <summary>Canvas sortingOrder：与预制体 Canvas 一致，压过抽奖面板 920。</summary>
     const int SortOrder = 925;
 
-    /// <summary>预制体只摆了 3 个满星节点（满星1/满星2/满星3）。</summary>
-    const int MaxStarNodes = 3;
+    /// <summary>满星节点 4 个（满星1~满星4，2026-11-30 起）；第 4 颗由主人补 prefab。</summary>
+    const int MaxStarNodes = 4;   // 2026-11-30 主人拍板：首次 1 星、上限 4 星（prefab 需补「满星4」节点）
 
     /// <summary>进阶流光材质球路径（2026-10-24 主人拍板；源 = Assets/Art/Effects/Material/btn18进阶.mat，
     /// 复制进 Resources/Materials 供运行时按路径加载——进阶预制体里 authored 的材质引用已断链，靠不住）。</summary>

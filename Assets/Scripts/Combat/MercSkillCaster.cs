@@ -45,6 +45,19 @@ public class MercSkillCaster : MonoBehaviour
     public void Bind(Mercenary merc, string activeSkillId)
     {
         _merc = merc;
+        // 【2026-11-30】队伍主动技位（MercTeamSkillSlots）没分到这个佣兵 → 绑空 = 收起主动技。
+        // 必须走这里而不是在调用方判空：HUD 整条链路只看 HasActiveSkill，清干净才不会留半个技能。
+        if (string.IsNullOrEmpty(activeSkillId))
+        {
+            _activeSkillId = null;
+            _mpType = MpArchetype.None;
+            _mpCost = 0f;
+            _normalCooldown = 0f;
+            CooldownTotal = 0f;
+            _cooldownRemain = 0f;
+            _retryTimer = 0f;
+            return;
+        }
         _activeSkillId = activeSkillId;
         var cfg = SkillRegistry.Instance != null ? SkillRegistry.Instance.Get(activeSkillId) : null;
         // 佣兵 CD = 表值 × MERC_SKILL_COOLDOWN_MUL（维持历史 ×4，不跟随玩家侧回退到 1f）。

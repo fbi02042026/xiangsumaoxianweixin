@@ -426,7 +426,26 @@ public partial class Monster
         // 11-23 的 ×2/3 补丁若继续生效，1-3 精英会比 1-2 还薄，故停用（恒 1）。
         // 变量保留：要恢复旧手感把 1f 改回 (2f / 3f)。
         float stage3EliteHpMul = 1f;
-        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale);
+        // 【2026-11-15 口径】词条判定前移：索敌按「这只怪有没有词条」分流，真源 = monster_stats.affix 列。
+        // 表定词条怪 / 精英 / Boss 都会挂上词缀（下方挂词缀与这里共用同一份解析结果，不写第二份判定）；
+        // 精英与 Boss 走 RollAndAttach 恒会掷到至少 1 个词缀，其余普通小怪不挂。
+        var tableAffixes = MonsterAffixDefs.ParseAffixList(template != null ? template.tableAffix : null);
+        // 【2026-11-15 主人口径「让裂隙也刷表定词条怪」】主线正式关与无限裂隙都挂表定词缀；
+        // 引导 / 活动副本 / 支线岛 / 竞技场仍不挂（它们没有词条怪配额池，护住原有体验）。
+        bool affixRunAllowed = formalMainRun || endlessRift;
+        bool hasFixedAffix = !(_isBossUnit || eliteWave) && tableAffixes.Count > 0 && affixRunAllowed;
+        bool hasAffix = hasFixedAffix || _isBossUnit || eliteWave;
+        // 【2026-11-30 主人拍板】词条怪 / 精英 / Boss（含 10 号小 Boss）强化：血量 ×2、攻击 ×1.5。
+        // 判据直接复用上面的 hasAffix（与挂词缀同源，不写第二份判定），与下方 plainMobHalve 互为补集；
+        // 引导关不参与（沿用同日「除引导关外」口径）。真源 = GameConfig.AFFIX_ELITE_BOSS_HP_MUL / _ATK_MUL。
+        bool affixEliteBossBuff = hasAffix && !isTutorialRun;
+        float affixEliteBossHpMul = affixEliteBossBuff ? GameConfig.AFFIX_ELITE_BOSS_HP_MUL : 1f;
+        float affixEliteBossAtkMul = affixEliteBossBuff ? GameConfig.AFFIX_ELITE_BOSS_ATK_MUL : 1f;
+        // 【2026-11-30 主人拍板】非引导关「无词条普通怪」血量减半；词条怪 / 精英 / Boss（含小 Boss）/ 引导关恒 1。
+        // 真源 = GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL；只接在唯一 MaxHp 写入点，不动既有乘区链。
+        bool plainMobHalve = !isTutorialRun && !eliteWave && !_isBossUnit && !hasFixedAffix;
+        float plainMobHpMul = plainMobHalve ? GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL : 1f;
+        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * affixEliteBossHpMul);
         // 【2026-10-25 主人拍板「断崖调缓 不要让玩家察觉」】按章攻击减免改 8 章缓坡表
         //（0.35/0.36/0.40/0.42/0.45/0.52/0.62/0.75，旧三档阶梯 0.35/0.6/0.8 废除——
         // 原第2→第5章入口跳档是全曲线唯一断崖）。真源 = GameConfig.ChapterAtkMul(chapter)；
@@ -449,15 +468,6 @@ public partial class Monster
         // 引导精英 / Boss 槽位保留原值（同 earlyAtkMul 的 tutorialKeepOriginal 判据）。
         if (!_isBossUnit && !tutorialKeepOriginal && MonsterAttackStyleTable.IsRanged(_attackStyle))
             baseAtk *= GameConfig.MONSTER_RANGED_ATK_MUL;
-        // 【2026-11-15 口径】词条判定前移：索敌按「这只怪有没有词条」分流，真源 = monster_stats.affix 列。
-        // 表定词条怪 / 精英 / Boss 都会挂上词缀（下方挂词缀与这里共用同一份解析结果，不写第二份判定）；
-        // 精英与 Boss 走 RollAndAttach 恒会掷到至少 1 个词缀，其余普通小怪不挂。
-        var tableAffixes = MonsterAffixDefs.ParseAffixList(template != null ? template.tableAffix : null);
-        // 【2026-11-15 主人口径「让裂隙也刷表定词条怪」】主线正式关与无限裂隙都挂表定词缀；
-        // 引导 / 活动副本 / 支线岛 / 竞技场仍不挂（它们没有词条怪配额池，护住原有体验）。
-        bool affixRunAllowed = formalMainRun || endlessRift;
-        bool hasFixedAffix = !(_isBossUnit || eliteWave) && tableAffixes.Count > 0 && affixRunAllowed;
-        bool hasAffix = hasFixedAffix || _isBossUnit || eliteWave;
         // 【2026-11-15 口径】style 已定稿（含魔法型强制 Ranged），此处抽索敌策略：
         // 无词条的普通小怪恒按范围（谁近打谁）；只有带词条的怪才可能抽到「先打脆皮 / 挑血少的」。
         _targetingPolicy = MonsterTargeting.RollPolicy(MonsterAttackStyleTable.IsRanged(_attackStyle), hasAffix);
@@ -477,12 +487,12 @@ public partial class Monster
             float baseMagDef = (template != null && template.baseMagicDefense > 0f)
                 ? template.baseMagicDefense
                 : baseDef * GameConfig.MONSTER_MAGIC_DEF_RATIO;
-            attr.SetAttr(AttrType.MagicAttack, baseMagAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale);
+            attr.SetAttr(AttrType.MagicAttack, baseMagAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul);
             attr.SetAttr(AttrType.MagicDefense, baseMagDef * mobScale * devDef);
         }
         else
         {
-            attr.SetAttr(AttrType.Attack, baseAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale);
+            attr.SetAttr(AttrType.Attack, baseAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul);
             attr.SetAttr(AttrType.Defense, baseDef * mobScale * devDef);
             attr.SetAttr(AttrType.MagicAttack, 0f);
             attr.SetAttr(AttrType.MagicDefense, 0f);

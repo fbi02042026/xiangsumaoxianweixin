@@ -10,13 +10,13 @@ using UnityEngine;
 ///   · 涨级：① 击杀怪物（击杀者全额、其他存活佣兵半额，见 BattleManager.MonsterDeath）；
 ///     ② 抽到 MercLevelUp 卡 = 给「当前级所需经验的一半」（两张卡约升一级）。
 ///     <para>2026-11-28 主人拍板覆盖 11-26 的「只靠抽卡 +1 级、不走击杀经验」口径。</para>
-///     <para>为什么不用局内升星：会与局外 MercStarSystem（★0~3）撞车。</para>
+///     <para>为什么不用局内升星：会与局外 MercStarSystem（★1~4）撞车。</para>
 ///   · 升级即时写存档、即时生效（调用方负责 RefreshMercUnit 刷场上单位与头像栏经验条）。
 ///   · 【2026-11-26 主人拍板·彻底隔离】战斗外界面（酒馆招募 / 进阶 / 佣兵池详情）一律读
 ///     permanentMercs 的旧等级，禁止改读本类；本类也不许把结果写回 permanentMercs。
 ///
 /// 与其他两套的分工（禁止混用）：
-///   · 升星 MercStarSystem / MercStarDefs：★0~3，只管星级乘区；
+///   · 升星 MercStarSystem / MercStarDefs：★1~4，只管星级乘区；
 ///   · 技能强化档 MercGrowSystem.SkillTierOf：按等级推导（Lv10 起），本类不改它。
 /// </summary>
 public static class MercLevelSystem

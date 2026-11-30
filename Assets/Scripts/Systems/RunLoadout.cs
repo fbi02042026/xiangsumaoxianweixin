@@ -111,8 +111,8 @@ public static class RunLoadout
 
     /// <summary>本局最多携带的主动技能数（含职业初始技）。V6：3 → 4。</summary>
     public const int MaxSkillSlots = 4;
-    /// <summary>本局最多同时出战的佣兵数（不受酒馆等级限制）。战斗 UI 只有 2 张佣兵卡，故上限 2。</summary>
-    public const int MaxRunMercs = 2;
+    /// <summary>本局最多同时出战的佣兵数（不受酒馆等级限制）。战斗 UI 现有 3 张佣兵卡（MercSlot1~3），故上限 3。</summary>
+    public const int MaxRunMercs = 3;
 
     static RunLoadoutData _data;
     static readonly Dictionary<string, int> _themeCache = new Dictionary<string, int>();

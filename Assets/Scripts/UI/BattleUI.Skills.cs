@@ -660,11 +660,16 @@ public partial class BattleUI : MonoBehaviour
             var m = (mercs != null && i < mercs.Count) ? mercs[i] : null;
             var caster = m != null ? m.SkillCaster : null;
             // 2026-10-09 主人拍板：没入队的演出替身（如引导天降塔克）不显示技能槽
-            bool has = MercIsInParty(m) && caster != null && caster.HasActiveSkill;
-            // 没有佣兵 / 该佣兵没配主动技：整槽隐藏，既不留空框也不留「空」字。
+            bool inParty = MercIsInParty(m);
+            bool active = inParty && caster != null && caster.HasActiveSkill;
+            // 【2026-11-30 队伍主动技位】这轮没分到技位（队伍名额不够）→ 槽位保留、图标灰显。
+            // 整槽隐藏会被当成 bug（玩家以为招了人把技能弄丢），灰显才看得出「人在、技位被占」。
+            bool benched = !active && inParty && MercTeamSkillSlots.IsBenched(m);
+            bool show = active || benched;
+            // 没有佣兵 / 该佣兵表里没配主动技：整槽隐藏，既不留空框也不留「空」字。
             // （2026-09-17 用户口径：没有佣兵时不用显示佣兵技能图标。）
-            slot.root.SetActive(has);
-            if (!has)
+            slot.root.SetActive(show);
+            if (!show)
             {
                 slot.SetAvatar(null);
                 if (slot.labelText != null) slot.labelText.gameObject.SetActive(false);
@@ -676,7 +681,20 @@ public partial class BattleUI : MonoBehaviour
                 continue;
             }
 
-            slot.SetAvatar(MercSkillTable.LoadIcon(caster.ActiveSkillId));
+            // 灰显的槽画「他本来会放的技能」图标，让玩家知道被挤掉的是哪个技
+            string skillId = active ? caster.ActiveSkillId : MercTeamSkillSlots.CandidateSkillId(m?.hireId, m?.mercId);
+            slot.SetAvatar(MercSkillTable.LoadIcon(skillId));
+            slot.SetBenched(benched);
+            if (!active)
+            {
+                if (slot.labelText != null) slot.labelText.gameObject.SetActive(false);
+                slot.SetLevelText("");
+                if (slot.cooldownText != null) slot.cooldownText.gameObject.SetActive(false);
+                slot.SetCooldownRatio(0f);
+                slot.SetNewBadge(false);
+                slot.SetEnergyFill(0f);
+                continue;
+            }
             // 【2026-10-06 主人拍板】佣兵技能刚抽到时右上角亮「新」，点「继续」后清。
             slot.SetNewBadge(NewLootMarks.Has(NewLootMarks.KindSkill, caster.ActiveSkillId));
             // 2026-10-06：底部细条语义由「充能」改为「剩余 MP 比例」（仍 0~1）
@@ -715,6 +733,8 @@ public partial class BattleUI : MonoBehaviour
             if (!MercIsInParty(m)) continue;
             var caster = m != null ? m.SkillCaster : null;
             if (caster == null) continue;
+            // 灰显槽（队伍技位没分到）既不刷蓝也不刷 CD，保持 SetBenched 的灰态
+            if (!caster.HasActiveSkill) { slot.SetEnergyFill(0f); continue; }
 
             slot.SetEnergyFill(BattleManager.Instance != null ? BattleManager.Instance.GetMercMp(i) : 0f);
             // 冷却遮罩 → TickCooldownMasks（每帧顺滑更新，不在这里节流）
@@ -919,7 +939,7 @@ public partial class BattleUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 更新技能头像能量（玩家=0, 佣兵1=1, 佣兵2=2）
+    /// 更新技能头像能量（玩家=0；佣兵 = 1..N，对应编队位 0..N-1，N = RunLoadout.MaxRunMercs）
     /// </summary>
     public void UpdateSkillEnergy(int skillIndex, float energyRatio)
     {
@@ -928,16 +948,11 @@ public partial class BattleUI : MonoBehaviour
         // 玩家 4 个被动技各自有独立能量条（RunSkillBarUI），第二条不必再重复显示技能能量峰值。
         if (skillIndex == 0) return;
 
-        if (skillIndex == 1 && mercSlot1 != null)
-        {
-            if (!mercSlot1.EnergyEnabled) energyRatio = 0f;
-            mercSlot1.SetEnergy(energyRatio);
-        }
-        else if (skillIndex == 2 && mercSlot2 != null)
-        {
-            if (!mercSlot2.EnergyEnabled) energyRatio = 0f;
-            mercSlot2.SetEnergy(energyRatio);
-        }
+        // 佣兵槽按下标取（skillIndex 1..N → 编队位 0..N-1），别再为第 3 位抄一段 else if
+        var slot = MercSlotAt(skillIndex - 1);
+        if (slot == null) return;
+        if (!slot.EnergyEnabled) energyRatio = 0f;
+        slot.SetEnergy(energyRatio);
     }
 
     /// <summary>

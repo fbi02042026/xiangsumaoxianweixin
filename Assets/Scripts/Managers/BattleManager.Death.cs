@@ -550,6 +550,8 @@ public partial class BattleManager
 
         // 2026-10-13：数据埋点（TapTap 数据分析）。全部取自上面已算好的结算快照，不额外采集。
         ReportRunEndAnalytics();
+        // 【2026-11-30】预置事件关卡漏斗（后台零登记）：胜负都报，is_main_quest 用是否主线
+        GameAnalytics.ReportPresetDungeonComplete(!RunStats.IsDeath, currentStage != null ? currentStage.stageIndex : 0, !IsSideIsland);
     }
 
     /// <summary>把结算快照转为一条 #run_end 埋点。失败不阻塞结算流程。</summary>

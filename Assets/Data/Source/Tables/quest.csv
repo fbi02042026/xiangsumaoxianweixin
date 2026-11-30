@@ -102,12 +102,12 @@ C8_Q5,主线,8,裂隙前夕,,clear_stages,,2,0,2,,新增密度行,167,120,0
 C8_Q2,主线,8,雪境行,,clear_stage,3,1,0,3,,,167,120,0
 C8_Q3,主线,8,最后一杯,,talk_npc,innkeeper,1,1,4,,,167,120,0
 C8_Q4,主线,8,终末之刃,,clear_stage,9,1,0,5,,,167,120,0
-daily_login,日常,0,每日登录,领取登录奖励,daily_login,,1,0,1,经验 ×50,打开游戏即完成(进度=loginLastDay==今天，SaveData.GetTaskCounter)；DailyTaskSystem 自动发奖；id 必须小写——QuestJumpRouter.GoDaily 按字面量匹配,50,,0,
+daily_login,日常,0,每日登录,领取登录奖励,daily_login,,1,0,1,经验 ×50 · 钻石×5,打开游戏即完成(进度=loginLastDay==今天，SaveData.GetTaskCounter)；DailyTaskSystem 自动发奖；id 必须小写——QuestJumpRouter.GoDaily 按字面量匹配,50,,0,,5
 daily_clear,日常,0,今日通关,通关 {0}/{1},daily_clear_stages,,3,0,2,经验 ×70,need 真源=SaveData.DAILY_CLEAR_TASK_NEED(发奖同一处，改数量两处同步)；经验真源=SaveData.DAILY_CLEAR_TASK_EXP；钻石×5 展示已删(2026-10-20 拍板不发钻，ChapterManager:453 恢复时再改回),,,0,
-daily_gold,日常,0,财源广进,金币 {0}/{1},daily_gain_gold,,500,0,3,经验 ×30,计数=ResourceWallet.Add 金币收入(实到账)； DailyTaskSystem 自动发奖,30,,0,
-daily_kill_20,日常,0,除害,怪 {0}/{1},daily_kill_normal,,20,0,4,经验 ×30,计数=BattleManager.OnMonsterDead 非 Boss 击杀(精英算小怪),30,,0,
-daily_recruit,日常,0,招贤纳士,人 {0}/{1},daily_recruit_merc,,1,0,5,经验 ×50,计数=SaveData.UnlockMerc 新解锁(任何来源都算),50,,0,
-daily_boss,日常,0,讨伐首领,首领 {0}/{1},daily_kill_boss,,1,0,6,经验 ×120,计数=战斗击杀 IsBossUnit(主线首领/活动副本/无限裂隙)，原「弑君」改名（2026-10-29 主人拍板：Boss 是怪物不用「君」字）,120,,0,
+daily_gold,日常,0,财源广进,金币 {0}/{1},daily_gain_gold,,500,0,3,经验 ×30 · 钻石×3,计数=ResourceWallet.Add 金币收入(实到账)； DailyTaskSystem 自动发奖,30,,0,,3
+daily_kill_20,日常,0,除害,怪 {0}/{1},daily_kill_normal,,20,0,4,经验 ×30 · 钻石×3,计数=BattleManager.OnMonsterDead 非 Boss 击杀(精英算小怪),30,,0,,3
+daily_recruit,日常,0,招贤纳士,人 {0}/{1},daily_recruit_merc,,1,0,5,经验 ×50 · 钻石×2,计数=SaveData.UnlockMerc 新解锁(任何来源都算),50,,0,,2
+daily_boss,日常,0,讨伐首领,首领 {0}/{1},daily_kill_boss,,1,0,6,经验 ×120 · 钻石×5,计数=战斗击杀 IsBossUnit(主线首领/活动副本/无限裂隙)，原「弑君」改名（2026-10-29 主人拍板：Boss 是怪物不用「君」字）,120,,0,,5
 daily_activity_clear,日常,0,资源副本,副本 {0}/{1},daily_activity_clear,,2,0,10,经验 ×70,2026-11-25 新增限定日(周16出现=金币本开放日)；计数=ActivityDungeonRules.MarkCleared(四本共同出口)；功能门槛=任一副本解锁(FeatureUnlock.AnyDungeonOpen),70,,0,16
 daily_rift_clear,日常,0,裂隙探底,裂隙 {0}/{1},daily_rift_clear,,1,0,11,经验 ×70,2026-11-25 新增限定日(周37出现)；计数=BattleManager.SettleEndlessStageClear(每层通关)；功能门槛=FeatureUnlock.RiftOpen,70,,0,37
 daily_merc_talk,日常,0,佣兵闲话,闲话 {0}/{1},daily_merc_talk,,1,0,12,经验 ×70,2026-11-25 新增限定日(周25出现)；计数=MercFavorSystem.Talk 成功；功能门槛=通关第2章(FeatureUnlock.MercBondOpen),70,,0,25

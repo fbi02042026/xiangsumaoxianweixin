@@ -13,3 +13,5 @@
 #   副属性给剑盾物理近战向：暴击率12% / 攻速10% / 吸血8% / 物理强度15%。
 id,day,templateId,rarity,slot,displayName,mainAttr,mainValue,sub1,sub2,sub3,sub4
 d8_legend_sword,8,equip_sword_3,Legendary,MainHand,传奇·骑士长剑,Attack,253,CritRate:0.12:1,AttackSpeed:0.10:1,LifeSteal:0.08:1,PhyPower:0.15:0
+d4_rare_helm,4,equip_helmet_5,Rare,Head,稀有·守夜战盔,Defense,13,DamageReduce:0.05:1,MaxHp:80:0,,
+d6_rare_chest,6,equip_armor_4,Rare,Chest,稀有·远征胸甲,Defense,15,DamageReduce:0.06:1,MaxHp:90:0,,
