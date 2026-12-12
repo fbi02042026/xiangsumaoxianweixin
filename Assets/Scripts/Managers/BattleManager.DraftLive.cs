@@ -164,7 +164,9 @@ public partial class BattleManager
             int drawsBefore = SlotMachineSystem.DrawIndex;
             // 【2026-11-10】玩家点的是定向按钮 → 传 isTargetedPick，免费额度模式才会记「本方向已抽 1 次」；
             // 付费模式 CoInstantPick 内判据为 false，行为零变化。
-            yield return CoInstantPick(target, cost, picked.HasValue);
+            // 【2026-12-12 主人拍板】showGroundDrop = true：实时抽抽中装备要在地图上掉一件下来
+            //（引导局 / 免费老虎机 / 宝箱开箱不走这里，故不会重复演出）。
+            yield return CoInstantPick(target, cost, picked.HasValue, showGroundDrop: true);
             bool landed = SlotMachineSystem.DrawIndex > drawsBefore;
             // bonusFree 那一抽不推进 DrawIndex，故这类白送抽不会再触发 reroll，与既有 11-02 口径一致
             if (landed && !picked.HasValue && SlotMachineSystem.RollReroll())
@@ -263,7 +265,9 @@ public partial class BattleManager
     /// </summary>
     // isTargetedPick（2026-11-09，2026-11-10 补竞技场）：玩家点的是不是定向按钮（免费额度模式「每类限 1 次」限额用）；
     // 只区分「玩家点的定向」与「随机摇出的类型」——随机摇出 Merc 也算随机抽那一次额度。
-    IEnumerator CoInstantPick(DraftCategory cat, int cost, bool isTargetedPick = false)
+    // showGroundDrop（2026-12-12 主人拍板）：抽中装备后要不要在地图上掉一件下来（见 EquipGroundDropFx）。
+    // 只有实时抽（CoLiveDraw）传 true；引导局 / 免费老虎机 / 宝箱开箱一律不出。
+    IEnumerator CoInstantPick(DraftCategory cat, int cost, bool isTargetedPick = false, bool showGroundDrop = false)
     {
         var dir = RunDraftDirector.Instance ?? RunDraftDirector.Ensure(this);
         if (dir == null)
@@ -346,6 +350,13 @@ public partial class BattleManager
             UIManager.Instance?.ShowToast($"{msg}（未扣币）");
             yield break;
         }
+
+        // 【2026-12-12 主人拍板】实时抽抽中装备 → 地图上从天上掉一件下来：
+        // 落地弹一下 → 停稳（品质光柱 / 光池呼吸）→ 吸进英雄身上。
+        // 不阻塞流程（演出自己跑），换装确认弹窗已经在上面处理完，玩家此刻已「收货」。
+        // 白 / 绿品质没有光（EquipGroundDropFx 内部按稀有度判断），只出图标和框。
+        if (showGroundDrop && card.Kind == DraftCardKind.Equip)
+            EquipGroundDropFx.SpawnForDraftReward(card.Equip);
 
         // 免费抽（金币本开局送的那几次 / 「再来一次」送的那次）：不扣币，只消耗免费额度。
         // ⚠ 抽数序号照常推进 —— 引导局靠它一格一格走「装备→佣兵→技能」，

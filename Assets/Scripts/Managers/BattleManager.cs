@@ -158,6 +158,11 @@ public partial class BattleManager : Singleton<BattleManager>, ICombatBoundSingl
         EnsureRewardDirector();
         StageClearRewardDirector.Instance?.CacheSceneRefs();
         StageClearRewardDirector.Instance?.HideClearProps();
+        // 【2026-12-12】开新局 / 换关：上一局还在演的装备掉落物统一清掉，别带进新关。
+        EquipGroundDropFx.CleanupAll();
+        // 【2026-12-12】顺手预热对象池：掉落演出的节点（40+ 个）在这里一次建好，
+        // 抽中装备那一帧就只剩「改 sprite / 颜色 / 文本」，不会在玩家盯着看的时候卡一下。
+        EquipGroundDropFx.Prewarm();
         EnsurePortalAnimatorReady(endPoint);
 
         if (hero == null)

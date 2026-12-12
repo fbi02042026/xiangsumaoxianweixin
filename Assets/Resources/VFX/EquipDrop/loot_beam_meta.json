@@ -1,0 +1,22 @@
+{
+  "source": "Loot Beam Loop by vinish.dev, CC BY 4.0",
+  "url": "https://vinish.dev/free-vfx/pickup-glows-and-shines",
+  "columns": 8,
+  "rows": 8,
+  "frames": 64,
+  "fps": 30,
+  "loop": true,
+  "blending": "additive",
+  "col_cell": [
+    90,
+    157
+  ],
+  "col_pivot_y": 0.0,
+  "ring_cell": [
+    110,
+    46
+  ],
+  "ring_pivot_y": 0.6304,
+  "note": "两张 sheet 逐帧同号播放；裁紧+转白(rgb=255, alpha 保留)，柱顶/四周已羽化；颜色由 SpriteRenderer.color 染色，亮芯由 shader 按 alpha 提白。柱 pivot 在底边(0)，环心比柱底低 5px。",
+  "col_base_lift_px": 5
+}
