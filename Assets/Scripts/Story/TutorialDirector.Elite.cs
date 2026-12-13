@@ -86,6 +86,51 @@ public partial class TutorialDirector
     }
 
     /// <summary>
+    /// 【2026-12-13 主人拍板】精英<b>入场先砸一发</b>，砸完再弹宿敌对白。
+    /// <para>方案 A（主人 2026-12-13 选定）：<c>CoSkillTelegraphThenCast</c> 的预警循环在
+    /// <c>UnitsCanAct=false</c> 时原地不推进，所以这一发期间<b>临时解冻</b>，砸完立刻按原样冻回进场暂停窗
+    ///（<c>UnitsCanAct=false + AllowMonsterMapEnter=true</c>），把「说完话才放开动手」的原有节奏还给对白。</para>
+    /// <para>代价（主人已确认接受）：这 3~5 秒全场一起动，几只小怪会围上来；砸地伤害照常结算（主人「允许」）。
+    /// 精英自己仍挂着死亡门，不会被玩家抢先打死而跳过对白。</para>
+    /// </summary>
+    IEnumerator CoEliteEntrySlam(BattleManager bm, Monster elite)
+    {
+        if (bm == null || elite == null || elite.isDead) yield break;
+
+        // 先让一步：CoFindWaveElite 返回的那一帧人刚进屏，等一帧站稳再起跳，避免在入场插值里抢位移
+        yield return null;
+
+        bm.UnitsCanAct = true;                     // 临时解冻：预警 / 蓄力压扁 / 高跳 才能推进
+        elite.ForceCastActiveSkillNow(Hero.Instance);
+
+        // 等「起手成功」：强制入口是同步起协程、_skillTelegraphing 当帧就置 true。
+        // 若技能不可用被跳过（有 Warning），这里等不到起手，直接放行，绝不卡流程。
+        float startWait = 0f;
+        while (startWait < 0.5f && elite != null && !elite.isDead && !elite.IsSkillPerforming)
+        {
+            startWait += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        // 等整套演出走完（预警 3s → 蓄力压扁 → 高跳 → 落地砸）：IsSkillPerforming 是唯一「放完」真源
+        float t = 0f;
+        while (t < 10f && elite != null && !elite.isDead && elite.IsSkillPerforming)
+        {
+            t += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        if (elite != null && !elite.isDead && t >= 10f && elite.IsSkillPerforming)
+            Debug.LogWarning("[Tutorial] 等精英入场砸地超时（10s），照常进对白");
+
+        // 砸完冻回进场暂停窗：对白期间全场静止，与原有「先说话，再开始准备放技能」口径一致
+        if (bm != null)
+        {
+            bm.UnitsCanAct = false;
+            bm.AllowMonsterMapEnter = true;
+        }
+    }
+
+    /// <summary>
     /// 精英遗言：【2026-10-19 主人拍板】血条<b>到底</b>才开口 —— 宿敌挂着死亡门（holdAtDeathDoor），
     /// 血被打到底只会钳在 1 点不死；这里等血条到底（≤5% 或被钳到 1 点）就冻场让他说完，
     /// 返回前解除死亡门，交调用方判死收尾。超时没打到底 → 同样解除后直接返回，不拖流程。
@@ -164,7 +209,8 @@ public partial class TutorialDirector
         // 2026-10-06 主人拍板：说清「顺序＝优先级」。
         // 【2026-10-18】左栏「本局构筑」面板已整体下线（主人拍板「把这个都去掉」），
         // 提示不再锚它，改为无目标居中气泡；①②③④ 口径与底部技能槽 / SkillOrderGuide 一致。
-        hint.Show("技能各自倒计时，冷却好了自动放。顺序看技能槽 ①②③④——懒得记也没关系。", null, 8f);
+        // 2026-12-13 字数统一：压到 35 字，横幅两行收尾，末行不留孤字。
+        hint.Show("技能各自倒计时，冷却好了自动放。技能槽 ①②③④ 是顺序——懒得记也行。", null, 8f);
 
         float t = 0f;
         const float wait = 8f;

@@ -72,6 +72,12 @@ public class PlayerPowerHud : MonoBehaviour
 
     readonly int[] _digitBuf = new int[MaxDigits];
 
+    /// <summary>
+    /// 【横版】数字整行的起点锚点（= 首位中心 x），取自美术在预制体里摆好的第一个数字位。
+    /// 必须在首次 PaintNumber 之前缓存；PaintNumber 首位中心也落回这个值，换槽重缓存不会漂移。
+    /// </summary>
+    float _digitStartX;
+
     float _gainT;
     int _shownPower = -1;
 
@@ -139,6 +145,10 @@ public class PlayerPowerHud : MonoBehaviour
 
         _powerSlot = slot;
         _powerBound = true;
+        // 【横版】缓存美术摆好的数字起点（首个数字位的 x）。必须在 RefreshPower 之前读，
+        // 否则读到的是上一轮代码排过的居中值。取不到就退回 0（竖版旧行为）。
+        var first = slot.powerDigitSlots[0];
+        _digitStartX = first != null ? first.rectTransform.anchoredPosition.x : 0f;
         _shownPower = -1;          // 强制下一帧重写数字
         RefreshPower();
     }
@@ -240,13 +250,11 @@ public class PlayerPowerHud : MonoBehaviour
             n /= 10;
         } while (n > 0 && count < MaxDigits && count < slots.Length);
 
-        // 先量总宽（含字距）才能把整行居中：数字位 anchor/pivot 都是中心（预制体里这么摆的）
-        float totalW = 0f;
-        for (int i = 0; i < count; i++)
-            totalW += sprites[_digitBuf[i]].rect.width + FrameDigitTracking;
-        totalW -= FrameDigitTracking;
-
-        float x = -totalW * 0.5f;
+        // 【横版】首位中心 = 美术在预制体里摆好的 x（缓存于 _digitStartX），后续逐位往右排。
+        // 不再按父节点中心居中 —— 居中会把数字拉回 x≈0，压在标题「战斗力」中间。
+        // slots 的 pivot 是中心，故左边缘 = 首位中心 - 首位宽/2。
+        var firstSp = sprites[_digitBuf[count - 1]];   // 最高位 = 首位
+        float x = _digitStartX - firstSp.rect.width * 0.5f;
         for (int slot = 0; slot < count; slot++)
         {
             var sp = sprites[_digitBuf[count - 1 - slot]];   // 高位在左：缓存是倒序的

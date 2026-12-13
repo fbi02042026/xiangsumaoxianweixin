@@ -586,6 +586,8 @@ public class AutoGameInitializer : MonoBehaviour
         for (int i = 0; i < srs.Length; i++)
         {
             srs[i].enabled = true;
+            // 2026-12-13 修复：脚下阴影保留预制体半透 alpha，不能被归一化到 1（否则纯黑不透明）。
+            if (UnitShadowAlpha.IsShadowNode(srs[i].transform)) continue;
             Color c = srs[i].color;
             c.a = 1f;
             srs[i].color = c;
@@ -1048,6 +1050,9 @@ public class AutoGameInitializer : MonoBehaviour
                 heroSr = allSrs[0];
             foreach (var sr in allSrs)
             {
+                // 2026-12-13 修复：脚下阴影不能被归一化到 alpha=1（否则纯黑不透明，比佣兵/怪物黑一大截）。
+                // 复用 UnitShadowAlpha 的判定口径（父链带 shadow 即算影），只跳过它的 alpha，其余身体部件照旧 =1。
+                if (UnitShadowAlpha.IsShadowNode(sr.transform)) continue;
                 Color c = sr.color;
                 c.a = 1f;
                 sr.color = c;

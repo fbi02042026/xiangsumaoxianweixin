@@ -188,22 +188,16 @@ public partial class MercObtainPopupUI : MonoBehaviour
                 + " AssetId=" + def.AssetId + " Lv" + savedLevel);
         }
         SetText(_attrHp, "Panel/you/AttrPanel/AttrHpRoot/AttrHp", Mathf.RoundToInt(hp).ToString());
-        // 法术型佣兵：攻击/防御两行换成「法术攻击/法术防御」（数值同源，只换标签）
-        bool magic = Mercenary.UsesMagicAttack(def.AssetId);
-        SetActive(_attrAtkRoot, "Panel/you/AttrPanel/AttrAtkRoot", !magic);
+        // 【2026-12-13 按预制体来】七行属性一律显示，代码不按职业隐藏任何一行：
+        // 攻击/法术攻击同源同值、防御/法术防御同源同值；行显隐与间隔全部以预制体为准，这里只填数值。
         SetText(_attrAtk, "Panel/you/AttrPanel/AttrAtkRoot/AttrAtk", Mathf.RoundToInt(atk).ToString());
-        SetActive(_attrMagicAtkRoot, "Panel/you/AttrPanel/AttrMagicAtkRoot", magic);
         SetText(_attrMagicAtk, "Panel/you/AttrPanel/AttrMagicAtkRoot/AttrMagicAtk", Mathf.RoundToInt(atk).ToString());
-        SetActive(_attrDefRoot, "Panel/you/AttrPanel/AttrDefRoot", !magic);
         SetText(_attrDef, "Panel/you/AttrPanel/AttrDefRoot/AttrDef", Mathf.RoundToInt(defVal).ToString());
-        SetActive(_attrMagicDefRoot, "Panel/you/AttrPanel/AttrMagicDefRoot", magic);
         SetText(_attrMagicDef, "Panel/you/AttrPanel/AttrMagicDefRoot/AttrMagicDef", Mathf.RoundToInt(defVal).ToString());
         // 速度 = 移动速度（主人 2026-10-14 口径）
         // 【2026-10-24 主人拍板】速度显示不用小数：原值 ×100 取整（0.85 → 85），只改显示口径，战斗数值不动。
-        SetActive(_attrSpdRoot, "Panel/you/AttrPanel/AttrSpdRoot", true);
         SetText(_attrSpd, "Panel/you/AttrPanel/AttrSpdRoot/AttrSpd", Mathf.RoundToInt(move * 100f).ToString());
         // 暴击 = 本项目基础值（未计入星级/装备成长）；0.05 这类小数按百分比显示
-        SetActive(_attrCritRoot, "Panel/you/AttrPanel/AttrCritRoot", true);
         float crit = GameConfig.BASE_CRIT_RATE;
         if (crit <= 1.5f) crit *= 100f;
         SetText(_attrCrit, "Panel/you/AttrPanel/AttrCritRoot/AttrCrit", crit.ToString("0.#") + "%");

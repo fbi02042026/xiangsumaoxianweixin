@@ -61,7 +61,7 @@ public partial class BattleUI : MonoBehaviour
             }
 
             var active = RunDraftDirector.BuildRunSkill(id, job);
-            int star = RunLoadout.StarOf(id);
+            // 2026-12-13：等级数字不再显示，StarOf 的取值随之删除（避免留下未使用的局部变量）。
             // 2026-09-22：ActiveSkill.icon 从来没有赋值链路（SkillRegistry 不填），技槽因此一直空白。
             // 这里按 id 兜底加载（图在 Resources/Icons/SkillIcon/{id}.png，6 张玩家技能全齐）。
             var icon = active != null ? active.icon : null;
@@ -75,12 +75,15 @@ public partial class BattleUI : MonoBehaviour
             // 查不到（-1）时 NameColorOf 回退白色。
             slot.SetSkillName(active != null ? active.skillName : id,
                 nameColor: SkillSelectUI.NameColorOf(PlayerSkillDefs.IndexOf(PlayerSkillDefs.ResolveRealSkillId(id))));
-            // 右下角等级：2026-09-22 主人要求——战斗内技能只升级，右下角只显示**数字**，
-            // 不要再拼「★」前缀（数字节点用预制体里美术摆的 level，见 BindRunSkillSlots）
-            slot.SetLevelText(star > 0 ? star.ToString() : "");
-            // 左上角序号 = 释放优先级（① 最先放）。不拖拽时 = 获得技能的先后顺序，
-            // 玩家在整理阶段拖动槽位改顺序后，这里跟着 RunLoadout.SkillIds() 一起变。
-            slot.SetOrderText(SkillOrderLabel(i));
+            // 右下角等级数字：【2026-12-13 主人要求「把战斗中技能的等级数字去掉」】不再写数字，
+            // SetLevelText("") 会把 level 节点整体隐藏（SkillAvatarUI.SetLevelText 内 SetActive(false)），
+            // 美术在预制体里摆的 level 节点保留不动，只是不显示。
+            // 旧口径（2026-09-22 主人要求）：只显示数字、不拼「★」前缀。
+            slot.SetLevelText("");
+            // 【2026-12-13 主人要求「把战斗技能栏每个技能左上角的编号去掉」】不再写序号，
+            // SetOrderText("") 会把左上角角标节点整体隐藏（SkillAvatarUI.SetOrderText 内 SetActive(false)）；
+            // 美术在预制体里摆的角标节点保留不动，只是不显示。排序机制本身不变，仍按 SkillIds() 顺序。
+            slot.SetOrderText("");
             // 【2026-10-06 主人拍板】本拍抽奖刚拿到的技能，右上角亮「新」，点「继续」后清。
             slot.SetNewBadge(NewLootMarks.Has(NewLootMarks.KindSkill, id));
         }
@@ -245,12 +248,7 @@ public partial class BattleUI : MonoBehaviour
         Debug.Log(sb2.ToString());
     }
 
-    /// <summary>技能槽序号文案：0→① … 9→⑩；再往后没有圈字符号，返回空串（底部只有 4 槽，走不到）。</summary>
-    static string SkillOrderLabel(int index)
-    {
-        if (index < 0 || index > 9) return "";
-        return ((char)(0x2460 + index)).ToString();
-    }
+    // SkillOrderLabel（①…⑩ 圈字符）随 2026-12-13「去掉左上角编号」一起移除，避免留死代码。
 
     /// <summary>玩家技能图标：Resources 优先（打包可用），编辑器再兜 Art 源目录；与 SkillSelectUI 同路径口径。
     /// <para>2026-10-09：技能卡（LevelUpDraftUI）也走这里取图 —— 同一语义只留这一个出口，别再抄一份路径。</para></summary>
@@ -584,6 +582,8 @@ public partial class BattleUI : MonoBehaviour
         var hint = TutorialHintUI.Instance;
         if (hint == null) return;
 
+        // 【2026-12-13 修·引导被技能栏挡住】技能栏嵌套 Canvas 固定 ≥ BattlePopup+1(301)，
+        // 引导基准已改为 TutorialHint = BattlePopup+2(302) 稳定压过它 → 这里不再需要一次性抬层。
         hint.SetBannerSpriteOnce(BattleManager.DraftHintBubble);   // 气泡底框 + 尖角指「自动」
         hint.Show(text, target, 3f, false, ManualCastBubbleLayout,
                   ignoreHeadTalkGuard: true);   // 台词在播也照弹：只有 3 秒，不让剧情把教学吞掉

@@ -110,13 +110,13 @@ public partial class BattleEntryDraftPanel
             hasIcon = true;
         }
 
-        // 展开时容器中心应落在「0.5×面板高 + 主人的 PosY」：面板 750、PosY -250 → 本地 125。
-        float target = pr.height * DraftAnchorY + DraftExpandedPosY;
+        // 【2026-12-13 主人拍板「以预制体为准」】展开态目标 = 预制体里 DraftRoot 的本地 Y，原样不推。
+        float target = _baseCaptured ? _baseDraftY : centerY;
         bool landedRight = Mathf.Abs(centerY - target) < 12f;
 
         Debug.Log(        $"[BattleEntryDraftPanel] 落点实测 面板h={pr.height:F0}({pr.yMin:F0}~{pr.yMax:F0})" +
                   $" 面板锚点y={_panel.anchorMin.y:F2} | DraftRoot 实测中心={centerY:F0}" +
-                  $" 目标={target:F0}（=0.5×{pr.height:F0}+({DraftExpandedPosY:F0})）" +
+                  $" 目标={target:F0}（预制体基准）" +
                   (landedRight ? " ✓正确" : " ✗不对") +
                   $"（本地坐标，离面板底边） 当前PosY={_draftRt.anchoredPosition.y:F0}" +
                   $" amin.y={_draftRt.anchorMin.y:F2} pivot.y={_draftRt.pivot.y:F2}" +
@@ -130,10 +130,9 @@ public partial class BattleEntryDraftPanel
         {
             Debug.LogError($"[BattleEntryDraftPanel] 抽奖按钮落在面板外面（看不见）：" +
                            $"图标 {lo:F0}~{hi:F0}，面板 0~{pr.height:F0}，" +
-                           $"DraftRoot 中心={centerY:F0}（应在 {target:F0}），" +
+                           $"DraftRoot 中心={centerY:F0}（应接近预制体基准 {target:F0}），" +
                            $"amin.y={_draftRt.anchorMin.y:F2}。" +
-                           $"落点=0.5×面板高+({DraftExpandedPosY:F0})，若仍越界说明面板/容器的锚点或高度" +
-                           $"被别处改过 —— 报给主人，不要私自加补偿。");
+                           $"若仍越界说明面板/容器的锚点或高度被别处改过 —— 报给主人，不要私自加补偿。");
         }
     }
 
@@ -167,7 +166,10 @@ public partial class BattleEntryDraftPanel
     /// </summary>
     void ApplyPanelState(float k)
     {
-        float panelH = Mathf.Lerp(HeightCollapsed, HeightExpanded, k);
+        CaptureBase();
+
+        // 面板高：展开态 = 预制体高（原样），收起态 = 预制体高 - 150。
+        float panelH = _basePanelH + Mathf.Lerp(PanelDeltaCollapsed, 0f, k);
         if (_panel != null)
             _panel.sizeDelta = new Vector2(_panel.sizeDelta.x, panelH);
 
@@ -177,10 +179,10 @@ public partial class BattleEntryDraftPanel
         // 贴顶/贴底（同 2026-10-05 DraftRoot 实测 amin.y 0.5→0），锚点一变，「中心往上 80」就变成
         // 「面板顶再往上 80」→ CharacterBar / zhuangbei / SkillBar 整组被顶出面板，与「开始战斗」
         // 按钮重叠，玩家看到上半屏挤成一团、下半屏只剩面板黑底、找不到开打按钮。
-        // 与 DraftRoot 同一把尺子：先定「离面板底边多少」的本地落点（0.5×面板高 + contentY），
-        // 再按当时真实锚点反算回 Pos Y。锚点本来就是 0.5 时算出的仍是 80，与旧行为逐像素一致。
-        float contentY = Mathf.Lerp(ContentCollapsedY, ContentExpandedY, k);
-        SetPivotLocalY(_contentRt, panelH * 0.5f + contentY, panelH);
+        // 与 DraftRoot 同一把尺子：先定「离面板底边多少」的本地落点，再按当时真实锚点反算回 Pos Y。
+        // 【2026-12-13 主人拍板「以预制体为准」】展开态落点 = 预制体里 zhuangshi 的本地 Y，不再推算。
+        float contentY = _baseContentY + Mathf.Lerp(ContentDeltaCollapsed, 0f, k);
+        SetPivotLocalY(_contentRt, contentY, panelH);
 
         // 【2026-11-11 主人拍板「背包弹窗固定在屏幕中间就行」】覆盖 2026-10-05
         // 「GridContainer 与 zhuangshi 走同一个位移量」口径：网格背包不再随两态上移，
@@ -228,10 +230,35 @@ public partial class BattleEntryDraftPanel
             }
         }
 
-        // 抽奖容器：主人给的是 Inspector 的 Pos Y（锚点 0.5 语义），
-        // 先换算成「父级本地 Y = 0.5×面板高 + PosY」，再按<b>当时真实的锚点</b>反算回 Pos Y 写下去。
-        float draftPosY = Mathf.Lerp(DraftCollapsedPosY, DraftExpandedPosY, k);
-        SetPivotLocalY(_draftRt, panelH * DraftAnchorY + draftPosY, panelH);
+        // 抽奖容器：展开态原样留在预制体位置，收起态从基准沉 93（整组落到面板下方看不见）。
+        float draftY = _baseDraftY + Mathf.Lerp(DraftDeltaCollapsed, 0f, k);
+        SetPivotLocalY(_draftRt, draftY, panelH);
+    }
+
+    /// <summary>
+    /// 【2026-12-13 主人拍板「以预制体为准」】抓一次预制体当前的几何当两态基准 ——
+    /// 面板高 / zhuangshi 本地 Y / DraftRoot 本地 Y。只抓一次：之后所有 ApplyPanelState
+    /// 都从这组基准推，绝不把已写过的值当新基准（否则每帧叠一次就漂了）。
+    /// </summary>
+    void CaptureBase()
+    {
+        if (_baseCaptured) return;
+        _baseCaptured = true;
+
+        _basePanelH = _panel != null ? _panel.sizeDelta.y : 0f;
+        if (_basePanelH <= 1f)
+        {
+            Debug.LogError("[BattleEntryDraftPanel] 面板预制体高度读不到（<=1），" +
+                           "按 700 兜底；请检查 BackpackPanel 的 SizeDelta.y");
+            _basePanelH = 700f;
+        }
+
+        _baseContentY = _contentRt != null ? PivotLocalY(_contentRt) : _basePanelH * 0.5f;
+        _baseDraftY = _draftRt != null ? PivotLocalY(_draftRt) : -_basePanelH * 0.5f;
+
+        Debug.Log($"[BattleEntryDraftPanel] 预制体基准 面板h={_basePanelH:F0}" +
+                  $" zhuangshi本地Y={_baseContentY:F0} DraftRoot本地Y={_baseDraftY:F0}" +
+                  $"（展开态原样使用，收起态 = 基准 + ({PanelDeltaCollapsed:F0}/{ContentDeltaCollapsed:F0}/{DraftDeltaCollapsed:F0})）");
     }
 
     // 【2026-11-11 主人拍板 A】原 `WorldLiftY = 0.85f` 与 `ApplyWorldLift(k)` 已整体删除。

@@ -219,9 +219,11 @@ public class BattleSideHud : MonoBehaviour
         if (c == null) c = gameObject.AddComponent<Canvas>();
         c.overrideSorting = true;
         c.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
-        // 【2026-10-27 主人报「血条把击败字挡住了」】旧值 105 低于 BossBar 血条抬层 BattleHud(950)，
-        // 血条一出场连杀「击败」就被盖住。抬到 955：高于血条(950)与全部 HUD(100/110)，低于各弹窗(960+)。
-        c.sortingOrder = 955;
+        // 【2026-10-27 主人报「血条把击败字挡住了」】旧值 105 低于 BossBar 血条抬层 BattleHud(130)，
+        // 血条一出场连杀「击败」就被盖住。取 UiSort.BattleSideHudOrder（= BattleHud+5 = 135）：
+        // 高于血条 BattleHud(130) 与头像栏(131)，低于抽奖面板(300) —— 弹窗打开时照旧被面板压住。
+        // 【2026-12-13 战斗 UI 整段下移】原硬编码 955（旧 BattleHud 950 +5）收敛为常量，随段一起下移，关系不变。
+        c.sortingOrder = GameConfig.UiSort.BattleSideHudOrder;
         if (GetComponent<GraphicRaycaster>() == null)
             gameObject.AddComponent<GraphicRaycaster>();
     }

@@ -5139,7 +5139,7 @@ ParticleSystemRenderer:
   m_LightmapParameters: {fileID: 0}
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: 986
+  m_SortingOrder: 356
   m_RenderMode: 0
   m_MeshDistribution: 0
   m_SortMode: 2
@@ -10152,7 +10152,7 @@ ParticleSystemRenderer:
   m_LightmapParameters: {fileID: 0}
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: 984
+  m_SortingOrder: 354
   m_RenderMode: 0
   m_MeshDistribution: 0
   m_SortMode: 2
@@ -10368,7 +10368,7 @@ Canvas:
   m_AdditionalShaderChannelsFlag: 0
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
-  m_SortingOrder: 985
+  m_SortingOrder: 355
   m_TargetDisplay: 0
 --- !u!114 &3479983142796721093
 MonoBehaviour:
@@ -15599,7 +15599,7 @@ ParticleSystemRenderer:
   m_LightmapParameters: {fileID: 0}
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: 984
+  m_SortingOrder: 354
   m_RenderMode: 0
   m_MeshDistribution: 0
   m_SortMode: 0

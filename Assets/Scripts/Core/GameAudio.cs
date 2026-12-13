@@ -16,6 +16,7 @@ public static class GameAudio
     static bool _sfxEnabled = true;
     static bool _loadingMuted;
     static AudioSource _sfxPlayer;
+    static AudioSource _uiClickPlayer;   // 切场景点击音专用：豁免 Loading 静音（见 PlayUiClick）
 
     public static bool IsLoadingMuted => _loadingMuted;
 
@@ -132,6 +133,8 @@ public static class GameAudio
             if (src == null) continue;
             // GameBgm 双声道自己管淡入淡出 / Loading 静音，别在这里 Pause/UnPause 打架
             if (src.gameObject.name == "GameBgm") continue;
+            // 切场景点击音专用播放器：豁免 Loading 静音，让这一声播完（见 PlayUiClick）
+            if (_uiClickPlayer != null && src == _uiClickPlayer) continue;
 
             bool isMusic = IsMusicSource(src);
             if (diag && isMusic)
@@ -166,6 +169,8 @@ public static class GameAudio
             if (src == null) continue;
             if (src.gameObject.name == "GameBgm") continue;
             if (IsMusicSource(src)) continue;
+            // 切场景点击音专用播放器：豁免 Loading 静音（见 PlayUiClick）
+            if (_uiClickPlayer != null && src == _uiClickPlayer) continue;
 
             src.mute = true;
             if (!src.isPlaying) continue;
@@ -209,5 +214,30 @@ public static class GameAudio
             _sfxPlayer.loop = false;
         }
         _sfxPlayer.PlayOneShot(clip, Mathf.Clamp01(volume));
+    }
+
+    /// <summary>
+    /// 【2026-12-13 通用规则】全局 UI 点击音出口（UiClickSfx 唯一调用），用独立播放器豁免 Loading 静音。
+    /// 根因：所有「点击即切场景」的按钮（登录/冒险页开始冒险、底栏、世界地图、竞技场等约 10 处），
+    /// onClick 同帧触发 SceneLoadingCoordinator.Begin()→MuteForLoading()→ApplyLoadingMute() 把 _sfxPlayer.Stop()，
+    /// 走 PlaySfx 的点击音当场被掐断（12-10 只改「切场景前播」没用）。
+    /// 本播放器在 Apply/ApplyLoadingMute 里被显式跳过，Loading 不 Stop 它，故点击音能播完；
+    /// LoadingUI prefab 遮罩吃射线（m_RaycastTarget:1），loading 期间点不到按钮，不会误播。
+    /// 仍受音效总开关 _sfxEnabled 控制；战斗/转盘等非点击音仍走 PlaySfx，loading 时照常静音。
+    /// </summary>
+    public static void PlayUiClick(AudioClip clip, float volume = 1f)
+    {
+        Load();
+        if (!_sfxEnabled || clip == null) return;
+        if (_uiClickPlayer == null)
+        {
+            var go = new GameObject("GameAudioUiClick");
+            Object.DontDestroyOnLoad(go);
+            _uiClickPlayer = go.AddComponent<AudioSource>();
+            _uiClickPlayer.playOnAwake = false;
+            _uiClickPlayer.loop = false;
+            _uiClickPlayer.mute = false;
+        }
+        _uiClickPlayer.PlayOneShot(clip, Mathf.Clamp01(volume));
     }
 }

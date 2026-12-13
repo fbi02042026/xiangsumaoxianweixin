@@ -140,7 +140,7 @@ public static class BattleViewportFit
 
     /// <summary>
     /// 底部面板（BackpackPanel）整体等比缩放到「屏幕宽度」（2026-12-13 主人拍板）：
-    /// 基准 = 面板预制体自身宽（730），倍率 = 父级 rect 宽 ÷ 730；竖屏 Canvas 逻辑宽恒 720 → 约 0.986。
+    /// 基准 = 面板预制体自身宽（当前 805.9，运行时按 <c>rect.width</c> 现量，不写死）；倍率 = 父级 rect 宽 ÷ 基准宽。
     /// 高度不单独适配，跟着等比缩（面板 pivot 在预制体里已是 (0.5,0)，缩放原点天然是底边中心）。
     /// 幂等：每次 Apply 重算，倍率没变就不写 transform；父级 rect 还没量好时用「UI 逻辑宽」补算，不等下一帧。
     /// </summary>

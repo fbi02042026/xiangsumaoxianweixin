@@ -8,8 +8,8 @@ using UnityEngine.UI;
 /// 进关抽奖面板（2026-09-30 主人改版，替代原 SlotOfferUI 居中面板）。
 ///
 /// <b>放哪</b>：战斗 HUD 底部的 <c>BackpackPanel</c> 里，不再单独弹居中遮罩面板。
-/// <b>怎么出来</b>：整套展开/收起是<b>一张两态真值表</b>（2026-10-04 主人拉坐标拍板），
-/// 见下面的 HeightCollapsed / ContentCollapsedY / DraftCollapsedPosY / MapCollapsedPosY 常量组。
+/// <b>怎么出来</b>：整套展开/收起是<b>一张两态真值表</b>（2026-12-13 主人拍板「以预制体为准」），
+/// 展开态 = 预制体现值（一个数都不改），收起态 = 预制体现值 + 三个负增量（PanelDeltaCollapsed 等）。
 /// 每个节点的两个值都由主人在团结里量过给死，代码只做线性插值，<b>不做任何推算</b>。
 /// <remarks>
 /// ⚠ 上一版是「从预制体读藏身位 + 按屏幕坐标反算展示位」，主人改完预制体后读到的已是<b>展开态的值</b>，
@@ -34,53 +34,44 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     public static BattleEntryDraftPanel Instance { get; private set; }
 
     // ============================================================
-    // 2026-10-04 主人拍板：BackpackPanel 收起 / 展开两态真值
-    // 主人在团结里手改节点后逐个量的，代码一律按这两个值插值，不再推算。
-    // 【2026-12-13 主人改预制体】BackpackPanel 收起高度 600 → 550（展开仍保持 +150 → 700）。
-    // 这里的数会被 ApplyPanelState 直接写进 _panel.sizeDelta.y，不改就会把预制体的 550 覆盖回 600。
+    // 【2026-12-13 主人拍板「以预制体为准」】两态不再写死绝对值，改成「预制体现值 + 收起增量」。
+    // 展开态增量恒 0 → 运行时与预制体逐像素一致（面板高 / zhuangshi / DraftRoot 一个数都不改）；
+    // 收起态由下面三个负增量从预制体推出来，主人以后在预制体里怎么摆，两态都跟着走。
+    // 基准在 Build 里抓一次（CaptureBase），此后不许再覆盖。
+    // ⚠ 面板整体还有一层「按宽度等比缩放、以底边中心为轴」的适配：
+    //   BattleViewportFit.FitBattleBottomPanel 用 localScale 做整体缩放（pivot 已是 (0.5,0)），
+    //   所以这里的 sizeDelta / 本地坐标都写在面板自有空间里，不用管屏幕宽。
     // ============================================================
-    const float HeightCollapsed = 550f;
-    const float HeightExpanded = 700f;
+    /// <summary>收起态面板比预制体矮多少（预制体 700 → 收起 550）。</summary>
+    const float PanelDeltaCollapsed = -150f;
+    /// <summary>收起态内容组（zhuangshi）比预制体低多少（预制体本地 423 → 收起 290）。</summary>
+    const float ContentDeltaCollapsed = -133f;
+    /// <summary>收起态抽奖容器比预制体沉多少（预制体本地 -99 → 收起 -192，整组落到面板下方）。</summary>
+    const float DraftDeltaCollapsed = -93f;
+
+    // ── 预制体基准（Build 时抓一次，展开态原样用，绝不覆盖）──────────────────
+    /// <summary>面板在预制体里的高（当前 700）。展开态就写这个数。</summary>
+    float _basePanelH;
+    /// <summary>内容组 zhuangshi 在预制体里的 pivot 本地 Y（离面板底边，当前 423）。</summary>
+    float _baseContentY;
+    /// <summary>抽奖容器 DraftRoot 在预制体里的 pivot 本地 Y（离面板底边，当前 -99）。</summary>
+    float _baseDraftY;
+    /// <summary>基准是否已抓过 —— 只抓一次，后续 Apply 一律不许改写它。</summary>
+    bool _baseCaptured;
 
     /// <summary>
-    /// 背包<b>内容</b>：展开时整体上移 80。
-    /// 真源是 zhuangshi（收起 0 / 展开 80，主人给死）。
-    /// ⚠ 内容是<b>整体</b>移动：zhuangshi 与同层的网格背包 GridContainer 必须走<b>同一个位移量</b>，
-    /// 不许各动各的（2026-10-05 主人拍板：「整体移动 zhuangshi 这个节点，不要分开移动」）。
-    /// zhuangshi 底下的 CharacterBar / SkillBar / zhuangbei / BtnBackpack 是它的子节点，
-    /// 动父节点就会跟着走 —— 代码<b>绝不逐个去挪这些子节点</b>。
-    /// </summary>
-    // 【2026-12-13 主人改预制体】zhuangshi 收起位由 0 抬到 15，这里必须同值：
-    // ApplyPanelState 按「0.5×面板高 + 本值」反算 anchoredPosition，面板 550 时算出正好 0，
-    // 不改会把预制体里手调的 15 每帧按回 0。
-    const float ContentCollapsedY = 15f;
-    const float ContentExpandedY = 80f;
-
-    /// <summary>
-    /// 抽奖容器 DraftRoot 的两态 Y —— <b>主人在团结 Inspector 里看到的「Pos Y」= anchoredPosition</b>。
-    /// <para>预制体实测（只读核对，未改 prefab）：
-    /// DraftRoot 锚点 <c>(0.5, 0.5)</c>、pivot <c>(0.5, 0.5)</c>、Pos Y <c>-400</c>；
-    /// 父级 BackpackPanel 锚点 <c>(0.5, 0)</c>、pivot <c>(0.5, 0)</c> → 面板 rect 就是 <c>0~H</c>。
-    /// 于是「Pos Y」与「离面板底边多少」的换算只有一条：<c>本地Y = 0.5 × 面板高 + PosY</c>。</para>
-    /// <para>· 收起 <c>-400</c>：面板 600 → 本地 <c>-100</c>，整块压在面板底边下方，看不见；</para>
-    /// <para>· 展开 <c>-250</c>：面板 750 → 本地 <c>125</c>，四个按钮（图标 140×190）落在
-    ///   <c>30~220</c>，正好是内容上移后让出来的那条带（zhuangbei 在 224）。</para>
-    /// <remarks>
-    /// ⚠ 2026-10-05 踩坑（主人报「一个也没改」的那次）：上一版把 -400/-250 当成
-    /// 「离面板底边的本地坐标」直接用，等于把按钮永远按在面板外面（图标落在 -295~-105）。
-    /// 主人给的是 Inspector 的 Pos Y，换算时必须带上锚点 0.5 那半截面板高。
-    /// ⚠ 又：竖屏适配（<c>UiLayoutStretch</c>）会在运行时把面板/DraftRoot 重锚成贴底
-    /// （实测 amin.y 从 0.5 变 0），同一个 Pos Y 的含义就变了 —— 所以代码先算出「本地Y」，
-    /// 再按<b>当时的锚点</b>反算回 Pos Y（见 <c>SetPivotLocalY</c>）：
-    /// 锚点 0.5 时算出来的 Pos Y 恰好就是主人给的 -400 / -250，一一对得上，可作自检。
-    /// </remarks>
+    /// 抽奖容器的锚点 Y 语义说明（数值本身已不参与计算，只留作读 log 时的换算参考）：
+    /// DraftRoot 在预制体里锚点/pivot 均为 <c>(0.5, 0.5)</c>，父级 BackpackPanel 是 <c>(0.5, 0)</c>，
+    /// 所以 Inspector 里的「Pos Y」与「离面板底边多少」的关系恒为
+    /// <c>本地Y = 0.5 × 面板高 + PosY</c>。
+    /// <para>⚠ 2026-10-05 踩过坑：把 PosY 直接当本地坐标用，按钮被按到面板外面。
+    /// 现在代码只用本地 Y（<see cref="_baseDraftY"/> + 增量），且 <c>SetPivotLocalY</c>
+    /// 会按当时的真实锚点反算，竖屏适配把锚点从 0.5 改成 0 也不会错。</para>
     /// </summary>
     const float DraftAnchorY = 0.5f;
-    // 【2026-12-13 主人改预制体】收起位 -400 → -467（预制体手摆值，不改会被 ApplyPanelState 写回 -400）；
-    // 展开态面板高度改成 700 后，-250 会把整组按钮压到本地 100（原 125、落在 30~220 那条带），
-    // 因此按同一落点换算成 -225（350-225=125）。
-    const float DraftCollapsedPosY = -467f;
-    const float DraftExpandedPosY = -225f;
+    // 【2026-12-13 主人拍板「以预制体为准」】原 -467（收起）/ -261（展开）两个绝对 Pos Y 已删除：
+    // 现在展开态直接把 DraftRoot 留在预制体原位（_baseDraftY），收起态从它推 -93。
+    // 主人想挪抽奖按钮位置，直接在预制体里拖 DraftRoot / BtnEquip，运行时不再覆盖。
 
     /// <summary>
     /// 场景 map 的两态参数：
@@ -89,7 +80,7 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     /// map 不再按 1.13→1 两态缩放，收起/展开都按 1.4 倍显示，只动位置不动缩放）。
     ///
     /// <remarks>
-    /// <b>220 / 315 是「中心 Y」这一把尺子</b>（父级本地坐标，原点在父级中心），也就是
+    /// <b>220 / 255 是「中心 Y」这一把尺子</b>（父级本地坐标，原点在父级中心），也就是
     /// Inspector 里的 <b>Pos Y</b>（点锚点）与 <c>anchoredPosition.y</c>（拉伸锚点）——
     /// 两种锚点下 <c>anchoredPosition.y</c> 的含义<b>完全一致</b>：
     /// <para>· 点锚点（预制体里就是这样：<c>anchor (0.5,0.5) / pivot (0.5,0.5) / Pos Y 361</c>）：
@@ -111,7 +102,7 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     /// </remarks>
     /// </summary>
     const float MapCollapsedPosY = 220f;
-    const float MapExpandedPosY = 315f;
+    const float MapExpandedPosY = 255f;
     // 【2026-11-11 主人拍板】缩放不再写死绝对值：以预制体 map 的原始 localScale 为基准 × 倍率。
     // 预制体里 map 本来就是 1.4（与旧写死值一致），所以两态倍率都取 1；
     // 主人以后在预制体里调大调小，运行时两态会跟着一起变（位置 Y 仍按主人给的绝对值写）。

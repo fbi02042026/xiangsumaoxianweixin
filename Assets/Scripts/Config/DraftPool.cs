@@ -575,7 +575,13 @@ public static class DraftPool
 
         // 2026-10-12 主人拍板「每次引导战力一样」：引导局装备卡走确定性生成
         // （恒普通 / 必主手武器 / 部位·主属性·模板钉死 / 属性取区间中值），正式关不受影响。
-        bool tutorialFixed = BattleManager.Instance != null && BattleManager.Instance.IsTutorialRun;
+        // 【2026-12-13 主人拍板方案 A·主人报「抽的装备都是一样的」】只钉死引导局**第一件**：
+        // 本局已抽中过装备（_drawnEquipTemplateIds 非空）→ 后两拍放开随机，
+        // 否则三拍全是同一把主手武器（12-13 抽奖只剩装备一类后尤其刺眼）。
+        // ⚠ 判据真值：NoteDrawnEquip 在 RunDraftDirector.CoApplyEquipCard 开头就记（早于替换弹窗），
+        //   所以「第一件」= 本局第一次装备抽，与玩家最后换没换无关。
+        bool tutorialFixed = BattleManager.Instance != null && BattleManager.Instance.IsTutorialRun
+                             && _drawnEquipTemplateIds.Count == 0;
 
         // 【2026-10-20 主人拍板】本批三张互不重名；同时避开本局已抽中的装备模板
         //（连续两次抽奖不再出「同一个武器数值都一样」，见 NoteDrawnEquip / ResetDrawnEquipTemplates）。
@@ -599,7 +605,8 @@ public static class DraftPool
                 // 【2026-11-22 方案 b】初始/当前穿的那件已是玩家手上的基准，抽到的必须严格更好：
                 // 除「模板没撞车」外，再加一条「换装净差 > 0」判据（与卡面战力/弹窗同一真值
                 // EquipSwapPowerDelta），保证抽到的装备战力严格为正，不再出现「同名同数值、战力 -1」。
-                // 引导局 tutorialFixed 是确定性生成（原值即 > 初始），豁免这条判据，保持每次战力一致。
+                // 引导局 tutorialFixed（现在只覆盖第一件）是确定性生成，原值即 > 初始，豁免这条判据；
+                // 【2026-12-13 方案 A】第二/三件已放开随机 → 必须走「换装净差 > 0」，否则可能抽到比身上还差的。
                 for (int attempt = 0; attempt < 5; attempt++)
                 {
                     var one = ConfigManager.Instance.GetRandomEquipInstances(

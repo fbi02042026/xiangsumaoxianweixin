@@ -57,10 +57,14 @@ public partial class TutorialDirector
         AllowBattleSkillClick = false;
         WaitingEvacuate = false;
 
+        // 【2026-12-13 主人拍板「引导局抽奖按钮全程显示」】从引导战第一帧起按钮就在画面上（置灰不可点）。
+        // Prewarm 时若 Rules.Active 还没置位，Build 的引导分支不会走 —— 这里补一次，幂等。
+        BattleEntryDraftPanel.KeepVisibleGrayed();
+
         // —— 0) 进关先明示启动金（2026-10-18 主人拍板；同日二次拍板：并入引导步骤播）——
-        // 玩家对账懵的根因：城镇金币不带入战斗，进关发启动金（引导局 270，2026-10-23 起改 200），
+        // 玩家对账懵的根因：城镇金币不带入战斗，进关发启动金（引导局现为 200），
         // HUD 从 500 跳启动金
-        // 像「被扣了 230」；三拍扣的 80/88/97 花的又全是启动金——其实城镇存款一分没动。
+        // 像「被扣了 300」；三拍扣的 40/50/60 花的又全是启动金——其实城镇存款一分没动。
         // 原来走 GlobalToastUI 飘过即逝，现在改成引导第 0 步气泡：先把第一波刷出来站好，
         // 启动金说明压 3 秒让玩家读完，再接「先打一波」——读字时不打架；怪的进场走位
         // 仍由 CoTeachControls 的 3.2 秒空档负责（「先打一波」到首波接战的相对时机不变）。
@@ -69,7 +73,7 @@ public partial class TutorialDirector
         HaltUnit(Hero.Instance);
         yield return EnsureTutorialStep(bm, 1);
         hint.Show(
-            "本局启动金 " + SlotMachineSystem.RunStarterGold(true) + " 抽奖币（自带金币不带入战斗）· 抽价每抽 +10，花完为止",
+            "本局启动金 " + SlotMachineSystem.RunStarterGold(true) + " 抽奖币（自带金币不带入战斗）· 抽价每抽 +10，抽完还剩 50",
             null, 3f);
         yield return new WaitForSecondsRealtime(3f);
 
@@ -109,7 +113,7 @@ public partial class TutorialDirector
         // 抽奖是主玩法，不是引导脚本 —— 这里的节拍只是「什么时候弹」，规则在 SlotMachineSystem。
         // 【2026-10-07 主人拍板】文案不剧透类别（主人原话「不要说这次抽的是佣兵，要给玩家惊喜」），
         // 三拍统一用 TutorialDrawBeatText —— 类别按 SlotMachineDefs.TutorialDrawOrder 定序。
-        // 引导三拍的钱**只有开局那 150**（40+50+60，正好三抽）；不再有任何中途补贴 ——
+        // 引导三拍的钱只有开局那 200（40+50+60=150，抽完剩 50 留本局钱包）；不再有任何中途补贴 ——
         // 2026-10-05 主人拍板「清零 + 不要总打补丁」，TUTORIAL_WAVE_BONUS_COINS 整条链路已删。
         //
         // 【2026-10-08 主人拍板】这一拍的<b>位置</b>：原来排在「打完两波（order=1 + order=2）」之后，
@@ -121,11 +125,10 @@ public partial class TutorialDirector
         // 抽后刷一次头像栏（塔克在救场戏后由 EnlistTutorialMerc 入队，那里也会刷；此行保底）。
         ui?.UpdateCharacterSlots();
 
-        // —— 1c+) 肉鸽口径说明（2026-10-18 主人拍板：「肉鸽玩法每次进都是从头获取」）——
-        // 放在第一抽刚开完这里趁热讲：玩家刚体验过「抽 → 穿上」，构筑概念最具体的一刻。
-        // 不硬等流程（下一拍就是压场波，要保住「大展身手 → 被围」的节奏），气泡 6 秒自动消失。
-        hint.Show("抽到的装备是本局构筑，出了战斗会清空……伙伴我可给你留着，下次的你，说不定更强。",
-            null, 6f);
+        // —— 1c+) 【2026-12-13 主人拍板「装备是保留的」】原来这里那句
+        //   「装备是本局构筑，出战斗就清空……伙伴我给你留着，下次的你会更强。」
+        //   与现在的保留口径不符，已删掉，不再弹这条提示。
+        //   ⚠ 要补新台词就由主人给内容，别自己编设定。
 
         // —— 1d) 【2026-10-08 主人拍板】抽中武器以为能大展身手，结果十几只小怪压上来 ——
         // 主人原话：「抽中一个武器 以为大展身手的时候到了 结果来了十几个小怪
@@ -197,6 +200,11 @@ public partial class TutorialDirector
         if (bm != null) bm.UnitsCanAct = true;
         RunDraftDirector.Instance?.EnlistTutorialMerc();
         ui?.UpdateCharacterSlots();   // 入队当拍就亮头像（不留到下次刷新）
+
+        // 【2026-12-13 主人拍板】剧情明说「塔克临时加入队伍」——引导期口径：只入队本局、不写永久解锁。
+        // 必须停留在点头像步之前：下一步 CoWaitMercAvatarTap 的 ShowHard 会立刻盖掉这句。
+        hint.Show("塔克临时加入队伍。", null, 2.4f);
+        yield return new WaitForSecondsRealtime(2.4f);
 
         // —— 3c)【2026-10-15 主人拍板】引导新一步：点佣兵头像看新伙伴 ——
         // 获得佣兵弹窗已不随抽奖默认弹出（改点头像弹，见 BattleUI.OnMercAvatarClicked），
@@ -351,6 +359,10 @@ public partial class TutorialDirector
 
         if (rival != null && !rival.isDead)
         {
+            // 【2026-12-13 主人拍板「精英入场就是放砸地技能，放完后再弹对话」】
+            // 放在对白之前：进场站定 → 原地砸一发（跳过来砸）→ 砸完冻回 → 再走下面的宿敌对白。
+            yield return CoEliteEntrySlam(bm, rival);
+
             // 【2026-10-07 / 2026-11-23】气泡停留一律往 2 秒以上给。
             // 【2026-11-23 主人定稿·本版】玩家吐槽 → 精英点名（老大交代/使盾的）→ 塔克反问「你认识我？」→
             // 精英「我看你也没什么特别的。」→「让我来试试你的实力吧。」（后两句是以前那版的原话）。
@@ -454,7 +466,8 @@ public partial class TutorialDirector
         WaitingMercAvatarTap = true;   // 【2026-11-20】开闸：仅这一步允许点头像
         var slotRt = (ui != null && ui.mercSlot1 != null && ui.mercSlot1.root != null)
             ? ui.mercSlot1.root.transform as RectTransform : null;
-        hint.ShowHard("点一点新伙伴的头像。什么底细，本小姐可都替你打听好了。", slotRt);
+        // 2026-12-13 字数统一：压到 23 字，气泡两行收尾，末行不留孤字。
+        hint.ShowHard("点点新伙伴的头像。底细如何，本小姐全打听好了。", slotRt);
         float t = 0f;
         while (!_mercAvatarTapped && t < timeoutSec)
         {
@@ -627,5 +640,7 @@ public partial class TutorialDirector
     /// </summary>
     // 【2026-10-16 主人拍板】「奖励你抽一次」→「奖励一抽」，前半加一句夸（三拍仍同一句出口）
     // 【2026-10-18 主人拍板】引导全程换前台小姐口吻；同日人设定稿＝御姐傲娇（原可爱版口径作废）
-    const string TutorialDrawBeatText = "清得漂亮。奖励一抽——开出什么全看手气。";
+    // 2026-12-13 字数优化：原句「清得漂亮。奖励一抽——开出什么全看手气。」换行后第二行只剩「气。」
+    // → 删破折号与「开出什么」，缩到 14 字，弹窗一行放得下；不剧透类别 / 三拍同一出口的口径不变。
+    const string TutorialDrawBeatText = "清得漂亮！奖励一抽，全看手气。";
 }

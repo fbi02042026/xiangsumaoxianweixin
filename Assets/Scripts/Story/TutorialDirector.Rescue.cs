@@ -40,7 +40,7 @@ public partial class TutorialDirector
     const float RescueSlashHold = 0.15f;
 
     /// <summary>
-    /// 等「玩家撑不住」这个时刻 —— 掉血跌破阈值 / 打够时长 / 场上清了，哪个先到算哪个。
+    /// 等「玩家挨够打」这个时刻 —— 【2026-12-13 现行口径】挨打 10 下 / 撑满 3 秒 / 场上清了，哪个先到算哪个。
     ///
     /// <para>现在由 12 只压场波（tutorial_battle.csv order=7）复用；原本服务的埋伏拍（order=3）已删除。</para>
     ///
@@ -62,9 +62,13 @@ public partial class TutorialDirector
         // 打得更狠、掉得更多，才喊救命；1.0 表示满血，0.2 = 只剩两成血。
         // 【2026-10-16 主人拍板】20% → **40%**（主人原话「把玩家打到40%的血塔克出现」）——
         // 20% 太极限，玩家经常撑不到就超时/打空，塔克迟迟不来。
-        const float maxWait = 15f;
-        const float bailHpRatio = 0.4f;
+        // 【2026-12-13 主人拍板】「第二波打几下后就出塔克剧情」：挨打 10 下 或 3 秒，哪个先到算哪个。
+        // 旧的「掉血跌破 40% / 撑满 15 秒」判定作废；仍保留「场上打空」早退（空场不硬演救场戏）。
+        const float maxWait = 3f;
+        const int bailHitCount = 10;
         float t = 0f;
+        int hits = 0;
+        float lastHp = -1f;
         while (t < maxWait)
         {
             if (bm == null) break;
@@ -72,8 +76,12 @@ public partial class TutorialDirector
             if (hero == null || hero.isDead) break;
             if (bm.GetAliveMonsterCount() <= 0) break;
 
-            float max = hero.attr != null ? hero.attr.GetAttr(AttrType.MaxHp) : 0f;
-            if (max > 0f && hero.currentHp / max <= bailHpRatio) break;
+            // 掉血一次算挨一下（引导压场波是离散受击，血量下降即命中）。
+            float hp = hero.currentHp;
+            if (lastHp < 0f) lastHp = hp;
+            if (hp < lastHp - 0.001f) hits++;
+            lastHp = hp;
+            if (hits >= bailHitCount) break;
 
             t += Time.unscaledDeltaTime;
             yield return null;

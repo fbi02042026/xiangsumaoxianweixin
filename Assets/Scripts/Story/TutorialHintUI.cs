@@ -41,6 +41,8 @@ public class TutorialHintUI : MonoBehaviour
     /// <summary>展开进度：0=刚触发，1=完全展开。</summary>
     float _openT = 1f;
     const int DefaultSortOrder = GameConfig.UiSort.TutorialHint;
+    // 2026-12-13 战斗 UI 整段下移到 130~375 后，软引导 240 已天然压过击败字(135)/血条(130)，
+    // 故删除原战斗抬层特判（原 BattleGuideSortOrder = BattleHud+6 = 956）。
     const string PrefabResourcesPath = "Prefabs/UI/TutorialHintUI";
     /// <summary>
     /// 引导横幅底框（Resources 副本，与 TutorialPointerArt 同款口径）。
@@ -96,7 +98,7 @@ public class TutorialHintUI : MonoBehaviour
     bool _bannerSpriteApplied;
     /// <summary>
     /// 【2026-11-16 主人需求】一次性抬层：非 0 时下一次 Show 把画布层级抬到不低于该值
-    /// （气泡要指 TownPopup 900 及以上的弹窗内控件时用 —— 软引导默认 600，会被弹窗整个盖住看不见）。
+    /// （气泡要指 TownPopup 900 及以上的弹窗内控件时用 —— 软引导默认 240，会被弹窗整个盖住看不见）。
     /// Hide 时与 SetBannerSpriteOnce 同款一次性清空；0 = 不抬层，其余引导零影响。
     /// </summary>
     int _sortBoostOnce;
@@ -604,13 +606,15 @@ public class TutorialHintUI : MonoBehaviour
         _hard = hard && highlight != null;
         hard = _hard;
         ApplySortForHighlight(highlight, hard);
-        // 【2026-11-16】一次性抬层：气泡要指 900 层弹窗里的控件时，默认 600 会被整个盖住。
+        // 【2026-11-16】一次性抬层：气泡要指 900 层弹窗里的控件时，默认 240 会被整个盖住。
         if (_sortBoostOnce > 0)
         {
             var boostCanvas = GetComponent<Canvas>();
             if (boostCanvas != null)
                 boostCanvas.sortingOrder = Mathf.Max(boostCanvas.sortingOrder, _sortBoostOnce);
         }
+        // 2026-12-13 战斗 UI 整段下移到 130~375 后，软引导 240 已天然压过击败字(135)/血条(130)，
+        // 故删除原战斗抬层特判（原 956）；抬层只保留上面 ApplySortForHighlight 的硬引导与 _sortBoostOnce。
         _group.alpha = 1f;
         _group.blocksRaycasts = hard;
         _group.interactable = hard;

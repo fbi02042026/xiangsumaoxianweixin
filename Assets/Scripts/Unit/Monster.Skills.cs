@@ -512,6 +512,28 @@ public partial class Monster
         return MonsterAttackStyleTable.GetVfxKit(_swingStyle);
     }
 
+    /// <summary>
+    /// 【2026-12-13 主人拍板】强制立刻施放一次主动技（引导局精英入场砸地用）。
+    /// <para>只绕过「血量档 / CD」两道<b>入口闸</b>，数值与分流完全复用 <see cref="UseActiveSkill"/>：
+    /// 远程精英照样瞬发弹道 —— 不动 2026-10-20「砸地与远程互斥」那条。</para>
+    /// <para><b>不动 <c>_nextSkillHpRatio</c></b>：入场这一发不消耗血量档，80% 那一档仍会自己触发第二发
+    ///（主人 2026-12-13 明确「放」，入场一发放完照旧保留血量触发那一发）。</para>
+    /// <para>冻场期间<b>不能</b>调用：<c>CoSkillTelegraphThenCast</c> 的预警循环在 <c>UnitsCanAct=false</c> 时不推进，
+    /// 会原地卡住（超过保险上限还会放弃本次技能）。调用方负责临时解冻。</para>
+    /// </summary>
+    public void ForceCastActiveSkillNow(UnitBase target)
+    {
+        if (this == null || isDead) return;
+        // 正在攒槽 / 已经有一套技能演出在跑：不叠第二发
+        if (_hpSkillCharging || _skillTelegraphing || _bossCharging) return;
+        if (!_canUseActiveSkill || string.IsNullOrEmpty(_skillId))
+        {
+            Debug.LogWarning($"[Tutorial] 精英入场砸地跳过：主动技不可用（canUse={_canUseActiveSkill}, skillId={_skillId}）");
+            return;
+        }
+        UseActiveSkill(target != null ? target : Hero.Instance);
+    }
+
     void UseActiveSkill(UnitBase primaryTarget)
     {
         _skillEnergy = 0f;

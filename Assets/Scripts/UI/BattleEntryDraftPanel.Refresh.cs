@@ -70,7 +70,11 @@ public partial class BattleEntryDraftPanel
             // 2026-10-06：本拍已抽完（引导局一次一抽）→ 全部置灰，玩家只剩「继续」可点。
             // 【2026-10-29 实时抽 CD】LiveMode 的 CD 进行中同样全部置灰（防连点，主人拍板 5 秒）。
             // 【2026-10-31 竞技场】额度模式下只认剩余次数（金币余额无关），用完即置灰。
-            bool on = !_drawLocked && !_cdActive && has
+            // 【2026-12-13 主人报「抽奖没有变灰」】引导局常驻态下四按钮恒灰：
+            // KeepVisibleGrayedInternal 置灰后，每拍 Begin 的 Refresh 会按余额把 interactable 刷回 true
+            //（_drawLocked 在 Begin 里被清），玩家抽的过程中看到的就是亮的。加这一道判据后
+            // Refresh / RefreshLive / RefreshFromRunState 三条路在引导局统一保持灰，正式关不受影响。
+            bool on = !_holdVisible && !_drawLocked && !_cdActive && has
                       && (activityQuotaMode ? slotFree
                       : arenaQuotaMode ? (freeLeft > 0 && focusOk)
                       : (slotFree || wallet >= price));
@@ -112,6 +116,38 @@ public partial class BattleEntryDraftPanel
                 if (s.CoinIcon.gameObject.activeSelf != showIcon)
                     s.CoinIcon.gameObject.SetActive(showIcon);
             }
+        }
+    }
+
+    /// <summary>
+    /// 【2026-12-13 主人报「刚上来的时候抽奖按钮显示的数字不对，后来才刷新」】
+    /// 按本局<b>真实现状</b>（价 / 余额 / 免费额度 / 可抽类别）刷一次按钮，不要求任何模式已就绪。
+    /// <para>根因：<see cref="Build"/> 只落显隐与几何，从没写过价格 —— 按钮此刻显示的是预制体里的
+    /// 示例文字，要等 <c>Begin</c> / <c>BeginLive</c> 才刷成真价。按钮既然一建出来就可见
+    /// （正式关默认展开 / 引导局常驻），就必须在 Build 末尾先写一遍。</para>
+    /// <para>四大参数与 <c>RefreshLive</c> 同一份出口（<see cref="SlotMachineSystem"/> + <c>currentGold</c>），
+    /// 不另算一套；不复制 RefreshLive 的 <c>_liveMode</c> 门槛与竞技场顶栏那半段（Build 时还没有模式）。</para>
+    /// </summary>
+    internal void RefreshFromRunState()
+    {
+        var bm = BattleManager.InstanceQuiet;
+        if (bm == null) return;
+        Refresh(SlotMachineSystem.DrawPrice(), SlotMachineSystem.DrawFocusPrice(),
+                SlotMachineSystem.AvailableCategories(), bm.currentGold, SlotMachineSystem.FreeDrawsLeft());
+    }
+
+    /// <summary>
+    /// 【2026-12-13 主人拍板「引导局全程显示按钮」】把四个抽奖按钮统一置灰 / 恢复可点，
+    /// <b>不</b>涉价格与余额 —— 用在「还没进抽奖拍」和「本拍已抽完」这两种没有 Refresh 参数的时刻。
+    /// <para>置灰语义与 <see cref="Refresh"/> 完全一致：只走 <c>Button.interactable</c>，
+    /// 不另开第二套灰色/遮罩。进抽奖拍时 <see cref="Begin"/> 的 Refresh 会按真实余额覆盖回正确状态。</para>
+    /// <para>⚠ 只给常驻显示用（引导局）；正式关 / 裂隙的置灰仍走 <c>_drawLocked</c> + Refresh。</para>
+    /// </summary>
+    internal void SetSlotsGray(bool gray)
+    {
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            if (_slots[i].Btn != null) _slots[i].Btn.interactable = !gray;
         }
     }
 

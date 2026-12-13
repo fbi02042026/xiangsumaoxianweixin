@@ -1063,7 +1063,7 @@ public class PlayerJobSelectUI : MonoBehaviour
                 okLabel: "确认转职",
                 // 【2026-11-23】确认窗必须严格压在职业弹窗(910)之上：同层 910 排序不定，
                 // 确认窗的全屏 Dim 会把职业弹窗的点击射线吃掉（项目里记过同款坑）。
-                sortingOrder: GameConfig.UiSort.BattlePopup);
+                sortingOrder: GameConfig.UiSort.TownJobConfirm);
             return;
         }
 

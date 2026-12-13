@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 232b0b7cf1b142f5993a9e32c0c1c089
+guid: DXkd5yr/VCgEJo/hKAYMAwNOEV0dUNSXR2asSgEbat8S9EPbAFY48k4=
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -142,10 +142,10 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   - serializedVersion: 3
     buildTarget: WeixinMiniGame
-    maxTextureSize: 1024
+    maxTextureSize: 2048
     maxPlaceholderSize: 32
     resizeAlgorithm: 0
-    textureFormat: 50
+    textureFormat: 51
     textureCompression: 1
     compressionQuality: 50
     crunchedCompression: 0

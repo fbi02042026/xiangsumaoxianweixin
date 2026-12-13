@@ -199,33 +199,84 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// <summary>本场有没有地面那套光（有光品质 + 素材齐 + 加色材质齐）。池化后光节点常驻，靠它判「这场要不要演」。</summary>
     bool _hasGroundLight;
 
+    /// <summary>
+    /// 停稳完成（④结束）—— <b>外部可轮询的信号</b>：掉落已落地弹完、停在地上呼吸。
+    /// 【2026-12-13 主人拍板】抽奖装备统一「掉落 → 停稳 → 飞进装备栏」，替换确认弹窗要在停稳后才弹，
+    /// 所以 `CoInstantPick` 靠这个标志决定何时去弹窗（而不是脆弱地写死等几秒）。
+    /// </summary>
+    public bool Rested { get; private set; }
+
+    /// <summary>
+    /// true = 停稳后<b>挂在吸收前</b>，等外部 <see cref="ReleaseAbsorb"/> 放行才飞向终点。
+    /// 抽奖装备走 true：停稳 → 弹替换窗 → 玩家确认 → 才飞进槽位（用户口径「最后跑到装备栏」）。
+    /// </summary>
+    bool _gateBeforeAbsorb;
+    bool _absorbReleased;
+    /// <summary>true = 放行时原地淡出（玩家选「留着旧的、新件折币」），不飞进槽位。</summary>
+    bool _dismissed;
+    /// <summary>外部指定的吸收终点（装备栏槽位世界坐标）；无值 = 默认飞向英雄胸口（旧行为）。</summary>
+    Vector3? _absorbTargetOverride;
+
     // 本场亮度条目（_entries + RendererEntry）在 EquipGroundDropFx.Alpha.cs
 
     /// <summary>
     /// 唯一入口：抽中装备后在地图上掉一件下来。
     /// <para>落点 = 英雄前方 <see cref="LAND_AHEAD"/>（按朝向），钳在可视范围内；
     /// 取不到图标按铁律报错跳过（<b>不兜底造图</b>）。</para>
+    ///
+    /// <para><b>【2026-12-13 主人拍板】抽奖装备统一「掉落 → 停稳 → 飞进装备栏」</b>（引导 / 正式战斗一致）：
+    /// <paramref name="absorbTarget"/> = 装备栏槽位世界坐标时，停稳后直接飞向该槽位；
+    /// <paramref name="gateBeforeAbsorb"/> = true 时停稳后挂起，等外部 <see cref="ReleaseAbsorb"/>
+    /// 放行再飞 —— 用于「先弹替换确认窗，玩家选了要不要换，再飞进槽位」。</para>
     /// </summary>
-    public static void SpawnForDraftReward(EquipInstance eq)
+    /// <returns>本次演出实例（供外部轮询 <see cref="Rested"/> / 放行）；建失败返回 null。</returns>
+    public static EquipGroundDropFx SpawnForDraftReward(
+        EquipInstance eq, Vector3? absorbTarget = null, bool gateBeforeAbsorb = false)
     {
         if (eq == null)
         {
             Debug.LogError("[EquipGroundDrop] 抽中装备但 EquipInstance 为空，掉落演出跳过");
-            return;
+            return null;
         }
 
         Sprite iconSprite = ResolveIcon(eq);
         if (iconSprite == null)
         {
             Debug.LogError($"[EquipGroundDrop] 找不到装备图标（templateId={eq.templateId}），掉落演出跳过（不兜底造图）");
-            return;
+            return null;
         }
 
         var fx = Rent();
         fx.gameObject.name = "EquipGroundDrop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId);
         fx.Apply(eq, iconSprite);
+        fx.Rested = false;
+        fx._absorbTargetOverride = absorbTarget;
+        fx._gateBeforeAbsorb = gateBeforeAbsorb;
+        fx._absorbReleased = false;
+        fx._dismissed = false;
         _alive.Add(fx);
         fx.StartCoroutine(fx.CoPlay());
+        return fx;
+    }
+
+    /// <summary>
+    /// 放行挂起的吸收（<see cref="SpawnForDraftReward"/> 传 gateBeforeAbsorb=true 时用）。
+    /// 可在任意时机重复调用，只在第一次生效；<paramref name="target"/> 给了就覆盖终点。
+    /// </summary>
+    public void ReleaseAbsorb(Vector3? target = null)
+    {
+        if (target.HasValue) _absorbTargetOverride = target;
+        _absorbReleased = true;
+    }
+
+    /// <summary>
+    /// 放行但<b>不飞槽位</b>：玩家选「留着旧的 / 新件折币」，停在地上的那件原地淡出收回。
+    /// 与 <see cref="ReleaseAbsorb"/> 二选一，同样只在挂起被放行后生效。
+    /// </summary>
+    public void Dismiss()
+    {
+        _dismissed = true;
+        _absorbReleased = true;
     }
 
     // ============================================================
@@ -449,7 +500,29 @@ public partial class EquipGroundDropFx : MonoBehaviour
             yield return null;
         }
 
-        // ⑤ 吸进英雄身上：先撤地面那套光（光柱 / 光池），飞行途中只留图标 + 外发光
+        // 【2026-12-13】停稳完成 → 通知外部（CoInstantPick 靠它决定「可以弹替换窗了」）
+        SetItemOffset(Vector3.zero);
+        if (_lit) SetLightAlphaMul(1f);
+        Rested = true;
+
+        // 【2026-12-13 主人拍板】抽奖装备「停稳 → 弹替换窗 → 玩家确认 → 才飞进装备栏」：
+        // 这里挂起，等 CoInstantPick 在替换确认后再放行（ReleaseAbsorb）。挂着的这段时间
+        // 图标保持停稳呼吸、地面光常驻，就是「停在地上等你决定」的观感。
+        if (_gateBeforeAbsorb)
+        {
+            while (!_absorbReleased) yield return null;
+        }
+
+        // 【2026-12-13】玩家选「留着旧的、新件折币」→ 不飞槽位，原地淡出收回（Dismiss 放行时置位）
+        if (_dismissed)
+        {
+            StartCoroutine(CoLightCut());
+            yield return CoDismissInPlace();
+            Recycle();
+            yield break;
+        }
+
+        // ⑤ 飞向终点（装备栏槽位 / 英雄胸口）：先撤地面那套光（光柱 / 光池），飞行途中只留图标 + 外发光
         StartCoroutine(CoLightCut());
         yield return CoAbsorb();
 
@@ -645,8 +718,41 @@ public partial class EquipGroundDropFx : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 「留着旧的」收尾：就地把图标缩没 + 整体淡出，不产生位移（区别于 <see cref="CoAbsorb"/> 的飞行）。
+    /// 时长沿用 <see cref="ABSORB_SEC"/> 的量级，观感是「那件在地上淡掉了」。
+    /// </summary>
+    IEnumerator CoDismissInPlace()
+    {
+        float t = 0f;
+        const float dismissSec = 0.28f;
+        while (t < dismissSec)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / dismissSec);
+            float s = Mathf.Lerp(1f, ABSORB_END_SCALE, u);
+            SetItemScale(s, s);
+            _nameAlphaMul = 1f - u;
+            ApplyNameAlpha();
+            _globalAlpha = 1f - u;
+            ApplyAlpha();
+            yield return null;
+        }
+    }
+
     Vector3 AbsorbTarget()
     {
+        // 【2026-12-13 主人拍板】有外部终点（装备栏槽位世界坐标）就飞那里 —— 抽奖装备统一「飞进装备栏」；
+        // 没给（兜底/旧调用）才维持飞向英雄胸口。
+        // ⚠ 只取槽位的 x/y，z 压回落点平面（_land.z）：装备栏是 ScreenSpaceCamera（planeDistance=100），
+        //   其世界坐标 z 在相机前约 90；正交相机下屏幕位置只由 x/y 决定，直接把 sprite 拖到那个 z
+        //   会贴到相机平面附近（深度/裁剪风险）。压回战斗平面视觉一致且安全。
+        if (_absorbTargetOverride.HasValue)
+        {
+            var t = _absorbTargetOverride.Value;
+            return new Vector3(t.x, t.y, _land.z);
+        }
+
         var hero = Hero.Instance;
         if (hero == null) return _land + Vector3.up * 1f;
         float y = UnitBase.GROUND_Y + hero.LaneY + ABSORB_TARGET_Y;

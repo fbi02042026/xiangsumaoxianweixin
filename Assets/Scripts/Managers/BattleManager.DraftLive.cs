@@ -164,9 +164,8 @@ public partial class BattleManager
             int drawsBefore = SlotMachineSystem.DrawIndex;
             // 【2026-11-10】玩家点的是定向按钮 → 传 isTargetedPick，免费额度模式才会记「本方向已抽 1 次」；
             // 付费模式 CoInstantPick 内判据为 false，行为零变化。
-            // 【2026-12-12 主人拍板】showGroundDrop = true：实时抽抽中装备要在地图上掉一件下来
-            //（引导局 / 免费老虎机 / 宝箱开箱不走这里，故不会重复演出）。
-            yield return CoInstantPick(target, cost, picked.HasValue, showGroundDrop: true);
+            // 【2026-12-13 主人拍板】掉落演出改为 CoInstantPick 内统一处理，这里不再传开关。
+            yield return CoInstantPick(target, cost, picked.HasValue);
             bool landed = SlotMachineSystem.DrawIndex > drawsBefore;
             // bonusFree 那一抽不推进 DrawIndex，故这类白送抽不会再触发 reroll，与既有 11-02 口径一致
             if (landed && !picked.HasValue && SlotMachineSystem.RollReroll())
@@ -252,6 +251,27 @@ public partial class BattleManager
     }
 
     /// <summary>
+    /// 【2026-12-13 主人拍板】抽中装备后「飞进装备栏」的终点 = 对应部位快捷槽的世界坐标。
+    /// <para>装备栏是 <c>ScreenSpaceCamera</c> 的 UI，槽位 <c>RectTransform.position</c> 本身就是世界坐标
+    /// （相机前方 <c>UI_PLANE_DISTANCE</c> 处），无需手算投影；掉落 sprite 直接飞到该点、命中槽位。</para>
+    /// <para>部位匹配：按 <see cref="EquipSlotType"/> 找同类型的 <see cref="EquipQuickSlotUI"/>；
+    /// 找不到（该部位槽未开 / UI 未就绪）返回 null → 演出回落「飞向英雄胸口」旧行为，不阻断抽奖。</para>
+    /// </summary>
+    Vector3? ResolveEquipSlotWorld(EquipSlotType slot)
+    {
+        var ui = BattleUI.Instance;
+        if (ui == null || ui.equipQuickSlots == null) return null;
+        for (int i = 0; i < ui.equipQuickSlots.Count; i++)
+        {
+            var s = ui.equipQuickSlots[i];
+            if (s == null || s.root == null) continue;
+            if (s.slotType != slot) continue;
+            return s.root.transform.position;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// 点了抽奖按钮：不弹三选一，直接从该类型里抽 1 张、立刻生效，并把结果提示给玩家。
     /// 玩家买的是结果，不是选择 —— 选择留给免费的老虎机三选一。
     ///
@@ -265,9 +285,9 @@ public partial class BattleManager
     /// </summary>
     // isTargetedPick（2026-11-09，2026-11-10 补竞技场）：玩家点的是不是定向按钮（免费额度模式「每类限 1 次」限额用）；
     // 只区分「玩家点的定向」与「随机摇出的类型」——随机摇出 Merc 也算随机抽那一次额度。
-    // showGroundDrop（2026-12-12 主人拍板）：抽中装备后要不要在地图上掉一件下来（见 EquipGroundDropFx）。
-    // 只有实时抽（CoLiveDraw）传 true；引导局 / 免费老虎机 / 宝箱开箱一律不出。
-    IEnumerator CoInstantPick(DraftCategory cat, int cost, bool isTargetedPick = false, bool showGroundDrop = false)
+    // 【2026-12-13 主人拍板】原 showGroundDrop 开关已删：只要是抽奖出装备（引导 / 正式战斗一律），
+    // 都走「掉落 → 停稳 → 飞进装备栏」（见 EquipGroundDropFx），不再分叉。
+    IEnumerator CoInstantPick(DraftCategory cat, int cost, bool isTargetedPick = false)
     {
         var dir = RunDraftDirector.Instance ?? RunDraftDirector.Ensure(this);
         if (dir == null)
@@ -331,10 +351,38 @@ public partial class BattleManager
         string msg;
         if (card.Kind == DraftCardKind.Equip)
         {
+            // 【2026-12-13 主人拍板】抽奖装备统一「从天上掉到地图 → 停稳 → 飞进装备栏」，
+            // 引导局与正式战斗同一条路径。顺序：先起掉落演出（停稳后挂起）→ 停稳再弹替换窗
+            // → 玩家确认后放行飞进槽位（留着旧的则原地收回）。不再有 showGroundDrop 分叉。
+            // 演出入口/失败（无图标）返回 null 时不阻塞，直接走替换窗。
+            Vector3? slotTarget = ResolveEquipSlotWorld(card.Equip.slotType);
+            var fx = EquipGroundDropFx.SpawnForDraftReward(card.Equip, slotTarget, gateBeforeAbsorb: true);
+
+            // 【2026-12-13】等落地停稳再弹窗（主人口径「掉了1-2秒后再出现替换弹窗」）。
+            // 演出失败(无图标) 或 实例被提前回收 → 不等待，直接进弹窗。守卫 5 秒防卡死。
+            if (fx != null)
+            {
+                float waitGuard = 0f;
+                while (!fx.Rested && waitGuard < 5f && !_runClosed)
+                {
+                    waitGuard += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+            }
+
             // 装备要走「要不要替换」的确认弹窗（2026-10-05 主人拍板），是异步的
             ok = false;
             msg = null;
             yield return dir.CoApplyEquipCard(card, (o, m) => { ok = o; msg = m; });
+
+            // 【2026-12-13】窗关后放行演出：生效 → 飞进槽位；玩家留着旧的 / 失败 → 原地收回。
+            // （局已收尾时也收回，避免残影；实例回收后设标志无副作用，字段复位见 Recycle。）
+            if (fx != null)
+            {
+                if (ok && !_runClosed) fx.ReleaseAbsorb(slotTarget);
+                else fx.Dismiss();
+            }
+
             // 【2026-11-23】局已收尾（换关/回城/死亡/撤离）：换装弹窗那笔已作废、不回调 done，
             // 这里当场退场，不报「无法生效」也不扣币（同 WaitForContinue / CoStageShop 的 _runClosed 口径）。
             if (_runClosed) yield break;
@@ -350,13 +398,6 @@ public partial class BattleManager
             UIManager.Instance?.ShowToast($"{msg}（未扣币）");
             yield break;
         }
-
-        // 【2026-12-12 主人拍板】实时抽抽中装备 → 地图上从天上掉一件下来：
-        // 落地弹一下 → 停稳（品质光柱 / 光池呼吸）→ 吸进英雄身上。
-        // 不阻塞流程（演出自己跑），换装确认弹窗已经在上面处理完，玩家此刻已「收货」。
-        // 白 / 绿品质没有光（EquipGroundDropFx 内部按稀有度判断），只出图标和框。
-        if (showGroundDrop && card.Kind == DraftCardKind.Equip)
-            EquipGroundDropFx.SpawnForDraftReward(card.Equip);
 
         // 免费抽（金币本开局送的那几次 / 「再来一次」送的那次）：不扣币，只消耗免费额度。
         // ⚠ 抽数序号照常推进 —— 引导局靠它一格一格走「装备→佣兵→技能」，
@@ -737,7 +778,9 @@ public partial class BattleManager
                         // 锁抽 + 面板倒计时，等玩家点「继续」才收面板、恢复战斗。
                         choice = 0;
                         yield return WaitForContinue(true,
-                            !string.IsNullOrEmpty(guideText) ? $"{RewardTip()}　点「继续」继续战斗。" : null,
+                            // 2026-12-13 排版优化：奖励名与操作提示拆成两行，装备名独占上行不再和
+                            // 「点继续」挤在同一行；两行仍是同一条引导文案，不改发奖 / 锁抽链路。
+                            !string.IsNullOrEmpty(guideText) ? $"{RewardTip()}\n点「继续」继续战斗。" : null,
                             () => choice == 2);
                         // 【2026-11-24 主人拍板】删掉点「继续」后的「继续前进」引导框（2026-10-08 旧拍板作废）：
                         // 面板收起即恢复战斗，不再额外弹提示。
@@ -750,7 +793,10 @@ public partial class BattleManager
         }
         finally
         {
-            BattleEntryDraftPanel.Hide();
+            // 【2026-12-13 主人拍板「引导局抽奖按钮全程显示」】引导局本拍结束后按钮留在画面上
+            //（保持展开、四按钮置灰、「继续」收回），不再整组收起；其余玩法照旧一次全收。
+            if (IsTutorialRun) BattleEntryDraftPanel.KeepVisibleGrayed();
+            else BattleEntryDraftPanel.Hide();
             // 【2026-10-05 主人拍板「不要摇杆了」→ 整条链路停用，先注释不删】
             // BattleJoystick.Instance?.SetVisible(true);
             UnitsCanAct = canActBefore;

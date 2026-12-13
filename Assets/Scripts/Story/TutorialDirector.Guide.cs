@@ -71,7 +71,8 @@ public partial class TutorialDirector
             var talent = TalentUI.Instance;
             if (talent != null && talent.IsOpen) break;
             if (talentRt != null)
-                hint.ShowHard("点「天赋」，用金币点亮一个属性节点——就当是见面礼。", talentRt);
+                // 2026-12-13 字数统一：压到 21 字，气泡两行收尾，末行不留孤字。
+                hint.ShowHard("点「天赋」，用金币点亮一个节点——见面礼。", talentRt);
             t += Time.unscaledDeltaTime;
             yield return null;
         }

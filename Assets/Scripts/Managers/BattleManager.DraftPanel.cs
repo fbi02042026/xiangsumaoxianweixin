@@ -448,7 +448,7 @@ public partial class BattleManager
             {
                 // 引导局 = 一次一抽：锁住抽奖按钮（只剩「继续」能点），引导指向「继续」，
                 // 等玩家点继续 / 倒计时归零。
-                yield return WaitForContinue(true, $"{RewardTip()}　点「继续」开打。", () => choice == 2);
+                yield return WaitForContinue(true, $"{RewardTip()}\n点「继续」开打。", () => choice == 2);
                 break;
             }
 

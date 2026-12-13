@@ -7,7 +7,8 @@ using System.Collections.Generic;
 /// 全局 UI 点击音效（2026-10-24 主人拍板）。
 ///
 /// 设计要点（铁律约束）：
-/// - 单一音效出口 = <see cref="GameAudio.PlaySfx"/>（sfx 开关、Loading 静音自动生效），**不新建第二套播放器**。
+/// - 单一音效出口 = <see cref="GameAudio.PlayUiClick"/>（sfx 开关生效、豁免 Loading 静音，
+///   保证「点击即切场景」的按钮点击音不被同帧静音掐断），**不新建第三套播放器**。
 /// - 不碰任何 prefab / 不逐按钮挂组件；靠 EventSystem 射线判定落点是否指向可交互控件。
 /// - 缺素材只 LogError（铁律 15/24：不兜底、不静默）。
 ///
@@ -227,7 +228,10 @@ public sealed class UiClickSfx : MonoBehaviour
         // 按钮类用 ui_click，非按钮类用 点击.mp3
         var clip = wasButton ? _clip : _clipNonButton;
         if (clip == null) return;
-        GameAudio.PlaySfx(clip, Volume);
+        // 【2026-12-13 改通用规则】所有按钮点击音统一走 PlayUiClick（豁免 Loading 静音）。
+        // 旧的 PlaySfx 出口在「点击即切场景」时会被同帧 MuteForLoading 掐断（登录页/冒险页/底栏等约 10 处），
+        // LoadingUI prefab 遮罩吃射线（m_RaycastTarget:1），不会在 loading 期间误播。
+        GameAudio.PlayUiClick(clip, Volume);
     }
 
     /// <summary>

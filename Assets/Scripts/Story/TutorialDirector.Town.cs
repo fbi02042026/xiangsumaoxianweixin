@@ -139,7 +139,8 @@ public partial class TutorialDirector
         // 那一步已经走过/跳过时才退回原来的硬提示，避免两层指引同时出现打架。
         if (!GuideCovers(FirstRunGuide.GuideStep.FirstBattle))
             // 【2026-11-21 主人拍板】进本不再弹职业窗（11-20 下线），"选好职业"是残留，去掉。
-            TutorialHintUI.Ensure().ShowHard("点「开始冒险」，出发吧～", highlight);
+            // 2026-12-13 字数统一：压到 11 字，气泡一行放下，不再折出孤字。
+            TutorialHintUI.Ensure().ShowHard("点「开始冒险」，走吧～", highlight);
     }
 
     /// <summary>

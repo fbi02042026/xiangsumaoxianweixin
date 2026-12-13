@@ -139,19 +139,19 @@ public class SkillCastNotifyController : MonoBehaviour
             return;
         }
 
-        // 【2026-10-18 二修】Canvas 已预置进 BattleUI 预制体（SkillUI 节点，overrideSorting=955）。
+        // 【2026-10-18 二修】Canvas 已预置进 BattleUI 预制体（SkillUI 节点，overrideSorting=135）。
         // 旧写法运行时 AddComponent<Canvas> 在团结引擎下原生侧未建好 → 访问 overrideSorting 当场抛
         // MissingComponentException（Editor.log 122347 实锤），Awake 中断 → 模板永远绑不上 → 释放技能条静默失效。
         // 现在只取预制体画布设值（幂等），缺失就报错，绝不再 AddComponent。
         var liftCv = rootRt.GetComponent<Canvas>();
         if (liftCv == null)
         {
-            Debug.LogError("[SkillCastNotify] SkillUI 节点缺少预置 Canvas（预制体应带 overrideSorting=955 的画布），通知条不抬层");
+            Debug.LogError("[SkillCastNotify] SkillUI 节点缺少预置 Canvas（预制体应带 overrideSorting=135 的画布），通知条不抬层");
             enabled = false;
             return;
         }
         liftCv.overrideSorting = true;
-        liftCv.sortingOrder = 955;
+        liftCv.sortingOrder = GameConfig.UiSort.SkillNotifyOrder;
 
         _ally = BuildSide(rootRt, false);
         if (_ally == null)
@@ -184,15 +184,15 @@ public class SkillCastNotifyController : MonoBehaviour
 
         if (isEnemy)
         {
-            // SkillUI1 画布预制体里已预置 overrideSorting=955；幂等设值，缺失就报错（与 SkillUI 同口径）
+            // SkillUI1 画布预制体里已预置 overrideSorting=135；幂等设值，缺失就报错（与 SkillUI 同口径）
             var cv = root.GetComponent<Canvas>();
             if (cv == null)
             {
-                Debug.LogError("[SkillCastNotify] SkillUI1 节点缺少预置 Canvas（预制体应带 overrideSorting=955 的画布），敌人通知条不抬层");
+                Debug.LogError("[SkillCastNotify] SkillUI1 节点缺少预置 Canvas（预制体应带 overrideSorting=135 的画布），敌人通知条不抬层");
                 return null;
             }
             cv.overrideSorting = true;
-            cv.sortingOrder = 955;
+            cv.sortingOrder = GameConfig.UiSort.SkillNotifyOrder;
         }
 
         var tplTf = root.Find("skill");

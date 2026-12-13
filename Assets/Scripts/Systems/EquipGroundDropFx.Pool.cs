@@ -133,6 +133,13 @@ public partial class EquipGroundDropFx
         _hasGroundLight = false;
         _hasName = false;
 
+        // 【2026-12-13】挂起 / 外部终点状态也一律复位：否则下次复用会「一落地就被上次的放行标志直接飞走」
+        Rested = false;
+        _gateBeforeAbsorb = false;
+        _absorbReleased = false;
+        _dismissed = false;
+        _absorbTargetOverride = null;
+
         if (_itemRoot != null)
         {
             _itemRoot.localPosition = Vector3.zero;

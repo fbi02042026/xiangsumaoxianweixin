@@ -60,7 +60,7 @@ public static class UnitShadowAlpha
     }
 
     /// <summary>自身或父链里有名字带「shadow」的节点即算阴影（预制体是 Shadow/Shadow 两层）。</summary>
-    static bool IsShadowNode(Transform t)
+    public static bool IsShadowNode(Transform t)
     {
         while (t != null)
         {

@@ -474,7 +474,7 @@ public class FirstRunGuide : MonoBehaviour
     IEnumerator CoAdventure()
     {
         TryFallbackNav(MainNavTab.Adventure);
-        yield return CoPoint("点「冒险」去新人关试试～有我在，放心。",
+        yield return CoPoint("点「冒险」去新人关～有我在，放心。",
             () => NavRect(MainNavTab.Adventure),
             AdventurePageOpen,
             false, 0f);   // 【2026-11-04】不自动走
@@ -523,7 +523,7 @@ public class FirstRunGuide : MonoBehaviour
             // 【2026-10-22 修复】点完引导洞立刻判成，不等 CharacterPageOpen 的 0.5s 防抖：
             // 防抖只防「进镇预热闪现一帧」的假阳性，玩家亲手点中洞时不存在该场景，
             // 原样等防抖会让「点天赋」的下一条引导框晚半秒才弹（主人报「有延迟」）。
-            yield return CoPoint("太好了，你回来了！点「角色」用金币点天赋～",
+            yield return CoPoint("回来了！点「角色」用金币点天赋～",
                 () => NavRect(MainNavTab.Character), () => _holeTriggered || CharacterPageOpen(), false, 0f);   // 【2026-11-04】不自动走
         }
 
