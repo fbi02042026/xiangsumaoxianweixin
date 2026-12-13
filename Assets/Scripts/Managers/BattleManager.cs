@@ -163,6 +163,8 @@ public partial class BattleManager : Singleton<BattleManager>, ICombatBoundSingl
         // 【2026-12-12】顺手预热对象池：掉落演出的节点（40+ 个）在这里一次建好，
         // 抽中装备那一帧就只剩「改 sprite / 颜色 / 文本」，不会在玩家盯着看的时候卡一下。
         EquipGroundDropFx.Prewarm();
+        // 【2026-12-13 特效接入】羁绊小队脚下符阵：开新局创建宿主（它自己在战斗内自更新挂/清）。
+        BondGroundFx.Ensure();
         EnsurePortalAnimatorReady(endPoint);
 
         if (hero == null)

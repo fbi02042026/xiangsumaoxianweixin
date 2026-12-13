@@ -19,8 +19,8 @@ MonoBehaviour:
     assetLoadType: 0
     compressDataPackage: 1
     VideoUrl: 
-    relativeDST: Y:/xiangsumaoxian-weixin/minigame
-    DST: Y:/xiangsumaoxian-weixin/minigame
+    relativeDST: "E:/xiangsumaoxian\u2014weixin/Builds"
+    DST: "E:/xiangsumaoxian\u2014weixin/Builds"
     StreamCDN: 
     bundleHashLength: 32
     bundlePathIdentifier: StreamingAssets;

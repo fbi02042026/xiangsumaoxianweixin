@@ -8,6 +8,10 @@ public static class GameTableCsv
         var rows = new List<string[]>();
         if (string.IsNullOrEmpty(raw)) return rows;
 
+        // 🔴 2026-12-03：UTF-8 BOM 必须在这里剥掉。带 BOM 的表首行会变成 "\uFEFF#..."，
+        //    Trim() 不认 U+FEFF → 注释行当数据行解析（曾让新表开局刷一条"未知类型"错误日志）。
+        if (raw.Length > 0 && raw[0] == '\uFEFF') raw = raw.Substring(1);
+
         string[] lines = raw.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
         for (int i = 0; i < lines.Length; i++)
         {

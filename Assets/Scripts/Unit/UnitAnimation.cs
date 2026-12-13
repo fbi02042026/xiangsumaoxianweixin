@@ -138,6 +138,10 @@ public class UnitAnimation : MonoBehaviour
         }
         if (_spum != null && _spum.OverrideController == null && _spum._anim != null)
         {
+            // 【2026-12-06 修复】预制体序列化的动画列表可能为空（未跑 PopulateAnimationLists），
+            // 照 SPUM 示例 PlayerObj.cs：先检查 allListsHaveItemsExist，空则 PopulateAnimationLists 加载 clips，
+            // 再 OverrideControllerInit（它把 IDLE_List/MOVE_List 等填进 StateAnimationPairs）。
+            if (!_spum.allListsHaveItemsExist()) _spum.PopulateAnimationLists();
             _spum.OverrideControllerInit();
         }
 

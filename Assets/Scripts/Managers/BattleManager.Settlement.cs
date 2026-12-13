@@ -572,11 +572,11 @@ public partial class BattleManager
         // 这里恒续层；ConsumeStageClear 只保留作链路与回退闸门。
         bool canContinue = EndlessRiftRules.ConsumeStageClear();
 
-        // 【2026-11-02 主人拍板「每 10 层一个保存点」】存档点 = 大 BOSS 层（10 的倍数）；
-        // 精英层（5 的倍数非 10，2026-11-14 固定排布）只当节奏爆点、不存。条件用 IsEndlessSaveStage，不是 isBoss。
+        // 【2026-12-01 改版：每层都存】savedHere 只标记 10 层里程碑（金光 + 通关提示），不再是「存不存」的闸门；
+        // 精英层（5 的倍数非 10，2026-11-14 固定排布）只当节奏爆点。条件用 IsEndlessSaveStage，不是 isBoss。
         // 先存再播提示：提示说「已保存」就必须真的已经写盘。
         bool savedHere = GameConfig.IsEndlessSaveStage(stage);
-        if (savedHere) EndlessRiftCheckpoint.Save(stage);
+        EndlessRiftCheckpoint.Save(stage);   // 2026-12-01 改版：每层都存，savedHere 只标记 10 层里程碑
 
         // ===== 本层奖励收集（唯一真源）=====
         // 【2026-11-02 晚·主人原话】「每10层 的宝箱奖励获得弹获得弹窗 并把奖励都放到战斗背包里

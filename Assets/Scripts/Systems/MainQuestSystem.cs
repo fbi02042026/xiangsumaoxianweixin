@@ -205,6 +205,19 @@ public static class MainQuestSystem
     }
 
     /// <summary>
+    /// 【2026-12-04 主人拍板】章节进度（单一出口）：该章已完成主线任务数 / 该章主线任务总数。
+    /// 分母取 quest.csv 的 chapter 归属（不写死，后期加任务只改表）；分子与任务面板页头「本章 X/Y」同源。
+    /// </summary>
+    public static void ChapterMainQuestProgress(int chapter, out int done, out int total)
+    {
+        var views = ChapterViews(chapter);
+        total = views.Count;
+        done = 0;
+        for (int i = 0; i < views.Count; i++)
+            if (views[i].done) done++;
+    }
+
+    /// <summary>
     /// 当前这一条挑战（线性链：困难 1→8）。
     /// 「当前」= 链上第一条**还没结算过**的（mainQuestDone 里没有它），**不是**「进度未达成」——
     /// 否则玩家刚打完、Tick 还没发奖时就会被跳过，直接漏发一条。
@@ -517,7 +530,7 @@ public static class MainQuestSystem
             case "daily_merc_talk": return FeatureUnlock.MercBondOpen(d);
             case "daily_activity_clear": return FeatureUnlock.AnyDungeonOpen(d);
             case "daily_rift_clear": return FeatureUnlock.RiftOpen(d);
-            case "daily_arena_battle": return FeatureUnlock.ArenaOpen(d);   // 2026-11-25 加回；2026-11-27 定稿试炼场第 8 关
+            case "daily_arena_battle": return FeatureUnlock.ArenaOpen(d);   // 2026-11-25 加回；2026-12-13 定稿试炼场第 10 关
             default: return true;
         }
     }

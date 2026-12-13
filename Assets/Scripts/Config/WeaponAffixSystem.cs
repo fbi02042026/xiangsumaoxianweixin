@@ -219,6 +219,35 @@ public static class WeaponAffixSystem
         }
     }
 
+    /// <summary>
+    /// 【洗练唯一原语】给武器重随单条词缀（2026-12-11）：按 attr 走本文件池子/数值/钳制口径，
+    /// 不重命名、不追加、只产出一条新的 AttrBonusData 交给调用方替换指定下标。
+    /// <para>inst 仅用于副手攻击衰减与钳制的 category 判定；valueMul 传核心词条加成（普通 1f）。</para>
+    /// <para>属性不在武器可掷池时返回 null（fail closed，不静默造数）。</para>
+    /// </summary>
+    public static AttrBonusData RollAffixForReforge(AttrType attr, EquipInstance inst, float valueMul = 1f)
+    {
+        if (inst == null) return null;
+        var kind = inst.template != null ? WeaponCombatTable.ResolveKind(inst.template) : WeaponCombatTable.WeaponKind.Sword;
+        if (!GetRollableAttrs(kind).Contains(attr)) return null;
+        float mul = AffixValueMul(inst.rarity) * Mathf.Max(0f, valueMul);
+        float v = RollAttrValue(attr, mul, inst);
+        bool pct = IsPercentAttr(attr);
+        return new AttrBonusData
+        {
+            attrType = attr,
+            value = EquipRollCeiling.ClampAffixValue(inst, attr, v, pct),
+            isPercent = pct
+        };
+    }
+
+    /// <summary>洗练掷属性用：本职业武器可掷属性池（供核心资格过滤），公开只读副本。</summary>
+    public static List<AttrType> RollableAttrsForReforge(EquipInstance inst)
+    {
+        if (inst == null || inst.template == null) return new List<AttrType>();
+        return GetRollableAttrs(WeaponCombatTable.ResolveKind(inst.template));
+    }
+
     static float RollAttrValue(AttrType attr, float mul, EquipInstance inst = null)
     {
         float v;

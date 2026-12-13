@@ -29,7 +29,7 @@ public static class SlgSystem
         if (d == null) return 0;
         int n = 0;
         for (int ch = 1; ch <= 8; ch++)
-            if (d.HasStageCleared(ch, SlgDefs.UnlockStageIndex0)) n++;
+            if (d.HasStageCleared(ch, SlgDefs.FullyClearedStageIndex0)) n++;
         return n;
     }
 

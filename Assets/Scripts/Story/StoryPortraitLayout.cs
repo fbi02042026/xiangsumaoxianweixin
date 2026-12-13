@@ -82,8 +82,9 @@ public static class StoryPortraitLayout
     /// RightPortrait 节点在「单人居中」（Slot.Center 复用右槽图）与「双人右槽」（Slot.Right）两种摆法都会命中。
     /// 【2026-11-07 主人当场「引导时会长和前台小姐的坐姿立绘往下20」】上抬 80 → 60，
     /// 即引导期这两张坐姿立绘净下移 20 设计像素；其他人物、引导结束后的剧情一律不受影响。
+    /// 【2026-12-12 主人「引导前台小姐和会长下移10」】60 → 50，再净下移 10 设计像素。
     /// </summary>
-    public const float TutorialDeskLiftPx = 60f;
+    public const float TutorialDeskLiftPx = 50f;
 
     public static float GetTutorialDeskLiftPx(string portraitId)
     {
@@ -256,11 +257,12 @@ public static class StoryPortraitLayout
     /// 引导里显得过大 → 统一缩 20%。只缩显示尺寸，遮罩/位置旋钮（DeskPortraitBottomOffsetPx /
     /// TutorialDeskLiftPx）一律不动。表外立绘 1 = 不缩。
     /// 【2026-11-06 主人再要求小 10%】0.8 × 0.9 = 0.72；遮罩/位置旋钮仍一律不动。
+    /// 【2026-12-12 主人「引导前台小姐和会长缩小10%」】0.72 × 0.9 = 0.648；遮罩/位置旋钮仍一律不动。
     /// </summary>
     public static readonly Dictionary<string, float> PortraitExtraScale = new Dictionary<string, float>
     {
-        { StoryPortraits.GuildMasterSitting, 0.72f },
-        { StoryPortraits.ReceptionistSitting, 0.72f },
+        { StoryPortraits.GuildMasterSitting, 0.648f },
+        { StoryPortraits.ReceptionistSitting, 0.648f },
     };
 
     /// <summary>查某个立绘的额外缩放；不在表内返回 1（不缩）。</summary>

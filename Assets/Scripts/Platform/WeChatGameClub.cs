@@ -59,6 +59,11 @@ public static class WeChatGameClub
         Vector2 tr = RectTransformUtility.WorldToScreenPoint(cam, corners[2]);
 
         var sys = WX.GetSystemInfoSync();
+        if (sys == null)
+        {
+            Debug.LogError("[WeChatGameClub] GetSystemInfoSync 返回 null，无法换算游戏圈按钮坐标");
+            return;
+        }
         // sys.windowWidth/Height 在 SDK 里是 double，除法/减法结果是 double —— 显式强转 float（CS0266）
         float sx = (float)sys.windowWidth / Screen.width;
         float sy = (float)sys.windowHeight / Screen.height;

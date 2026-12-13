@@ -144,7 +144,7 @@ public static class PetFeatureGuide
         if (data == null) return false;
         if (data.HasIntruderStorySeen(DoneKey)) return false;
         if (!data.HasIntruderStorySeen(PetRescueStoryBeats.SeenKey)) return false;
-        return data.HasStageCleared(1, 2);
+        return data.HasStageCleared(1, 4);
     }
 
     static PetFeatureGuideDriver Ensure()

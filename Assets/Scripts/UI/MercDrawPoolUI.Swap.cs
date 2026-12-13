@@ -25,55 +25,15 @@ public partial class MercDrawPoolUI : MonoBehaviour
         Debug.Log("[MercDrawPoolUI] 点击池格 " + index + "（开放格数=" + slots + "）");
         if (index >= slots)
         {
-            // 【2026-10-20 主人拍板】点锁格必须弹提示 —— force 弹，防被酒馆气泡/对话压制吞掉
-            // 【2026-11-27 定稿】第 5 格（最后一格）第 16 关通关后可花钻解锁：弹确认窗，确认扣钻开格；
-            // 没到第 16 关时按顺序提示先通关（花钻开的一定是最后一格，不乱序）。
-            if (index == SaveData.DrawPoolMaxSlots - 1)
-            {
-                if (data != null && data.CanPaidUnlockDrawPoolSlot)
-                {
-                    TryPaidUnlockLastSlot(data);
-                    return;
-                }
-                // 【2026-11-27 定稿】第 4 格 = 通关第 16 关；未达标先提示通关（与 SaveData.CanPaidUnlockDrawPoolSlot 同源）
-                if (data == null || !data.HasStageCleared(2, 5))
-                {
-                    UIManager.Instance?.ShowToast(
-                        $"通关第 16 关后，可花费{SaveData.DrawPoolPaidUnlockCost}钻石解锁", true);
-                    return;
-                }
-            }
-            string hint = LockHintOf(index);
-            UIManager.Instance?.ShowToast(string.IsNullOrEmpty(hint) ? "该格尚未开放" : hint, true);
+            // 【2026-12-12 主人拍板「砍到 3 固定」】队列恒 3 格：第 4/5 格解锁口径作废，
+            // 点越界格只提示「该格不存在」，不再有付费解锁分支
+            UIManager.Instance?.ShowToast("该格不存在", true);
             return;
         }
         var ordered = _picked;
         if (index >= ordered.Count) return;
         if (MercRosterDefs.TryGetByHireId(ordered[index], out var def))
             ShowMercDetail(ordered[index], def);
-    }
-
-    /// <summary>
-    /// 第 5 格（最后一格）花钻解锁（2026-10-23 主人拍板：100 钻）：
-    /// 通用确认弹窗（StaminaConfirmPopup，硬规则：双按钮确认框一律走它）→ 确认后扣钻 + 置位存档 + 刷新。
-    /// </summary>
-    void TryPaidUnlockLastSlot(SaveData data)
-    {
-        int cost = SaveData.DrawPoolPaidUnlockCost;
-        StaminaConfirmPopup.Show("解锁佣兵队列",
-            $"花费 {cost} 钻石解锁\n最后一个佣兵队列格子？",
-            $"确定解锁（{cost}钻）",
-            () =>
-            {
-                // 弹窗期间存档可能变化，确认时重查条件，防重复解锁/重复扣钻
-                if (!data.CanPaidUnlockDrawPoolSlot) return;
-                if (!ResourceWallet.TrySpendDiamond(cost, "佣兵队列解锁", save: false, notify: true))
-                    return;   // 钻不足时 TrySpendDiamond 已弹「钻石不足」
-                data.MarkDrawPoolPaidUnlock();
-                SaveSystem.Instance.Save();
-                UIManager.Instance?.ShowToast($"已解锁第 {SaveData.DrawPoolMaxSlots} 格佣兵队列", true);
-                Refresh();
-            });
     }
 
     /// <summary>
@@ -85,7 +45,13 @@ public partial class MercDrawPoolUI : MonoBehaviour
     {
         if (!MercRosterDefs.TryGetByHireId(hireId, out var def)) return;
         bool inQueue = _picked.Contains(hireId);
-        ShowMercDetail(hireId, def, !inQueue, inQueue ? null : (System.Action)(() => OnCardSwap(hireId)));
+        // 【2026-12-13 主人拍板】队列有空位时按钮文案「上阵」（点了直接入队，走 OnCardSwap 的空位分支）；
+        // 队列已满才还原「替换」（进点选态换下谁）。文案只认 DrawPoolSlots 这一个真源。
+        var data = SaveSystem.Instance?.Data;
+        bool hasRoom = data != null && _picked.Count < data.DrawPoolSlots;
+        ShowMercDetail(hireId, def, !inQueue,
+            inQueue ? null : (System.Action)(() => OnCardSwap(hireId)),
+            hasRoom ? "上阵" : null);
     }
 
     /// <summary>

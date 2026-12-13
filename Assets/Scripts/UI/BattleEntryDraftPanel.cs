@@ -36,9 +36,11 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     // ============================================================
     // 2026-10-04 主人拍板：BackpackPanel 收起 / 展开两态真值
     // 主人在团结里手改节点后逐个量的，代码一律按这两个值插值，不再推算。
+    // 【2026-12-13 主人改预制体】BackpackPanel 收起高度 600 → 550（展开仍保持 +150 → 700）。
+    // 这里的数会被 ApplyPanelState 直接写进 _panel.sizeDelta.y，不改就会把预制体的 550 覆盖回 600。
     // ============================================================
-    const float HeightCollapsed = 600f;
-    const float HeightExpanded = 750f;
+    const float HeightCollapsed = 550f;
+    const float HeightExpanded = 700f;
 
     /// <summary>
     /// 背包<b>内容</b>：展开时整体上移 80。
@@ -48,7 +50,10 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     /// zhuangshi 底下的 CharacterBar / SkillBar / zhuangbei / BtnBackpack 是它的子节点，
     /// 动父节点就会跟着走 —— 代码<b>绝不逐个去挪这些子节点</b>。
     /// </summary>
-    const float ContentCollapsedY = 0f;
+    // 【2026-12-13 主人改预制体】zhuangshi 收起位由 0 抬到 15，这里必须同值：
+    // ApplyPanelState 按「0.5×面板高 + 本值」反算 anchoredPosition，面板 550 时算出正好 0，
+    // 不改会把预制体里手调的 15 每帧按回 0。
+    const float ContentCollapsedY = 15f;
     const float ContentExpandedY = 80f;
 
     /// <summary>
@@ -71,8 +76,11 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     /// </remarks>
     /// </summary>
     const float DraftAnchorY = 0.5f;
-    const float DraftCollapsedPosY = -400f;
-    const float DraftExpandedPosY = -250f;
+    // 【2026-12-13 主人改预制体】收起位 -400 → -467（预制体手摆值，不改会被 ApplyPanelState 写回 -400）；
+    // 展开态面板高度改成 700 后，-250 会把整组按钮压到本地 100（原 125、落在 30~220 那条带），
+    // 因此按同一落点换算成 -225（350-225=125）。
+    const float DraftCollapsedPosY = -467f;
+    const float DraftExpandedPosY = -225f;
 
     /// <summary>
     /// 场景 map 的两态参数：

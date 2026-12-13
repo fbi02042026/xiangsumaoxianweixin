@@ -45,9 +45,12 @@ public static partial class GameConfig
     public const bool ENABLE_LANE_ALIGN_TOLERANCE = true;
 
     /// <summary>车道对齐容错带（世界单位，Y 方向）：站位最多保留这么多上下偏移，不再收敛到严丝合缝。
-    /// 取值依据：车道全高 MAX-MIN≈1.24，角色身高约 1.2 单位，0.12≈身高 10%（肉眼能看出错位、又不散）；
-    /// 且恒小于近战出手闸门 MELEE_LANE_ALIGN_TOL(0.22)，绝不会挡住普攻。</summary>
-    public const float LANE_ALIGN_TOLERANCE = 0.12f;
+    /// 取值依据：车道全高 MAX-MIN≈1.24，角色身高约 1.2 单位，0.10≈身高 8%（肉眼能看出错位、又不散）。
+    /// 🔴【2026-12-12 修·剑盾开场第一波原地踏步不出手】英雄与怪物各自都 roll 本偏移（UseLaneAlignTolerance
+    /// 双方均 true），英雄稳态站位 dy = |英雄bias − 怪bias|，最坏为 2×本值；原 0.12 → 最坏 0.24 超过
+    /// 近战出手闸 MELEE_LANE_ALIGN_TOL(0.22)，IsMeleeLaneAligned 永不满足 → 卡在 Hero.cs「X进距车道未齐」
+    /// 分支 velocity=0 却播走路、不出手。改 0.10 → 最坏 0.20 < 0.22，任意 bias 组合都能出手。</summary>
+    public const float LANE_ALIGN_TOLERANCE = 0.10f;
     /// <summary>容错偏移幅度下限比例：实际偏移 = TOLERANCE × Random(该值, 1)，避免每场都偏得一模一样。</summary>
     public const float LANE_ALIGN_TOLERANCE_MIN_RATIO = 0.45f;
     /// <summary>左右容错（世界单位）：近战站位比攻击射程再近这么一点（恒更靠内，进距普攻判定不受影响）。

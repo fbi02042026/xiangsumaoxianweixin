@@ -120,7 +120,7 @@ public partial class TutorialDirector
     }
 
     // 【2026-10-06 已删除】CoRefreshMercHudNextFrame：只被「救援入队」那一段调用，
-    //   入队戏删除后无调用点 → 整方法删除（HUD 现在靠 SlotMachineSystem.TutorialMercDrawn 推导，抽完即亮）。
+    //   入队戏删除后无调用点 → 整方法删除（HUD 现靠 TutorialDirector.ShowMercHud/RunLoadout 推导，入队即亮）。
 
     IEnumerator OfferTutorialEquip()
     {
@@ -140,9 +140,8 @@ public partial class TutorialDirector
     }
 
     // 【2026-10-06 已删除】TryGrantTutorialMercFragment（引导抽到佣兵发本命碎片）。
-    //   主人当天拍板：第 2 抽 = **直接把引导佣兵招募入队**（SlotMachineSystem.BuildGuaranteedMercCard），
-    //   碎片那条口径作废。方法 + 调用点整条删除，不留开关；
-    //   「引导佣兵招没招」的判据只剩 SlotMachineSystem.TutorialMercDrawn 一处。
+    //   【2026-12-12 改为】佣兵不再抽，塔克救场戏后由 RunDraftDirector.EnlistTutorialMerc 直接上阵；
+    //   「引导佣兵在不在队」唯一判据＝TutorialDirector.ShowMercHud（读 RunLoadout 的 H003）。
     //   【2026-10-08 补记】当时那位是 H011 路加（牧师）；2026-10-07 起引导佣兵为 H003 塔克。
 
     /// <summary>

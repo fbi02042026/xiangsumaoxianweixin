@@ -70,9 +70,9 @@ public partial class AdventureUI
         }
 
         int cleared = Mathf.Max(0, data.endlessRiftClearedStage);
-        int checkpoint = EndlessRiftRules.CheckpointOf(cleared);
+        int checkpoint = cleared;   // 已通关层
         int startStage = checkpoint + 1;
-        // 生涯最高出生点 + 1：最高层向下取整到保存点间隔（生涯最高 47 → 出生点 40 → 从 41 层起）
+        // 生涯最高已通关层 + 1（生涯最高 47 → 从第 48 层起）
         int bestStart = EndlessRiftRules.BestCheckpoint(data) + 1;
         bool canJump = bestStart > startStage;
 
@@ -90,17 +90,17 @@ public partial class AdventureUI
         if (cleared <= 0)
             body = "本轮进度已重置，\n本次将从第 1 层重新开始\n（上一局的构筑与装备已失效）。";
         else if (checkpoint > 0)
-            body = $"上次止步第 {cleared} 层，保存点第 {checkpoint} 层。\n" +
-                   $"是否返回上回保存点，从第 {startStage} 层继续？\n（保留保存点时的构筑与装备）\n" +
+            body = $"已通关第 {cleared} 层，下次从第 {startStage} 层继续。\n" +
+                   "（保留本轮构筑与装备）\n" +
                    "想从第 1 层重来，\n请点页面右下角的重置徽章。";
         else
-            body = $"上次止步第 {cleared} 层，\n还没到第 {GameConfig.ENDLESS_SAVE_INTERVAL} 层存档点。\n" +
-                   "本次从第 1 层重新开始\n（上一局的构筑与装备已失效）。";
+            body = $"已通关第 {cleared} 层，下次从第 {startStage} 层继续。\n" +
+                   "（保留本轮构筑与装备）";
 
         // 跳层补偿的抽数只算一次，文案和实际发放用同一个值（不另算一遍，防两处口径漂移）
         int catchUp = canJump ? EndlessRiftRules.CatchUpDraws(startStage, bestStart) : 0;
         if (canJump)
-            body += $"\n\n生涯最高出生点：第 {EndlessRiftRules.BestCheckpoint(data)} 层。\n" +
+            body += $"\n\n生涯最高已通关层：第 {EndlessRiftRules.BestCheckpoint(data)} 层。\n" +
                     $"直达第 {bestStart} 层可跳过中间 {bestStart - startStage} 层。\n" +
                     (catchUp > 0 ? $"跳过的层免费抽 {catchUp} 次\n会一次性自动抽完。\n" : "") +
                     "不想进入请点弹窗外空白处关闭。";

@@ -131,6 +131,16 @@ public class BootManager : MonoBehaviour
             _login = null;
         }
 
+        // 【2026-12-13 主人拍板·方案A「一进游戏就是战斗」】新档（未起名 + 未打引导战 + 未完成引导）
+        // 直接从 Boot 进引导战，跳过 Town：少一段 Loading、不让玩家先看空城镇。
+        // 老档/已打过的档照旧进 Town（进城后走 TownAfterBattleRoutine / 正常主页）。
+        if (!StoryProgress.TutorialDone && !StoryProgress.TutorialBattleCleared && !StoryProgress.HasPlayerName())
+        {
+            GamePerf.Log("[Boot] 新档 → 直接进引导战（跳过 Town）");
+            AdventureUI.StartFirstTutorialBattleDirect();
+            return;
+        }
+
         if (GameSceneManager.Instance != null)
             GameSceneManager.Instance.GoMainHub();
         else

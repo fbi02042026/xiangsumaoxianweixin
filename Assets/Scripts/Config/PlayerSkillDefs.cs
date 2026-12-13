@@ -283,6 +283,35 @@ public static class PlayerSkillDefs
         }
     };
 
+    // ===== 解锁策略（2026-12-13 主人拍板，唯一真源）=====
+    // 🔴 为什么不写 Fallback / player_skills.csv：
+    //   ① Fallback 只有 6 条，heavy_cleave / whirlwind / starfall 仅存在于 CSV，
+    //      EnsureLoaded 的 Append 分支 new Def 时 unlockSource 默认 None = 开局自带，写不进 Fallback；
+    //   ② PlayerSkillTable.Row 根本没有 unlockSource / unlockPrice / unlockCurrency 三列，CSV 承载不了。
+    // 所以渠道 / 章节 / 价格 / 货币在这里按 id 统一覆盖，EnsureLoaded 末尾应用一次（表在不在都以本表为准）。
+    // 白=开局自带或通关第 1 章免费；绿=金币；蓝/橙=钻石；互不前置（全 Shop，资源够即可买）。
+    struct UnlockRule
+    {
+        public string id;
+        public UnlockSource src;
+        public int chapter;
+        public int price;
+        public int currency;   // 0=金币 1=天赋石 2=钻石（与 FormatUnlockHint / CurrencyName 同口径）
+    }
+
+    static readonly UnlockRule[] UnlockPolicy =
+    {
+        new UnlockRule { id = "heal_spring",     src = UnlockSource.None,    chapter = 0, price = 0,    currency = 0 },
+        new UnlockRule { id = "holy_barrier",    src = UnlockSource.Chapter, chapter = 1, price = 0,    currency = 0 },
+        new UnlockRule { id = "battle_surge",    src = UnlockSource.Shop,    chapter = 0, price = 1500, currency = 0 },  // 待设计验证
+        new UnlockRule { id = "deadly_focus",    src = UnlockSource.Shop,    chapter = 0, price = 900,  currency = 0 },  // 待设计验证
+        new UnlockRule { id = "gale_stance",     src = UnlockSource.Shop,    chapter = 0, price = 100,  currency = 2 },  // 待设计验证
+        new UnlockRule { id = "heavy_cleave",    src = UnlockSource.Shop,    chapter = 0, price = 70,   currency = 2 },  // 待设计验证
+        new UnlockRule { id = "thunder_verdict", src = UnlockSource.Shop,    chapter = 0, price = 180,  currency = 2 },  // 待设计验证（已削：封顶 3 目标）
+        new UnlockRule { id = "starfall",        src = UnlockSource.Shop,    chapter = 0, price = 260,  currency = 2 },  // 待设计验证
+        new UnlockRule { id = "whirlwind",       src = UnlockSource.Shop,    chapter = 0, price = 300,  currency = 2 },  // 待设计验证
+    };
+
     static Def[] _all;
     static bool _loaded;
 
@@ -328,6 +357,10 @@ public static class PlayerSkillDefs
                 }
             }
         }
+
+        // 🔴 解锁策略必须放在 CSV overlay **之后**：Overlay 会写 dest.unlockChapter（表第 9 列），
+        // 本表是唯一真源，晚覆盖一次，表在不在、表里填什么都以 UnlockPolicy 为准。
+        ApplyUnlockPolicy();
 
         // 表与 Fallback 只在这里统一乘一次（倍率见 GameConfig.SKILL_COOLDOWN_MUL，
         // 2026-10-10 起为 1f = 配表值即实机值，不要再乘），
@@ -425,6 +458,28 @@ public static class PlayerSkillDefs
             dest.healAtkMul = row.HealAtkMul;
             dest.energyCost = row.EnergyCost;
             dest.hasCombat = true;
+        }
+    }
+
+    /// <summary>
+    /// 应用解锁策略（唯一出口）：按 id 覆盖 unlockSource / unlockChapter / unlockPrice / unlockCurrency。
+    /// 只覆盖 <see cref="UnlockPolicy"/> 列出的 id，其它技能（佣兵专属 / 抽卡池专属）保持原样。
+    /// 该 id 不在本次 _all 里（表缺且 Fallback 也没登记）→ 跳过，不算错。
+    /// </summary>
+    static void ApplyUnlockPolicy()
+    {
+        if (_all == null) return;
+        for (int p = 0; p < UnlockPolicy.Length; p++)
+        {
+            var rule = UnlockPolicy[p];
+            int idx = IndexOfLoaded(rule.id);
+            if (idx < 0) continue;
+            var def = _all[idx];
+            if (def == null) continue;
+            def.unlockSource = rule.src;
+            def.unlockChapter = rule.chapter;
+            def.unlockPrice = rule.price;
+            def.unlockCurrency = rule.currency;
         }
     }
 

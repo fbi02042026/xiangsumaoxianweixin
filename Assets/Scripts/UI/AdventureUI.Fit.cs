@@ -42,8 +42,8 @@ public partial class AdventureUI
     /// <summary>「根矩形未就绪挂起重试」诊断只打一次（每次 Play 会话一条，帮助定位进页太早问题）。</summary>
     bool _adventureFitWaitLogged;
 
-    /// <summary>DetailPanel/you 文字块的预制体基准缩放（首次懒记；每次适配从它重算，幂等且不累积）。</summary>
-    Vector3 _detailTextBaseScale;
+    /// <summary>DetailPanel 预制体基准缩放（首次懒记，幂等不累积；整块等比适配的唯一基准）。</summary>
+    Vector3 _detailPanelBaseScale;
 
     // 记录被重锚定节点的原始锚点/偏移/轴心，用于幂等重算与一键回退还原（按 instanceID）。
     struct AdventureUiBase
@@ -104,11 +104,12 @@ public partial class AdventureUI
             // 瘦屏/标准屏逻辑宽恒 720 → s=1 与现状零差别。挂在瘦屏闸门之前——宽屏也要生效；
             // s 每次现算，s=1 即自然回预制体缩放，无需单独还原口。
             FitSidebarWidthScale();
-            // 详情面板右侧四行小字（消耗体力 / 剩余次数 / X10 / 未通关）跟面板自适应倍率一起放大缩小：
-            // 2026-11-07 主人「跟面板一起放大缩小」——不写死字号，按竖屏逻辑高 / 设计高 的倍率
-            // 等比缩放整个 you 文字块（字、体力图标、间距同步）。标准 9:16 倍率=1 即预制体原样，
-            // 关适配开关/回标准屏也自动缩回，无需单独还原口（与 FitSidebarWidthScale 同范式）。
-            FitDetailTextScale(EnableAdventureUiFit && UiLayoutStretch.IsThinnerScreen());
+            // 【12-05 主人「里面节点和文字要跟着整个面板框走；宽度要自适应就整体放大缩小，
+            // 不要单独改一个宽度/一块文字，否则里面节点会偏」】详情面板整块等比适配：
+            // 只写 DetailPanel 自己的 localScale，里面所有节点/文字/图标跟着同一倍率一起动；
+            // s = 竖屏逻辑高 / 设计高（钳 1~1.3），再按父级可视宽收口，整块宽不超父级。
+            // 标准 9:16 / 关开关 s=1 自动回预制体基准，无需单独还原口（同 FitSidebarWidthScale 范式）。
+            FitDetailPanelScale(EnableAdventureUiFit && UiLayoutStretch.IsThinnerScreen());
 
             var right = root.Find("RightContent") as RectTransform;
             var detail = root.Find("DetailPanel") as RectTransform;
@@ -120,6 +121,8 @@ public partial class AdventureUI
                 if (right != null) RestoreAdventureBase(right);
                 if (mapRoot != null) RestoreAdventureBase(mapRoot);
                 if (detail != null) RestoreAdventureBase(detail);
+                // 【12-05】面板还原到预制体位后，Newstage 视口下沿同步跟回（幂等，标准屏首进 = no-op）。
+                SyncNewStageViewportToPanel();
                 if (mapBg != null) RestoreAdventureBase(mapBg.rectTransform);
                 // TitleBar/WorldMapBtn 在 2026-10-23 预制体重构后挂 主线 下，right.Find 直接找不到 → 经 MainNodeName 查
                 var mainNodeRestore = right != null ? right.Find(MainNodeName) : null;
@@ -221,6 +224,10 @@ public partial class AdventureUI
                 if (mapRoot != null) FitAdventureMapRootRight(mapRoot);
             }
             if (detail != null) FitAdventureDetailPanel(detail, detailBottomGap);
+            // 【12-05 主人「第八章还是滑不上来，一直被下面的面板挡住；滑动列表的框的下限应该在面板的上面」】
+            // 适配把 DetailPanel 抬高（给底部导航留位）后，Newstage 滑动视口的下沿必须跟着抬到面板上沿之上，
+            // 否则视口下部整段被面板盖住、第八章滚不到面板上面。幂等：面板没动 / 标准屏还原分支不写任何东西。
+            SyncNewStageViewportToPanel();
             // 改动 4（拉伸填满）保留但默认关——主人否了「背景框放大」的效果（EnableAdventureMapStretch=false）。
             if (mapRoot != null && right != null && detail != null && EnableAdventureMapStretch)
                 FitAdventureMapRootStretch(mapRoot, right, detail, navReserved);
@@ -341,8 +348,45 @@ public partial class AdventureUI
         }
         finally
         {
+            // 【2026-12-09 入口态】上面 base 还原/瘦屏重算都已落位，最后才把右列居中：
+            // 放在 finally 兼顾标准屏的提前 return 与瘦屏路径，且居中值不写进 base，退出入口态可原样退回。
+            CenterRightContentForEntry(transform.Find("RightContent") as RectTransform);
             _adventureUiApplying = false;
         }
+    }
+
+    /// <summary>
+    /// 【2026-12-09 入口态】隐藏 LeftSidebar 后把 RightContent 整块水平居中。
+    /// 只改 x 锚点与配对 offset：宽度、纵向锚点/偏移一律保持 Fit 刚算好的值（幂等，重复调用不累积）。
+    /// 首次调用记录「正常布局」快照，退出入口态由 AdventureUI.EntryMode.cs 原样写回。
+    /// </summary>
+    void CenterRightContentForEntry(RectTransform right)
+    {
+        if (!_entryModeActive || right == null) return;
+        var parent = right.parent as RectTransform;
+        if (parent == null) return;
+
+        if (!_entryRightCentered)
+        {
+            _entryRightRt = right;
+            _entryRightAnchorMin = right.anchorMin;
+            _entryRightAnchorMax = right.anchorMax;
+            _entryRightOffsetMin = right.offsetMin;
+            _entryRightOffsetMax = right.offsetMax;
+            _entryRightCentered = true;
+        }
+
+        Vector2 pMin = parent.rect.min;
+        Vector2 pMax = parent.rect.max;
+        // 从 Fit 刚算好的当前矩形取真实左右边缘，再反推居中锚点下的 offset（同 FitAdventureRightContent 范式）。
+        Vector2 curMin = AnchorPointInParent(pMin, pMax, right.anchorMin) + right.offsetMin;
+        Vector2 curMax = AnchorPointInParent(pMin, pMax, right.anchorMax) + right.offsetMax;
+        var centerMinA = new Vector2(0.5f, right.anchorMin.y);
+        var centerMaxA = new Vector2(0.5f, right.anchorMax.y);
+        right.anchorMin = centerMinA;
+        right.anchorMax = centerMaxA;
+        right.offsetMin = curMin - AnchorPointInParent(pMin, pMax, centerMinA);
+        right.offsetMax = curMax - AnchorPointInParent(pMin, pMax, centerMaxA);
     }
 
     /// <summary>
@@ -438,13 +482,32 @@ public partial class AdventureUI
         }
         if (nav == null || pageRoot == null) return 0f;
 
-        // 2026-10-19 修「详情面板下面大片空隙」：旧实现拿 nav 父级局部坐标的 y 当
-        // 「页面根底边以上的高度」用。nav 实际挂在共享底栏层级（GuildHallUI/Hub），
-        // 父级原点/轴心跟 AdventureUI 页面根不一致；且 nav 根节点被 SafeAreaFitter
-        // 重锚成全拉伸后 rect 高度还可能带陈旧基准漂移，量出来偏大（真机 ≈334，视觉 ≈140），
-        // 详情面板被顶高一大截。改成：世界四角 → InverseTransformPoint 进 pageRoot 本地，
-        // 只量「看得见的栏体」（BottomNav / BottomNavBG 子节点）顶边，坐标系恒正确。
+        // 【12-05 主人「这个面板可以再往下点」】2026-10-19 那次改成量 BottomNav / BottomNavBG
+        // 容器顶边，但容器高 140/144、可见图标按钮（NavGuild..NavLog）只有 100 高且贴在容器下部，
+        // 容器顶边比图标顶边高出一截 → 详情面板被顶高，截图里木框底边到图标之间空一大截。
+        // 现在优先量「可见图标按钮」的顶边；取最低一个避开选中态 NavBg 放大 1.2 的抬高，
+        // 面板底边随之下移贴住图标。量不到按钮时回退原有容器口径，不改其它界面。
         float rootBottomY = pageRoot.rect.min.y;
+        RectTransform barNode = null;
+        for (int i = 0; i < nav.childCount; i++)
+        {
+            var child = nav.GetChild(i) as RectTransform;
+            if (child != null && child.name == "BottomNav") { barNode = child; break; }
+        }
+        if (barNode != null)
+        {
+            float iconTop = float.PositiveInfinity;
+            for (int i = 0; i < barNode.childCount; i++)
+            {
+                var icon = barNode.GetChild(i) as RectTransform;
+                if (icon == null || icon.name == "NavBg") continue;
+                iconTop = Mathf.Min(iconTop, TopEdgeAbovePageBottom(icon, pageRoot, rootBottomY));
+            }
+            if (iconTop > 0f && iconTop < float.PositiveInfinity) return iconTop;
+        }
+
+        // 2026-10-19 口径（回退）：世界四角 → InverseTransformPoint 进 pageRoot 本地，
+        // 量「看得见的栏体」（BottomNav / BottomNavBG 子节点）顶边，坐标系恒正确。
         float topAboveBottom = float.NegativeInfinity;
         int visualNodes = 0;
         for (int i = 0; i < nav.childCount; i++)
@@ -633,6 +696,24 @@ public partial class AdventureUI
         if (parentW - margin * 2f < 1f)
             margin = Mathf.Max(0f, (parentW - 1f) * 0.5f);
 
+        // 【12-05 主人手摆的 DetailPanel = 点锚 + 固定宽 573】这类底板只跟着底边上下让位，
+        // 不能走下面的「左右对称夹进父级」：从左侧点锚算出的右余量 147px 会被当成左右边距，
+        // 面板压成 720-294=426 宽 → 右列（可能掉落 x303~548 / 体力 x309~485）整块溢出，
+        // 表现就是分辨率一变就有节点歪。固定宽时保留主人摆好的横向布局，只改纵向位置。
+        if (Mathf.Approximately(b.anchorMin.x, b.anchorMax.x))
+        {
+            float fixedW = curMax.x - curMin.x;
+            float fixedL = curMin.x - pMin.x;
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.offsetMin = new Vector2(fixedL, bottomGap);
+            rt.offsetMax = new Vector2(fixedL + fixedW, bottomGap + origH);
+            b.applied = true;
+            _adventureUiBase[rt.GetInstanceID()] = b;
+            return;
+        }
+
         rt.anchorMin = new Vector2(0f, 0f);
         rt.anchorMax = new Vector2(1f, 0f);
         rt.pivot = new Vector2(0.5f, 0f);
@@ -663,9 +744,9 @@ public partial class AdventureUI
 
         // MapRoot 顶边（bottom-origin，root 帧）：RightContent 顶(H + rightBase.offsetMax.y) + MapRoot 顶溢出(b.offsetMax.y)，保持不动。
         float mapTopY = H + rightBase.offsetMax.y + b.offsetMax.y;
-        // DetailPanel 顶边（bottom-origin）：底部锚定，顶 = 当前底距 offsetMin.y + 原始高度。
+        // DetailPanel 顶边（bottom-origin）：底部锚定 + 整块等比缩放，顶 = 底距 + 未缩放高 × 倍率。
         float origDetailH = detailBase.offsetMax.y - detailBase.offsetMin.y;
-        float detailTopY = detail.offsetMin.y + origDetailH;
+        float detailTopY = DetailVisualTopInParent(detail);
 
         float h = mapTopY - (detailTopY + MAP_BOTTOM_GAP);
         // 上限约束：MapRoot 自带 MapBg 背景层，拉过头就是主人说的「背景框放大了」。
@@ -696,7 +777,6 @@ public partial class AdventureUI
     {
         var b = CaptureAdventureBase(mapRoot);
         var rightBase = CaptureAdventureBase(right);
-        var detailBase = CaptureAdventureBase(detail);
 
         // 逻辑高 H：RightContent 的父即 AdventureUI 根（stretch 全屏），取其 rect.height。
         var rootRt = right.parent as RectTransform;
@@ -705,9 +785,8 @@ public partial class AdventureUI
         // 地图顶边（bottom-origin，root 帧）：RightContent 顶(H + rightBase.offsetMax.y) + MapRoot 顶溢出(b.offsetMax.y)。
         float mapTopBase = H + rightBase.offsetMax.y + b.offsetMax.y;
         float mapH = b.offsetMax.y - b.offsetMin.y;   // 预制体原始高度（654），保持不变
-        // 详情面板顶边（底部锚定后，root 帧）：底距 + 原始高度。
-        float origDetailH = detailBase.offsetMax.y - detailBase.offsetMin.y;
-        float detailTop = detail.offsetMin.y + origDetailH;
+        // 详情面板顶边（底部锚定后，root 帧）：底距 + 原始高度 × 整块倍率。
+        float detailTop = DetailVisualTopInParent(detail);
 
         // 带内多余高度 → 按比例上下分配（drop = 地图整体下移量，地图上留 drop、下留 extra-drop）。
         float bandH = mapTopBase - (detailTop + MAP_BOTTOM_GAP);
@@ -899,10 +978,9 @@ public partial class AdventureUI
             return;
         }
 
-        // DetailPanel 顶（fit 后，root 帧）——照 FitAdventureMapRootCentered 的现成口径
+        // DetailPanel 顶（fit 后，root 帧）——照 FitAdventureMapRootCentered 的现成口径（含整块缩放）。
         var detailBase = CaptureAdventureBase(detail);
-        float origDetailH = detailBase.offsetMax.y - detailBase.offsetMin.y;
-        float detailTopNow = detail.offsetMin.y + origDetailH;
+        float detailTopNow = DetailVisualTopInParent(detail);
         // 设计屏的 DetailPanel 顶（base 解析；底端锚与屏高无关）
         float detailTopDesign = Mathf.Lerp(0f, designH, detailBase.anchorMax.y) + detailBase.offsetMax.y;
 
@@ -1285,13 +1363,14 @@ public partial class AdventureUI
     }
 
     /// <summary>
-    /// 详情面板右侧四行小字随面板自适应倍率等比缩放（2026-11-07 主人「跟面板一起放大缩小」）。
-    /// 不写死字号：s = 竖屏逻辑高 / 设计高，钳在 1~1.3；标准屏 / 关开关 s=1 自动回到预制体缩放。
-    /// 只改 you 容器的 localScale —— 文字、体力图标、X10、行间距一起等比，字号与文字框尺寸
-    /// 一个都不动，所以既不撑破框、也不压到图标；该容器 pivot=(1,0.5) 贴面板右缘，
-    /// 放大只向左扩展，不会溢出屏幕。节点缺失按本文件惯例 no-op。
+    /// 【12-05 主人定稿】详情面板整块等比适配 —— 里面所有节点、文字、图标跟着同一个面板框走。
+    /// 只写 DetailPanel 自己的 localScale：s = 竖屏逻辑高 / 设计高（钳 1~1.3），
+    /// 再按父级可视宽收口（整块宽不许超父级，绝不单独改宽度或某一块文字）。
+    /// 子节点一个不碰 —— 缩放中心就是面板自身，内部相对位置天然不偏。
+    /// 标准 9:16 / 关开关 s=1 回到预制体基准，零变化；只对「点锚 + 固定宽」底板生效，
+    /// 旧 stretch 底板保持 FitAdventureDetailPanel 原逻辑不缩放。节点缺失按本文件惯例 no-op。
     /// </summary>
-    void FitDetailTextScale(bool fitActive)
+    void FitDetailPanelScale(bool fitActive)
     {
         var detail = transform.Find("DetailPanel") as RectTransform;
         if (detail == null)
@@ -1300,15 +1379,29 @@ public partial class AdventureUI
             if (right != null) detail = right.Find("DetailPanel") as RectTransform;
         }
         if (detail == null) return;
-        var you = detail.Find("you") as RectTransform;
-        if (you == null) return;
+        if (!Mathf.Approximately(detail.anchorMin.x, detail.anchorMax.x)) return;
 
-        if (_detailTextBaseScale == Vector3.zero) _detailTextBaseScale = you.localScale;
-        float s = 1f;
-        if (fitActive)
-            s = Mathf.Clamp(UiLayoutStretch.ResolveUiLogicalHeight() / GameConfig.DESIGN_HEIGHT, 1f, 1.3f);
-        var target = new Vector3(_detailTextBaseScale.x * s, _detailTextBaseScale.y * s, _detailTextBaseScale.z);
-        if (you.localScale != target) you.localScale = target;
+        if (_detailPanelBaseScale == Vector3.zero) _detailPanelBaseScale = detail.localScale;
+        float s = fitActive
+            ? Mathf.Clamp(UiLayoutStretch.ResolveUiLogicalHeight() / GameConfig.DESIGN_HEIGHT, 1f, 1.3f)
+            : 1f;
+        // 宽度硬约束：整块放大后的视觉宽不许超过父级可视宽（父宽 / 预制体宽 即倍率上限）。
+        var parent = detail.parent as RectTransform;
+        float baseW = detail.offsetMax.x - detail.offsetMin.x;
+        if (parent != null && parent.rect.width > 0f && baseW > 0f)
+            s = Mathf.Min(s, parent.rect.width / baseW);
+        var target = new Vector3(_detailPanelBaseScale.x * s, _detailPanelBaseScale.y * s, _detailPanelBaseScale.z);
+        if (detail.localScale != target) detail.localScale = target;
+    }
+
+    /// <summary>
+    /// DetailPanel 视觉顶边（父级坐标，bottom-origin）：整块等比缩放后 = 底距 + 未缩放高 × 面板倍率。
+    /// 地图带 / 主列 / 滑动视口都要拿它当「面板上沿」，否则面板一整块缩放就会压到它们。
+    /// </summary>
+    static float DetailVisualTopInParent(RectTransform detail)
+    {
+        float sy = detail.localScale.y > 0f ? detail.localScale.y : 1f;
+        return detail.offsetMin.y + (detail.offsetMax.y - detail.offsetMin.y) * sy;
     }
 
     // ────────────────────────────────────────────────────

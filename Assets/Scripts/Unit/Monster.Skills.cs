@@ -94,7 +94,9 @@ public partial class Monster
     {
         if (!_hpSkillCharging || _skillEnergy >= 1f) return;
         if (ShouldHoldSkillCharge(BattleManager.Instance, _eliteWave, _isBossUnit)) return;
-        _skillEnergy = Mathf.Min(1f, _skillEnergy + dt * (1f / 3f));   // 【2026-11-16 主人】3 秒攒满（原 0.28/s≈3.57s）
+        // 【2026-12-12 主人拍板】Boss 读条 1.5 秒（与预警红圈同一个常量，条满＝圈满＝当帧砸）；精英仍 3 秒。
+        float chargeSec = _isBossUnit ? GameConfig.TELEGRAPH_BOSS_SEC : 3f;
+        _skillEnergy = Mathf.Min(1f, _skillEnergy + dt * (1f / chargeSec));
         float grow = Mathf.Clamp01(_skillEnergy);
         // 【2026-11-16】进度圈跟槽走（与头顶条同一个数）：圈涨满＝槽满＝当帧砸，一次预警只走一遍
         if (_hpChargeProgress != null)

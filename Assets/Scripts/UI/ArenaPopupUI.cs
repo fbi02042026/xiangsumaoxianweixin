@@ -215,12 +215,8 @@ public class ArenaPopupUI : MonoBehaviour
         ArenaShopInfoPopupUI.CloseIfOpen();   // 商品信息弹窗是 DDOL 独立实例，主弹窗关了顺带收掉
         ArenaSeasonHintPopup.CloseIfOpen();   // 赛季倒计时信息框同口径（防 DDOL 残页）
         _pendingRowIdx = -1;
-        // 关界面时结算机器人分（2026-11-17 改版）：冻结期不动榜；到期才结、幂等（防反复开关刷分）
-        if (!ArenaSeasonClock.IsFrozen())
-        {
-            var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
-            ArenaRules.RefreshBotScoresIfDue(data);
-        }
+        // 【2026-12-03 主人拍板】机器人积分只在玩家离线期间变化；
+        // 关闭竞技场弹窗仍属于在线，不再刷新机器人分（原 RefreshBotScoresIfDue 调用停用）。
         gameObject.SetActive(false);
     }
 

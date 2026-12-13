@@ -220,7 +220,7 @@ public partial class PetUI
     internal static bool HasActionable(SaveData save)
     {
         if (save == null) return false;
-        if (!save.HasStageCleared(1, 2)) return false;   // 宠物功能未开：入口本身隐藏，红点无意义
+        if (!save.HasStageCleared(1, 4)) return false;   // 宠物功能未开：入口本身隐藏，红点无意义
         return HasUnlockable(save) || HasFeedable(save);
     }
 

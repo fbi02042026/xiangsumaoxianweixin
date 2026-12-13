@@ -5,8 +5,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 新手引导：城镇开场 → 短战斗（选职 / 三段抽奖：装备 → 招募塔克 → 本命技能 / 强制撤离）→ 回城收尾。
-/// 2026-10-06 主人拍板：引导佣兵在第 2 抽直接入队，原来第 4 拍「牧师被围 → 救援入队」整段删除改成普通波次。
+/// 新手引导：新档直接进战斗（装备三抽 / 塔克剧情后直接上阵 / 本命技能）→ 回城接会长剧情/起名/职业 → 收尾。
+/// 【2026-12-12 主人拍板】引导佣兵不再靠抽奖招募：塔克天降救场戏结束后由 RunDraftDirector.EnlistTutorialMerc 直接上阵。
 /// 【2026-10-07 主人拍板】这位引导佣兵 = H003 塔克（重盾 / 剑盾卫士 / Rare），不再是 H011 路加（牧师）。
 /// 【2026-10-08 补记】早前正文写的那位引导佣兵旧名已过时，与上述口径冲突，已统一为塔克。
 /// 只编排节拍（停手、对白、提示、何时刷第 N 步）；刷怪/HP 走 BattleManager.QueueTutorialStep + tutorial_battle。
@@ -17,12 +17,11 @@ public partial class TutorialDirector : Singleton<TutorialDirector>
 
     /// <summary>
     /// 引导局：引导佣兵（塔克，男）的头像栏要不要走「真人头像 + 职业 icon + 血条」（= 他已经在队里了）。
-    /// <para>2026-10-06 主人拍板：<b>只读推导</b>，不再是一个可以随便写的 bool ——
-    /// 原来散在四处赋值（175/428/568/660），跟「本局抽数」那套判据会对不上。
-    /// 真源只有 <see cref="SlotMachineSystem.TutorialMercDrawn"/> 一处；
-    /// 抽数每局归零 = 自动重置，不需要手动置 false/true。</para>
+    /// <para>【2026-12-12 口径变更】塔克不再靠第 2 抽招募，真源改为局内出战账本 RunLoadout：
+    /// 剧情后 EnlistTutorialMerc 入队即亮。原「抽数越过佣兵下标」判据随佣兵抽一起下线，
+    /// SlotMachineSystem.TutorialMercDrawn 保留仅为历史注释，不再被任何消费点读取。</para>
     /// </summary>
-    public bool ShowMercHud => SlotMachineSystem.TutorialMercDrawn;
+    public bool ShowMercHud => RunLoadout.FindMerc(StoryProgress.TutorialMercHireId) != null;
     public bool WaitingEvacuate { get; set; }
     public bool SkillUsedThisStep { get; private set; }
     /// <summary>

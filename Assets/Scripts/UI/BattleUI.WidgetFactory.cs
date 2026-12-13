@@ -43,6 +43,11 @@ public partial class BattleUI : MonoBehaviour
         EnsureVisibleUpwards(skillSlotRoot);
 
         BindRunSkillSlots();
+        // 【2026-12-12 主人拍板「羁绊队伍的技能主动被动都加载」】技能槽绑完立刻建羁绊技两槽：
+        // 被动槽（整格可点开羁绊说明）+ 主动槽（CD 条 + ?角标 + 手动释放）。野队时两槽整体隐藏。
+        // 安卓端 12-05 起停用运行时生成（槽位已摆进预制体），但两端预制体的 jiban 都只是「羁绊」文字占位、
+        // 无脚本绑定 —— 安卓同样没显示出功能槽；小游戏端按主人指令恢复运行时生成。
+        BondSkillBarUI.Ensure();
         BindEquipQuickSlots();
         // 若此刻已经在战斗中，遮罩状态不会发生变化（TickBattleMask 会提前 return），
         // 这里补一次，保证技槽在绑定后立刻被顶到遮罩之上。
@@ -154,6 +159,8 @@ public partial class BattleUI : MonoBehaviour
         if (t == null) return true;
         string n = t.name;
         if (string.IsNullOrEmpty(n)) return false;
+        // 【2026-12-02】BondSkillBar = 羁绊技两个槽（BondSkillBarUI 运行时建的），也不是技槽
+        if (n == "BondSkillBar") return true;
         return n == "\u81EA\u52A8"                                   // 自动
             || n.IndexOf("\u81EA\u52A8", System.StringComparison.Ordinal) >= 0;
     }

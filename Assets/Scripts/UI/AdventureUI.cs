@@ -37,6 +37,14 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     /// 由 BattleManager 在章节战胜利/失败/撤离时写入；其它模式不写。
     /// </summary>
     public static int PendingOpenAdventureDifficulty = -1;
+    /// <summary>
+    /// 【2026-12-05 主人拍板「回到冒险界面后当前章节的焦点并进格子地图前不一致」】
+    /// 格子地图战斗回城后恢复战前选中的章（0 = 无待恢复）。ShowPage 读到即清零，只消费一次。
+    /// 由 GridMapBattleSession.OnBattleRequested 写入；ShowPage 自动落位时优先用此值，
+    /// 不按 CurrentChapterToAdvance 自动落位（格子地图战斗不推进主线章节进度，但回城后
+    /// AdventureUI 是新建实例 _selectedChapter=0，不恢复就会跳到别的章）。
+    /// </summary>
+    public static int PendingReturnChapter;
     public static bool PendingGoldDungeon;
     /// <summary>
     /// 徽记副本进本标记（2026-10-23 主人拍板「活动副本一拆二」）。
@@ -101,6 +109,41 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     public static int PendingArenaRowIdx = -1;
 
     /// <summary>
+    /// 格子地图精英格俯视竞技场进本标记（2026-12-03）：由 GridMapBattleSession.OnBattleRequested
+    /// 按 BattleAsk.elite 立标记（先 ResetPendingFlags 全清再立）；BattleManager.ResolveMode 读后立模式身份。
+    /// </summary>
+    public static bool PendingGridEliteArena;
+
+    /// <summary>
+    /// 格子地图遭遇战进本标记（2026-12-05）：由 GridMapBattleSession.OnBattleRequested
+    /// 每次点战斗格都立 true（先 ResetPendingFlags 全清再立）。
+    /// 仅用于 HasNonMainlineIntent 判定「不演主线章节卡」，不影响 BattleManager.ResolveMode
+    /// （精英/Boss 仍走 PendingGridEliteArena → GridEliteArena 模式）。
+    /// </summary>
+    public static bool PendingGridMapBattle;
+
+    /// <summary>
+    /// 【2026-12-04 主人提醒「其他挑战类的boss或精英也会出现在格子地图上」】
+    /// 格子地图挑战格指定的怪 id（BattleAsk.eliteMonsterId）：精英竞技场波表优先解析它，
+    /// 空 = arena_elite_boss 本章表默认。先 ResetPendingFlags 全清再立；波表读后即清。
+    /// </summary>
+    public static string PendingGridEliteArenaMonsterId;
+
+    /// <summary>
+    /// 格子地图进本天气覆盖（2026-12-03）：由 GridMapBattleSession.OnBattleRequested 按 BattleAsk.weather
+    /// 立值（先 ResetPendingFlags 全清再立；-1 = 无覆盖，值 = (int)WeatherType）。
+    /// BattleManager.Waves 进关解析天气时优先用它，读后即清。主线/副本进本恒 -1，走章主题天气表。
+    /// </summary>
+    public static int PendingGridWeather = -1;
+
+    /// <summary>
+    /// 执照考核进本标记（2026-12-11 主人拍板「执照改为挑战考官考出来」）：值 = 考核档下标（0..6，-1=非考核局）。
+    /// 由 LicenceUI.OnExam「考核」点击置值（先 ResetPendingFlags 全清再立，照竞技场口径）；
+    /// BattleManager.StartNewRunInternal 捕获进 LicenceExamIdx 后清回 -1。
+    /// </summary>
+    public static int PendingLicenceExam = -1;
+
+    /// <summary>
     /// 进本标记统一重设（2026-10-28）：所有「进本路径」在设置自己的标记前先调本方法全清，
     /// 避免漏清导致旧标记污染下一局（如礼物本不打清 → 好感页点羁绊本被误判为礼物本）。
     /// 新增副本类型时，只需在对应路径里设自己的标记，不必再记着补清 N 处。
@@ -119,6 +162,11 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
         PendingSideIsland = 0;
         PendingFinaleStage = 0;
         PendingArenaRowIdx = -1;
+        PendingGridEliteArena = false;
+        PendingGridMapBattle = false;
+        PendingGridEliteArenaMonsterId = null;
+        PendingGridWeather = -1;
+        PendingLicenceExam = -1;
         PendingEndlessRift = false;
     }
 
@@ -132,7 +180,8 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     public static bool HasNonMainlineIntent =>
         PendingEndlessRift || PendingArenaRowIdx >= 0 || PendingSideIsland > 0
         || PendingFinaleStage > 0 || PendingGoldDungeon || PendingBadgeDungeon
-        || PendingScrollDungeon || PendingGiftDungeon || PendingBondDungeon;
+        || PendingScrollDungeon || PendingGiftDungeon || PendingBondDungeon
+        || PendingGridEliteArena || PendingGridMapBattle || PendingLicenceExam >= 0;
 
     [Header("可替换资源")]
     public Sprite mapBackgroundSprite;
@@ -163,6 +212,8 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     public Text    stageDescLabel;
     public Text    dropTitleLabel;    // "可能掉落"（字号对齐「敌人信息」）
     public Transform enemyIconContainer;
+    /// <summary>【2026-12-04 主人新结构】DetailPanel/玩家信息/佣兵Icons：当前队伍头像槽（Icon0..N/Icon）。</summary>
+    public Transform teamIconContainer;
     public Transform dropIconContainer;
     public Text    staminaCostLabel;
     public Text    remainChancesLabel;
@@ -230,6 +281,8 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     bool _activityRowsWired;
     /// <summary>横条底图原色缓存（选中高亮 = 改 bg 颜色，恢复要回原色；key = bg Image）。</summary>
     readonly Dictionary<Image, Color> _activityRowBaseColors = new Dictionary<Image, Color>();
+    /// <summary>【2026-12-04】活动横条 Info 原文案缓存（剩余次数往横条里拼，防刷新累积重复拼接）。</summary>
+    readonly Dictionary<Text, string> _activityRowBaseInfo = new Dictionary<Text, string>();
     /// <summary>StageNodes 下「金币副本」背景节点的 Image（活动模式背景，prefab 自带）。</summary>
     Image _activityBgImg;
     /// <summary>活动副本背景图缓存（按路径加载，只 Load 一次）。</summary>
@@ -379,6 +432,7 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
 
     public void ShowPage()
     {
+        Debug.Log("[GridMapDiag] AdventureUI.ShowPage called — STACK: " + new System.Diagnostics.StackTrace(1, true));
         if (!_preloaded) PreloadOnce();
         EnsureVisibleTransform();
         gameObject.SetActive(true);
@@ -416,7 +470,15 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
             : ChapterRouteTable.CurrentChapterToAdvance(SaveSystem.Instance?.Data);
         bool autoPickedChapter = _selectedChapter < 1 || _selectedChapter > 8;
         if (autoPickedChapter)
-            _selectedChapter = truthChapter;
+        {
+            // 【2026-12-05 主人拍板「回到冒险界面后当前章节的焦点并进格子地图前不一致」】
+            // 格子地图战斗回城后恢复战前选中的章，不按 CurrentChapterToAdvance 自动落位。
+            if (PendingReturnChapter >= 1 && PendingReturnChapter <= 8)
+                _selectedChapter = PendingReturnChapter;
+            else
+                _selectedChapter = truthChapter;
+            PendingReturnChapter = 0;
+        }
         HideUnfinishedEntries();
         RefreshAll();
         // 【2026-11-05 主人拍板】落位自检（放在 RefreshAll 之后：RefreshAvailableChapters 可能再修正一次）：
@@ -536,6 +598,7 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     {
         HideTip();
         HideFloatToast();
+        ExitEntryMode();   // 【2026-12-09】按入口进入态：离开页必复位左标签/返回按钮，防底栏切走残留
         if (!gameObject.activeSelf) return;
         // 【2026-10-28】离开冒险页还原主界面四格（金币/天赋石恢复）——进冒险页时收成钻石+体力两格。
         // 放在 activeSelf 判断之后：本页已隐藏时不再回写模式，避免盖掉别的页当前的资源条模式。

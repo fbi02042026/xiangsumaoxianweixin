@@ -295,13 +295,15 @@ public partial class BattleEntryDraftPanel
 
     static string Name(DraftCategory? c)
     {
-        if (!c.HasValue) return "普通";
+        // 【2026-12-13 主人拍板「文字也一起改成装备」】随机按钮现在抽的就是装备（池里只剩装备），
+        // 名字直接写「装备」，不再叫「普通」。
+        if (!c.HasValue) return "装备";
         switch (c.Value)
         {
             case DraftCategory.Merc: return "佣兵";
             case DraftCategory.Equip: return "装备";
             case DraftCategory.Skill: return "技能";
-            default: return "普通";
+            default: return "装备";
         }
     }
 

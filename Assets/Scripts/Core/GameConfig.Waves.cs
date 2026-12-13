@@ -66,8 +66,8 @@ public static partial class GameConfig
 
     /// <summary>
     /// 【2026-11-24 主人拍板】跨大波「三选一」的倒计时秒数。
-    /// 冻场弹出 → 玩家选完立刻出下一波；倒计时归零仍未选 = 随机替玩家选一张，绝不让波次卡死。
-    /// 唯一消费方 <c>BattleManager.TryShowWaveClearDraft</c> → <c>LevelUpDraftUI.Show(timeoutSec)</c>。
+    /// ⚠ 2026-12-13 主人拍板波间三选一已整段删除（BattleManager.TryShowWaveClearDraft 连同两个辅助协程一起删），
+    /// 本常量当前<b>无消费方</b>，保留不删（下线≠删除的惯例）；日后恢复三选一时直接复用。
     /// </summary>
     public const float WAVE_CLEAR_DRAFT_SEC = 15f;
     /// <summary>第一章第一关：波间隔（已减半）</summary>
@@ -666,6 +666,10 @@ public static partial class GameConfig
     /// 主人原话：「每 10 层一个保存点」。
     /// </summary>
     public const int ENDLESS_SAVE_INTERVAL = 10;
+
+    /// <summary>难度锯齿周期（每 10 层一节，节序 = (stage-1)/本值，节内相位 0..9）。
+    /// ⚠ 与 ENDLESS_SAVE_INTERVAL 同为 10 但分工不同：难度节管换景/锯齿，存档管快照粒度，别混。</summary>
+    public const int ENDLESS_DIFF_SECTION_INTERVAL = 10;
 
     /// <summary>该层是否存档点（每 10 层，与大 BOSS 同层）</summary>
     public static bool IsEndlessSaveStage(int riftStage)

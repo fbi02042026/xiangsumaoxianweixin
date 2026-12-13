@@ -363,6 +363,15 @@ public class SaveData
     public List<StringIdEntry> unlockedSkillEntries = new List<StringIdEntry>();
     [NonSerialized] public HashSet<string> unlockedSkills = new HashSet<string>();
 
+    // === 玩家上阵技能（2026-12-13 主人拍板）===
+    // 角色页技能弹窗「上阵 / 取消」，最多 2 个，开新局时同步进战斗技能栏。
+    // List 保序：[0] = 第一槽。唯一读写出口 = CarriedSkills（禁止别处直读本列表）。
+    // carriedSkillsInited = 玩家动手过（上阵/取消过一次）；false 且列表空 = 从没配过，
+    // 读的时候回填默认 heal_spring（治愈之泉，主人「默认带上加血技能」）。
+    public List<StringIdEntry> carriedSkillEntries = new List<StringIdEntry>();
+    [NonSerialized] public List<string> carriedSkills = new List<string>();
+    public bool carriedSkillsInited = false;
+
     // === 商店每日限购（2026-09-15）===
     // 记「商品 id → 当天已买次数」，配合 shopPurchaseDay 跨天清零。
     // 没有限购的话，体力药水和金币袋会被无限搬空，通胀只是时间问题。
@@ -435,9 +444,6 @@ public class SaveData
     public int mercDiamondRefreshUsed = 0;
     /// <summary>钻石刷新日键（本地日历日，0 点清零）</summary>
     public string mercDiamondRefreshDayKey = "";
-    // === 佣兵抽奖池第 5 格付费解锁（2026-10-23 主人拍板：第 4 格仍通关第 2 章开、第 5 格改 100 钻开）===
-    /// <summary>第 5 格是否已花 100 钻解锁（老档已通关第 3 章的视为已解锁，见 DrawPoolSlots）</summary>
-    public bool drawPoolPaidUnlock = false;
 
     // === 玩家基础属性 ===
     /// <summary>玩家冒险者显示名（引导签名后设定）</summary>
@@ -520,6 +526,13 @@ public class SaveData
     public bool arenaUnlockToastShown = false;
     /// <summary>【2026-11-09】首次「可升星」箭头气泡已弹（酒馆图标上方，账号全局一次，记档防重弹）。</summary>
     public bool mercStarReadyHintShown = false;
+    /// <summary>
+    /// 【2026-12-13 主人拍板】待玩家**手动上阵**的佣兵 hireId（空 = 无）。
+    /// 每日登录 D1 塔克首次领取只落这个标记、**不自动进队列**（EnsurePoolFilled 会跳过它），
+    /// 玩家在佣兵队列里点「上阵」（AddToDrawPool / SwapInDrawPool 成功）才清空。
+    /// 老档新字段默认空串，等价「无待上阵」，零兼容分支。
+    /// </summary>
+    public string pendingEnlistHireId = "";
     /// <summary>【2026-11-16 主人需求】「可以去酒馆换佣兵上阵」箭头气泡已弹（账号全局一次，记档防重弹）。</summary>
     public bool mercSwapHintTavernShown = false;
     /// <summary>【2026-11-16 主人需求】佣兵队列里「点击替换可以把谁换下来」箭头气泡已弹（账号全局一次，记档防重弹）。</summary>
@@ -660,6 +673,9 @@ public class SaveData
     /// 任何解锁 / 进度判定禁止再读本字段（误标来源已彻底删除）。</summary>
     public List<ChapterClearCountEntry> chapterClearCounts = new List<ChapterClearCountEntry>();
 
+    /// <summary>【12-05】格子地图探索度条目（小游戏端无格子地图，本字段仅随存档结构保留，恒空）。</summary>
+    public List<ChapterGridExploreEntry> chapterGridExplore = new List<ChapterGridExploreEntry>();
+
     // ============================================================
     // 【2026-11-05 主人拍板「两套集合彻底拆分」】章节进度双集合
     //   ① 已解锁章节（unlocked）：准入 / 展示唯一判据；一旦写入**永久保留、绝不回退**。
@@ -745,10 +761,10 @@ public class SaveData
     /// <summary>【2026-10-31 主人拍板「闲聊文案按情节/次数变，不要总是两句」】闲话累计回数（跨天不清零）：
     /// 老板娘招呼/正句按它轮换，见 TavernLore.InnkeeperGreeting / InnkeeperLine。</summary>
     public int tavernGossipCount = 0;
-    /// <summary>初期开放的抽奖池格数（总容量 5，见 <see cref="DrawPoolMaxSlots"/>；开放进度见 <see cref="DrawPoolSlots"/>）。</summary>
+    /// <summary>初期开放的抽奖池格数（总容量 3，见 <see cref="DrawPoolMaxSlots"/>；开放进度见 <see cref="DrawPoolSlots"/>）。</summary>
     public const int DrawPoolDefaultSlots = 3;
-    /// <summary>抽奖池总容量（UI 画 5 格，后期逐格开放）。</summary>
-    public const int DrawPoolMaxSlots = 5;
+    /// <summary>抽奖池总容量（2026-12-12 主人拍板「砍到 3 固定」：第 4/5 格解锁作废，恒 3 格）。</summary>
+    public const int DrawPoolMaxSlots = 3;
     [NonSerialized] public HashSet<string> seenMonsterIds = new HashSet<string>();
     [NonSerialized] public HashSet<string> viewedMonsterIds = new HashSet<string>();
     [NonSerialized] public HashSet<string> seenMercIds = new HashSet<string>();
@@ -865,6 +881,12 @@ public class SaveData
     // 基线：RecruitMerc/UpgradeTalent 接任务时的快照（雇佣数 / 天赋石），progress = 当前 - 基线
     public List<StringIntEntry> mainQuestBaseEntries = new List<StringIntEntry>();
     [NonSerialized] public Dictionary<string, int> mainQuestBase = new Dictionary<string, int>();
+
+    // === 装备洗练（2026-12-11）===
+    /// <summary>当日已洗练次数（跨天由 EquipReforgeSystem 按 reforgeDayKey 清零；上限 EquipReforgeDefs.DAILY_LIMIT）。</summary>
+    public int reforgeUsedToday = 0;
+    /// <summary>洗练次数日键 yyyyMMdd（DayKeyUtil.TodayKey 口径）；老档缺字段默认空 → 首次读取即跨天重置。</summary>
+    public string reforgeDayKey = "";
 
     /// <summary>洗点次数（天赋系统只读，本文件只负责加字段）。</summary>
     public int respecCount = 0;
@@ -1206,6 +1228,17 @@ public class SaveData
             var e = unlockedSkillEntries[i];
             if (e == null || string.IsNullOrEmpty(e.id)) continue;
             unlockedSkills.Add(e.id);
+        }
+
+        // 【2026-12-13】上阵技能：保序去重、跳过空 id、超出上限截断（旧档无列表 → 空 + inited=false，读时默认加血）
+        carriedSkillEntries ??= new List<StringIdEntry>();
+        carriedSkills = new List<string>(CarriedSkills.MaxCarried);
+        for (int i = 0; i < carriedSkillEntries.Count && carriedSkills.Count < CarriedSkills.MaxCarried; i++)
+        {
+            var e = carriedSkillEntries[i];
+            if (e == null || string.IsNullOrEmpty(e.id)) continue;
+            if (carriedSkills.Contains(e.id)) continue;
+            carriedSkills.Add(e.id);
         }
 
         shopPurchases = new Dictionary<string, int>();
@@ -1808,6 +1841,13 @@ public class SaveData
         if (unlockedMercIds == null) return false;
         int slots = DrawPoolSlots;
         bool changed = false;
+        // 【2026-12-12 主人拍板「砍到 3 固定」】老档若存了 4~5 条（旧 5 格口径攒的），裁到容量内：
+        // 保序留前 slots 条，多出的不再显示/不可上阵，避免隐形残留
+        if (mercDrawPool.Count > slots)
+        {
+            while (mercDrawPool.Count > slots) mercDrawPool.RemoveAt(mercDrawPool.Count - 1);
+            changed = true;
+        }
         IReadOnlyList<MercRosterDefs.Def> all = MercRosterDefs.All;
         // 稀有度从高到低三段扫（不猜枚举数值，显式按档位过）
         for (int pass = 0; pass < 3 && mercDrawPool.Count < slots; pass++)
@@ -1820,6 +1860,9 @@ public class SaveData
                 var d = all[i];
                 if (d.Rarity != tier) continue;
                 if (!unlockedMercIds.Contains(d.HireId)) continue;
+                // 【2026-12-13 主人拍板】「待玩家手动上阵」的佣兵不自动补进队列（每日登录 D1 塔克）：
+                // 玩家领了但没点「上阵」时，队列必须保持空的那些格，引导才有意义。
+                if (!string.IsNullOrEmpty(pendingEnlistHireId) && d.HireId == pendingEnlistHireId) continue;
                 if (!mercDrawPool.Contains(d.HireId)) { mercDrawPool.Add(d.HireId); changed = true; }
             }
         }
@@ -1839,6 +1882,8 @@ public class SaveData
         if (mercDrawPool.Contains(hireId)) return false;
         if (mercDrawPool.Count >= DrawPoolSlots) return false;
         mercDrawPool.Add(hireId);
+        // 【2026-12-13】玩家亲手把它上阵了：清掉「待上阵」标记（此后补池不再跳过它）。
+        if (pendingEnlistHireId == hireId) pendingEnlistHireId = "";
         mercDrawPoolEntries = FromIdList(mercDrawPool);
         return true;
     }
@@ -1870,17 +1915,20 @@ public class SaveData
         int idx = mercDrawPool.IndexOf(outHireId);
         if (idx < 0) return false;
         mercDrawPool[idx] = inHireId;
+        // 【2026-12-13】替换上阵也算玩家亲手操作：清掉「待上阵」标记。
+        if (pendingEnlistHireId == inHireId) pendingEnlistHireId = "";
         mercDrawPoolEntries = FromIdList(mercDrawPool);
         return true;
     }
 
     /// <summary>
-    /// 默认解锁（2026-10-13 主人拍板「初期三个白色佣兵：一个牧师一个剑盾一个游侠」）：
-    /// H011 路加（牧师）· H001 马库斯（剑盾）· H005 米娅（游侠）。
+    /// 默认解锁（新档默认两白=牧师 H011 + 游侠 H005）：
+    /// H011 路加（牧师）· H005 米娅（游侠）。
+    /// 【老盾 H001】已移出默认名单——老档已解锁的不回收，新档转酒馆购买/抽卡获得。
     /// 【2026-10-20 二次拍板】塔克（H003）移出默认名单——改由每日登录 D1 真发佣兵本体，
     /// 领取时报喜「恭喜获得稀有佣兵·塔克，实力大增！」（与三选一抽中报喜统一）。
     /// </summary>
-    public static readonly string[] DefaultUnlockedMercIds = { "H011", "H001", "H005" };
+    public static readonly string[] DefaultUnlockedMercIds = { "H011", "H005" };
 
     // === 佣兵招募次数（2026-10-31 主人拍板「同样的佣兵每次抽加500」）===
 
@@ -2088,40 +2136,12 @@ public class SaveData
     }
 
     /// <summary>
-    /// 抽奖池当前开放格数。【2026-11-27 定稿】第 4 格 = 通关全局第 16 关（第 2 章节下标 5）免费开；
-    /// 第 5 格 = 只花 <see cref="DrawPoolPaidUnlockCost"/> 钻石开，不再要求通关章节（老档通章白送口径作废）。
+    /// 抽奖池当前开放格数。【2026-12-12 主人拍板「砍到 3 固定」】容量恒 3 格——
+    /// 第 4 格（通关第 16 关）与第 5 格（100 钻）解锁口径作废，抽奖也不再产出佣兵（只手动换人）。
     /// </summary>
     public int DrawPoolSlots
     {
-        get
-        {
-            int s = DrawPoolDefaultSlots;
-            // 【2026-11-27 定稿】第 4 格后移到第 16 关（账号级深度档，与换职业同批）。
-            if (HasStageCleared(2, 5)) s++;       // 第 4 格：全局第 16 关
-            if (drawPoolPaidUnlock) s++;          // 第 5 格：只认付费标记
-            // 本文件是纯数据层，不依赖 UnityEngine，故用 System.Math.Min 而非 Mathf.Min
-            s = System.Math.Min(s, DrawPoolMaxSlots);
-            return s;
-        }
-    }
-
-    /// <summary>第 5 格（最后一格）钻石解锁价格（2026-10-23 主人拍板）。</summary>
-    public const int DrawPoolPaidUnlockCost = 100;
-
-    /// <summary>
-    /// 第 5 格是否还可花钻解锁：只需第 4 格已开（通关第 16 关，保证花钻开的是最后一格、不乱序）且未付费解锁。
-    /// 【2026-11-27】不再附加「老档未通第 3 章」条件——通章白送已作废。
-    /// </summary>
-    public bool CanPaidUnlockDrawPoolSlot
-        => DrawPoolSlots == DrawPoolMaxSlots - 1 && !drawPoolPaidUnlock
-           && HasStageCleared(2, 5);
-
-    /// <summary>置位第 5 格付费解锁（扣钻由 UI 层负责，这里只管存档位）。幂等，返回是否发生了变化。</summary>
-    public bool MarkDrawPoolPaidUnlock()
-    {
-        if (drawPoolPaidUnlock) return false;
-        drawPoolPaidUnlock = true;
-        return true;
+        get { return DrawPoolMaxSlots; }
     }
 
     /// <summary>
@@ -2459,7 +2479,7 @@ public class SaveData
     /// （PetFeatureGuide.ShouldGuideFromSave / CharacterUI.RefreshPetEntry 同判据）。
     /// 未开启：任务栏日常行只显示「通关第 3 关后开启」、面板日常页只给解锁提示、计数器不累加、Settle 不发放。
     /// </summary>
-    public bool DailyTasksUnlocked => HasStageCleared(1, 2);
+    public bool DailyTasksUnlocked => HasStageCleared(1, 4);
 
     /// <summary>跨天/跨周归零（幂等；所有计数入口与读进度前都先调）。</summary>
     public void EnsureDailyTaskKeys()
@@ -2704,6 +2724,15 @@ public class SaveData
         unlockedSkillEntries = new List<StringIdEntry>(unlockedSkills.Count);
         foreach (string id in unlockedSkills)
             unlockedSkillEntries.Add(new StringIdEntry { id = id });
+
+        // 【2026-12-13】上阵技能镜像（保序 → 直接照运行时列表顺序写）
+        carriedSkillEntries = new List<StringIdEntry>(carriedSkills != null ? carriedSkills.Count : 0);
+        if (carriedSkills != null)
+        {
+            for (int i = 0; i < carriedSkills.Count; i++)
+                if (!string.IsNullOrEmpty(carriedSkills[i]))
+                    carriedSkillEntries.Add(new StringIdEntry { id = carriedSkills[i] });
+        }
 
         shopPurchaseEntries = new List<StringIntEntry>(shopPurchases.Count);
         foreach (var kv in shopPurchases)
@@ -2985,6 +3014,24 @@ public class ChapterClearCountEntry
 }
 
 [Serializable]
+public class ChapterGridExploreEntry
+{
+    public int chapter;
+    public int visitedCount;
+    public int totalWalkable;
+    public bool chestClaimed;
+}
+
+/// <summary>【12-05】取某章格子地图探索度条目（无记录返回 null）。小游戏端无格子地图，恒返回 null。</summary>
+public static partial class SaveDataGridExplore
+{
+    public static ChapterGridExploreEntry GetGridExploreEntry(this SaveData data, int chapter)
+    {
+        return data.chapterGridExplore != null ? data.chapterGridExplore.Find(e => e.chapter == chapter) : null;
+    }
+}
+
+[Serializable]
 public class TownLevel
 {
     public int blacksmith = 1;
@@ -3032,6 +3079,8 @@ public class AttrBonusData
     public AttrType attrType;
     public float value;
     public bool isPercent;
+    /// <summary>核心词条打标（2026-12-11 洗练）：UI 据此上橙金★色 + 呼吸放大。JsonUtility 老档缺字段默认 false。</summary>
+    public bool isCore;
 }
 
 [Serializable]

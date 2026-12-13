@@ -9,6 +9,13 @@ using UnityEngine.UI;
 public partial class BattleEntryDraftPanel
 {
     /// <summary>
+    /// 【2026-12-13 主人拍板「抽奖只抽装备，不要技能和佣兵了」】Build 时现算一次的候选类别。
+    /// AddSlot 据此决定三个定向按钮显不显示：候选只剩一类时（当前只有装备）三个定向全隐、
+    /// 随机按钮居中——表现复用「没过第一章」那一套，不动预制体坐标。
+    /// </summary>
+    List<DraftCategory> _availCats;
+
+    /// <summary>
     /// 建按钮索引：4 个占位节点（主人摆好的 RectTransform，图在子节点 icon 上）
     /// 各补一个 Button，并把 name / 金额 两个 Text 的引用抓到手。
     /// 不新建 Image、不新建 Text —— 那些是主人在预制体里调好的美术。
@@ -41,6 +48,8 @@ public partial class BattleEntryDraftPanel
         else
         {
             _draftRt = _draftRoot as RectTransform;
+            // 【2026-12-13】候选类别现算一次（只读，无副作用），供 AddSlot 判显隐
+            _availCats = SlotMachineSystem.AvailableCategories();
             // 顺序与预制体里主人摆的一致：普通 / 佣兵 / 装备 / 技能
             AddSlot("BtnNormal", null);
             AddSlot("BtnMerc", DraftCategory.Merc);
@@ -122,14 +131,18 @@ public partial class BattleEntryDraftPanel
         // 「没过第一章」这一套（隐藏三定向 + 随机按钮挪容器中间）。机制全保留，以后要开只删这个判定。
         bool isEndless = BattleManager.InstanceQuiet != null && BattleManager.InstanceQuiet.IsEndlessRift;
         bool focusUnlocked = SaveSystem.Instance?.Data?.HasClearedChapter(1) == true && !isEndless;
+        // 【2026-12-13 主人拍板「抽奖只抽装备，不要技能和佣兵了」】定向按钮还要该类"有内容"才显示；
+        // 候选只剩一类（当前只有装备）时三个定向全隐——否则「装备」定向会和已改名的随机按钮重复。
+        bool hasContent = cat.HasValue && _availCats != null && _availCats.Contains(cat.Value);
+        bool singleCategory = _availCats == null || _availCats.Count <= 1;
         if (cat.HasValue)
         {
-            t.gameObject.SetActive(focusUnlocked);
+            t.gameObject.SetActive(focusUnlocked && hasContent && !singleCategory);
         }
-        else if (!focusUnlocked && rt0 != null)
+        else if (rt0 != null && (!focusUnlocked || singleCategory))
         {
-            // 四个按钮原本摆在 x = -255 / -85 / 85 / 255。没过第一章只剩第一个时会偏在最左边
-            // —— 把它挪到容器中间（x = 0）；解锁后<b>一个坐标都不动</b>，直接用主人摆好的四格。
+            // 四个按钮原本摆在 x = -255 / -85 / 85 / 255。只剩随机按钮时（没过第一章 / 候选只剩一类）
+            // 会偏在最左边 —— 挪到容器中间（x = 0）；其余情况一个坐标都不动，直接用主人摆好的四格。
             rt0.anchoredPosition = new Vector2(0f, rt0.anchoredPosition.y);
         }
 

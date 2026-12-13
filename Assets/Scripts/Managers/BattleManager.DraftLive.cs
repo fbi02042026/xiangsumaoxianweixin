@@ -310,7 +310,7 @@ public partial class BattleManager
             {
                 // 这一抽出不出「抽奖币」方向唯一出口 = SlotMachineSystem.GoldAllowed()：
                 // 【2026-10-19 主人拍板】金币升格为第 4 个方向（独立权重 5，不再随佣兵联动），不再混在三类池子里；
-                // 引导定序窗口内不出（主人拍板引导三拍必须是 装备→佣兵→技能）；
+                // 引导定序窗口内不出（主人拍板引导四拍必须是 装备→装备→技能→装备）；
                 // 保底佣兵窗口内不出（保底必须真的给佣兵）；本局抽中满 3 次后不再出；正式关第 1 抽也不出。
                 card = DraftPool.PickOne(cat, SlotMachineSystem.GoldAllowed());
             }
@@ -672,7 +672,11 @@ public partial class BattleManager
                 //（主人报的正是「第二次没抽，第三次抽就抽出佣兵了」）。
                 // → 引导局这一拍替他补抽一次，把定序推回正轨；**正式关一律不帮忙**
                 //（主人原话「正式关就不要帮忙抽了」——正式关等权随机，本就没有定序可错）。
-                if (choice == 2 && OneDrawPerBeat)
+                // 【2026-12-13 主人拍板「玩家抽不抽都不要影响引导抽出来的技能」】choice==0 = 玩家
+                // 300 秒什么都没点（守卫超时出口）：原来这一拍被**静默跳过**、定序不走格，整拍会错位
+                //（下一拍出上一拍的类别，最后一件装备丢掉）。引导局一律替他补抽，保证定序不论玩家抽不抽都严丝合缝。
+                // 【2026-12-13 二次拍板】引导局抽奖只出装备（技能默认出战自带），定序三拍全装备，本条逻辑不变。
+                if ((choice == 2 || choice == 0) && OneDrawPerBeat)
                 {
                     var autoTarget = SlotMachineSystem.ResolveCategory(cats);
                     int autoCost = freeLeft > 0 ? 0 : price;

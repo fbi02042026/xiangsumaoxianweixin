@@ -99,6 +99,16 @@ public static partial class GameConfig
         public const int SlotOffer = 965;
         public const int BattleLegacyChoose = 960;
         public const int BattleMilestone = 970;
+        /// <summary>
+        /// 【2026-12-02 · B2e】羁绊说明弹窗（BondInfoPopupUI）：从战斗 HUD(950) 的羁绊槽点开，
+        /// 须盖住 HUD 与抽奖面板(965)，低于撤离确认(980) / 结算(990)。
+        /// </summary>
+        public const int BondInfoPopup = 975;
+        /// <summary>
+        /// 【2026-12-13 主人拍板】羁绊达成弹窗（BondAchievePopupUI）：队列凑成配方瞬间全屏播报，
+        /// 须盖过战斗 HUD(950) / 撤离确认(980) / 战斗结果(985) / 结算(990)，低于升级弹窗(996)与 Toast(11000)。
+        /// </summary>
+        public const int BondAchieve = 992;
         public const int BattleEvacuate = 980;
         /// <summary>
         /// 【2026-10-24 主人拍板】战斗结果界面（预制体 Resources/Prefabs/Battle/战斗结果，BattleResultScreen 驱动）：
@@ -731,13 +741,13 @@ public static partial class GameConfig
     public const bool PLAYER_SKILL_USE_ENERGY = false;
 
     /// <summary>
-    /// 全局释放间隔 GCD（秒）：放完任意一个玩家技能后，至少间隔这么久才能放下一个。
+    /// 全局释放间隔 GCD（秒）：放完任意一个技能（玩家技 / 羁绊主动）后，至少间隔这么久才能放下一个。
     /// 防止多个技能同时冷却完毕时在同一瞬间全部炸出来。
     /// 时间轴用 Time.time（与 SkillSystem 冷却递减的 Time.deltaTime 同轴），
     /// 顿帧/暂停时两者同步停走，解冻后不会补放。
     /// </summary>
-    // 2026-09-26：随技能 CD 一起 ×2（原 1.2），间隔与冷却同口径延长
-    public const float PLAYER_SKILL_GCD = 2.4f;
+    // 2026-12-13 主人拍板：2.4 → 1（羁绊主动与玩家技共用同一闸门，SquadBondActive 释放后也调 ArmPlayerSkillGcd）
+    public const float PLAYER_SKILL_GCD = 1f;
 
     /// <summary>
     /// 开局错峰：第 1 槽固定秒数（让它最快登场）。
@@ -1182,10 +1192,10 @@ public static partial class GameConfig
 
     /// <summary>精英预警时长（秒）。</summary>
     public const float TELEGRAPH_ELITE_SEC = 3f;
-    /// <summary>Boss 预警时长（秒）。【2026-11-24 主人拍板】从 4s 减到 2.67s（-1/3）。</summary>
-    /// 【2026-11-25 2.6667 → 2.4】这是<b>唯一真正生效</b>的 Boss 预警开关（`Monster.Skills:423` 两阶段共用）；
+    /// <summary>Boss 预警时长（秒）。【2026-12-12 主人拍板】2.4 → 1.5。</summary>
+    /// 这是<b>唯一真正生效</b>的 Boss 预警开关（`Monster.Skills` / `Monster.Boss` 共用）；
     /// 表里 `BOSS_PHASE1/2_TELEGRAPH` 两个键没有被任何代码消费，别再按那两行调。
-    public const float TELEGRAPH_BOSS_SEC = 2.4f;
+    public const float TELEGRAPH_BOSS_SEC = 1.5f;
     /// <summary>Boss 主动技伤害倍率（相对精英 tier=1f 再乘一次）。【2026-11-24 主人拍板】+20% → 1.2f。</summary>
     public const float BOSS_SKILL_DAMAGE_MUL = 1.2f;
     /// <summary>精英/Boss 红圈/扇形预警结束、技能真正释放时的震屏：Boss 震屏幅度</summary>

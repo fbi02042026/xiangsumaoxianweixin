@@ -186,6 +186,8 @@ public class TownSceneBootstrap : MonoBehaviour
         if (_loginCheckedThisTownVisit) return;
         // 引导未完成不弹，避免半透明遮罩挡「点冒险」
         if (!StoryProgress.TutorialDone) return;
+        // 【2026-12-13 主人拍板】每日登录第 4 关才开启：没到第 4 关不弹、也不累计天数。
+        if (!DailyLoginSystem.IsUnlocked) return;
         var data = SaveSystem.Instance?.Data;
         if (data == null) return;
         _loginCheckedThisTownVisit = true;

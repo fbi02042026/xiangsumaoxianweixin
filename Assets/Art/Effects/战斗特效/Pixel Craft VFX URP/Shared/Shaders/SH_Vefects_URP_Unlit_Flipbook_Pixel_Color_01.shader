@@ -49,7 +49,8 @@ Shader "Vefects/SH_Vefects_URP_Unlit_Flipbook_Pixel_Color_01"
 		
 
 		HLSLINCLUDE
-		#pragma target 4.5
+		// WebGL/GLES3 不支持 shader model 4.5 → 小游戏端紫片。降为 3.0 保留 MRT/instancing。
+		#pragma target 3.0
 		#pragma prefer_hlslcc gles
 		// ensure rendering platforms toggle list is visible
 

@@ -140,7 +140,18 @@ public partial class DailyLoginUI : MonoBehaviour
         public MercGrowUI.FragmentCard fragCard;
     }
 
-    public static void Show() => Ensure().Open();
+    public static void Show()
+    {
+        // 【2026-12-13 主人拍板】每日登录第 4 关才开启：未开启时点入口只提示，不开面板。
+        // 判定唯一出口 = DailyLoginSystem.IsUnlocked（内部走 FeatureUnlock.DailyLoginOpen）。
+        if (!DailyLoginSystem.IsUnlocked)
+        {
+            UIManager.Instance?.ShowToast(FeatureUnlock.DailyLoginLockHint(), true);
+            Debug.Log("[DailyLogin] 功能未开启（未通关第 3 关），入口点击已拦截");
+            return;
+        }
+        Ensure().Open();
+    }
 
     public static DailyLoginUI Ensure()
     {

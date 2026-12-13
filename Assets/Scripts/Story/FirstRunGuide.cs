@@ -397,8 +397,14 @@ public class FirstRunGuide : MonoBehaviour
                     // CoQuestBar 原样保留不删，以后想恢复再说。
                     SkipStep(GuideStep.QuestBar, "任务条说明已取消（2026-10-17 主人拍板）");
                     break;
-                case GuideStep.Adventure: yield return CoAdventure(); break;
-                case GuideStep.FirstBattle: yield return CoFirstBattle(); break;
+                // 【2026-12-12 顺序改版】新档首屏直接进引导战，这两步会指向「再打一次」＝倒序，跳过。
+                // 枚举值不动（guideStep 进存档），存量档停在这两步也会放行，不死循环。
+                case GuideStep.Adventure:
+                    SkipStep(GuideStep.Adventure, "首战已前置到登录之后（2026-12-12 主人拍板）");
+                    break;
+                case GuideStep.FirstBattle:
+                    SkipStep(GuideStep.FirstBattle, "首战已前置到登录之后（2026-12-12 主人拍板）");
+                    break;
                 case GuideStep.Talent: yield return CoTalent(); break;
                 case GuideStep.Tavern:
                     // 【2026-10-16 主人拍板】酒馆步骤取消：到这一槽位直接跳过推进游标。

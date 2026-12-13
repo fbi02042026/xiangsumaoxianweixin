@@ -754,8 +754,11 @@ public partial class AdventureUI
     /// </summary>
     void RefreshChestNodes()
     {
-        // 只在主线冒险模式显示；裂隙等模式整组隐藏
-        bool show = _selectedMode == 0;
+        // 【2026-12-03】主线章节改由 RightContent/Newstage 承担，旧「关卡」列（含宝箱列）不再出现。
+        // 踩过的坑：RefreshNewStage 里把它藏了，但本方法在 RefreshAll 里排在它后面，line 762 又 SetActive(true)
+        // → 两套 UI 叠在同一个框里（宝箱/「第X关」压在章节条上）。这里改成唯一出口，别处再多调用也不会翻回来。
+        // 只停显示，宝箱存档与领取逻辑原样保留；要恢复旧列把下行改回 `_selectedMode == 0`。
+        bool show = false;
         EnsureChestNodes();
         if (_guankaRoot == null) return;
         if (_guankaRoot.gameObject.activeSelf != show)

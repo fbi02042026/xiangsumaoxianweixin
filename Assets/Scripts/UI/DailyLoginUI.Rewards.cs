@@ -219,6 +219,15 @@ public partial class DailyLoginUI
             case DailyLoginDefs.Grant.Item:
                 sp = ItemDefs.LoadIcon(r.hireId);   // hireId 承载 item_defs defId（遗忘药水）
                 break;
+            case DailyLoginDefs.Grant.Skill:
+                // 【2026-12-13】登录解锁技能：hireId 承载技能 id，图标与技能页同源（UI/Icons/SkillIcon/{id}）。
+                sp = Resources.Load<Sprite>("UI/Icons/SkillIcon/" + r.hireId);
+                if (sp == null)
+                {
+                    var all = Resources.LoadAll<Sprite>("UI/Icons/SkillIcon/" + r.hireId);
+                    if (all != null && all.Length > 0) sp = all[0];
+                }
+                break;
             default:
                 sp = null;
                 break;
@@ -273,6 +282,8 @@ public partial class DailyLoginUI
                 return "Frag_" + r.hireId + "_" + MercRosterDefs.MercRarity.Legendary.ToString();
             case DailyLoginDefs.Grant.Item:
                 return "Item_" + r.hireId;
+            case DailyLoginDefs.Grant.Skill:
+                return "Skill_" + r.hireId;
             case DailyLoginDefs.Grant.Resource:
                 return "Res_" + r.type.ToString();
             default:

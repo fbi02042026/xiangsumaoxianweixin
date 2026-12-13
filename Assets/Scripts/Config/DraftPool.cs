@@ -62,10 +62,11 @@ public static class DraftPool
     public static List<DraftCategory> BuildCategories()
     {
         var list = new List<DraftCategory>(3);
-        if (HasSkillContent()) list.Add(DraftCategory.Skill);
-        if (HasMercContent()) list.Add(DraftCategory.Merc);
+        // 【2026-12-13 主人拍板「抽奖只抽装备，不要技能和佣兵了，按品阶的机率走」】技能类别移除：
+        // 技能改为出战默认自带 + 每日登录解锁，不再走抽奖（与 12-12 移除佣兵同一口径）。
+        // ⚠ HasSkillContent 保留：技能槽/升星等判定仍在用，只是不再进抽奖候选。
         if (HasEquipContent()) list.Add(DraftCategory.Equip);
-        if (list.Count == 0) list.Add(DraftCategory.Skill);
+        if (list.Count == 0) list.Add(DraftCategory.Equip);
         return list;
     }
 

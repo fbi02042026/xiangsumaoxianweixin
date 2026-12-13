@@ -34,7 +34,18 @@ public partial class DailyLoginUI
             bool dbl = DailyLoginDefs.IsStarterDouble(day);
             // 【2026-10-20 主人拍板】实发佣兵本体 → 先播「获得佣兵」全屏演出，关闭后再弹奖励弹窗
             if (DailyLoginSystem.LastGrantedMercHireId != null)
-                MercGainCinematicUI.Show(DailyLoginSystem.LastGrantedMercHireId, () => ShowRewardPopup(r, dbl ? 2 : 1));
+            {
+                string grantedId = DailyLoginSystem.LastGrantedMercHireId;
+                MercGainCinematicUI.Show(grantedId, () =>
+                {
+                    ShowRewardPopup(r, dbl ? 2 : 1);
+                    // 【2026-12-13 主人拍板】领到的是「待上阵」佣兵（每日登录 D1 塔克）：
+                    // 不自动进队列，等奖励弹窗和本登录弹窗都关掉后自动打开佣兵队列，
+                    // 由玩家亲手点「上阵」（气泡引导见 MercSwapHint ②④）。
+                    if (DailyLoginSystem.IsPendingEnlist(grantedId) && Instance != null)
+                        Instance.StartCoroutine(Instance.CoOpenQueueAfterPopupsClosed(grantedId));
+                });
+            }
             else
                 ShowRewardPopup(r, dbl ? 2 : 1);
         }

@@ -15,9 +15,9 @@ public partial class Monster
     bool _affixBanterArmed;
     public void ArmAffixBanter() => _affixBanterArmed = true;
 
-    // 【2026-11-20 主人拍板】近战小怪开打站定后稍微分散：复用 Hero 的车道容错偏移（换目标抽一次固定 ±Y，
-    // 幅度 LANE_ALIGN_TOLERANCE=0.12 < 近战出手闸 MELEE_LANE_ALIGN_TOL=0.22，不影响普攻）。
-    // 只给普通近战小怪开；精英/Boss 走原样，不碰其演出。
+    // 【2026-11-20 主人拍板】小怪开打站定后稍微分散：复用 Hero 的车道容错偏移（换目标抽一次固定 ±Y，
+    // 幅度 LANE_ALIGN_TOLERANCE=0.10 < 近战出手闸 MELEE_LANE_ALIGN_TOL=0.22，不影响普攻）。
+    // 只给普通小怪开；精英/Boss 走原样，不碰其演出。
     protected override bool UseLaneAlignTolerance => !_isBossUnit && !_eliteWave;
 
     // 【2026-10-14 主人拍板】Boss 多段切换索敌策略：每隔 BOSS_TARGET_SHIFT_INTERVAL 按

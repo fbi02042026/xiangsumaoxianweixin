@@ -38,7 +38,11 @@ public partial class UnitBase
 
         // 2026-10-24 主人拍板「类型克制·双向」：补传目标类型（本单位的伤害类型），
         // 攻击方与目标类型不同 → FinalHit 内伤害 ×1.1
-        float finalDamage = DamageFormula.FinalHit(damage, attr, ignoreDefense, magicHit, IsMagicDamageDealer());
+        // 【2026-12-02 · 小队羁绊】两个乘区都从这里进：出伤（菜刀队 +15%）与目标防御（破甲 / 防御 +20%），
+        // 野队与其它配方恒 1，旧行为逐字不变。乘区只在 SquadBondRuntime 里算，别处不许再乘。
+        damage *= SquadBondRuntime.DamageDealtMul(source);
+        float finalDamage = DamageFormula.FinalHit(damage, attr, ignoreDefense, magicHit, IsMagicDamageDealer(),
+            SquadBondRuntime.DefenseMul(source, this));
 
         // 【2026-10-26 词缀怪】「暴击」词缀：怪物攻击概率暴击（×1.6）。翻转 isCrit 让飘字/受击表现/暴击击杀全链路一致。
         if (!isCrit && source is Monster critSrc)
@@ -58,6 +62,8 @@ public partial class UnitBase
             // 【2026-11-11 第一章三选一 C「先活下去」】我方承伤 ×0.95（存档选边持久生效，默认 1 无感）
             if (BattleManager.Instance != null)
                 finalDamage *= BattleManager.Instance.runAllyDamageTakenMul;
+            // 【2026-12-02 · 小队羁绊】全队受伤乘区（只有万金油队 < 1；野队恒 1）
+            finalDamage *= SquadBondRuntime.IncomingMul(this);
         }
         // 【2026-11-12 主人拍板】玩家身上两层抵扣盾互不覆盖，先自身盾再团队盾，都先吸收再扣血：
         // ① 圣盾壁垒（玩家技能，仅自己，每次受伤抵 75%）；② 圣光庇护（佣兵 SK008，全队，100%）。
@@ -87,6 +93,10 @@ public partial class UnitBase
         float hpBefore = currentHp;
         currentHp -= finalDamage;
         float effectiveDamage = Mathf.Clamp(finalDamage, 0f, Mathf.Max(0f, hpBefore));
+
+        // 【2026-12-02 · 小队羁绊】防反队：我方受击按实际扣血反弹给攻击者（内部自带开关/队伍判定/防递归）
+        SquadBondRuntime.TryReflect(this, source, effectiveDamage);
+        // 【2026-12-13】羁绊主动改纯 CD 制，蓄能入口 OnAllyHit 已整体废弃（删除，不再接命中）。
 
         // 【2026-10-16 主人确认「受击掉血要过一会才显示」】根因 = HUD 血条走 0.1s 节流刷新
         //（BattleUI.Update 的 LiveBarInterval），观感就是「打中了血条半天不动」。
@@ -131,7 +141,7 @@ public partial class UnitBase
                     BattleVFXSystem.Instance.PlaySlash(GetHitPosition(), dir, VfxFaction.Ally, bowHit);
                 }
                 else
-                    BattleVFXSystem.Instance.PlayVictimHit(GetHitPosition(), isAlly, dir);
+                    BattleVFXSystem.Instance.PlayVictimHit(GetHitPosition(), isAlly, dir, magicHit);
             }
         }
 

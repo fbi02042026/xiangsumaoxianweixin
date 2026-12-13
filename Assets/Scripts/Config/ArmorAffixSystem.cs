@@ -128,6 +128,37 @@ public static class ArmorAffixSystem
         }
     }
 
+    /// <summary>
+    /// 【洗练唯一原语】给防具/披风重随单条词缀（2026-12-11）：按 attr 走本文件池子/数值/钳制口径，
+    /// 不重命名、不追加、只产出一条新的 AttrBonusData 交给调用方替换指定下标。
+    /// <para>valueMul 传核心词条加成（普通 1f）；属性不在本槽可掷池时返回 null（fail closed）。</para>
+    /// </summary>
+    public static AttrBonusData RollAffixForReforge(AttrType attr, EquipInstance inst, float valueMul = 1f)
+    {
+        if (inst == null) return null;
+        var pool = GetRollableAttrs(inst.slotType);
+        FilterBaseAttrsByJob(pool);
+        if (!pool.Contains(attr)) return null;
+        float mul = WeaponAffixSystem.AffixValueMul(inst.rarity) * Mathf.Max(0f, valueMul);
+        float v = RollValue(attr, mul);
+        bool pct = IsPercent(attr);
+        return new AttrBonusData
+        {
+            attrType = attr,
+            value = EquipRollCeiling.ClampAffixValue(inst, attr, v, pct),
+            isPercent = pct
+        };
+    }
+
+    /// <summary>洗练掷属性用：本槽可掷属性池（供核心资格过滤），公开只读副本。</summary>
+    public static List<AttrType> RollableAttrsForReforge(EquipInstance inst)
+    {
+        if (inst == null) return new List<AttrType>();
+        var pool = GetRollableAttrs(inst.slotType);
+        FilterBaseAttrsByJob(pool);
+        return pool;
+    }
+
     static float RollValue(AttrType attr, float mul)
     {
         switch (attr)

@@ -80,16 +80,19 @@ public class SkillSystem : Singleton<SkillSystem>, ICombatBoundSingleton
 
     /// <summary>
     /// 使用技能
+    /// <para>registerCooldown=false = 外部自管 CD（小队羁绊主动）：不查也不写本类按 skillId 索引的 CD 字典。
+    /// 羁绊技复用佣兵技能 id（SK001 等），若走这里的裸 key，会和佣兵个人技 CD 串味，故由 SquadBondActive 独立计时。</para>
     /// </summary>
-    public bool UseSkill(ActiveSkill skill, UnitBase caster)
+    public bool UseSkill(ActiveSkill skill, UnitBase caster, bool registerCooldown = true)
     {
-        if (IsOnCooldown(skill.skillId))
+        if (registerCooldown && IsOnCooldown(skill.skillId))
         {
             Debug.Log($"[SkillSystem] {skill.skillName} 冷却中");
             return false;
         }
 
-        _cooldowns[CdKey(skill.skillId)] = ApplyCooldownReduce(skill.cooldown);
+        if (registerCooldown)
+            _cooldowns[CdKey(skill.skillId)] = ApplyCooldownReduce(skill.cooldown);
 
         switch (skill.skillType)
         {

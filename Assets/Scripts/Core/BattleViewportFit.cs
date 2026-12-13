@@ -101,6 +101,9 @@ public static class BattleViewportFit
         DisableLegacySplitCameras();
 
         Canvas.ForceUpdateCanvases();
+        // 【2026-12-13 主人拍板】底部面板（BackpackPanel）以底边中心为轴、整体等比缩放到手机宽度。
+        // 必须排在 FitBattleMapWidth 之前：map 底边以面板顶边为界，先缩放才能量到真实顶边。
+        FitBattleBottomPanel(rootCanvas.transform);
         FitBattleMapWidth(rootCanvas.transform);
         FitBattleBackground(rootCanvas.transform);
         // 以「地图 map」为界：地图上方的直接子节点贴顶、下方的贴底（仅运行时改锚点，不动 .prefab）。
@@ -133,6 +136,30 @@ public static class BattleViewportFit
         float bandH = mapRt.rect.height;   // stretch 锚点下 rect 即条带真实高（自身缩放不影响）
         if (bandH <= 1f) return;
         parallax.ApplyVerticalCoverToBand(bandH);
+    }
+
+    /// <summary>
+    /// 底部面板（BackpackPanel）整体等比缩放到「屏幕宽度」（2026-12-13 主人拍板）：
+    /// 基准 = 面板预制体自身宽（730），倍率 = 父级 rect 宽 ÷ 730；竖屏 Canvas 逻辑宽恒 720 → 约 0.986。
+    /// 高度不单独适配，跟着等比缩（面板 pivot 在预制体里已是 (0.5,0)，缩放原点天然是底边中心）。
+    /// 幂等：每次 Apply 重算，倍率没变就不写 transform；父级 rect 还没量好时用「UI 逻辑宽」补算，不等下一帧。
+    /// </summary>
+    public static void FitBattleBottomPanel(Transform battleUIRoot)
+    {
+        if (battleUIRoot == null) return;
+        var rt = FindChild(battleUIRoot, "BackpackPanel") as RectTransform;
+        if (rt == null) return;                         // 节点名不对就不猜、不建
+        var parent = rt.parent as RectTransform;
+        float targetW = parent != null ? parent.rect.width : 0f;
+        // OnEnable 首帧可能还没布局完（rect 宽为 0）：按同一个「UI 逻辑宽」出口补算，
+        // 不用写死 720，也不用等分辨率变化再重来。
+        if (targetW <= 1f) targetW = UiLayoutStretch.ResolveUiLogicalWidth();
+        if (targetW <= 1f) return;
+        float baseW = rt.rect.width;                    // rect 是自身空间，不受 localScale 影响
+        if (baseW <= 1f) return;
+        float s = targetW / baseW;
+        if (Mathf.Abs(rt.localScale.x - s) > 0.0005f)
+            rt.localScale = new Vector3(s, s, 1f);
     }
 
     /// <summary>map 战斗条带：顶栏与背包之间自适应</summary>

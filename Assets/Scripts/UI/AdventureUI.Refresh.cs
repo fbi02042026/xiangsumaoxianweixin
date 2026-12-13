@@ -25,6 +25,7 @@ public partial class AdventureUI
         RefreshModeHighlight();
         RefreshDiffHighlight();
         RefreshChapterChrome();
+        RefreshNewStage();   // 【2026-12-02】新章节条：解锁灰态 + 选中高亮
         RefreshDetailPanel();
         RefreshContentLock();
         RefreshChestNodes();   // 章内 10 小关宝箱节点（2026-10-22 新增，见 AdventureUI.ChestNodes.cs）
@@ -607,13 +608,16 @@ public partial class AdventureUI
                 var bossDiamond = EnsureRiftBossDiamondBadge(riftChest);
                 if (bossDiamond != null)
                 {
-                    bool wantDiamond = (start + i) % GameConfig.ENDLESS_SAVE_INTERVAL == 0;
+                    bool wantDiamond = (start + i) % GameConfig.ENDLESS_DIFF_SECTION_INTERVAL == 0;
                     if (bossDiamond.gameObject.activeSelf != wantDiamond)
                         bossDiamond.gameObject.SetActive(wantDiamond);
                 }
             }
             else
                 Debug.LogError("[AdventureUI] 裂隙层数牌缺「宝箱」节点，Boss 钻石角标无从挂载（缺真值不兜底）");
+
+            // 【2026-12-04 主人拍板】精英/Boss 层挂该章怪物头像角标（普通层不挂）；挂「岛」左上角，与钻石角标错开。
+            ApplyRiftStageBadge(slots[i], start + i);
 
             // prefab 实测：编号牌 = 槽位/bg/Text (Legacy)（fontSize 30、烤死「1-1」；
             // 取法与主线槽位 ChestNodes.cs:202 同款路径）。只改文案，牌的图/位置不动
@@ -624,7 +628,7 @@ public partial class AdventureUI
             // 层数无上限（三位数层号比烤死的「1-1」宽，牌面 125px 装不下会折行）→ 溢出展开防折行。
             // 只改文字展示属性，不动排版（铁律 20 例外口径：文案/字体类）。
             plate.horizontalOverflow = HorizontalWrapMode.Overflow;
-            plate.color = (start + i) % GameConfig.ENDLESS_SAVE_INTERVAL == 0
+            plate.color = (start + i) % GameConfig.ENDLESS_DIFF_SECTION_INTERVAL == 0
                 ? RiftSaveStageColor
                 : _riftPlateBaseColor.Value;
         }

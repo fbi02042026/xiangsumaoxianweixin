@@ -223,7 +223,7 @@ public sealed class SkillCastService
     /// 分派只看 merc_skills 的 Category / TargetType / Formula（<see cref="MercSkillExecutor"/>）。
     /// 禁止再加 <c>if (skillId == "SKxxx")</c>。
     /// </remarks>
-    public bool TryCastMercActiveSkill(Mercenary merc, string skillId, bool manual)
+    public bool TryCastMercActiveSkill(Mercenary merc, string skillId, bool manual, bool bondCast = false)
     {
         if (merc == null || merc.isDead || string.IsNullOrEmpty(skillId)) return false;
         // 眩晕/被控期间禁止施放主动技（含引导「原地眩晕」的引导佣兵 H003 塔克：TutorialStunned）
@@ -231,13 +231,17 @@ public sealed class SkillCastService
         if (MercSkillTable.IsPassive(skillId)) return false;
         // 2026-09-26 主人拍板：传奇限定类技能（适用佣兵稀有度=传奇）只对传奇佣兵生效。
         // 配置驱动：读 merc_skills 表「适用佣兵稀有度」列 + 佣兵实际稀有度，无需在技能逻辑里硬编码。
-        if (!MercSkillTable.MercCanUseSkill(merc.mercId, skillId))
+        // 【2026-12-13 羁绊主动】bondCast=true 时跳过稀有度门槛：羁绊配方只认职位组合、白卡也能凑成，
+        // 主动技是「小队借这一招」而非佣兵个人的，施法载体是谁不构成门槛（SK003/SK008/SK013 要求稀有及以上）。
+        if (!bondCast && !MercSkillTable.MercCanUseSkill(merc.mercId, skillId))
         {
             Debug.LogWarning($"[SkillCast] 佣兵 {merc.mercId} 稀有度不满足技能 {skillId} 的适用门槛，跳过施放");
             return false;
         }
 
-        var skill = ResolveSkill(skillId, merc);   // 【2026-10-23 施工单 T5】把 merc 传进去，按强化档乘效果数值
+        // 【2026-12-13 羁绊主动】bondCast 时数值锁定技能表原值，不吃施法载体的个人成长档
+        // （羁绊强度由配方/技能表决定，与「恰好谁活着当代价载体」解耦）。
+        var skill = bondCast ? ResolveSkill(skillId, null) : ResolveSkill(skillId, merc);   // 【2026-10-23 施工单 T5】把 merc 传进去，按强化档乘效果数值
         if (skill == null) return false;
 
         UnitBase healTarget = null;
@@ -355,7 +359,8 @@ public sealed class SkillCastService
             // 扇形技能统一补 3 上限，由 SkillSystem 主路径的 aoeMaxTargets 消费（与天雷同口径）。
             if (MercSkillExecutor.IsFrontalAoe(skillId) && skill.aoeMaxTargets <= 0)
                 skill.aoeMaxTargets = 3;
-            if (!(SkillSystem.Instance != null && SkillSystem.Instance.UseSkill(skill, merc)))
+            // bondCast：CD 由 SquadBondActive 按羁绊独立计时，不写 SkillSystem 按 skillId 索引的裸 CD
+            if (!(SkillSystem.Instance != null && SkillSystem.Instance.UseSkill(skill, merc, !bondCast)))
                 ExecuteAllySkillFallback(merc, skill);
         }
 

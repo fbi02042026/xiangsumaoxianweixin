@@ -386,16 +386,11 @@ public class BattleResultScreenUI : MonoBehaviour
             _victoryNode = showNode;
             _victoryRt = showNode as RectTransform;
             SetupRewardPanel(showNode, stats, extraCells);
-            // 【2026-11-29 主人拍板「战斗结束后可提升战力的那几项一直显示 赢了也可以显示」】
-            // 胜利界面挂「提升战力」金框：与失败复活选择窗同一套 BuildPowerUpBanner、
-            // 同一文案真源 FeatureUnlock.PowerUpAdviceItems。框挂在 Root 底部（不进奖励 Panel 的
-            // CanvasGroup），界面淡入即出现、一直显示到点确定/下一关收窗；「去提升」在
-            // OnPowerUpClicked 按胜负分流（胜利 = 收下奖励回城 + 开角色页，不走死亡链）。
-            // 【2026-11-29 主人追加「有新功能开启的就把提升战力的框隐藏」】本关有新解锁时
-            // （_unlockText 非空，与 BuildUnlockBanner 建框判据同源）不建本框，让位给新功能框。
-            // 失败复活窗本就不建新功能框，那一路照常显示战力框，不受此处影响。
-            if (string.IsNullOrEmpty(_unlockText))
-                BuildPowerUpBanner(showNode);
+            // 【2026-12-12 主人拍板「提升战力的框胜利的时候不要出现」】胜利界面不再挂「提升战力」框。
+            // 原 2026-11-29「赢了也可以显示」口径作废：BuildPowerUpBanner 在胜利态一律不建，
+            // 只在失败复活选择窗（PlayChoice，见本文件末尾调用点）显示，给胜利结算让出干净画面。
+            // 本框的按钮胜利分流（OnPowerUpClicked 里 !_victoryFlow 分支）随之下线，但保留不动，
+            // 避免改动死亡链；复活窗走 _choiceMode 分支，行为不受影响。
             // 【2026-10-29 v4】订阅分享发奖事件：本次点分享领完回来 → 切「分享过后」排版（OnDestroy 退订）
             ShareService.ShareRewardGranted += OnShareRewardGranted;
             StartCoroutine(CoPlayVictory());
@@ -586,7 +581,7 @@ public class BattleResultScreenUI : MonoBehaviour
 
     /// <summary>
     /// 【2026-11-28 主人拍板「失败了的话把新开功能那个框换成可提升战力的方式」】
-    /// 失败界面下方挂同款金框：标题「提升战力」+ 按存档已开放系统挑出的 2~3 条提升途径
+    /// 失败界面下方挂金框（2026-12-12 起底图改通用窗体2，与新功能框分开）：标题「提升战力」+ 按存档已开放系统挑出的 2~3 条提升途径
     /// （文案真源 = <see cref="FeatureUnlock.PowerUpAdviceItems"/>，本类只负责画），底部一颗「去提升」钮。
     /// 【2026-11-28 主人「分成4列 有几种就分几列」】清单由「逐条换行」改成「一行 N 列」：
     /// N = 当前已开放的途径数（1~4），列宽 = 安全区宽 / N，列间一条暗金细线；框高因此不再随条数变化。
@@ -605,10 +600,12 @@ public class BattleResultScreenUI : MonoBehaviour
         if (items == null || items.Count == 0) return;
         int cols = Mathf.Clamp(items.Count, 1, PowerMaxCols);
 
-        // 九宫格边宽（x=左 y=下 z=右 w=上，单位=UI 像素）：缺图时用素材实测值兜底。
-        // 🔴 这个框的金边特别宽（左 66 / 右 83），内边距必须按 border 实算，写死小数值就会压边（主人截图那版）。
-        var frame = Resources.Load<Sprite>(UnlockFrameRes);
-        float bL = 66f, bB = 32f, bR = 83f, bT = 29f;
+        // 【2026-12-12 主人「这个框不好看 换个别的」】底框换成通用窗体2：深藏青底 + 四角金铜包角，
+        // 比原角色_图层-7（暗橄榄底+细金角）干净、金黄字压在深底上对比更强；九宫格边已配好，拉伸不变形。
+        // 九宫格边宽（x=左 y=下 z=右 w=上，单位=UI 像素）：通用窗体2 = 40/57/46/62，缺图时按此兜底。
+        // 内边距必须按 border 实算，写死小数值就会压边（旧版踩过）。
+        var frame = Resources.Load<Sprite>(PowerUpFrameRes);
+        float bL = 40f, bB = 57f, bR = 46f, bT = 62f;
         if (frame != null) { bL = frame.border.x; bB = frame.border.y; bR = frame.border.z; bT = frame.border.w; }
         float padL = bL + PowerInnerPadX, padR = bR + PowerInnerPadX;
         float padT = bT + PowerInnerPadY, padB = bB + PowerInnerPadY;
@@ -654,7 +651,7 @@ public class BattleResultScreenUI : MonoBehaviour
         }
         else
         {
-            Debug.LogError("[BattleResultScreen] 战力框底图缺失：Resources/" + UnlockFrameRes + ".png，退回纯色底");
+            Debug.LogError("[BattleResultScreen] 战力框底图缺失：Resources/" + PowerUpFrameRes + ".png，退回纯色底");
             bg.color = UnlockBannerBg;
         }
         bg.raycastTarget = false;
@@ -823,19 +820,26 @@ public class BattleResultScreenUI : MonoBehaviour
     static readonly Color UnlockTextColor  = new Color(1f, 0.9f, 0.5f, 1f);           // 金黄字（同「限定」角标口径）
 
     // ── 失败界面「提升战力」框（2026-11-28 主人拍板：失败时把「新功能」框换成可提升战力的方式）─────
-    // 与胜利那条金框同一套底图/金黄字，只换文案 + 底部多一颗「去提升」钮（点了放弃复活回城并开角色页）。
+    // 【2026-12-12 主人「换个别的框」】本框底图独立成 PowerUpFrameRes（通用窗体2），
+    // 与「新功能开启」框的 UnlockFrameRes 分开，换本框观感不牵连那条；文案/按钮/位置逻辑全部不动。
+    // 原与新功能框同一套底图/金黄字，只换文案 + 底部多一颗「去提升」钮（点了放弃复活回城并开角色页）。
     // 【2026-11-28 主人截图「这个排版就不能优化下吗」】内边距不再写死：底框素材九宫格边宽是 左66/下32/右83/上29，
     // 一律按 border 实算再加余量，标题与正文拆成两个 Text 做层级，按钮放大并抬离底边。
     // 【2026-11-28 18:42 主人「这个框小点」】整框等比收一圈：600×283 → 560×235，
     // 字号 36/24/26 → 30/20/22，纵向间距 26/32 → 18/22，内边距 10/12 → 8/8。
     // 收完 4 列仍放得下（内宽 395 ÷ 4 ≈ 99，4 字 ×20 号 = 80，留 19 的呼吸位）。
+    // 【2026-12-12 换框为通用窗体2】该素材九宫格边 = 左40/下57/右46/上62（原角色_图层-7 是 66/32/83/29），
+    // 上边更厚（62），标题要往下让一点；下边更厚（57），按钮底衬随之抬高，故纵向余量统一给到 10。
+    /// <summary>本框专用底图：通用窗体2（深藏青 + 四角金铜包角，九宫格边已配好）。与 UnlockFrameRes 分开。</summary>
+    const string PowerUpFrameRes  = "UI/Art/Common/通用窗体2";
     const float PowerBannerWidth  = 560f;   // 原 600（与失败大图同宽）；收 40 让整框不那么压屏
-    const float PowerInnerPadX    = 8f;     // 金边内侧再留的横向余量（实际 padX = border.x + 本值）
-    const float PowerInnerPadY    = 8f;     // 同上，纵向
+    const float PowerInnerPadX    = 10f;    // 金边内侧再留的横向余量（实际 padX = border.x + 本值）
+    const float PowerInnerPadY    = 10f;    // 同上，纵向；通用窗体2 上下边更厚，留 10 字不贴金边
     const float PowerTitleH       = 38f;    // 标题行高（30 号字）
     /// <summary>标题与清单的间距。
-    /// 【2026-11-28 主人「提升战力和按钮可以都空一行」】原 2 → 26；18:42「框小点」收到 18，仍是一整行空隙。</summary>
-    const float PowerTitleGap     = 18f;
+    /// 【2026-11-28】原 2 → 26；18:42「框小点」收到 18。
+    /// 【2026-12-12「排版优化」】原 18 → 12，收掉标题与清单间的一段空档。</summary>
+    const float PowerTitleGap     = 12f;
     const float PowerBodyLineH    = 30f;    // 清单行高（N 列横排，只有一行）
     const int   PowerTitleFontSize = 30;
     /// <summary>清单每列的字号：4 列时列宽约 99，4 字 × 20 号 = 80 刚好留出呼吸位。</summary>
@@ -851,8 +855,9 @@ public class BattleResultScreenUI : MonoBehaviour
     const float PowerBtnW         = 150f;   // 【2026-11-28 18:42 框小点】170×56 → 150×50
     const float PowerBtnH         = 50f;    // 宽高比 3.0 ≈ 素材 100×33 的 3.03，拉伸不变形
     /// <summary>清单与按钮的纵向间距。
-    /// 【2026-11-28 主人「提升战力和按钮可以都空一行」】原 12 → 32；18:42「框小点」收到 22。</summary>
-    const float PowerBtnGap       = 22f;
+    /// 【2026-11-28】原 12 → 32；18:42「框小点」收到 22。
+    /// 【2026-12-12「排版优化」】原 22 → 14，清单与按钮收紧，配合新框更紧凑。</summary>
+    const float PowerBtnGap       = 14f;
     const int   PowerBtnFontSize  = 22;
     /// <summary>按钮底图：与失败界面的 确定/取消 同一张（绿底圆角，文字浅黄）。</summary>
     const string PowerBannerBtnRes = "UI/Art/Common/确定按钮";

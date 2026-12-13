@@ -9,9 +9,12 @@ using UnityEngine;
 /// </summary>
 public static class SlgDefs
 {
-    /// <summary>解锁门槛 = 第 1 章第 10 关（0-based stageIndex0=9，key "1_9"）。主人 2026-11-22 拍板。</summary>
-    public const int UnlockChapter = 1;
-    public const int UnlockStageIndex0 = 9;
+    /// <summary>解锁门槛 = 第 2 章第 1 关（0-based stageIndex0=1，key "2_1"）= 全局第 12 关。2026-12-13 主人拍板往后延。</summary>
+    public const int UnlockChapter = 2;
+    public const int UnlockStageIndex0 = 1;
+
+    /// <summary>「整篇通关」判定用的章末下标（每章最后一关，0-based = 9）。OpenContinentCount 遍历每章是否全通用。</summary>
+    public const int FullyClearedStageIndex0 = 9;
 
     /// <summary>出发固定 3 名闲置佣兵（设计案铁律，V1 保留）。</summary>
     public const int SquadSize = 3;

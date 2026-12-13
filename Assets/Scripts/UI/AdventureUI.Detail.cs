@@ -30,21 +30,11 @@ public partial class AdventureUI
             else if (endless) stageNameLabel.text = "无限裂隙";
             else if (main)
             {
-                // 【2026-10-24 主人拍板「冒险界面信息应该写1-1 不应该是第一章」】
-                // 主线详情标题 = 当前关号（章-关，与岛上关卡编号同口径）
-                // 【2026-10-29 主人拍板「给每个关卡加个名字」】编号后追加关名（StageNameDefs 唯一出口，
-                // 关卡槽位牌仍只显示编号——牌面 125px 放不下）
-                // 【2026-10-29 修「1-1 未通 1-2 已标领取后」】当前关 = 第一个未通关（精确查单关），
-                // 整章通关时钳到最后一关显示；不再用「最大通关号 + 1」推断（跳关记录会标错关）。
-                int chapterTotal = ChapterSubTotal(_selectedChapter, SaveSystem.Instance?.Data);
-                int cur = Mathf.Clamp(FirstUnclearedStage(_selectedChapter, chapterTotal, SaveSystem.Instance?.Data, _selectedDiff), 1, chapterTotal);
-                string stageName = StageNameDefs.Get(_selectedChapter, cur);
-                // 【2026-11-29 主人「关号按 11 12 13 排」+ 同日「改成第1关 第2关，不要只有个数」】
-                // 全局连续关号（第2章首关=11），标题写成「第 11 关」而非裸数字。
-                int globalNo = ActProgressionDefs.GlobalStageNumber(_selectedChapter, cur - 1);
-                stageNameLabel.text = string.IsNullOrEmpty(stageName)
-                    ? $"第 {globalNo} 关"
-                    : $"第 {globalNo} 关  {stageName}";
+                // 【2026-12-03 主人「不是全换成新章节玩法了吗，第4关是哪来的」】
+                // 主线已整章改为格子地图玩法：信息面板标题不再写「第N关 / 第N关 关名」。
+                // 【12-05 主人「这个应该带上第1章」】标题带章号：GetChapterTitleText
+                // （「第一章  暮影森林」），与 Newstage 章节条同源；牌宽 209.5 放得下，字号不动。
+                stageNameLabel.text = GameConfig.GetChapterTitleText(_selectedChapter);
             }
             else stageNameLabel.text = ModeLabel(_selectedMode);
         }
@@ -75,18 +65,14 @@ public partial class AdventureUI
                 int left = EndlessRiftRules.TriesLeft(data);
                 int checkpoint = EndlessRiftRules.CheckpointOf(data?.endlessRiftClearedStage ?? 0);
                 stageDescLabel.text =
-                    $"今日剩余 {left}/{GameConfig.ENDLESS_DAILY_TRIES} 次，每 {GameConfig.ENDLESS_SAVE_INTERVAL} 层存档。\n" +
-                    $"保存点第 {checkpoint} 层，下次从第 {checkpoint + 1} 层开始。";
+                    $"今日剩余 {left}/{GameConfig.ENDLESS_DAILY_TRIES} 次，每层存档。\n" +
+                    $"已通关第 {checkpoint} 层，下次从第 {checkpoint + 1} 层开始。";
             }
             else if (main)
             {
-                // 【2026-11-29 主人拍板「加范围提示」+「第1关 第2关，不要只有个数」】
-                // 关卡列全局连续关号（1~80 全铺，见 ChestNodes.ChestSpanChapters），牌面上章边界看不见；
-                // 详情描述点明本章关号区间（第 2 章 = 第 11 关-第 20 关），玩家才知道哪 10 关属于选中章。
-                int chapterTotal = ChapterSubTotal(_selectedChapter, SaveSystem.Instance?.Data);
-                int firstNo = ActProgressionDefs.GlobalStageNumber(_selectedChapter, 0);
-                int lastNo = ActProgressionDefs.GlobalStageNumber(_selectedChapter, chapterTotal - 1);
-                stageDescLabel.text = $"{GetChapterIntro(_selectedChapter)}\n本章第 {firstNo} 关-第 {lastNo} 关";
+                // 【2026-12-03 主人「全部换成新的章节玩法」】删掉「本章第 N 关-第 M 关」小关区间提示，
+                // 格子地图一章一张图，信息只留章节介绍（GetChapterIntro 唯一出口）。
+                stageDescLabel.text = GetChapterIntro(_selectedChapter);
             }
             else
                 stageDescLabel.text = $"{ModeLabel(_selectedMode)}即将开放。";
@@ -126,6 +112,7 @@ public partial class AdventureUI
 
         EnsureStaminaCostIcon();
         RefreshEnemyIcons();
+        RefreshTeamIcons();
         RefreshDropIcons();
         // 【2026-11-02 主人拍板】重置进度钮（只在无限裂隙详情显示，每周 1 次）
         RefreshEndlessResetButton(endless);
@@ -173,6 +160,71 @@ public partial class AdventureUI
         _staminaCostIcon.color = Color.white;
     }
 
+    /// <summary>
+    /// 【2026-12-04 主人新结构】DetailPanel/玩家信息 = 当前玩家队伍：主角 + 本局雇佣佣兵。
+    /// 槽位 = 佣兵Icons 下 Icon0..IconN（图在子节点 Icon 上，与敌人槽同构）；
+    /// 成员不足的槽隐藏。雇佣名单走 MercHireSession 口径（酒馆雇佣、下本离队）。
+    /// </summary>
+    void RefreshTeamIcons()
+    {
+        if (teamIconContainer == null) return;
+        var slots = new List<Transform>();
+        for (int i = 0; i < teamIconContainer.childCount; i++)
+        {
+            var c = teamIconContainer.GetChild(i);
+            if (c.name.IndexOf("Icon", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+            slots.Add(c);
+        }
+        if (slots.Count == 0) return;
+
+        var members = new List<Sprite>();
+        var shownIds = new HashSet<string>();
+        if (MercenaryManager.Instance != null)
+        {
+            var hero = MercenaryManager.Instance.GetPlayerIcon();
+            if (hero != null) members.Add(hero);
+        }
+        var data = SaveSystem.Instance?.Data;
+        // 再补本局雇佣（队列外的临时队员）
+        var hired = MercHireSession.GetHired();
+        for (int i = 0; i < hired.Count && members.Count < slots.Count; i++)
+        {
+            var m = hired[i];
+            if (m == null) continue;
+            string id = !string.IsNullOrEmpty(m.hireId) ? m.hireId : m.mercId;
+            if (string.IsNullOrEmpty(id) || shownIds.Contains(id)) continue;
+            shownIds.Add(id);
+            var sp = MercenaryManager.Instance != null ? MercenaryManager.Instance.GetHeadPortrait(id) : null;
+            if (sp != null) members.Add(sp);
+        }
+        // 兜底：雇佣名单空时，按已解锁名单补（旧档首次进页）
+        if (data != null && data.unlockedMercIds != null && hired.Count == 0)
+        {
+            foreach (var id in data.unlockedMercIds)
+            {
+                if (members.Count >= slots.Count) break;
+                if (string.IsNullOrEmpty(id) || shownIds.Contains(id)) continue;
+                shownIds.Add(id);
+                var sp = MercenaryManager.Instance != null ? MercenaryManager.Instance.GetHeadPortrait(id) : null;
+                if (sp != null) members.Add(sp);
+            }
+        }
+
+        for (int i = 0; i < slots.Count; i++)
+        {
+            bool on = i < members.Count;
+            if (!on) { slots[i].gameObject.SetActive(false); continue; }
+            if (!slots[i].gameObject.activeSelf) slots[i].gameObject.SetActive(true);
+            var portrait = FindPortraitImage(slots[i]);
+            if (portrait != null)
+            {
+                portrait.sprite = members[i];
+                portrait.color = Color.white;
+                portrait.preserveAspect = true;
+            }
+        }
+    }
+
     void RefreshEnemyIcons()
     {
         _previewMonsters.Clear();
@@ -204,9 +256,23 @@ public partial class AdventureUI
         }
         if (all == null) all = new List<MonsterConfig>();
 
-        int showCount = Mathf.Min(slots.Count, all.Count);
-        for (int i = 0; i < showCount; i++)
+        // 【12-04 主人「敌人信息怎么没显示 boss」】预览怪按 isBoss 排序、Boss 在最后，
+        // 旧口径直接取前 slots.Count 只 → 4 个槽全被小怪占满，Boss 永远进不了预览。
+        // 改为固定留最后一槽给 Boss：先塞小怪到 slots.Count-1，再补 Boss（有才补）。
+        int normalSlots = Mathf.Max(0, slots.Count - 1);
+        int normalCount = 0;
+        for (int i = 0; i < all.Count && normalCount < normalSlots; i++)
+        {
+            if (all[i].isBoss) continue;
             _previewMonsters.Add(all[i]);
+            normalCount++;
+        }
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (!all[i].isBoss) continue;
+            _previewMonsters.Add(all[i]);
+            break;
+        }
 
         Transform bossSlot = null;
         for (int i = 0; i < slots.Count; i++)

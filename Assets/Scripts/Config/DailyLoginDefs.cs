@@ -64,6 +64,7 @@ public static class DailyLoginDefs
         Badge = 5,             // 【2026-10-23 主人拍板 D3】升星职业徽记（hireId 反查职业+档位 + amount）
         Item = 6,              // 【2026-11-18 主人拍板 D6 旧】通用道具（param=item_defs defId，走 ItemGrantSystem）
         Equip = 7,             // 【2026-11-29 主人拍板 D8】登录发装备（param=login_equip 表 id；造完整实例入池）
+        Skill = 8,             // 【2026-12-13 主人拍板】登录**解锁技能**（param=star_skill id；走 PlayerSkillDefs.Unlock）
     }
 
     public struct Reward
@@ -104,6 +105,10 @@ public static class DailyLoginDefs
     static Reward EquipGrant(string name, string configId) =>
         new Reward { name = name, grant = Grant.Equip, hireId = configId };
 
+    /// <summary>【2026-12-13 主人拍板】登录解锁技能：hireId 承载技能 id（与 Item/Equip 同款「参数塞 hireId」口径）。</summary>
+    static Reward SkillGrant(string name, string skillId) =>
+        new Reward { name = name, grant = Grant.Skill, hireId = skillId };
+
     /// <summary>把两份奖励合成一格（峰值日专用）。</summary>
     static Reward Pack(Reward a, Reward b) => new Reward
     {
@@ -137,7 +142,10 @@ public static class DailyLoginDefs
         Res("金币500",         ResourceWallet.ResourceType.Gold,          500), // D5（2026-10-23 主人拍板：800→500）
         Res("高级招募卷轴×1",  ResourceWallet.ResourceType.ScrollLegendary, 1), // D6（2026-11-29 主人拍板：原 D8 的高级卷轴挪到 D6；遗忘药水下线）
         Res("钻石200",         ResourceWallet.ResourceType.Diamond,      200), // D7（2026-10-23 主人拍板：改钻石×200，原金币×200）
-        EquipGrant("传奇·骑士长剑", "d8_legend_sword"), // D8（2026-11-29 主人拍板：传奇主手剑，属性写死在 login_equip.csv）
+        // D8（2026-11-29 主人拍板：传奇主手剑，属性写死在 login_equip.csv）
+        // 【2026-12-13 主人改口「D8 只要技能，给个橙色的，范围伤害最厉害的」】传奇剑下线，只发技能 =
+        // 星落 starfall（橙，AOE 半径 9 / 封顶 5 目标 —— 三橙技里范围与命中数最广，装备不发）。
+        SkillGrant("解锁技能·星落", "starfall"),
     };
 
     /// <summary>
@@ -327,7 +335,7 @@ public static class DailyLoginDefs
         };
         if (r.grant == Grant.Resource) { r.type = ParseResourceType(row.param); r.hireId = ""; }
         else if (r.grant == Grant.Merc || r.grant == Grant.MercFragment || r.grant == Grant.Badge
-                 || r.grant == Grant.Item || r.grant == Grant.Equip) { r.hireId = row.param; }
+                 || r.grant == Grant.Item || r.grant == Grant.Equip || r.grant == Grant.Skill) { r.hireId = row.param; }
         else { r.hireId = ""; }
 
         // 第二份奖励（组合峰值，如「钻石 + 传说碎片」）
@@ -336,7 +344,7 @@ public static class DailyLoginDefs
         r.name2 = row.name2;
         if (r.grant2 == Grant.Resource) { r.type2 = ParseResourceType(row.param2); r.hireId2 = ""; }
         else if (r.grant2 == Grant.Merc || r.grant2 == Grant.MercFragment || r.grant2 == Grant.Badge
-                 || r.grant2 == Grant.Item || r.grant2 == Grant.Equip) { r.hireId2 = row.param2; }
+                 || r.grant2 == Grant.Item || r.grant2 == Grant.Equip || r.grant2 == Grant.Skill) { r.hireId2 = row.param2; }
         else { r.hireId2 = ""; }
 
         return r;
@@ -354,6 +362,7 @@ public static class DailyLoginDefs
             case "badge": return Grant.Badge;   // 2026-10-23 D3 升星徽记
             case "item": return Grant.Item;     // 通用道具（item_defs defId）
             case "equip": return Grant.Equip;   // 2026-11-29 D8 登录发装备（login_equip 表 id）
+            case "skill": return Grant.Skill;   // 2026-12-13 登录解锁技能（技能 id）
             case "none":
             case "":
             default: return Grant.None;

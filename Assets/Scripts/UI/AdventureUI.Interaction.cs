@@ -217,7 +217,7 @@ public partial class AdventureUI
     /// 【2026-10-31 重做】B2 落地后「通第 1 章」= 50 小关 ≈ 1.2 天，两个标签必须分开判，
     /// 否则会出现「标签能点、点进去被 toast 拦」的假开门：
     /// · 裂隙(2) → 第 1 座大关通关（与进本门槛 FeatureUnlock.RiftOpen 同源）；
-    /// · 活动副本(4) → 任一副本已解锁（徽记随升阶第 8 关先开，金币/卷轴/礼物第 12 关）。
+    /// · 活动副本(4) → 任一副本已解锁（12-05 起四类副本统一第一章通关解锁）。
     /// </summary>
     bool IsModeTabLocked(int idx)
     {
@@ -396,6 +396,22 @@ public partial class AdventureUI
             var sel = row.Find("选中");
             if (sel != null)
                 sel.gameObject.SetActive(playable && _selectedActivityKind == kinds[i]);
+            // ⑤【2026-12-04 主人】剩余次数挪进横条（DetailPanel 的 Chances 节点已删）：
+            // 开放的横条 Info 末尾拼「今日剩余 X/Y」；未开放的保持 prefab 原文案。
+            // 原文案首次读到就缓存（_activityRowBaseInfo），刷新叠加不会越拼越长。
+            var infoTxt = row.Find("Info")?.GetComponent<Text>();
+            if (infoTxt != null)
+            {
+                if (!_activityRowBaseInfo.TryGetValue(infoTxt, out var baseInfo))
+                {
+                    baseInfo = infoTxt.text;
+                    _activityRowBaseInfo[infoTxt] = baseInfo;
+                }
+                int left = ActivityDungeonRules.TriesLeft(SaveSystem.Instance?.Data, kinds[i]);
+                infoTxt.text = playable
+                    ? $"{baseInfo} · 今日剩余 {left}/{ActivityDungeonRules.DAILY_TRIES}"
+                    : baseInfo;
+            }
         }
         // ③ 排序落位：开放的在上、未开放的在下（只动 y；x/缩放归 FitActivityRowsScale 管）
         ApplyActivityRowOrder(list);
@@ -733,6 +749,38 @@ public partial class AdventureUI
         _selectedDiff = Mathf.Clamp(diff, 0, 2);
         _selectedMode = 0;
         RefreshAll();
+    }
+
+    /// <summary>
+    /// 【2026-12-12 引导改版 T2】新档首登直接进引导战：绕过「开始冒险」的 IntroDone 闸门、
+    /// 体力 / 活动 / 裂隙检查（引导局免费进本），进本序列与 TryEnterBattle 的 tutorialRun 分支完全相同。
+    /// </summary>
+    public void StartFirstTutorialBattle()
+    {
+        HidePage();   // 城镇里 实例方法先收冒险页；Boot 直进走静态入口（无实例、无页可收）
+        StartFirstTutorialBattleDirect();
+    }
+
+    /// <summary>
+    /// 【2026-12-13 主人拍板·方案A】新档从 Boot 直接进引导战：**不依赖 AdventureUI 实例**
+    /// （跳过 Town 时没有实例），进本序列与 StartFirstTutorialBattle 的 tutorialRun 分支完全一致。
+    /// 老档/城镇入口仍走实例方法（先 HidePage 再转这里）。
+    /// </summary>
+    public static void StartFirstTutorialBattleDirect()
+    {
+        StoryProgress.QueueTutorialBattle();
+        StoryProgress.ResetTutorialRunInventoryIfNeeded();
+        AdventureUI.PendingBattleChapter = 1;
+        AdventureUI.PendingBattleDifficulty = 0;
+        ChapterManager.Instance?.SetChapter(1);
+        TutorialHintUI.Instance?.Hide();   // Boot 里没有提示实例则跳过；城镇路径照常收起残留提示
+        var gsm = GameSceneManager.Instance;
+        if (gsm == null)
+        {
+            Debug.LogError("[AdventureUI] StartFirstTutorialBattleDirect：GameSceneManager 为空，进不了战斗场景");
+            return;
+        }
+        gsm.LoadBattleScene();
     }
 
     /// <summary>

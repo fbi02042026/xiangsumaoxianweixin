@@ -107,7 +107,7 @@ public partial class CharacterUI
         return hit;
     }
 
-    /// <summary>给魔攻 / 魔防那两行换上对应图标（图在 Resources/UI/AttrIcons 下）。同样不兜底。</summary>
+    /// <summary>给魔攻 / 魔防那两行换上对应图标（图在 Resources/UI/Art/Icons/属性图标 下）。同样不兜底。</summary>
     void EnsureMagicAttrIcons()
     {
         SetRowIcon(attrMagicAtkText, "角色_0001s_0000_魔攻", "魔攻");
@@ -121,8 +121,8 @@ public partial class CharacterUI
         var spr = TalentIcons.GetAttrSprite(iconFile);
         if (spr == null)
         {
-            Debug.LogError($"[CharacterUI] 属性图标缺失：Resources/UI/AttrIcons/{iconFile}.png，" +
-                           $"【{cnName}】那一行会显示成别的图标 —— 请把图放进 Resources/UI/AttrIcons。");
+            Debug.LogError($"[CharacterUI] 属性图标缺失：Resources/UI/Art/Icons/属性图标/{iconFile}.png，" +
+                           $"【{cnName}】那一行会显示成别的图标 —— 请把图放进 Resources/UI/Art/Icons/属性图标。");
             return;
         }
         if (row == null) return;

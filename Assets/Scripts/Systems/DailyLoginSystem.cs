@@ -48,6 +48,24 @@ public static class DailyLoginSystem
     /// <summary>累计登录自然日数（1 起）。</summary>
     public static int LoginDays => Mathf.Max(0, Flag(KEY_DAYS));
 
+    /// <summary>
+    /// 每日登录功能是否已开启。
+    /// 【2026-12-13 主人拍板】第 4 关开启（= 通关第 3 关）：第 5 关起是数值墙，D1 塔克是新手唯一硬前排，
+    /// 没领大概率打不过，所以登录入口必须卡在第 4 关前放出来。
+    /// 判定唯一出口 = <see cref="FeatureUnlock.DailyLoginOpen"/>；老档已领过（或有累计天数）永不回收——
+    /// 防止升级后老玩家入口突然消失。
+    /// </summary>
+    public static bool IsUnlocked
+    {
+        get
+        {
+            var d = Data;
+            if (d == null) return false;
+            if (IsStarterClaimed(1) || LoginDays > 1) return true;   // 已开启过 / 老档：只增不减
+            return FeatureUnlock.DailyLoginOpen(d);
+        }
+    }
+
     /// <summary>每日循环已领到第几个（0 起，0 = 下一个领第 1 个）。</summary>
     public static int CycleIndex => Mathf.Clamp(Flag(KEY_CYCLE), 0, DailyLoginDefs.CycleLength - 1);
 
@@ -94,8 +112,7 @@ public static class DailyLoginSystem
     }
 
     /// <summary>当前轮回里还有没有「今天领得到」的未领格子（day ≤ 累计天数；HasClaimable / ClaimedToday 共用）。</summary>
-    static bool HasUnclaimedStarterCell()
-    {
+    static bool HasUnclaimedStarterCell()    {
         // 2026-09-23 轮回：按当前轮次里的累计天数判定（第 9 天起是 9~16，第 17 天起是 17~24…）
         int len = DailyLoginDefs.Starter.Length;
         int round = len > 0 ? (Mathf.Max(1, LoginDays) - 1) / len : 0;
@@ -200,6 +217,8 @@ public static class DailyLoginSystem
     public static bool HasClaimable()
     {
         if (Data == null) return false;
+        // 【2026-12-13 主人拍板】功能未开启（未到第 4 关）不算可领——入口红点不许亮。
+        if (!IsUnlocked) return false;
         if (HasUnclaimedStarterCell()) return true;
         // 【2026-10-20 修·主人报「领完红点不灭」】
         // 2026-09-23 主人拍板：每日循环条 / 连击加成条已从弹窗 UI 移除（连击改双倍日），
@@ -304,6 +323,13 @@ public static class DailyLoginSystem
     public static string LastGrantedMercHireId => GrantedMercHireId;
 
     /// <summary>
+    /// 该佣兵是否正等玩家**手动上阵**（2026-12-13 主人拍板：D1 塔克领取后不自动进队列）。
+    /// 领取回调据此决定要不要在弹窗都关掉后自动进佣兵队列引导「上阵」。
+    /// </summary>
+    public static bool IsPendingEnlist(string hireId)
+        => !string.IsNullOrEmpty(hireId) && Data != null && Data.pendingEnlistHireId == hireId;
+
+    /// <summary>
     /// 最近一次 TryClaimStarter 的**基础奖励**（Doubled 前）。UI 弹「获得奖励」弹窗用这个，
     /// 不许再调 EffectiveStarterReward——领取动作本身可能解锁佣兵（D1 塔克），重取会二次折算失真。
     /// grant == None 表示本次进程还没领取过。
@@ -344,9 +370,21 @@ public static class DailyLoginSystem
                 if (d == null || string.IsNullOrEmpty(hireId)) break;
                 if (d.IsMercUnlocked(hireId)) break; // 已解锁就不重复写，避免刷日志
                 d.UnlockMerc(hireId);
-                // 照 MailSystem 先例：解锁佣兵后自动补全抽奖池（主人拍板「池子最少要补全」）
-                d.EnsurePoolFilled();
-                Debug.Log($"[DailyLogin] 解锁佣兵 {hireId}");
+                // 【2026-12-13 主人拍板】D1 塔克首次领取**不自动上阵**：
+                // 只落「待上阵」标记（SaveData.pendingEnlistHireId），由玩家在佣兵队列里亲手点「上阵」；
+                // EnsurePoolFilled 会跳过待上阵 id，所以不会从别的入口被偷偷补进队列。
+                // 其余佣兵（邮件 / 抽卡 / 剧情）照旧自动补池，口径不变。
+                if (hireId == DailyLoginDefs.STARTER_MERC_ID)
+                {
+                    d.pendingEnlistHireId = hireId;
+                    Debug.Log($"[DailyLogin] 解锁佣兵 {hireId}（待玩家手动上阵，不自动进队列）");
+                }
+                else
+                {
+                    // 照 MailSystem 先例：解锁佣兵后自动补全抽奖池（主人拍板「池子最少要补全」）
+                    d.EnsurePoolFilled();
+                    Debug.Log($"[DailyLogin] 解锁佣兵 {hireId}");
+                }
                 return hireId;
             }
 
@@ -405,6 +443,23 @@ public static class DailyLoginSystem
                 var equipInst = LoginEquipTable.BuildInstance(equipRow, lv);
                 if (!ItemGrantSystem.GrantEquipInstance(equipInst))
                     Debug.LogError("[DailyLogin] 装备入池失败（login_equip id=" + hireId + "）");
+                break;
+
+            case DailyLoginDefs.Grant.Skill:
+                // 【2026-12-13 主人拍板】登录解锁技能：hireId 承载技能 id。
+                // 唯一落账出口 = PlayerSkillDefs.Unlock（写 SaveData.unlockedSkills）；已解锁不重复写。
+                if (string.IsNullOrEmpty(hireId) || PlayerSkillDefs.GetById(hireId) == null)
+                {
+                    Debug.LogError("[DailyLogin] 技能类奖励缺技能 id 或技能不存在（id=" + hireId + "），本格未发放");
+                    break;
+                }
+                if (PlayerSkillDefs.IsUnlocked(PlayerSkillDefs.GetById(hireId), Data))
+                {
+                    Debug.Log($"[DailyLogin] 技能 {hireId} 已解锁，本格不重复发放");
+                    break;
+                }
+                if (PlayerSkillDefs.Unlock(hireId, Data))
+                    Debug.Log($"[DailyLogin] 解锁技能 {hireId}");
                 break;
         }
         return null;

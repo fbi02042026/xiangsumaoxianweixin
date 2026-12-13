@@ -651,8 +651,8 @@ public partial class BattleUI : MonoBehaviour
     }
 
     // 【2026-10-06 已删除】private static bool TutorialMercDrawn（本局抽数判据）。
-    //   主人拍板：同一个语义只留一个出口 → 搬到 SlotMachineSystem.TutorialMercDrawn，
-    //   BattleUI 与 TutorialDirector.ShowMercHud 都来读它，这里不再写第二份。
+    //   同一个语义只留一个出口 → TutorialDirector.ShowMercHud；
+    //   2026-12-12 起其真源＝RunLoadout 是否已有塔克(H003)，不再是抽数。
 
     void ApplySoloBattleHud()
     {
@@ -673,9 +673,9 @@ public partial class BattleUI : MonoBehaviour
             // 也就是把「三选一解锁」的空锁换成引导佣兵（塔克）本人的灰像，玩家一眼看到要招的是谁。
             //
             // ⚠ 但**不是一开局就摆出来**（主人 2026-10-05 报「佣兵还没抽怎么就已经在头像栏里了」）：
-            // 得等玩家真抽到佣兵才亮。真源只有 SlotMachineSystem.TutorialMercDrawn 一处
-            //（本局抽数有没有越过「佣兵」那一格）—— 抽之前 = 空锁；抽完（招募入队）= 走正常头像。
-            // 抽数是局内数据所以每局都会归零；碎片那种跨局存档会残留，绝不能拿来当判据。
+            // 得等塔克剧情后真入队才亮。真源只有 TutorialDirector.ShowMercHud 一处
+            //（读 RunLoadout 是否已有 H003）—— 入队前 = 空锁；入队后 = 走正常头像。
+            // 局内账本每局归零；跨局存档会残留，绝不能拿来当判据。
             // 【2026-10-08 主人拍板删除】ApplyTutorialMercPreview（灰掉 + 塔克头像 + 血条）那一支。
             //   ① 口径是「入队之后才显示头像」，入队前露灰头像正好相反；
             //   ② 它要求 TutorialMercDrawn，而外层 lockExtraSlots 要求 !showTutorialMerc，

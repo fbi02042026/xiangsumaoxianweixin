@@ -298,24 +298,35 @@ public partial class AdventureUI
         var detail = transform.Find("DetailPanel");
         if (detail == null && right != null) detail = right.Find("DetailPanel");
         if (detail == null) return;
-        // 【2026-10-24 主人新布局】StageName/DropTitle/DropIcons 在 DetailPanel/zuo 下，
-        // 直接子节点找不到会落空（曾致标题停在预制体默认「第一章」）；保留旧路径兼容 Build 自建 UI
-        stageNameLabel = (detail.Find("zuo/StageName") ?? detail.Find("StageName"))?.GetComponent<Text>();
+        // 【2026-12-05 主人重构 DetailPanel 层级/美术】现结构：
+        //   left/玩家信息(佣兵Icons)、left/敌人信息(EnemyIcons/BOSS)、
+        //   right/youshang(DropTitle/DropIcons/StaminaCost)、难度(Diff_*/StartBtn/难度选择)；
+        //   StageName/StageDesc/SweepBtn 仍在 DetailPanel 顶层。旧路径全部保留兜底，兼容旧版 prefab 与 Build 自建 UI。
+        stageNameLabel = (detail.Find("StageName") ?? detail.Find("zuo/StageName"))?.GetComponent<Text>();
         stageDescLabel = detail.Find("StageDesc")?.GetComponent<Text>();
-        // 同批新布局挪位：DropTitle/DropIcons 在 zuo 下、StaminaCost/Chances 在 you 下，直接子节点找不到
-        dropTitleLabel = (detail.Find("zuo/DropTitle") ?? detail.Find("DropTitle"))?.GetComponent<Text>();
+        dropTitleLabel = (detail.Find("right/youshang/DropTitle") ?? detail.Find("youshang/DropTitle")
+            ?? detail.Find("zuo/DropTitle") ?? detail.Find("DropTitle"))?.GetComponent<Text>();
+        // StageName 位置主人已手摆（现 x=184.4）；历史 +30 位移是给旧布局「标题超出左边」的，新版不让代码再挪。
+        // 【12-05】守卫必须认新路径 right/youshang，否则运行时会在主人手摆的 x 上再加 30。
+        if (detail.Find("right/youshang") != null || detail.Find("youshang") != null)
+            _stageNameShiftedRight10 = true;
         ApplyDetailTextStyle();
-        enemyIconContainer = detail.Find("EnemyIcons");
-        dropIconContainer = detail.Find("zuo/DropIcons") ?? detail.Find("DropIcons");
-        staminaCostLabel = (detail.Find("you/StaminaCost") ?? detail.Find("StaminaCost"))?.GetComponent<Text>();
-        remainChancesLabel = (detail.Find("you/Chances") ?? detail.Find("Chances"))?.GetComponent<Text>();
+        enemyIconContainer = detail.Find("left/敌人信息/EnemyIcons") ?? detail.Find("敌人信息/EnemyIcons")
+            ?? detail.Find("zuo/EnemyIcons") ?? detail.Find("EnemyIcons");
+        // 玩家信息 = 当前玩家队伍：佣兵Icons/Icon0..N（图在子节点 Icon 上）。
+        teamIconContainer = detail.Find("left/玩家信息/佣兵Icons") ?? detail.Find("玩家信息/佣兵Icons");
+        dropIconContainer = detail.Find("right/youshang/DropIcons") ?? detail.Find("youshang/DropIcons")
+            ?? detail.Find("zuo/DropIcons") ?? detail.Find("DropIcons");
+        staminaCostLabel = (detail.Find("right/youshang/StaminaCost") ?? detail.Find("youxia/StaminaCost")
+            ?? detail.Find("you/StaminaCost") ?? detail.Find("StaminaCost"))?.GetComponent<Text>();
+        remainChancesLabel = (detail.Find("youxia/Chances") ?? detail.Find("you/Chances") ?? detail.Find("Chances"))?.GetComponent<Text>();
         addChancesBtn = detail.Find("AddChances")?.GetComponent<Button>();
-        startBtn = detail.Find("StartBtn")?.GetComponent<Button>();
+        startBtn = (detail.Find("难度/StartBtn") ?? detail.Find("StartBtn"))?.GetComponent<Button>();
         sweepBtn = detail.Find("SweepBtn")?.GetComponent<Button>();
         for (int i = 0; i < 4; i++)
         {
             string[] names = { "Diff_普通", "Diff_困难", "Diff_噩梦", "Diff_地狱" };
-            var d = detail.Find(names[i]);
+            var d = detail.Find("难度/" + names[i]) ?? detail.Find(names[i]);
             if (d == null) continue;
             // 2026-09-17：地狱已删除；预制体里若还留着「Diff_地狱」节点就隐藏，避免界面上多出一个按钮
             if (i >= GameConfig.DIFF_COUNT)

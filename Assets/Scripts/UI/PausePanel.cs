@@ -84,7 +84,7 @@ public class PausePanel : MonoBehaviour
         }
         if (offlineHint != null)
         {
-            offlineHint.text = "强退或杀掉进程将判定为撤离失败\n本局金币保留，技能/装备/佣兵清空";
+            offlineHint.text = "强退或杀掉进程将判定为撤离失败\n本局金币、装备、佣兵保留，技能清空";
         }
     }
 

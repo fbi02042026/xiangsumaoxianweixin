@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -11,9 +12,9 @@ using UnityEngine;
 /// （「像素风空白对话框指针」，自带尖角）；载体 = TutorialHintUI 软引导
 /// （SetBannerSpriteOnce + Show），不叠手指、不挡点击、到点自收。零新增 UI / 图片 / 预制体。
 ///
-/// 触发不绑「获得那一瞬」，只认状态：队列已满 + 已获得里有人比队列里最弱的更强。
-/// 队列没满时新佣兵会被 SaveData.EnsurePoolFilled 直接补进队列，这里自然不成立
-/// （塔克 H003 稀有 对 老盾 H001 普通 正好命中）。
+/// 触发不绑「获得那一瞬」，只认状态：队列已满 + 已获得里有人比队列里最弱的更强；
+/// **队列有空位时**（2026-12-13 起）= 有已解锁但没上阵的佣兵（每日登录 D1 塔克领取后故意不自动上阵），
+/// 同样派发这三步，文案换成「上阵」而不是「替换」。
 ///
 /// 三条各只弹一次，标记存 SaveData（随云存档一致、清档归零）；
 /// 只有气泡真的 Show 出来才写标记（照 MercStarReadyHint / SkillOrderGuide 口径）。
@@ -31,9 +32,17 @@ public static class MercSwapHint
     /// <summary>③ 气泡停留时长（秒）。</summary>
     const float QueueHoldSeconds = 5f;
     /// <summary>② 文案（2026-11-16 主人拍板缩短，配合 250 宽气泡）。</summary>
-    const string CardText = "点这张卡\n替换上场";
+    const string CardTextFull = "点这张卡\n替换上场";
+    /// <summary>
+    /// ② 文案 · 队列还有空位（2026-12-13 主人拍板「领取塔克后引导上阵」）：
+    /// 此时点卡详情按钮是「上阵」（MercDrawPoolUI.ShowOwnedDetail 按 DrawPoolSlots 判），
+    /// 文案必须和按钮一致，不能再说「替换」。
+    /// </summary>
+    const string CardTextEnlist = "点这张卡\n上阵";
     /// <summary>④ 佣兵详情弹窗里指「替换」钮的文案。</summary>
-    public const string ReplaceText = "点这里替换上阵";
+    public const string ReplaceTextFull = "点这里替换上阵";
+    /// <summary>④ 有空位时的按钮文案（按钮本体已是「上阵」，气泡跟着改）。</summary>
+    const string ReplaceTextEnlist = "点这里上阵";
     /// <summary>④ 气泡停留时长。</summary>
     const float ReplaceHoldSeconds = 6f;
     /// <summary>
@@ -97,8 +106,8 @@ public static class MercSwapHint
         string cur = hint.CurrentHint;
         bool isTavern = cur == TavernText;
         bool isQueue = cur == QueueText;
-        bool isReplace = cur == ReplaceText;
-        bool isCard = cur == CardText;
+        bool isReplace = cur == ReplaceTextFull || cur == ReplaceTextEnlist;
+        bool isCard = cur == CardTextFull || cur == CardTextEnlist;
         // rollback=true 是 TownHubController 的占屏轮询：只收外层气泡①③（会浮到弹窗上）。
         // ②④ 本就指弹窗内的控件、理应在弹窗里显示，不能被占屏轮询误收（否则④弹出瞬间即被收+回滚）。
         if (rollback)
@@ -135,7 +144,7 @@ public static class MercSwapHint
     {
         var hint = TutorialHintUI.Instance;
         if (hint == null || !hint.IsVisible) return;
-        if (hint.CurrentHint != ReplaceText) return;
+        if (hint.CurrentHint != ReplaceTextFull && hint.CurrentHint != ReplaceTextEnlist) return;
         hint.Hide();
         Debug.Log("[MercSwapHint] ④ 气泡随详情弹窗关闭已收起");
     }
@@ -149,7 +158,7 @@ public static class MercSwapHint
     {
         var hint = TutorialHintUI.Instance;
         if (hint == null || !hint.IsVisible) return;
-        if (hint.CurrentHint != CardText) return;
+        if (hint.CurrentHint != CardTextFull && hint.CurrentHint != CardTextEnlist) return;
         hint.Hide();
         Debug.Log("[MercSwapHint] ② 气泡随佣兵详情打开已收起");
     }
@@ -205,7 +214,8 @@ public static class MercSwapHint
         var cardRect = pool.GetOwnedCardRect(inHireId);
         if (cardRect == null) return false;
 
-        string text = CardText;
+        // 【2026-12-13】队列有空位 = 「上阵」，满员才是「替换上场」：文案与详情按钮同源。
+        string text = HasRoom(data) ? CardTextEnlist : CardTextFull;
         var layout = new TutorialHintUI.HintLayout
         {
             BubbleWidth = CardBubbleWidth,
@@ -270,16 +280,18 @@ public static class MercSwapHint
         if (ui == null || !ui.IsOpen) return false;
         var btnRect = ui.ReplaceButtonRect;
         if (btnRect == null) return false;   // 不带替换钮的详情（已入队/未获得）：不弹
+        // 【2026-12-13】按钮文案随队列空位变（空位=「上阵」/ 满=「替换」），气泡必须跟着按钮走。
+        string text = HasRoom(data) ? ReplaceTextEnlist : ReplaceTextFull;
         var layout = new TutorialHintUI.HintLayout
         {
             BubbleWidth = ReplaceBubbleWidth,
             BubbleHeight = ReplaceBubbleHeight,
             BubbleAllowOffscreenKeepTextIn = true,
         };
-        if (!TryShow(ReplaceText, btnRect, ReplaceHoldSeconds, overPopup: true, layout)) return false;
+        if (!TryShow(text, btnRect, ReplaceHoldSeconds, overPopup: true, layout)) return false;
         data.mercSwapHintReplaceShown = true;
         saveSys.Save();
-        Debug.Log("[MercSwapHint] ④ 详情提示「" + ReplaceText + "」已弹出（指替换钮）");
+        Debug.Log("[MercSwapHint] ④ 详情提示「" + text + "」已弹出（指替换钮）");
         return true;
     }
 
@@ -288,8 +300,13 @@ public static class MercSwapHint
     // ============================================================
 
     /// <summary>
-    /// 找出「该换上谁 / 该换下谁」。返回 false = 此刻不该提示：
-    /// 队列没满（新佣兵会被自动补进队列，不需要换人）、已获得里没有更强的、或队列里查不到人。
+    /// 找出「该上阵谁 / 该换下谁」。返回 false = 此刻不该提示：
+    /// 已获得里没有可上阵的人、或队列满且没有更强的。
+    ///
+    /// 【2026-12-13 主人拍板「领取塔克后引导上阵」】新增**空位分支**：
+    /// 队列没满时不再直接返回 false（以前新佣兵会被 EnsurePoolFilled 自动补进队列，不需要提示），
+    /// 现在每日登录 D1 塔克领取后**故意不自动上阵**（SaveData.pendingEnlistHireId），
+    /// 所以队列有空位 = 有活要玩家自己干：推荐「待上阵」那位（没有就取最强的未上阵者）去「上阵」，outHireId = null。
     /// </summary>
     static bool PickSwapTarget(SaveData data, out string inHireId, out string outHireId)
     {
@@ -299,9 +316,17 @@ public static class MercSwapHint
 
         var queue = data.mercDrawPool;
         var unlocked = data.unlockedMercIds;
-        if (queue == null || unlocked == null || queue.Count == 0) return false;
-        if (queue.Count < data.DrawPoolSlots) return false;   // 还有空位：直接入队，不用换人
+        if (unlocked == null || unlocked.Count == 0) return false;
+        queue ??= new List<string>();
 
+        // 空位分支：优先「待上阵」那位（每日登录 D1 塔克），否则最强的未上阵者
+        if (queue.Count < data.DrawPoolSlots)
+        {
+            inHireId = PickEnlistCandidate(data, queue);
+            return inHireId != null;
+        }
+
+        // 队列满：替换分支（原逻辑不动）
         // 队列里最弱的（稀有度最低；同档取队首）
         int weakestRank = int.MaxValue;
         for (int i = 0; i < queue.Count; i++)
@@ -338,6 +363,36 @@ public static class MercSwapHint
         }
         return true;
     }
+
+    /// <summary>
+    /// 队列有空位时推荐「该上阵」的佣兵：优先存档里的待上阵标记（D1 塔克），
+    /// 否则取已解锁、未上阵、非剧情 NPC 里稀有度最高的（同档取花名册靠前者）。
+    /// </summary>
+    static string PickEnlistCandidate(SaveData data, List<string> queue)
+    {
+        string pending = data.pendingEnlistHireId;
+        if (!string.IsNullOrEmpty(pending) && !queue.Contains(pending)
+            && data.unlockedMercIds != null && data.unlockedMercIds.Contains(pending)
+            && MercRosterDefs.TryGetByHireId(pending, out var pdef)
+            && GameConfig.GetMercTier(pdef.AssetId) != MercTier.Npc)
+            return pending;
+
+        string best = null;
+        int bestRank = -1;
+        foreach (string id in data.unlockedMercIds)
+        {
+            if (string.IsNullOrEmpty(id) || queue.Contains(id)) continue;
+            if (!MercRosterDefs.TryGetByHireId(id, out var d)) continue;
+            if (GameConfig.GetMercTier(d.AssetId) == MercTier.Npc) continue;
+            int rank = (int)d.Rarity;
+            if (rank > bestRank) { bestRank = rank; best = id; }
+        }
+        return best;
+    }
+
+    /// <summary>队列是否还有空位（文案「上阵 / 替换」的唯一判据，与 MercDrawPoolUI.ShowOwnedDetail 同源）。</summary>
+    static bool HasRoom(SaveData data)
+        => data != null && (data.mercDrawPool?.Count ?? 0) < data.DrawPoolSlots;
 
     /// <summary>统一展示出口：一次性气泡底框 + 一次性抬层，没真弹出来就把两个一次性设置退掉。
     /// layout 非空 = 本条单独覆盖排版（目前只有 ② 用来把气泡缩到 250 宽指卡）。</summary>

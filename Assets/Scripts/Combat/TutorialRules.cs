@@ -70,7 +70,9 @@ public sealed class TutorialRules
     /// 为 <c>true</c> 时 <c>BattleManager.OneDrawPerBeat</c> 也为 true →
     /// ① 开局（<c>CoStageEntryDraft</c>）抽一抽就收面板开打；
     /// ②③ 打完两波 / 再两波那两拍走 <c>CoMidBattleDraft</c>（它本身一拍一抽）。
-    /// 三拍 × 一抽 = 保底定序走满三格 = <b>装备 → 佣兵 → 技能</b>，顺序不另写一份。</para>
+    /// 四拍 × 一抽 = 保底定序走满四格 = <b>装备 → 装备 → 技能 → 装备</b>；塔克不抽，剧情后直接上阵。顺序不另写一份。</para>
+    /// 【2026-12-13 主人拍板】抽奖只出装备（技能默认出战自带加血、不走抽奖）：定序收敛为
+    /// <b>装备 → 装备 → 装备</b> 三拍，启动金 220 → 150（40+50+60）。上面「四拍」是历史口径。</para>
     /// </summary>
     public bool GuideEntryDraft { get; private set; }
 

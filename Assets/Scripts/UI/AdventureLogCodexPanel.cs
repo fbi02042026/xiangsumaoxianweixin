@@ -13,6 +13,11 @@ public class AdventureLogCodexPanel
     const int Cols = 4;
     const float CellGapX = 10f;
     const float CellGapY = 14f;
+    // 【2026-12-06 主人需求】佣兵图鉴按「组合推荐」形式：每张卡下方一行职业名。
+    // 文字取花名册现成的 Role（剑盾卫士/游侠/狂战士/牧师…），不新增文案；只加这一行，卡内一律不碰。
+    const float RoleLabelH = 26f;       // 卡下职业名行高
+    const int RoleLabelFontSize = 20;   // 卡下职业名字号
+    const float RoleGapFromName = 4f;   // 卡下职业名与卡内真名的纵向间距
     // 2026-10-23 主人拍板：图鉴运行时元素放大一档，预制体节点不碰（以下均为代码 new 出来的元素）
     const float HeaderH = 64f;              // 章节头横条高（原 36）
     // 2026-10-31 主人报「怪物图鉴/暮影森林两个标题大小反了」：章节头（暮影森林等章节名）
@@ -61,7 +66,6 @@ public class AdventureLogCodexPanel
     bool _selectedIsMerc;
     bool _selectedBossOrLegend;
 
-    static readonly string[] MercPageNames = { "普通", "稀有", "传奇" };
 
     public GameObject Root => _root;
 
@@ -416,6 +420,11 @@ public class AdventureLogCodexPanel
         return y - SectionGap;
     }
 
+    /// <summary>
+    /// 【2026-12-02 主人需求】佣兵图鉴改成按羁绊小队排列：一支小队一段（段头 = 队名），
+    /// 越厉害的小队越靠后 —— 顺序真源是 <see cref="MercSquadDefs.All"/>，本页不自己排序。
+    /// 未编队的条目（剧情 NPC）收在最后的「其他人物」段；玩家不算佣兵，不在任何队里。
+    /// </summary>
     void RebuildMerc()
     {
         SetPageTitle("佣兵图鉴");
@@ -423,40 +432,83 @@ public class AdventureLogCodexPanel
 
         // 2026-10-24 主人拍板：页签贴顶后章节头直接跟在页签下方，不再对横幅二次让位
         float y = -PagePad;
-        for (int r = 0; r < MercPageNames.Length; r++)
-            y = SpawnMercSection((MercRosterDefs.MercRarity)r, MercPageNames[r], y);
+        var list = new List<AdventureLogCatalog.MercEntry>();
+        var squads = MercSquadDefs.All;
+        for (int s = 0; s < squads.Count; s++)
+        {
+            var squad = squads[s];
+            list.Clear();
+            if (squad?.Members != null)
+            {
+                for (int m = 0; m < squad.Members.Length; m++)
+                {
+                    if (AdventureLogCatalog.TryFindMerc(squad.Members[m], out var entry))
+                        list.Add(entry);
+                    else
+                        Debug.LogError("[Codex] 小队「" + squad.Name + "」的成员 " + squad.Members[m]
+                            + " 在图鉴花名册里查不到 —— 把 MercSquadDefs 的名单和 AdventureLogCatalog 对齐");
+                }
+            }
+            if (list.Count == 0) continue;
+            y = SpawnMercGrid(list, squad.Name, y, squad.Bond);
+        }
+
+        // 未编队条目（剧情 NPC 等）：不占小队位，单独一段收在最后
+        list.Clear();
+        var mercs = AdventureLogCatalog.Mercs;
+        for (int i = 0; i < mercs.Length; i++)
+        {
+            if (mercs[i].HideInCodex) continue;                 // 酒馆 NPC（独眼）不是佣兵，不进图鉴
+            if (MercSquadDefs.Of(mercs[i].Id) != null) continue; // 已经在上面某一队里
+            list.Add(mercs[i]);
+        }
+        if (list.Count > 0) y = SpawnMercGrid(list, "其他人物", y, SquadBondId.None);
+
         y -= BottomBarReserve;
         SetContentHeight(-y + PagePad);
     }
 
-    float SpawnMercSection(MercRosterDefs.MercRarity rarity, string title, float y)
+    /// <summary>
+    /// 按给定名单摊一段佣兵格子（段头 + 每行最多 <see cref="Cols"/> 个）。
+    /// 【2026-12-02】一队只有 3 人，不满一行时整行居中（旧版按稀有度分段、段里人多，左对齐不明显）。
+    /// </summary>
+    float SpawnMercGrid(List<AdventureLogCatalog.MercEntry> list, string title, float y, SquadBondId bond)
     {
         float cellW, cellH;
         GetCellSize(out cellW, out cellH);
-        float gridW = Cols * cellW + (Cols - 1) * CellGapX;
-        y = SpawnSectionBanner(title, y, gridW);
+
+        // 一队只有 3 人：段头宽度跟这一行格子同宽（不再用 4 列满宽，否则横条比内容宽出一截）
+        int perRow = Mathf.Max(1, Mathf.Min(Cols, list.Count));
+        float rowW = perRow * cellW + (perRow - 1) * CellGapX;
+        float bannerW = Mathf.Max(rowW, 200f);
+        y = SpawnSectionBanner(title, y, bannerW);
+
+        // 【2026-12-06 主人需求】段头下加一行羁绊被动属性字（真源 = SquadBondDef.PassiveText；无羁绊的「其他人物」不显示）。
+        // 只建纯文字、不铺底、不加框（铁律 31 角标口径同款）；文案取自真源，不在这里另写第二套数值。
+        var bondDef = SquadBondDefs.Get(bond);
+        if (bondDef != null)
+            y = SpawnBondLine(bondDef.PassiveText, y, bannerW);
+
+        // 【2026-12-06】卡下多一行职业名：格子占位高度同步加一行，避免与下一行/下一段重叠。
+        float mercCellH = cellH + RoleLabelH + RoleGapFromName;
+
+        float originX = -rowW * 0.5f;
 
         int col = 0;
         float rowTop = y;
-        float originX = -gridW * 0.5f;
-
-        var list = AdventureLogCatalog.Mercs;
-        for (int i = 0; i < list.Length; i++)
+        for (int i = 0; i < list.Count; i++)
         {
-            var e = list[i];
-            if (e.HideInCodex) continue; // 酒馆 NPC（独眼）不是佣兵，不进图鉴
-            if (AdventureCodex.GetMercRarity(e) != rarity) continue;
             if (col == 0) rowTop = y;
             float x = originX + col * (cellW + CellGapX) + cellW * 0.5f;
-            SpawnMercCell(e, new Vector2(x, rowTop - cellH * 0.5f), cellW, cellH);
+            SpawnMercCell(list[i], new Vector2(x, rowTop - cellH * 0.5f), cellW, cellH);
             col++;
             if (col >= Cols)
             {
                 col = 0;
-                y -= cellH + CellGapY;
+                y -= mercCellH + CellGapY;
             }
         }
-        if (col != 0) y -= cellH + CellGapY;
+        if (col != 0) y -= mercCellH + CellGapY;
         return y - SectionGap;
     }
 
@@ -535,6 +587,39 @@ public class AdventureLogCodexPanel
 
         _spawned.Add(go);
         return y - HeaderH - 10f;
+    }
+
+    /// <summary>
+    /// 【2026-12-06 主人需求】小队段头下方一行羁绊被动属性字：与段头同宽、居中、纯文字不铺底。
+    /// 文案真源 = <see cref="SquadBondDef.PassiveText"/>，本方法只负责摆一行字，不另写数值。
+    /// 返回扣掉本行高度后的 y（纵向排版，符合铁律 20 允许的 y 排版）。
+    /// </summary>
+    float SpawnBondLine(string text, float y, float gridW)
+    {
+        const float lineH = 26f;
+        if (string.IsNullOrEmpty(text)) return y;
+        var go = new GameObject("BondLine", typeof(RectTransform));
+        go.transform.SetParent(_content, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        float width = gridW > 1f ? gridW : 420f;
+        if (_content != null && _content.rect.width > 1f)
+            width = Mathf.Min(width, _content.rect.width - 20f);
+        rt.sizeDelta = new Vector2(width, lineH);
+        rt.anchoredPosition = new Vector2(0f, y);
+
+        var t = go.AddComponent<Text>();
+        t.font = GameFonts.GetChinese();
+        t.fontSize = RoleLabelFontSize;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.color = new Color(0.16f, 0.28f, 0.58f, 1f); // 与卡下职业名同色
+        t.text = text ?? "";
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.raycastTarget = false;
+        _spawned.Add(go);
+        return y - lineH - 2f;
     }
 
     /// <summary>
@@ -664,7 +749,45 @@ public class AdventureLogCodexPanel
                 AdventureCodex.LoadMercHead(e), zoomSprite: null, codexKind: true,
                 topTitleOverride: display, nameColor: RarityPalette.Get(rarity));
         });
+        // 【2026-12-06 主人需求】卡下一行职业名（截图「群体控制」那行的位置，文案用现成 Role）。
+        // 未结识也照显职业（职业不是机密，截图里未获得卡同样带定位词）。
+        SpawnRoleLabel(go.transform, e);
         _spawned.Add(go);
+    }
+
+    /// <summary>
+    /// 【2026-12-06】佣兵格子下方一行职业名：挂在格子节点下、真名 name 之下。
+    /// 与详情弹窗的「职业：xxx」同源（e.Role），缺职业 LogError 不兜底。
+    /// 只建纯文字，不铺底、不加框（铁律 31 状态角标口径同款）。
+    /// </summary>
+    void SpawnRoleLabel(Transform cell, AdventureLogCatalog.MercEntry e)
+    {
+        if (string.IsNullOrEmpty(e.Role))
+        {
+            Debug.LogError($"[Codex] 佣兵 {e.Id} 缺 Role（职业），卡下职业名会空 —— 去 AdventureLogCatalog 补");
+            return;
+        }
+        var go = new GameObject("RoleLabel", typeof(RectTransform));
+        go.transform.SetParent(cell, false);
+        var rt = go.GetComponent<RectTransform>();
+        var baseRt = FindDeep(cell, "name") as RectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        // 贴在真名 name 正下方：name 中心 y=-69.7、半高 15，再留间距与半行高。
+        float nameY = baseRt != null ? baseRt.anchoredPosition.y : -69.7f;
+        float nameHalfH = baseRt != null ? baseRt.rect.height * 0.5f : 15f;
+        rt.anchoredPosition = new Vector2(0f, nameY - nameHalfH - RoleGapFromName - RoleLabelH * 0.5f);
+        rt.sizeDelta = new Vector2(100f, RoleLabelH);
+        var t = go.AddComponent<Text>();
+        t.font = GameFonts.GetChinese();
+        t.fontSize = RoleLabelFontSize;
+        t.fontStyle = FontStyle.Bold;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.color = new Color(0.16f, 0.28f, 0.58f, 1f); // 截图「群体控制」那种深蓝粗体
+        t.text = e.Role;
+        t.raycastTarget = false; // 不挡格子点击
     }
 
     void PlaceCell(GameObject go, Vector2 pos, float cellW, float cellH)

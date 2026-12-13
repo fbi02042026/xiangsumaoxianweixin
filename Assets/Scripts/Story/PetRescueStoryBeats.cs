@@ -39,7 +39,7 @@ public static class PetRescueStoryBeats
     {
         if (!IsDogRescueStageSlot()) return false;
         var save = SaveSystem.Instance?.Data;
-        return save != null && !save.HasStageCleared(1, 2);
+        return save != null && !save.HasStageCleared(1, 4);
     }
 
     /// <summary>浅黄狗本体 id（营救成功即预解锁，真源 PetDefs.Def.id）。</summary>

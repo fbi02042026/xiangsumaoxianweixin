@@ -38,7 +38,9 @@ public partial class AdventureUI
             // 掉落图标缩放（当前 =1 原始尺寸；2026-10-29 主人拍板改大回预制体原始值 —— 见 ApplyDropIconShrink）
             ApplyDropIconShrink(slots[i].kuang);
             ApplyDropIconShrink(slots[i].icon);
-            if (slots[i].kuang != null) slots[i].kuang.gameObject.SetActive(on);
+            // 【12-05 主人「掉落物品最少要显示两行」】8 个槽（2 行 × 4）的框恒显示，
+            // 只有真实掉落项才往框里塞图标；旧写法连框一起藏，少于 4 种掉落时只剩一行。
+            if (slots[i].kuang != null) slots[i].kuang.gameObject.SetActive(true);
             if (slots[i].icon != null) slots[i].icon.gameObject.SetActive(on);
             if (!on || slots[i].icon == null) continue;
             var img = slots[i].icon.GetComponent<Image>();

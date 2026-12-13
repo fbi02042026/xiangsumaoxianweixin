@@ -40,6 +40,7 @@ public partial class AdventureUI
         DestroyNamedChild(transform.Find("RightContent"), "MapRoot");
         DestroyNamedChild(transform.Find("MapRoot"), "StageNodes");
         DestroyNamedChild(transform.Find("RightContent"), "DetailPanel");
+        DestroyNamedChild(transform, "ChapterBgFull");   // 【2026-12-06】全屏模糊章节背景，重建防叠加
 
         // ── 根 RectTransform ──
         var rt = GetComponent<RectTransform>() ?? gameObject.AddComponent<RectTransform>();

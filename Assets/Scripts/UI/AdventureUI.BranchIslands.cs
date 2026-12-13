@@ -284,8 +284,9 @@ public partial class AdventureUI
             {
                 var bsp = LoadChestSprite(BranchBadgeSpritePath);
                 if (bsp != null) badge.sprite = bsp;
-                if (badge.gameObject.activeSelf != wantBadge)
-                    badge.gameObject.SetActive(wantBadge);
+                // 【12-04 主人拍板「支线的标记去掉」】金色"?"移到格子地图显示，冒险页不再显示。
+                // 只藏这一个徽章节点；岛/名牌/点击/剧情节点浮动全保留（恢复=这一行改回 wantBadge）。
+                if (badge.gameObject.activeSelf != false) badge.gameObject.SetActive(false);
             }
 
             // 浮动+微摆只在可接时跑；打完（灰）静止复位

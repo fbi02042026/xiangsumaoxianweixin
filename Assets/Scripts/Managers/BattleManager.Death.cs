@@ -262,6 +262,7 @@ public partial class BattleManager
         isInBattle = false;
         _runClosed = true;   // 局已收尾：挂起的抽奖等待协程当场退场（见字段注释）
         EquipGroundDropFx.CleanupAll();   // 【2026-12-12】死亡收尾：还在演的装备掉落物一并清掉
+        BondGroundFx.Instance?.ClearAll(); // 【2026-12-13 特效接入】死亡收尾：脚下符阵一并清掉
         Analytics.StageEnd(CurrentChapter, currentStage != null ? currentStage.stageIndex : 0, false,
             (double)(Time.unscaledTime - _battleStartTime)); // 埋点：关卡结束（阵亡/失败）
         MercenaryManager.Instance?.ClearAllMercs();
@@ -329,6 +330,7 @@ public partial class BattleManager
         _runClosed = true;   // 【2026-10-18 主人报「撤离结算下面还能点抽奖」】局已收尾：
                              // 抽奖面板常驻期间撤离，挂起的抽奖等待协程靠本标志当场退场
         EquipGroundDropFx.CleanupAll();   // 【2026-12-12】撤离收尾：还在演的装备掉落物一并清掉
+        BondGroundFx.Instance?.ClearAll(); // 【2026-12-13 特效接入】撤离收尾：脚下符阵一并清掉
         Analytics.StageEnd(CurrentChapter, currentStage != null ? currentStage.stageIndex : 0, false,
             (double)(Time.unscaledTime - _battleStartTime)); // 埋点：关卡结束（主动撤离）
         ClearAllMonsters();

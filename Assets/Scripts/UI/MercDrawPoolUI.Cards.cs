@@ -248,6 +248,33 @@ public partial class MercDrawPoolUI : MonoBehaviour
             tag.gameObject.SetActive(true);
         }
 
+        // 【2026-12-06 主人需求】列表卡加一行羁绊被动属性字（真源 = 该佣兵所属小队的 SquadBondDef.PassiveText）。
+        // 卡走复用池：先把所有同名节点隐藏、只复用其中一个，未编队/无羁绊则整行隐藏，防残留叠字（同 OnShelfTag 口径）。
+        Text bondLine = null;
+        for (int i = 0; i < card.transform.childCount; i++)
+        {
+            var child = card.transform.GetChild(i);
+            if (child == null || child.name != "BondLine") continue;
+            child.gameObject.SetActive(false);
+            if (bondLine == null) bondLine = child.GetComponent<Text>();
+        }
+        var squad = MercSquadDefs.Of(hireId);
+        var bondDef = squad != null ? SquadBondDefs.Get(squad.Bond) : null;
+        if (bondDef != null)
+        {
+            if (bondLine == null) bondLine = MakeText(card.transform, "BondLine", "", 16);
+            bondLine.text = bondDef.PassiveText;
+            var brt = bondLine.rectTransform;
+            brt.anchorMin = new Vector2(0.5f, 0f);
+            brt.anchorMax = new Vector2(0.5f, 0f);
+            brt.pivot = new Vector2(0.5f, 0f);
+            brt.anchoredPosition = new Vector2(0f, 52f);   // 卡底上方，避开 namebg 名字牌
+            brt.sizeDelta = new Vector2(190f, 30f);        // 卡宽 200 局部、缩放 0.6：16 号字可容下最长 11 字文案
+            bondLine.horizontalOverflow = HorizontalWrapMode.Overflow;  // 长文案单行显示，不被行高裁断
+            bondLine.color = new Color(0.990566f, 0.98382103f, 0.54668033f, 1f);
+            bondLine.gameObject.SetActive(true);
+        }
+
         // 模板本身没有 Button（Slot 只有 Image），克隆后运行时补：
         // 【2026-10-18 主人拍板】已获得/未获得都是点卡一次直接弹「获得佣兵」详情弹窗
         // （未入队的已获得佣兵弹窗右下带「替换」钮，见 ShowOwnedDetail / MercObtainPopupUI）。

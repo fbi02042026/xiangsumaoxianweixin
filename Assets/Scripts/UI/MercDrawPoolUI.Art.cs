@@ -14,7 +14,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
     /// 【2026-10-18 主人拍板】showReplace=true 时弹窗右下显示「替换」钮（仅佣兵池的未入队已获得佣兵用）。
     /// </summary>
     static void ShowMercDetail(string hireId, MercRosterDefs.Def def,
-        bool showReplace = false, System.Action onReplace = null)
+        bool showReplace = false, System.Action onReplace = null, string replaceLabel = null)
     {
         // 【2026-11-26 主人拍板·彻底隔离】佣兵池 = 战斗外界面：等级/星级都读存档永久实例，
         // <b>不读</b> MercLevelSystem（那是战斗内等级，写完不写回、也不许外溢到这里）。
@@ -37,7 +37,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
         // 【2026-11-14 主人拍板】未获得的佣兵点开详情，立绘也要全黑（与列表卡同口径）；
         // 已拥有与否的唯一真源 = SaveData.IsMercUnlocked（与「进阶」钮显隐同一判据）。
         bool owned = data != null && data.IsMercUnlocked(hireId);
-        MercObtainPopupUI.ShowFromEntry(hireId, def.AssetId, level, star, showReplace, onReplace, owned);
+        MercObtainPopupUI.ShowFromEntry(hireId, def.AssetId, level, star, showReplace, onReplace, owned, null, replaceLabel);
     }
 
     // ============================================================

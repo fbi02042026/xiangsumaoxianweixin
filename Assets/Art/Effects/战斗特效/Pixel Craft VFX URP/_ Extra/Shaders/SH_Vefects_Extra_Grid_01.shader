@@ -56,7 +56,9 @@ Shader "/Vefects/SH_Vefects_Extra_Grid_01"
 		
 
 		HLSLINCLUDE
-		#pragma target 4.5
+		// 【2026-12-12】WebGL/GLES3 最高支持 SM3.0，4.5 会编译失败导致紫片。本 shader 未启用 ASE_TESSELLATION，
+		// 无 hull/domain/geometry，降 3.0 安全。
+		#pragma target 3.0
 		#pragma prefer_hlslcc gles
 		// ensure rendering platforms toggle list is visible
 

@@ -1041,11 +1041,6 @@ public class StageClearRewardDirector : MonoBehaviour
 
         yield return new WaitForSecondsRealtime(0.35f);
 
-        // —— 2026-09-29：关卡结算的免费三选一已停掉 ——
-        // 构筑获取统一走「进关金币抽奖」（BattleManager.CoStageEntryDraft，老虎机定类型再三选一）。
-        // 要恢复旧的战斗结束抽卡，把下面这行的注释去掉即可：
-        // yield return StartCoroutine(CoStageClearDraft(stageType == StageType.Boss ? 2 : 1));
-
         // —— 局内构筑进度落档（供「继续上一局」）。升级抽卡统一在升级时发生，这里不再额外出三选一 ——
         RunDraftDirector.Instance?.NoteStageProgress();
 
@@ -1098,94 +1093,6 @@ public class StageClearRewardDirector : MonoBehaviour
 
         bm.GrantRunGold(total);   // 2026-10-18：走进账唯一出口（结算「金币」栏同账）
         return total;
-    }
-
-    /// <summary>
-    /// 战斗结束抽卡：先出「技能 / 装备 / 佣兵」方向三选一，玩家点定方向后再出该方向三选一。
-    /// 选完立即经 <see cref="RunDraftDirector"/> 生效。
-    /// </summary>
-    /// <param name="pickCount">本关抽卡次数（普通/精英 1 次，Boss 2 次）。</param>
-    IEnumerator CoStageClearDraft(int pickCount = 1)
-    {
-        var dir = RunDraftDirector.Instance;
-        if (dir == null && BattleManager.Instance != null)
-            dir = RunDraftDirector.Ensure(BattleManager.Instance);
-        if (dir == null)
-        {
-            Debug.LogWarning("[StageClearReward] RunDraftDirector 缺失，跳过战斗结束三选一");
-            yield break;
-        }
-
-        for (int round = 0; round < Mathf.Max(1, pickCount); round++)
-        {
-            var cats = DraftPool.BuildCategories();
-            if (cats == null || cats.Count == 0) yield break;
-
-            bool done = false;
-            // 2026-10-05：装备卡要弹「换不换」确认窗（异步），不能在回调里直接结算 ——
-            // 这里只记下玩家选了哪张，真正的生效挪到等待循环之后（那里才能 yield）。
-            DraftCard chosen = default;
-            var ui = LevelUpDraftUI.ShowCategorized(
-                cats,
-                DraftPool.BuildCards,
-                pickCount > 1 ? $"战斗结束！先选方向（{round + 1}/{pickCount}）" : "战斗结束！先选方向，再挑强化",
-                card =>
-                {
-                    if (card.IsValid) chosen = card;
-                    RunDraftDirector.RefreshSkillPower();
-                    done = true;
-                },
-                manageFreeze: false);
-
-            if (ui == null)
-            {
-                Debug.LogWarning("[StageClearReward] 抽卡弹层创建失败，跳过战斗结束三选一");
-                yield break;
-            }
-
-            float guard = 0f;
-            while (!done && guard < 180f)
-            {
-                guard += Time.unscaledDeltaTime;
-                yield return null;
-            }
-            if (!done)
-            {
-                Debug.LogWarning("[StageClearReward] 战斗结束三选一超时未选择，已跳过");
-                yield break;
-            }
-
-            if (chosen.IsValid)
-            {
-                if (chosen.Kind == DraftCardKind.Equip)
-                {
-                    // 与进关抽奖同口径：换不换要问玩家，换下来的旧件折局内币（2026-10-18 拆分改币）
-                    // 2026-10-10 主人反馈：通关奖励拿到装备却没弹提示 —— 成功也要弹（force=true，不被遮罩吞），
-                    // 只有失败才是普通提示。文案同进关抽奖，走 CoApplyEquipCard 的「恭喜获得 XXX」。
-                    yield return dir.CoApplyEquipCard(chosen, (ok, msg) =>
-                    {
-                        if (string.IsNullOrEmpty(msg)) return;
-                        UIManager.Instance?.ShowToast(msg, ok);
-                    });
-                }
-                else if (!dir.TryApplyCard(chosen, out string applyMsg))
-                {
-                    Debug.LogError($"[StageClearReward] 战斗结束三选一结果无法生效：{applyMsg}");
-                    UIManager.Instance?.ShowToast(applyMsg);
-                }
-                else
-                {
-                    // 【2026-10-13 主人拍板】详情弹窗（点任意位置关）在前，Toast 延后，防剧透
-                    if (DraftRewardDetailUI.NeedsDetail(chosen))
-                        yield return DraftRewardDetailUI.CoShow(chosen);
-                    if (!string.IsNullOrEmpty(applyMsg))
-                        UIManager.Instance?.ShowToast(applyMsg, true);   // 2026-10-06 主人拍板：抽卡获得 force 弹
-                }
-                RunLoadout.Save();
-            }
-
-            if (round < pickCount - 1) yield return new WaitForSecondsRealtime(0.25f);
-        }
     }
 
     /// <summary>给 chuansongmen 挂脉动动画（与旧 EndPoint PortalAnimator 同款）。</summary>

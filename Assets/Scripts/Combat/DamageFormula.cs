@@ -140,8 +140,10 @@ public static class DamageFormula
     /// <para>2026-10-24 主人拍板「类型克制·双向」：isMagic（攻击方类型）与 targetIsMagic（目标类型）
     /// 不同 → 伤害 ×(1+CrossTypeDamageBonus)，同型无加成。targetIsMagic 由调用方传
     /// 目标单位的 IsMagicDamageDealer()；缺省 false 保持旧调用行为（旧调用点会陆续补传）。</para>
+    /// <para>2026-12-02 · 小队羁绊：<paramref name="defenseMul"/> 是对「目标防御」的乘区（破甲 &lt;1、防御加成 &gt;1），
+    /// 缺省 1 保持旧行为；只影响减防公式，不影响装备减伤 / 克制 / ignoreDefense。</para>
     /// </summary>
-    public static float FinalHit(float rawDamage, AttrSystem defender, bool ignoreDefense = false, bool isMagic = false, bool targetIsMagic = false)
+    public static float FinalHit(float rawDamage, AttrSystem defender, bool ignoreDefense = false, bool isMagic = false, bool targetIsMagic = false, float defenseMul = 1f)
     {
         // 类型克制乘区提前算好：三条返回路径统一吃（含 ignoreDefense 引导命中——
         // 克制是「命中性质」，与扣不走防无关；defender 为空的错误路径同样吃）
@@ -175,7 +177,8 @@ public static class DamageFormula
         // 2026-10-09 主人拍板：减法减伤改成**乘法减伤**（reduction = def / (def + DefenseK)），
         // 解决「防御 ≥ 怪物伤害时一律保底掉 1 血」的问题。
         // def 理论上非负，这里用 Max(0f, def) 兜住：负数会算出负减伤率，反而把伤害放大。
-        float defSafe = Mathf.Max(0f, def);
+        // 【2026-12-02 · 小队羁绊】破甲 / 防御加成的唯一消费点（1 = 无变化，旧行为逐字不变）
+        float defSafe = Mathf.Max(0f, def) * Mathf.Max(0f, defenseMul);
         float defRed = Mathf.Min(MaxReductionRatio, defSafe / (defSafe + DefenseK));
         // 2026-10-21 主人拍板：装备「减伤」词条（AttrType.DamageReduce，0.08 = 减伤 8%）作为**最终减伤**
         // 与物/魔防减伤乘叠，物魔两侧都吃；总减伤封顶 MaxTotalReductionRatio。

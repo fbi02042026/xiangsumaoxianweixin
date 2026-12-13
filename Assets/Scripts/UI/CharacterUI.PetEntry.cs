@@ -25,10 +25,10 @@ public partial class CharacterUI
     void OnPetEntryClicked()
     {
         var save = SaveSystem.Instance?.Data;
-        bool unlocked = save != null && save.HasStageCleared(1, 2);
+        bool unlocked = save != null && save.HasStageCleared(1, 4);
         if (!unlocked)
         {
-            GlobalToastUI.ShowPersona("宠物功能要过了第三关才开哦，先把那关打通再来找我嘛～");
+            GlobalToastUI.ShowPersona("宠物功能要过了第五关才开哦，先把那关打通再来找我嘛～");
             return;
         }
         PetUI.Open();
@@ -44,7 +44,7 @@ public partial class CharacterUI
         if (_petEntryButton == null) return;
         PutPetEntryBelowEquipBar();
         var save = SaveSystem.Instance?.Data;
-        bool unlocked = save != null && save.HasStageCleared(1, 2);
+        bool unlocked = save != null && save.HasStageCleared(1, 4);
         _petEntryButton.gameObject.SetActive(unlocked);
         // 【2026-11-25 主人「宠物图标如果能喂养或者解锁要加红点」】进页按当前金币/进度重算一次
         PetUI.RefreshEntryRedDot();

@@ -167,8 +167,35 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
     }
 
     /// <summary>受击方身上播命中特效：我方挨打用 Enemy 套，敌方挨打用 Ally 套。</summary>
-    public void PlayVictimHit(Vector3 position, bool victimIsAlly, int facingDir = 1)
+    /// 【2026-12-13 特效接入】优先播新星芒——物理命中用 Hit1、法术命中用 Hit5（按 isMagic 选）；
+    /// 一次性爆点：关循环 + 短寿命回收。取不到新资源时**逐字回退**旧刀光命中，保证不空。
+    public void PlayVictimHit(Vector3 position, bool victimIsAlly, int facingDir = 1, bool isMagic = false)
     {
+        // 新星芒（可选）：取到就走新路径
+        GameObject bondHit = LoadBondHitFx(isMagic);
+        if (bondHit != null)
+        {
+            VfxFaction bondFaction = victimIsAlly ? VfxFaction.Enemy : VfxFaction.Ally;
+            GameObject go = AcquireVfxInstance(bondHit, position, resetTint: true);
+            if (go != null)
+            {
+                go.transform.rotation = bondHit.transform.rotation;
+                // 这包粒子默认全 Loop，受击须一次性：逐个子系统关循环
+                var pss = go.GetComponentsInChildren<ParticleSystem>(true);
+                for (int i = 0; i < pss.Length; i++)
+                {
+                    if (pss[i] == null) continue;
+                    var main = pss[i].main;
+                    main.loop = false;
+                }
+                ApplyFactionLook(go, bondFaction);
+                PlayAllParticles(go);
+                ScheduleRelease(go, 0.6f);
+                return;
+            }
+        }
+
+        // 回退：旧刀光命中（原逻辑逐字不动）
         VfxFaction faction = victimIsAlly ? VfxFaction.Enemy : VfxFaction.Ally;
         GameObject hit = LoadSharedKit(AttackVfxKit.MeleeSlash, faction, "hit");
         if (hit == null)
@@ -177,6 +204,32 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
             return;
         }
         PlaySlash(position, facingDir, faction, hit);
+    }
+
+    // 【2026-12-13 特效接入】新受击星芒缓存：Resources 路径见《特效接入》待办清单 §0
+    GameObject _bondHitPhysical;
+    GameObject _bondHitMagic;
+
+    /// <summary>加载新受击星芒：物理=Hit1 四角锐星、法术=Hit5 三角柔光。缺资源返回 null（由调用方回退旧刀光）。</summary>
+    GameObject LoadBondHitFx(bool isMagic)
+    {
+        if (isMagic)
+        {
+            if (_bondHitMagic == null)
+            {
+                _bondHitMagic = Resources.Load<GameObject>("VFX/Bond/fx_bond_hit_magic");
+                if (_bondHitMagic == null)
+                    Debug.LogWarning("[VFX] 缺法术受击 Resources/VFX/Bond/fx_bond_hit_magic（回退旧刀光）");
+            }
+            return _bondHitMagic;
+        }
+        if (_bondHitPhysical == null)
+        {
+            _bondHitPhysical = Resources.Load<GameObject>("VFX/Bond/fx_bond_hit_physical");
+            if (_bondHitPhysical == null)
+                Debug.LogWarning("[VFX] 缺物理受击 Resources/VFX/Bond/fx_bond_hit_physical（回退旧刀光）");
+        }
+        return _bondHitPhysical;
     }
 
     #endregion

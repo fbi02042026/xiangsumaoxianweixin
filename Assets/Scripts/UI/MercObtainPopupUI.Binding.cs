@@ -83,18 +83,20 @@ public partial class MercObtainPopupUI : MonoBehaviour
         EnsureReviveCharmHint();
         // 【2026-11-08 主人需求】购买钮货币图标：运行时补建/绑定 KeepButton/icon（默认隐藏，仅招募购买模式显示）
         EnsureBuyIcon();
+        // 【2026-12-06 主人改预制体】右侧三页签（属性/技能/羁绊）+ 羁绊页节点：只绑既有节点，页签补 Button
+        BindTabs();
 
         _icon = _root.transform.Find("Panel/zuo/Iconmask/Icon")?.GetComponent<Image>();
         _nameText = _root.transform.Find("Panel/zuo/namebg/Name")?.GetComponent<Text>();
         _nameBg = _root.transform.Find("Panel/zuo/namebg")?.GetComponent<Image>();
         _zuoImg = _root.transform.Find("Panel/zuo")?.GetComponent<Image>();
-        _role = _root.transform.Find("Panel/Role")?.GetComponent<Image>();
+        _role = _root.transform.Find("Panel/zuo/Role")?.GetComponent<Image>();
 
         // 满星节点：2026-11-30 起 4 颗（满星1~满星4）；第 4 颗由主人在 prefab 里加，缺失只报错不兜底
         _stars = new GameObject[MaxStarNodes];
-        var rating = _root.transform.Find("Panel/you/Rating");
+        var rating = _root.transform.Find("Panel/you/属性/Rating");
         if (rating == null)
-            Debug.LogError("[MercObtainPopup] 缺少节点 Panel/you/Rating（星级将不显示）");
+            Debug.LogError("[MercObtainPopup] 缺少节点 Panel/you/属性/Rating（星级将不显示）");
         else
         {
             _stars[0] = rating.Find("满星1")?.gameObject;
@@ -102,7 +104,7 @@ public partial class MercObtainPopupUI : MonoBehaviour
             _stars[2] = rating.Find("满星3")?.gameObject;
             _stars[3] = rating.Find("满星4")?.gameObject;
             if (_stars[3] == null)
-                Debug.LogError("[MercObtainPopup] 缺节点 Panel/you/Rating/满星4 —— 4 星档亮不出来，请主人补 prefab");
+                Debug.LogError("[MercObtainPopup] 缺节点 Panel/you/属性/Rating/满星4 —— 4 星档亮不出来，请主人补 prefab");
 
             // 【2026-10-14 主人拍板】星级要 1 颗 / 2 颗 / 3 颗都居中 —— 记下满星布局原始位置，
             // Fill 时按激活数量整组平移（见 CenterActiveStars）。
@@ -115,25 +117,25 @@ public partial class MercObtainPopupUI : MonoBehaviour
         }
 
         // 七对属性（Root 整行 + 值 Text；Label 静态文本不碰）
-        _attrHpRoot = _root.transform.Find("Panel/you/AttrPanel/AttrHpRoot")?.gameObject;
-        _attrHp = _root.transform.Find("Panel/you/AttrPanel/AttrHpRoot/AttrHp")?.GetComponent<Text>();
-        _attrAtkRoot = _root.transform.Find("Panel/you/AttrPanel/AttrAtkRoot")?.gameObject;
-        _attrAtk = _root.transform.Find("Panel/you/AttrPanel/AttrAtkRoot/AttrAtk")?.GetComponent<Text>();
-        _attrMagicAtkRoot = _root.transform.Find("Panel/you/AttrPanel/AttrMagicAtkRoot")?.gameObject;
-        _attrMagicAtk = _root.transform.Find("Panel/you/AttrPanel/AttrMagicAtkRoot/AttrMagicAtk")?.GetComponent<Text>();
-        _attrDefRoot = _root.transform.Find("Panel/you/AttrPanel/AttrDefRoot")?.gameObject;
-        _attrDef = _root.transform.Find("Panel/you/AttrPanel/AttrDefRoot/AttrDef")?.GetComponent<Text>();
-        _attrMagicDefRoot = _root.transform.Find("Panel/you/AttrPanel/AttrMagicDefRoot")?.gameObject;
-        _attrMagicDef = _root.transform.Find("Panel/you/AttrPanel/AttrMagicDefRoot/AttrMagicDef")?.GetComponent<Text>();
-        _attrSpdRoot = _root.transform.Find("Panel/you/AttrPanel/AttrSpdRoot")?.gameObject;
-        _attrSpd = _root.transform.Find("Panel/you/AttrPanel/AttrSpdRoot/AttrSpd")?.GetComponent<Text>();
-        _attrCritRoot = _root.transform.Find("Panel/you/AttrPanel/AttrCritRoot")?.gameObject;
-        _attrCrit = _root.transform.Find("Panel/you/AttrPanel/AttrCritRoot/AttrCrit")?.GetComponent<Text>();
+        _attrHpRoot = _root.transform.Find("Panel/you/属性/AttrPanel/AttrHpRoot")?.gameObject;
+        _attrHp = _root.transform.Find("Panel/you/属性/AttrPanel/AttrHpRoot/AttrHp")?.GetComponent<Text>();
+        _attrAtkRoot = _root.transform.Find("Panel/you/属性/AttrPanel/AttrAtkRoot")?.gameObject;
+        _attrAtk = _root.transform.Find("Panel/you/属性/AttrPanel/AttrAtkRoot/AttrAtk")?.GetComponent<Text>();
+        _attrMagicAtkRoot = _root.transform.Find("Panel/you/属性/AttrPanel/AttrMagicAtkRoot")?.gameObject;
+        _attrMagicAtk = _root.transform.Find("Panel/you/属性/AttrPanel/AttrMagicAtkRoot/AttrMagicAtk")?.GetComponent<Text>();
+        _attrDefRoot = _root.transform.Find("Panel/you/属性/AttrPanel/AttrDefRoot")?.gameObject;
+        _attrDef = _root.transform.Find("Panel/you/属性/AttrPanel/AttrDefRoot/AttrDef")?.GetComponent<Text>();
+        _attrMagicDefRoot = _root.transform.Find("Panel/you/属性/AttrPanel/AttrMagicDefRoot")?.gameObject;
+        _attrMagicDef = _root.transform.Find("Panel/you/属性/AttrPanel/AttrMagicDefRoot/AttrMagicDef")?.GetComponent<Text>();
+        _attrSpdRoot = _root.transform.Find("Panel/you/属性/AttrPanel/AttrSpdRoot")?.gameObject;
+        _attrSpd = _root.transform.Find("Panel/you/属性/AttrPanel/AttrSpdRoot/AttrSpd")?.GetComponent<Text>();
+        _attrCritRoot = _root.transform.Find("Panel/you/属性/AttrPanel/AttrCritRoot")?.gameObject;
+        _attrCrit = _root.transform.Find("Panel/you/属性/AttrPanel/AttrCritRoot/AttrCrit")?.GetComponent<Text>();
 
-        _skillRoot = _root.transform.Find("Panel/you/Skill")?.gameObject;
-        _skillName = _root.transform.Find("Panel/you/Skill/SkillName")?.GetComponent<Text>();
-        _skillInfo = _root.transform.Find("Panel/you/Skill/Skillxinxi")?.GetComponent<Text>();
-        _skillIcon = _root.transform.Find("Panel/you/Skill/SkillIcon")?.GetComponent<Image>();
+        _skillRoot = _root.transform.Find("Panel/you/技能/Skill")?.gameObject;
+        _skillName = _root.transform.Find("Panel/you/技能/Skill/SkillName")?.GetComponent<Text>();
+        _skillInfo = _root.transform.Find("Panel/you/技能/Skill/Skillxinxi")?.GetComponent<Text>();
+        _skillIcon = _root.transform.Find("Panel/you/技能/Skill/SkillIcon")?.GetComponent<Image>();
 
         // 【2026-11-18 主人需求】左上角战斗力节点组（主人摆的 Panel/战斗力，与右上「进阶」同级对称）：
         // 只认既有节点、不建树不摆布局；图由 MercPowerBadge 按路径加载覆盖。

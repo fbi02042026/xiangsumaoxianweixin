@@ -124,10 +124,7 @@ public partial class Monster : UnitBase
             if (bonus > 0f) inDamage *= (1f + bonus);
         }
 
-        float hpBeforeHit = currentHp;
         base.TakeDamage(inDamage, isCrit, ignoreDefense, showHitVfx, hitVfxFacing, source, suppressDamageText, knockbackDistanceOverride);
-        // 【2026-11-30 主人拍板】只有实际掉血才亮头顶血条（未挨打的怪不创建、不显示）
-        if (currentHp < hpBeforeHit) RevealHealthBarOnHit();
 
         // V6 词缀「荆棘」：打我的人按比例吃回一点伤害。
         // 这里不区分攻击者是近战还是远程 —— 用一个「攻击者类型」判定既不可靠也会让词缀显得随机，

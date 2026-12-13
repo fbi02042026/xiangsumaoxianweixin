@@ -21,8 +21,7 @@ public partial class TutorialDirector
             _flow = null;
         }
         _battleTutorialFlowStarted = false;
-        // 2026-10-06 主人拍板：ShowMercHud 改成只读推导（SlotMachineSystem.TutorialMercDrawn），
-        // 这里的赋值删掉 —— 抽数每局归零，等于自动重置。
+        // ShowMercHud 是只读推导（2026-12-12 起真源＝RunLoadout 里塔克在不在队），这里的赋值删掉。
         WaitingEvacuate = false;
         SkillUsedThisStep = false;
         AllowBattleSkillClick = false;
@@ -110,23 +109,22 @@ public partial class TutorialDirector
         // 抽奖是主玩法，不是引导脚本 —— 这里的节拍只是「什么时候弹」，规则在 SlotMachineSystem。
         // 【2026-10-07 主人拍板】文案不剧透类别（主人原话「不要说这次抽的是佣兵，要给玩家惊喜」），
         // 三拍统一用 TutorialDrawBeatText —— 类别按 SlotMachineDefs.TutorialDrawOrder 定序。
-        // 引导三拍的钱**只有开局那 240**（每拍一抽 80，正好三抽）；不再有任何中途补贴 ——
+        // 引导三拍的钱**只有开局那 150**（40+50+60，正好三抽）；不再有任何中途补贴 ——
         // 2026-10-05 主人拍板「清零 + 不要总打补丁」，TUTORIAL_WAVE_BONUS_COINS 整条链路已删。
         //
         // 【2026-10-08 主人拍板】这一拍的<b>位置</b>：原来排在「打完两波（order=1 + order=2）」之后，
         //   玩家还没拿过装备、也还没体会过换装前后的差别就抽了 —— 看不出「换了装备」。
         //   现在<b>前移到第一波（order=1）清场之后</b>：先用初始武器打完一波 → 抽到装备换上 →
-        //   紧接着 order=2 混编波，换装带来的变强立刻看得见。拍数不变（仍是三抽）。
+        //   紧接着压场波，换装带来的变强立刻看得见。【2026-12-13】总计三抽，全装备（技能默认自带，不抽）。
         if (bm != null)
             yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
-        // 2026-10-06 主人拍板：招募完立刻刷一次头像栏，否则要等下一次全量刷新才亮出来
-        // （ShowMercHud 由本局抽数推导，抽数已在 CoInstantPick 里 +1）。
+        // 抽后刷一次头像栏（塔克在救场戏后由 EnlistTutorialMerc 入队，那里也会刷；此行保底）。
         ui?.UpdateCharacterSlots();
 
         // —— 1c+) 肉鸽口径说明（2026-10-18 主人拍板：「肉鸽玩法每次进都是从头获取」）——
         // 放在第一抽刚开完这里趁热讲：玩家刚体验过「抽 → 穿上」，构筑概念最具体的一刻。
         // 不硬等流程（下一拍就是压场波，要保住「大展身手 → 被围」的节奏），气泡 6 秒自动消失。
-        hint.Show("抽到的技能、伙伴都是本局构筑，出了战斗会清空……装备我可给你留着，下次的你，说不定更强。",
+        hint.Show("抽到的装备是本局构筑，出了战斗会清空……伙伴我可给你留着，下次的你，说不定更强。",
             null, 6f);
 
         // —— 1d) 【2026-10-08 主人拍板】抽中武器以为能大展身手，结果十几只小怪压上来 ——
@@ -190,24 +188,15 @@ public partial class TutorialDirector
             new TalkLine(Hero.Instance, "我勒个豆？！", 2.4f));
         headTalk?.HideNow();
 
-        // —— 3b) 第二抽：抽中的就是刚才救场那位（塔克·重盾，稀有） ——
-        // 【2026-10-07 主人拍板】天降那位 = 这一抽开出来的佣兵，抽完他正式入队。
-        // ① 两波后（装备）→ ② 这里（按定序出佣兵）→ ③ 精英波清完（技能）。
-        // 保底卡在 SlotMachineSystem.BuildGuaranteedMercCard（碎片那条口径已作废）。
+        // —— 3b)【2026-12-12 主人拍板】塔克不再抽奖：救场剧情演完直接上阵 ——
+        // 天降那位替身由 RunDraftDirector.EnlistTutorialMerc 走 SpawnRunMerc 原地转正，
+        // 塔克全程不消失、也不会出现两个。佣兵抽整拍删除（2026-12-13 起定序三拍全装备）。
+        // 冻结的战斗在这里恢复：原来「第二抽 CoMidBattleDraft 结束」那一行的职责由本行接手，
+        // 否则玩家和佣兵会一直不动、干等 WaitMonstersFinishedEnter 超时。
         hint.Hide();
-        // 【2026-10-10 主人拍板】天降替身**不再收掉** —— 主人原话口径「第二次抽奖时塔克消失了但名字还在，
-        // 不要让塔克消失」。现在替身原地保留，第二抽招募时由 RunDraftDirector.SpawnRunMerc 把他**直接转正**
-        //（复用同一个实例重绑属性），全程塔克不消失、也不会出现两个塔克。
-        // if (rescuer != null) MercenaryManager.Instance?.DespawnMercenary(rescuer);
-        if (bm != null)
-            yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
-        // 【2026-10-14 主人报「第二次抽奖继续后玩家和佣兵都不动，按说应该继续往前走才对」】
-        // 根因：救援戏（本方法上方 :538-542）把 UnitsCanAct 冻在 false 后再没恢复；第二抽的
-        // CoMidBattleDraft finally 还原的是它进入时的 false → 点完「继续」人/佣兵/怪全冻着，
-        // 只能干等 WaitMonstersFinishedEnter 10s 超时（Editor.log:73601「等待怪进场超时」实锤）。
-        // 与第三抽后的既有处理（本方法下方 CoMidBattleDraft 之后的同款一行）一致：抽完立刻恢复战斗。
         if (bm != null) bm.UnitsCanAct = true;
-        ui?.UpdateCharacterSlots();
+        RunDraftDirector.Instance?.EnlistTutorialMerc();
+        ui?.UpdateCharacterSlots();   // 入队当拍就亮头像（不留到下次刷新）
 
         // —— 3c)【2026-10-15 主人拍板】引导新一步：点佣兵头像看新伙伴 ——
         // 获得佣兵弹窗已不随抽奖默认弹出（改点头像弹，见 BattleUI.OnMercAvatarClicked），
@@ -287,6 +276,16 @@ public partial class TutorialDirector
         }
         bm.ClearMonsterForcedTargets();
 
+        // —— 3b+)【2026-12-12 新增·第 2 次装备抽】普通波清完趁热再挑一件 ——
+        // 位置刻意放在塔克救场之后：压场波与被围戏不能被抽奖面板切断（14 步节拍的爽点）。
+        hint.Show("打出感觉了吧？再挑一件趁手的。", null, 3f);
+        if (bm != null)
+        {
+            yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
+            bm.UnitsCanAct = true;
+        }
+        ui?.UpdateCharacterSlots();
+
         AllowBattleSkillClick = false;
 
         // 【2026-10-14 主人拍板·方案 A】「跟紧我，别走散。」已提到上面 WaitMonstersFinishedEnter 之后，
@@ -294,20 +293,13 @@ public partial class TutorialDirector
         headTalk?.HideNow();
         hint.Hide();
 
-        // —— 第三次抽（技能）：走正式入口 CoMidBattleDraft ——
-        // 2026-10-05 主人拍板「技能就是初始带的那个，只不过这回是抽奖给的」。
-        // 【2026-10-11 主人拍板·口径已改】不再有「本局第一次抽到技能 = 白送职业初始技能」的保底
-        //（原 SlotMachineSystem.BuildGuaranteedSkillCard 已删）—— 引导这一抽同样是**随机池**，
-        // 抽到什么就是什么，全职业一个概率。
-        // ⚠ 原来这里的「固定三选一 + 拖拽定释放顺序」教学拍（CoTutorialSkillDraft）已被这一抽顶掉并删除。
-        //   拖拽教学改由 SkillOrderGuide 做软引导：玩家凑够 2 个技能时弹一条会自己消失的气泡，不挡操作。
-        // 【2026-10-12 主人拍板「每次引导战力一样」】引导局这一抽**固定发「治愈之泉」**
-        //   （SlotMachineDefs.TutorialFixedSkillId，见 DraftPool.CollectNewSkills 引导分支）；
-        //   正式关仍是随机池，全职业一个概率。
-        // 第三抽的钱来自开局 240 的最后 80（240 − 80×3 = 0），中途没有任何补贴。
-        if (bm != null)
-            yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
-        if (bm != null) bm.UnitsCanAct = true;
+        // —— 第三次抽（技能）【2026-12-13 主人拍板·已下线】——
+        // 主人原话「不是说了只能抽到装备」：引导局抽奖只出装备，技能默认出战自带（CarriedSkills 默认 heal_spring），
+        // 不再从抽奖出。TutorialDrawOrder 同步改为 3 拍全装备，启动金 220 → 150（40+50+60）。
+        // 原固定发「治愈之泉」的 DraftPool.CollectNewSkills 引导分支保留不删（正式关随机池不受影响，勿再启用这一拍）。
+        // if (bm != null)
+        //     yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
+        // if (bm != null) bm.UnitsCanAct = true;
 
         // —— 5) 精英宿敌：认出塔克 → 放狠话 → 打到残血留遗言 ——
         // 【2026-10-07 主人拍板】精英和塔克有过节：出场点名挑衅，被塔克打死前留一句
@@ -416,6 +408,14 @@ public partial class TutorialDirector
         }
 
         yield return WaitFieldClear(strict: true);
+
+        // —— 第 5 拍【2026-12-12 新增·第 3 次装备抽】：精英清完、回城前的战利品 ——
+        hint.Show("打赢了，战利品挑一件带走。", null, 3f);
+        if (bm != null)
+        {
+            yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
+            bm.UnitsCanAct = true;
+        }
 
         // 【2026-11-23 主人拍板·一个气泡一句】原「……」+「走吧。」两个气泡合并成一句，塔克不说话直接走。
         yield return TalkBlock(bm, headTalk,
@@ -619,7 +619,7 @@ public partial class TutorialDirector
     }
 
     /// <summary>
-    /// 引导三拍抽奖的统一文案（2026-10-07 主人拍板）。
+    /// 引导三拍抽奖的统一文案（2026-10-07 立；2026-12-13 收敛为三拍全装备，文案口径不变）。
     ///
     /// <para>① <b>不剧透类别</b>：原来写的是「这次是伙伴 / 这次是本命技能」，
     /// 主人原话「不是说过不要说这次抽的是佣兵吗，要给玩家惊喜」——抽到什么自己开出来才有惊喜感。</para>

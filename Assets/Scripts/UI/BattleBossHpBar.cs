@@ -270,6 +270,11 @@ public class BattleBossHpBar : MonoBehaviour
 
     void LateUpdate()
     {
+        // 【2026-12-09】城镇预加载的 BattleUI_New 会经 BattleUI.Awake → Ensure() 建出本 Driver
+        // （DontDestroyOnLoad 常驻，不受页面隐藏影响），但战斗单例只由 AutoGameInitializer
+        // 在战斗场景装配：非战斗场景直接跳过，否则每帧摸 BattleManager.Instance 刷 Singleton Error。
+        if (BattleManager.InstanceQuiet == null) return;
+
         // 【2026-10-15 主人报「预制体里血条没隐藏，运行时却被藏了」】自愈：
         // 血条此刻是藏的、又不是击杀镜头在藏 → 重挑目标并重放可见性。
         // 覆盖「漏刷新 / 被别处 SetActive(false) / 绑定晚了」等一切静默失败，绝不无声赖着。

@@ -140,7 +140,16 @@ public class RunDraftDirector : MonoBehaviour
         // 启动金由 BattleManager 在 _endlessCheckpointRestored 分支单独补发（防杀进程刷启动金）。
         if (resumed) RestoreRunGoldPool();
 
+        // 【2026-12-13 主人拍板】「角色页上阵最多两个技能，同步到所有战斗」：
+        // 新局开打前把上阵技能灌进本局构筑（局内抽卡再补剩余槽位）；续局已有技能，不动。
+        // 引导局也带（内存模式），否则新手第一场没有技能可手动释放。
+        if (!resumed) CarriedSkills.SeedIntoRun();
+
         RebuildPlayerSkills();
+        if (!resumed && !tutorial && !arenaMemory) SeedDefaultRunMercs();
+        // 【2026-12-02 · 新版战斗 B2】进本喊一次当前小队羁绊（只打日志，不做 UI；被动在伤害结算里生效）
+        SquadBondRuntime.Announce();
+        SquadBondActive.ResetForNewRun();
         RestoreRunMercs();
         EnsureBondMercInLoadout();   // 【2026-10-27 主人拍板】羁绊副本：该佣兵强制进玩家队伍
         RunLoadout.Save();
@@ -263,8 +272,8 @@ public class RunDraftDirector : MonoBehaviour
 
     /// <summary>
     /// 一张卡落地的<b>统一出口</b>：生效 + 存档 + 刷 HUD + toast。
-    /// 【2026-11-24】由 private 改 public —— 波间三选一（BattleManager.TryShowWaveClearDraft）走同一条链，
-    /// 避免另写一份「选完卡之后刷什么」的逻辑。
+    /// 【2026-11-24】由 private 改 public —— 供外部选卡链复用同一套「选完卡之后刷什么」。
+    /// 2026-12-13 波间三选一已删，当前无调用方；保留为统一出口备用。
     /// </summary>
     public void OnCardPicked(DraftCard card)
     {
@@ -790,6 +799,93 @@ public class RunDraftDirector : MonoBehaviour
             if (IsMercAlreadyOut(e)) continue;
             SpawnRunMerc(e);
         }
+    }
+
+    /// <summary>
+    /// 按花名册 hireId 组一条局内佣兵账本项（等级/星级真源仍走存档）。
+    /// 两个调用方：开局播种玩家配置好的战队、引导塔克剧情后直接上阵。
+    /// </summary>
+    static RunMercEntry BuildRunMercEntry(string hid)
+    {
+        if (string.IsNullOrEmpty(hid)) return null;
+        if (!MercRosterDefs.TryGetByHireId(hid, out var def)) return null;
+        int level = Mathf.Max(1, MercLevelSystem.LevelOf(hid));
+        int star = MercStarSystem.InRunStarOf(hid);
+        var md = BuildMercData(def.AssetId, hid, level, star);
+        if (md == null) return null;
+        return new RunMercEntry
+        {
+            hireId = md.hireId,
+            mercId = md.mercId,
+            displayName = md.displayName,
+            nickname = md.nickname,
+            level = md.level,
+            star = md.star,
+            skillId = md.skillId,
+            passiveSkillId = md.passiveSkillId
+        };
+    }
+
+    /// <summary>
+    /// 【2026-12-12 主人拍板】开局直接带玩家在酒馆配置好的战队进战斗。
+    /// 真源 = SaveData.mercDrawPool（保序队列，玩家亲手排的），不再写死三个 hireId。
+    /// 队列为空（新档 / 老档未补池）时才回退到默认候选，保证新手开局仍有队伍。
+    /// </summary>
+    void SeedDefaultRunMercs()
+    {
+        var data = SaveSystem.Instance?.Data;
+        if (data == null) return;
+        IList<string> candidates = data.mercDrawPool;
+        bool usingConfigured = candidates != null && candidates.Count > 0;
+        if (!usingConfigured)
+            candidates = new[] { "H011", "H005", "H003" };
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            string hid = candidates[i];
+            if (!data.IsMercUnlocked(hid)) continue;
+            if (RunLoadout.IsMercFull) break;
+            if (RunLoadout.FindMerc(hid) != null) continue;
+            var entry = BuildRunMercEntry(hid);
+            if (entry == null) continue;
+            RunLoadout.TryAddMerc(entry);
+        }
+    }
+
+    /// <summary>
+    /// 【2026-12-12 主人拍板】引导局塔克不再靠「第二抽保底」招募：
+    /// 天降救场剧情结束后直接上阵。复用 SpawnRunMerc 里既有的「引导替身原地转正」出口，
+    /// 场上那位塔克不会消失、也不会出现两个。只动局内账本，不写永久解锁（沿用引导期佣兵口径）。
+    /// </summary>
+    public bool EnlistTutorialMerc()
+    {
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.IsTutorialRun) return false;
+        string hid = StoryProgress.TutorialMercHireId;
+        if (string.IsNullOrEmpty(hid)) return false;
+        if (RunLoadout.FindMerc(hid) != null) return true;   // 幂等：重进剧情不重复入队
+
+        var entry = BuildRunMercEntry(hid);
+        if (entry == null)
+        {
+            Debug.LogError("[RunDraft] 引导塔克直接上阵失败：花名册取不到 " + hid);
+            return false;
+        }
+        if (!RunLoadout.TryAddMerc(entry))
+        {
+            Debug.LogError("[RunDraft] 引导塔克直接上阵失败：局内队伍已满或账本异常 " + hid);
+            return false;
+        }
+        SpawnRunMerc(entry);   // 替身原地转正（非重新生成）
+        RunLoadout.Save();
+        if (MercRosterDefs.TryGetByHireId(hid, out var rd))
+        {
+            string fullName = !string.IsNullOrEmpty(entry.displayName)
+                ? entry.displayName : entry.nickname;
+            MercJoinBannerUI.Show(hid, fullName, rd.Rarity);
+        }
+        AdventureLogAchievements.OnMercBattled(hid);
+        Debug.Log("[RunDraft] 引导塔克剧情后直接上阵：" + hid);
+        return true;
     }
 
     static bool IsMercAlreadyOut(RunMercEntry e)

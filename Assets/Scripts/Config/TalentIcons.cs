@@ -30,7 +30,7 @@ public static class TalentIcons
 
     /// <summary>
     /// 2026-09-29：按属性图标文件名取图（供 CharacterUI 给「魔攻 / 魔防」行换图标用）。
-    /// 走 <see cref="Load"/>，即优先 Resources/UI/AttrIcons —— 新图必须放一份进 Resources，
+    /// 走 <see cref="Load"/>，即优先 Resources/UI/Art/Icons/属性图标 —— 新图必须放一份进 Resources，
     /// 否则真机（<c>DeviceParity.EditorFallbackEnabled = false</c>）会加载不到、露白框。
     /// </summary>
     public static Sprite GetAttrSprite(string fileNameWithoutExt)
@@ -123,11 +123,11 @@ public static class TalentIcons
     static Sprite Load(string assetPath)
     {
         string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
-        string folder = assetPath.Contains("属性") ? "UI/AttrIcons" : "UI/TalentIcons";
+        string folder = assetPath.Contains("属性") ? "UI/Art/Icons/属性图标" : "UI/TalentIcons";
         // 优先 Resources（真机与编辑器一致），避免只靠 AssetDatabase 时图标全是模板默认旋涡
         var res = Resources.Load<Sprite>($"{folder}/{file}");
         if (res != null) return res;
-        res = Resources.Load<Sprite>($"UI/AttrIcons/{file}")
+        res = Resources.Load<Sprite>($"UI/Art/Icons/属性图标/{file}")
               ?? Resources.Load<Sprite>($"UI/TalentIcons/{file}");
         if (res != null) return res;
 #if UNITY_EDITOR

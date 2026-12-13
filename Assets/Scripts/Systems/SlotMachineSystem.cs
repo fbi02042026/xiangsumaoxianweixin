@@ -180,16 +180,12 @@ public static class SlotMachineSystem
     //   安慰奖只剩「金币」一档。强化石照旧走铁匠铺 / 休息关 / 商店（那几处不受影响）。
 
     /// <summary>本关可参与老虎机的类型：池空的类型不进（判空直接复用 DraftPool）。</summary>
-    /// <param name="allowMercWhenFull">
-    /// 【2026-11-24 主人拍板】true = 满员也算佣兵方向有货（选中后弹「换下谁」）。
-    /// 【2026-11-26 主人拍板】默认改为 true：抽奖池 = 战斗队列里任意佣兵，
-    /// 满员时佣兵方向仍有内容（换人卡 + 升级卡），老虎机付费抽不再被排除。
-    /// </param>
-    public static List<DraftCategory> AvailableCategories(bool allowMercWhenFull = true)
+    public static List<DraftCategory> AvailableCategories()
     {
         var list = new List<DraftCategory>(3);
-        if (DraftPool.HasSkillContent()) list.Add(DraftCategory.Skill);
-        if (DraftPool.HasMercContent(allowMercWhenFull)) list.Add(DraftCategory.Merc);
+        // 【2026-12-12 主人拍板「抽奖抽不出佣兵」】佣兵类别移除：队列 3 固定、只手动换人
+        // 【2026-12-13 主人拍板「抽奖只抽装备，不要技能和佣兵了」】技能类别也移除：
+        // 技能默认出战自带 + 每日登录解锁，不再进抽奖候选 → 候选恒为装备一类。
         if (DraftPool.HasEquipContent()) list.Add(DraftCategory.Equip);
         return list;
     }
@@ -373,7 +369,8 @@ public static class SlotMachineSystem
 
     /// <summary>
     /// 本次抽奖给哪一类。
-    /// <para><b>引导局</b>：本局前 <see cref="SlotMachineDefs.TutorialDrawOrder"/> 次走定序（装备→佣兵→技能）；
+    /// <para><b>引导局</b>：本局前 <see cref="SlotMachineDefs.TutorialDrawOrder"/> 次走定序（装备→装备→技能→装备；
+    /// 2026-12-12 起佣兵不抽，塔克剧情后直接上阵）；
     /// <b>正式关</b>：从第一抽起就等权随机 —— 2026-10-05 主人拍板
     ///「正式关的时候是不是应该都是随机的了，按我设定的来」。</para>
     /// <para>定序的那一类当前取不到内容（池空）时自动落回随机 —— 绝不返回一个出不了卡的类型。</para>
@@ -419,8 +416,8 @@ public static class SlotMachineSystem
 
     /// <summary>
     /// 这一抽是不是还在「引导定序」窗口里（引导局前 <see cref="SlotMachineDefs.TutorialDrawOrder"/> 次）。
-    /// <para>窗口内<b>不把安慰奖（金币）放进卡池</b> —— 主人拍板引导三拍必须是
-    /// 装备 → 佣兵 → 技能；玩家花第一抽的钱结果抽到一堆币，这拍教学就白教了。
+    /// <para>窗口内<b>不把安慰奖（金币）放进卡池</b> —— 主人拍板引导四拍必须是
+    /// 装备 → 装备 → 技能 → 装备；玩家花第一抽的钱结果抽到一堆币，这拍教学就白教了。
     /// 定序本身不写在明面上（主人要求），窗口只用来决定卡池构成。</para>
     /// <para>正式关恒为 false → 安慰奖从第 1 抽起就在池里（纯随机的代价；概率公示弹窗里写得很清楚）。</para>
     /// </summary>
@@ -436,7 +433,7 @@ public static class SlotMachineSystem
     /// <para>【口径升级】抽奖币不再是混在三类池子里的安慰奖，而是**第 4 个方向**
     ///（独立方向，权重见 <see cref="SlotMachineDefs.CATEGORY_WEIGHT_GOLD"/>），
     /// 本函数改判「这一抽的随机候选里带不带金币方向」：</para>
-    /// <para>① <see cref="InGuaranteeWindow"/>：引导定序窗口内不出（引导三拍必须是 装备→佣兵→技能）；<br/>
+    /// <para>① <see cref="InGuaranteeWindow"/>：引导定序窗口内不出（引导四拍必须是 装备→装备→技能→装备）；<br/>
     /// ② <see cref="MercGuaranteeActive"/> 且佣兵确有内容：保底佣兵窗口内不出 ——
     ///    保底必须真的给佣兵，不能让金币方向抢走保底概率（2026-10-18 主人报「抽奖 3 次全是抽奖币」）；<br/>
     /// ③ 本局已生效的抽奖币 ≥ <see cref="SlotMachineDefs.MAX_GOLD_PRIZE_PER_RUN"/>：次数到顶不出

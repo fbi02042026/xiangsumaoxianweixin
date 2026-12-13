@@ -59,7 +59,7 @@ public static class WeChatSceneAnalyticsBridge
     {
         get
         {
-#if UNITY_WECHATMINIGAME
+#if UNITY_WECHATMINIGAME && !UNITY_EDITOR
             return true;
 #else
             return false;

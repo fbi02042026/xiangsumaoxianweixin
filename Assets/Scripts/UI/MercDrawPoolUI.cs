@@ -149,6 +149,9 @@ public partial class MercDrawPoolUI : MonoBehaviour
             if (_masterReady) _restructurePanel = null;
         }
 
+        // 【2026-12-13 主人拍板】开窗先记队列基线：老档进队列时若已成型，不补弹「羁绊达成」，
+        // 只认「本次打开后从无到有凑成」那一刻。
+        BondAchievePopupUI.MarkQueueBaseline();
         ReloadPicked();
         Refresh();
         // 每次打开回到顶部（收编当帧收编流程里也设了一次；这里兜重开场景）
@@ -182,6 +185,9 @@ public partial class MercDrawPoolUI : MonoBehaviour
         SaveSystem.Instance?.Save();
         ReloadPicked();
         Refresh();
+        // 【2026-12-13 主人拍板】队列凑成配方从无 → 有（「上阵」＝进队列）→ 弹羁绊达成；
+        // 判定与去重都在弹窗侧（SquadBondDefs.Resolve 唯一真源），这里只发「变了」一个信号。
+        BondAchievePopupUI.NotifyQueueChanged();
     }
 
     void Close()
@@ -237,8 +243,13 @@ public partial class MercDrawPoolUI : MonoBehaviour
         var poolGrid = panel != null ? panel.Find("top/PoolGrid") : null;
         if (poolGrid != null)
         {
+            // 【2026-12-12 主人拍板「砍到 3 固定」】队列恒 3 格：预制体多出的 Slot3/Slot4 隐藏
             for (int i = 0; i < poolGrid.childCount; i++)
-                _poolSlots.Add(poolGrid.GetChild(i).gameObject);
+            {
+                var slotGo = poolGrid.GetChild(i).gameObject;
+                if (i >= SaveData.DrawPoolMaxSlots) slotGo.SetActive(false);
+                _poolSlots.Add(slotGo);
+            }
         }
 
         _ownedContent = panel != null ? panel.Find("center/OwnedScroll/Content")?.GetComponent<RectTransform>() : null;
