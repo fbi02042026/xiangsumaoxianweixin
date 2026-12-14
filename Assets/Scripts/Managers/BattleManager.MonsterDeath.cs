@@ -331,7 +331,7 @@ public partial class BattleManager
     {
         if (slot < 0) return false;
         if (!UnitsCanAct) return false;                    // 开战演出 / 结算 / 冻结
-        if (IsTutorialRun) return false;                   // 引导局锁死自动
+        if (IsTutorialRun && !TutorialDirector.ManualHealTutorialOpen) return false;                   // 引导局锁死自动
         if (BattleLootMode.Active) return false;           // 领奖模式
         if (CareerSkillExecutor.IsCharging) return false;  // 冲锋期间行动权归冲锋协程
 

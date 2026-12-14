@@ -920,6 +920,7 @@ public partial class BattleEntryDraftPanel
         // 归零当作点了继续」整套停用 —— 面板只由玩家点「继续/开始战斗」或正常流程收起，
         // 挂机多久都不会自己收。倒计时数字节点随之不再创建（唯一创建点是 StartContinueCountdown）。
         // 历史口径（60s 固定预算、抽完只解冻不补满）已随起表点一起作废，这里只留结论，免后人改回去。
+        _holdVisible = false;   // 进抽奖拍：解开常驻灰锁，让 Refresh 按余额刷回可点
         _drawLocked = false;
         // 2026-11-09 口径调整：所有模式都不再起 60 秒倒计时，面板只由玩家点继续/开始战斗或正常流程收起。
         _onPick = onPick;

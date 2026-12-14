@@ -11,6 +11,7 @@ public partial class TutorialDirector
 {
     /// <summary>P3 用：本段是否已经观察到玩家技能真的放出去了。</summary>
     bool _sawPlayerSkillCast;
+    public static bool ManualHealTutorialOpen;
 
     /// <summary>引导战重进时重置运行时状态（背包另由 StoryProgress 清）。</summary>
     public void ResetBattleTutorialRuntime()
@@ -485,16 +486,36 @@ public partial class TutorialDirector
         u.rb.velocity = Vector2.zero;
     }
 
-    /// <summary>放技能的点击目标：优先玩家头像槽，退回技能头像按钮。</summary>
+    /// <summary>放技能的点击目标：锚技能栏里「治愈之泉」那一格（找不到则整条技能栏）。</summary>
     static RectTransform ResolvePlayerSkillTarget(BattleUI ui)
     {
         if (ui == null) return null;
-        if (ui.playerSlot != null && ui.playerSlot.root != null
-            && ui.playerSlot.root.activeInHierarchy)
-            return ui.playerSlot.root.GetComponent<RectTransform>();
-        if (ui.playerSkillAvatar != null && ui.playerSkillAvatar.root != null
-            && ui.playerSkillAvatar.root.activeInHierarchy)
-            return ui.playerSkillAvatar.root.GetComponent<RectTransform>();
+
+        // 【2026-12-14 主人报「引导让点技能却指着头像」】文案说「点右下角的技能图标」，
+        // 手指必须落在技能栏槽上，不再锚玩家头像（旧「点头像放技能」设计已废）。
+        if (ui.runSkillSlots != null && ui.runSkillSlots.Count > 0)
+        {
+            var ids = RunLoadout.IsActive ? RunLoadout.SkillIds() : null;
+            int idx = -1;
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count && i < ui.runSkillSlots.Count; i++)
+                {
+                    if (string.IsNullOrEmpty(ids[i])) continue;
+                    if (PlayerSkillDefs.ResolveRealSkillId(ids[i]) == "heal_spring") { idx = i; break; }
+                }
+            }
+            if (idx >= 0)
+            {
+                var slot = ui.runSkillSlots[idx];
+                if (slot != null && slot.root != null && slot.root.activeInHierarchy)
+                    return slot.root.GetComponent<RectTransform>();
+            }
+        }
+
+        // 兜底：整条技能栏（仍指向底部技能区，绝不回退到头像）。
+        if (ui.skillSlotRoot != null && ui.skillSlotRoot.gameObject.activeInHierarchy)
+            return ui.skillSlotRoot as RectTransform;
         return null;
     }
 

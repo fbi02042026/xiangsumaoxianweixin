@@ -37,6 +37,38 @@ public class GlobalToastUI : MonoBehaviour
     Coroutine _co;
     Canvas _canvas;
 
+    // 【2026-12-14 主人拍板】奖励类 toast（获得/掉落/宝箱/已装备…）换像素描边底板；
+    // 其它提示（错误/登录/功能）保持原深灰黑半透明底板，一个字不改。
+    // sprite 走路径加载（项目铁律：56 字符 guid 一律路径加载，代码不依赖 prefab 的 sprite guid 引用）。
+    const string RewardPlatePath = "Art/UI/RewardToastPlate";
+    Sprite _rewardPlateSprite;
+    Image.Type _defaultPlateType = Image.Type.Simple;
+
+    /// <summary>
+    /// 是否走奖励底板。只用正向奖励文案特征判定，不碰 force——
+    /// force 还混着「积分不足 / 次数用完 / 判负」等大量错误提示，拿它当奖励会误伤。
+    /// 保守策略：先排负面词，再匹配奖励词；拿不准的提示一律走原黑底。
+    /// </summary>
+    static readonly string[] RewardDenyWords =
+    {
+        "无法", "失败", "不足", "用完", "已满", "未达成", "未解锁", "未发放", "没说动",
+        "判负", "暂未开放", "维护", "先去", "无需", "还未", "已看完", "冻结",
+    };
+    static readonly string[] RewardHitWords =
+    {
+        "获得", "奖励", "掉落", "宝箱", "已装备", "折合金币", "翻倍", "双倍",
+        "抽奖币", "已领取", "恭喜", "免费抽",
+    };
+    static bool IsRewardMessage(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return false;
+        for (int i = 0; i < RewardDenyWords.Length; i++)
+            if (msg.Contains(RewardDenyWords[i])) return false;
+        for (int i = 0; i < RewardHitWords.Length; i++)
+            if (msg.Contains(RewardHitWords[i])) return true;
+        return false;
+    }
+
     public static bool IsShowing =>
         _instance != null && _instance._root != null && _instance._root.activeSelf;
 
@@ -345,8 +377,12 @@ public class GlobalToastUI : MonoBehaviour
         _toastBasePos = _basePos + new Vector2(0f, ToastLiftPx);
         _rootRt.anchoredPosition = _basePos;
         var plate = _root.GetComponent<Image>();
+        _defaultPlateType = plate.type;
         plate.color = new Color(0.08f, 0.07f, 0.1f, 0.6f);
         plate.raycastTarget = false;
+        // 【2026-12-14】奖励底板 sprite 走路径加载；缺失时保持 null，回落到原黑底，不影响其它提示。
+        if (_rewardPlateSprite == null)
+            _rewardPlateSprite = Resources.Load<Sprite>(RewardPlatePath);
         _cg = _root.GetComponent<CanvasGroup>();
         _cg.blocksRaycasts = false;
         _cg.interactable = false;
@@ -409,7 +445,22 @@ public class GlobalToastUI : MonoBehaviour
         }
         var plate = _root.GetComponent<Image>();
         if (plate != null)
-            plate.color = new Color(0.08f, 0.07f, 0.1f, 0.6f);
+        {
+            // 【2026-12-14 主人拍板】仅奖励类换像素描边底板；其它提示原黑底不变。
+            // 文字 / 字号 / 颜色 / 位置一概不动，只换底板 Image 的 sprite 与染色。
+            if (_rewardPlateSprite != null && IsRewardMessage(msg))
+            {
+                plate.sprite = _rewardPlateSprite;
+                plate.type = Image.Type.Sliced;   // 九宫格：两行文案加高时描边不拉伸变形
+                plate.color = Color.white;         // 白染＝透出原图色（描边/底色按图），不改文字
+            }
+            else
+            {
+                plate.sprite = null;               // 非奖励：还原原黑底，一个字不改
+                plate.type = _defaultPlateType;
+                plate.color = new Color(0.08f, 0.07f, 0.1f, 0.6f);
+            }
+        }
         _root.SetActive(true);
         _root.transform.SetAsLastSibling();
         if (_rootRt != null) _rootRt.anchoredPosition = _toastBasePos;
@@ -462,7 +513,12 @@ public class GlobalToastUI : MonoBehaviour
         _label.fontSize = 34;
         _label.color = new Color(1f, 0.88f, 0.38f, 1f);
         if (plate != null)
+        {
+            // 【2026-12-14】飞字沿用原黑底、不走奖励底板：与 CoPlay 共用 plate，先清掉可能的奖励 sprite。
+            plate.sprite = null;
+            plate.type = _defaultPlateType;
             plate.color = new Color(0.06f, 0.05f, 0.08f, 0.42f);
+        }
 
         _root.SetActive(true);
         _root.transform.SetAsLastSibling();

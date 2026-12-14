@@ -161,6 +161,9 @@ public partial class BattleUI : MonoBehaviour
         if (string.IsNullOrEmpty(n)) return false;
         // 【2026-12-02】BondSkillBar = 羁绊技两个槽（BondSkillBarUI 运行时建的），也不是技槽
         if (n == "BondSkillBar") return true;
+        // 【2026-12-14】SkillBar 下的两张纯背景板（青=玩家 / 黄=羁绊底框）也不是技槽：
+        // 不排除会被算成槽 [0]/[1]，把上阵技能图标填到背景板上、被真槽框压住只露一条。
+        if (n == "bg" || n == "bg (1)") return true;
         return n == "\u81EA\u52A8"                                   // 自动
             || n.IndexOf("\u81EA\u52A8", System.StringComparison.Ordinal) >= 0;
     }
@@ -228,7 +231,9 @@ public partial class BattleUI : MonoBehaviour
             // 与佣兵头像点弹详情（WireMercAvatarClick）同一范式。拖拽调序不受影响
             // （拖动超过阈值后 Unity 不再派发 click + IsDragging 双保险）。
             // 点击仍然不施放：技能由 PlayerSkillPassive / MercSkillCaster 自动释放。
-            WireSkillSlotClick(av, i);
+            // 【2026-12-14】用槽列表下标而非子节点下标：排除 bg/bg(1) 后两者不再相等，
+            // OnSkillSlotClick 按下标取 SkillIds()，传错会点错技能。
+            WireSkillSlotClick(av, runSkillSlots.Count - 1);
         }
     }
 

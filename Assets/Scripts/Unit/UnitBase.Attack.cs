@@ -213,7 +213,6 @@ public partial class UnitBase
         float atkCd = GetAttackCooldown();
         if (unitAnim != null)
             unitAnim.PlayAttack(kit, allyMelee && isCrit, atkCd);
-        CombatJuice.Instance?.PlaySwingSfx();
 
         VfxFaction faction = isAlly ? VfxFaction.Ally : VfxFaction.Enemy;
         // 2026-10-10 主人拍板：朝哪边打就朝哪边挥剑 —— 出手这一刻把「翻转父级」转向目标（无死区）。

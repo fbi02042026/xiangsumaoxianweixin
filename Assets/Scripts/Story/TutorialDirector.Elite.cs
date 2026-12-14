@@ -101,7 +101,7 @@ public partial class TutorialDirector
         yield return null;
 
         bm.UnitsCanAct = true;                     // 临时解冻：预警 / 蓄力压扁 / 高跳 才能推进
-        elite.ForceCastActiveSkillNow(Hero.Instance);
+        elite.ForceCastActiveSkillNow(Hero.Instance, skipTelegraph: true, trackTargetOnLand: true);
 
         // 等「起手成功」：强制入口是同步起协程、_skillTelegraphing 当帧就置 true。
         // 若技能不可用被跳过（有 Warning），这里等不到起手，直接放行，绝不卡流程。
@@ -196,39 +196,44 @@ public partial class TutorialDirector
     {
         if (bm == null) yield break;
 
-        // 【2026-10-14 主人拍板】玩家**获得两个技能**才弹这条「自动释放/顺序」引导 ——
-        // 主人原话「为什么没有获得两个技能就弹这个引导了」。引导局只抽 1 个技能 → 不弹；
-        // 技能数口径 = RunLoadout.SkillIds()（开局不带初始技能，列表全是本局获得的）。
-        var ownedSkills = RunLoadout.SkillIds();
-        if (ownedSkills == null || ownedSkills.Count < 2) yield break;
-
         _sawPlayerSkillCast = false;
-        bm.FillPlayerSkillEnergy();
+        // 【2026-12-14 主人报「引导让点技能，技能却在 CD」】这一拍改为「玩家手动点技能回血」，
+        // 不再调 FillPlayerSkillEnergy —— 它会 ResetPlayerSkillGcd + PrimePlayerSkillOpeningCooldowns，
+        // 给技能重挂整段开场 CD。改为清冷却，保证技能图标此刻可点。
+        SkillSystem.Instance?.ClearPlayerSkillCooldowns();
         RunSkillBarUI.Refresh();
 
         // 2026-10-06 主人拍板：说清「顺序＝优先级」。
         // 【2026-10-18】左栏「本局构筑」面板已整体下线（主人拍板「把这个都去掉」），
         // 提示不再锚它，改为无目标居中气泡；①②③④ 口径与底部技能槽 / SkillOrderGuide 一致。
         // 2026-12-13 字数统一：压到 35 字，横幅两行收尾，末行不留孤字。
-        hint.Show("技能各自倒计时，冷却好了自动放。技能槽 ①②③④ 是顺序——懒得记也行。", null, 8f);
-
-        float t = 0f;
-        const float wait = 8f;
-        while (t < wait)
+        try
         {
-            if (_sawPlayerSkillCast) break;
-            if (Hero.Instance == null || Hero.Instance.isDead) break;
-            if (bm.GetAliveMonsterCount() <= 0) break;
-            t += Time.unscaledDeltaTime;
-            yield return null;
-        }
+            ManualHealTutorialOpen = true;
+            hint.ShowHard("受伤了别慌。点一下右下角的技能图标，就能给自己回血，来试试。", ResolvePlayerSkillTarget(BattleUI.Instance));
 
-        if (_sawPlayerSkillCast)
-        {
-            hint.Show("就是这样。技能自动放，你只管走位——这点小事，难不倒你吧？", null, 3f);
-            yield return new WaitForSecondsRealtime(1.2f);
+            float t = 0f;
+            const float wait = 8f;
+            while (t < wait)
+            {
+                if (_sawPlayerSkillCast) break;
+                if (Hero.Instance == null || Hero.Instance.isDead) break;
+                if (bm.GetAliveMonsterCount() <= 0) break;
+                t += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            if (_sawPlayerSkillCast)
+            {
+                hint.Show("就是这样，受伤时点技能给自己回血——你学会了。", null, 3f);
+                yield return new WaitForSecondsRealtime(1.2f);
+            }
+            hint.Hide();
         }
-        hint.Hide();
+        finally
+        {
+            ManualHealTutorialOpen = false;
+        }
     }
 
     /// <summary>

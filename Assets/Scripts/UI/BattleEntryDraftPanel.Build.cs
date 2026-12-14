@@ -186,12 +186,13 @@ public partial class BattleEntryDraftPanel
         int idx = _slots.Count;
 
         slot.Btn = EnsureClickable(t);
-        // 【2026-11-30 主人拍板「按钮不要半透」】置灰仍走 Button.interactable，
-        // 只把 ColorBlock.disabledColor 的 alpha 从默认 0.502 提到 1，RGB 保持原灰阶，
-        // 不碰美术、不碰置灰语义（Refresh 里 interactable=false 那套一字未动）。
+        // 【2026-12-14 主人报「引导时不能点的按钮看起来没变灰」】置灰色改用项目统一禁用灰
+        // PurchasePriceStyle.BuyDisabledColor（0.55，11-10 主人拍板「所有界面统一置灰」）。
+        // 原写法只把默认 disabledColor(0.784 灰) 的 alpha 从 0.502 提到 1，图标实际只暗 21.6%，
+        // 肉眼看不出置灰；统一灰压到 0.55 后 icon 主图明显变暗，一眼能分辨「不可点」。
+        // 仍只走 Button.interactable + ColorBlock.disabledColor，不碰美术、不碰文字色、不动置灰语义。
         var btnColors = slot.Btn.colors;
-        btnColors.disabledColor = new Color(btnColors.disabledColor.r, btnColors.disabledColor.g,
-            btnColors.disabledColor.b, 1f);
+        btnColors.disabledColor = PurchasePriceStyle.BuyDisabledColor;
         slot.Btn.colors = btnColors;
 
         var nameNode = FindDeep(t, "name");
