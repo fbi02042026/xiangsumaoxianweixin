@@ -430,9 +430,114 @@ def check_g9_wallet_single_writer():
                        "发放请走 ResourceWallet.Add/GrantMercGold，扣钻石走 TrySpendDiamond" % s[:100])
 
 
+# ---------------------------------------------------------------------------
+# G10 UI 适配单一出口（2026-12-14 主人拍板：①只做架构治理 ②启动兜底统一到单一出口
+#     ③文档要写 ④本闸门做 ERROR 级）
+#
+#     背景：matchWidthOrHeight 曾有四处真相源，谁后跑谁说了算 ——
+#       ① UICanvasSetup.Apply / BattleViewportFit.Apply → DesignAspectLetterbox.ResolveUiMatch()
+#       ② WeChatMiniGameConfig.EnsureDesignResolution() 全量扫 scaler 拍死 GameConfig.UI_MATCH(=1)
+#       ③ 界面脚本里散落写死 0.5f / 0f
+#       ④ Editor 预制体构造器写死 720x1280 与 match
+#
+#     2026-12-14 实测（诊断依据，勿再重复怀疑）：
+#       - Boot.unity / Town.unity / Battle.unity 三个业务场景**零 CanvasScaler**，
+#         全项目 UI 都是运行时从预制体实例化的；
+#       - EnsureDesignResolution() 只有两个调用点：BootManager.Start()（Boot 场景无 Canvas
+#         → FindObjectsOfType 空转）与 AutoGameInitializer.Initialize():81（**仅二次进战**）。
+#         即该兜底 0 覆盖收益，唯一实际效果是把全量 scaler（含 DDOL 弹窗）强改回 1，
+#         已造成 DailyLoginUI.Show.cs:19-23 记载的「二次进战后瘦屏弹窗被放大裁切」。
+#
+#     正确写法：一律 scaler.matchWidthOrHeight = DesignAspectLetterbox.ResolveUiMatch();
+#     豁免：全屏盖板（黑底 / 闪屏）必须恒按宽铺满整屏，属故意特例 ——
+#           在该行或上一行写注释 `// fit-exempt: <理由>` 显式放行，别用沉默绕过。
+# ---------------------------------------------------------------------------
+FIT_EXEMPT_MARK = "fit-exempt"
+MATCH_ASSIGN = re.compile(r"matchWidthOrHeight\s*=\s*([^;]+);")
+MATCH_OK = "ResolveUiMatch()"
+
+
+def check_g10_ui_match_single_source():
+    name = "G10 UI 适配单一出口"
+
+    # ① 运行时脚本：match 只许来自 ResolveUiMatch()（或显式 fit-exempt）
+    for path in iter_cs():
+        rel = os.path.relpath(path, ROOT).replace("\\", "/")
+        # 该文件由下面第 ② 条专门盯，避免同一行重复报两次
+        if rel.endswith("Platform/WeChatMiniGameConfig.cs"):
+            continue
+        with open(path, encoding="utf-8-sig") as f:
+            lines = f.read().splitlines()
+        for i, line in enumerate(lines):
+            s = line.strip()
+            # 注释行不算（G2/G5/G6/G7 都踩过注释误报的坑）
+            if s.startswith("//") or s.startswith("*") or s.startswith("/*"):
+                continue
+            m = MATCH_ASSIGN.search(line)
+            if not m:
+                continue
+            rhs = m.group(1).strip()
+            if MATCH_OK in rhs:
+                continue
+            prev = lines[i - 1] if i > 0 else ""
+            if FIT_EXEMPT_MARK in line or FIT_EXEMPT_MARK in prev:
+                continue
+            err(name, "match 有第二出口（应统一走 DesignAspectLetterbox.ResolveUiMatch()；"
+                      "确是故意特例请加 // fit-exempt: 理由）：%s:%d  %s"
+                      % (rel, i + 1, s[:96]))
+
+    # ② 启动兜底：EnsureDesignResolution 不许再碰 match（它一跑就把全量 scaler 拍回 1）
+    cfg = read("Assets/Scripts/Platform/WeChatMiniGameConfig.cs")
+    if cfg is None:
+        err(name, "找不到 Assets/Scripts/Platform/WeChatMiniGameConfig.cs")
+    else:
+        body = cfg
+        idx = cfg.find("EnsureDesignResolution")
+        if idx >= 0:
+            # 粗取方法体：从签名后第一个 '{' 到配对的 '}'
+            b = cfg.find("{", idx)
+            if b >= 0:
+                depth, end = 0, len(cfg)
+                for j in range(b, len(cfg)):
+                    if cfg[j] == "{":
+                        depth += 1
+                    elif cfg[j] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            end = j + 1
+                            break
+                body = cfg[b:end]
+        for i, line in enumerate(body.splitlines(), 1):
+            if "matchWidthOrHeight" in line and not line.strip().startswith("//"):
+                err(name, "EnsureDesignResolution 又写回 match（会把全量 CanvasScaler 拍回 1，"
+                          "瘦屏弹窗必被放大裁切）：WeChatMiniGameConfig.cs EnsureDesignResolution 内 %s"
+                          % line.strip()[:96])
+
+    # ③ Editor 构造器：0.5f 是「半匹配」凭感觉调参的典型气味（1f/0f 属出厂默认，不报）
+    ed = os.path.join(ROOT, "Assets", "Editor")
+    if os.path.isdir(ed):
+        for dirpath, _, filenames in os.walk(ed):
+            for fn in filenames:
+                if not fn.endswith(".cs"):
+                    continue
+                p = os.path.join(dirpath, fn)
+                rel = os.path.relpath(p, ROOT).replace("\\", "/")
+                with open(p, encoding="utf-8-sig") as f:
+                    for i, line in enumerate(f, 1):
+                        s = line.strip()
+                        if s.startswith("//"):
+                            continue
+                        m = MATCH_ASSIGN.search(line)
+                        if m and m.group(1).strip() in ("0.5f", "0.5F"):
+                            warn(name, "预制体构造器写死 match=0.5f（半匹配＝凭感觉调参，"
+                                       "改用 ResolveUiMatch 或 GameConfig 常量）：%s:%d  %s"
+                                       % (rel, i, s[:96]))
+
+
 CHECKS = [check_g1_job_icon, check_g2_singleton, check_g3_prefab,
           check_g4_fallback_inventory, check_g5_new_singleton, check_g6_new_playerprefs,
-          check_g7_ui_fit_location, check_g8_ui_single_writer, check_g9_wallet_single_writer]
+          check_g7_ui_fit_location, check_g8_ui_single_writer, check_g9_wallet_single_writer,
+          check_g10_ui_match_single_source]
 
 
 def main():

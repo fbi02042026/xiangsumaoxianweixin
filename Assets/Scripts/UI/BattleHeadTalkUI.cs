@@ -40,6 +40,8 @@ public class BattleHeadTalkUI : MonoBehaviour
     bool _pendingShow;
     /// <summary>等画布矩形的帧数兜底：正常 1 帧就好，10 帧后无论如何照常显形，绝不永久不显示。</summary>
     int _pendingShowFrames;
+    /// <summary>【2026-12-14】量不到说话人身高时退回旧常数只警告一次，避免每帧刷屏。</summary>
+    bool _warnedNoBodyHeight;
     /// <summary>【2026-11-24 主人拍板】一次性排序层抬升：上阵气泡要盖过队列弹窗（TownPopup 900），
     /// 临时抬到 940；HideNow 播完自动还原默认 899，战斗侧不受影响。</summary>
     int _sortOrderBoostOnce;
@@ -375,14 +377,20 @@ public class BattleHeadTalkUI : MonoBehaviour
         var hostRt = transform as RectTransform;
         if (hostRt == null) return;
 
-        // 画布根 rect 还没量好（RefreshPopup 刚把它重锚成 0×0）：这一帧不定位、不显形，
-        // 否则 clamp 的四个边界全塌在原点附近，气泡会被压到屏幕下沿闪一下。
+        // 画布根 rect 还没量好（RefreshPopup 刚把它重锚成 0×0）：这一帧不定位、不显形。
+        // 【2026-12-14】世界跟随分支已不用 hostRt.rect 做 clamp，但本等待必须保留：
+        // CanvasScaler 尚未应用时 lossyScale 还是旧值，ScreenPointToLocalPointInRectangle 得到的 local 会偏，
+        // 气泡会先闪在错误高度再跳回头顶。
         if ((hostRt.rect.width < 1f || hostRt.rect.height < 1f)
             && _pendingShow && _pendingShowFrames++ < 10)
             return;
 
+        // 【2026-12-14 主人拍板「气泡按战斗单位头顶距离，不按屏幕或地图的位置」】
+        // 两条分支从此在定位口径上彻底分开：世界跟随 = 严格贴头顶（不吃屏幕像素）；
+        // UI 锚点 = 保留原四边 clamp（锚点是画布内元素，删了会让升级台词顶出屏幕上沿）。
+        bool followMode = _uiAnchor == null;
         Vector3 screen;
-        if (_uiAnchor != null)
+        if (!followMode)
         {
             // 固定 UI 锚点：照 TutorialHintUI.MeasureFollowLocalRect 已验证口径 ——
             // 目标四角世界坐标用【目标所在 canvas 的相机】投影到屏幕，再用【本气泡 canvas 的相机】转回本地。
@@ -412,29 +420,69 @@ public class BattleHeadTalkUI : MonoBehaviour
         else
         {
             if (_follow == null) { RevealBubble(); return; }   // 原战斗跟随：无单位不定位（行为不变）
-            // 宠物体型矮，按自身身高比例给更小抬高（气泡贴狗头）；人型单位沿用全局 HeadOffsetY。
-            float offY = (_follow is Pet petTalker) ? petTalker.GetHeadTalkOffsetY() : HeadOffsetY;
-            Vector3 world = _follow.transform.position + new Vector3(0f, offY, 0f);
-            screen = uiCam.WorldToScreenPoint(world);
-            if (screen.z <= 0f)
+            // 【2026-12-14 主人「气泡应该按战斗单位头顶距离」】头顶 = 单位实际身高的一半，
+            // 气泡底边与头顶的间隙按「身高比例」给 —— 不写死世界单位常数（HeadOffsetY 的旧口径会随
+            // ortho / 分辨率漂 22%），也不吃屏幕像素。大体型离头顶远、矮体型贴近，视觉间距等比。
+            float bodyH = 0f;
+            bool hasBodyH = UnitBase.MeasureBodyHeight(_follow, out bodyH) && bodyH > 0.01f;
+            float offY;
+            if (_follow is Pet petTalker)
+                offY = petTalker.GetHeadTalkOffsetY();     // 宠物用主人 11-24 / 11-28 单独调过的专档，不进新公式
+            else if (hasBodyH)
+                offY = bodyH * 0.62f;                      // 0.5 = 头顶（身高一半），0.12 = 间隙占比
+            else
             {
-                screen.z = 1f;
-                screen.x = Mathf.Clamp(screen.x, Screen.width * 0.2f, Screen.width * 0.8f);
-                screen.y = Screen.height * 0.55f;
+                offY = HeadOffsetY;                        // 量不到身高才退回旧常数（并警告一次，不静默）
+                if (!_warnedNoBodyHeight)
+                {
+                    _warnedNoBodyHeight = true;
+                    Debug.LogWarning("[BattleHeadTalkUI] 量不到说话人身高，头顶偏移退回旧常数 " + HeadOffsetY.ToString("F2"));
+                }
             }
+            Vector3 headWorld = _follow.transform.position + new Vector3(0f, offY, 0f);
+
+            // 【2026-12-14】出画闸：clamp 已整条删除（见下方 followMode 分支），这里是唯一兜底。
+            // 说话人不在画面里就不显示 —— 否则气泡会孤零零挂在天上、下面没有人（主人报的「对话框飞了」）。
+            // 人回到画面立刻恢复并贴回头顶；用 alpha 而不是 SetActive，话权（IsShowing）保持不变，不抢别人的台词。
+            var vp = uiCam.WorldToViewportPoint(headWorld);
+            if (vp.z <= 0f || vp.y < -0.02f || vp.y > 1.02f)
+            {
+                if (_pendingShow) return;                  // pending 期间继续等，避免闪一帧
+                if (_group != null) _group.alpha = 0f;
+                return;
+            }
+            if (_group != null && _group.alpha < 1f) _group.alpha = 1f;
+
+            screen = uiCam.WorldToScreenPoint(headWorld);
+            // 旧的「z<=0 就把 x/y 钉到屏幕宽 20%~80%、高 55%」兜底已删：那正是「气泡飞天」的来源，
+            // 且上面的出画闸已经拦掉了落相机后方的所有情况，这里只需把 z 归一给反投影用。
+            if (screen.z <= 0f) screen.z = 1f;
         }
 
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
             hostRt, screen, uiCam, out var local);
-        float halfW = _root.rect.width * 0.5f;
-        float h = _root.rect.height;
-        float minX = hostRt.rect.xMin + halfW + 8f;
-        float maxX = hostRt.rect.xMax - halfW - 8f;
-        float minY = hostRt.rect.yMin + 8f;
-        float maxY = hostRt.rect.yMax - h - 8f;
-        _root.anchoredPosition = new Vector2(
-            Mathf.Clamp(local.x, minX, maxX),
-            Mathf.Clamp(local.y, minY, maxY));
+
+        if (followMode)
+        {
+            // 【2026-12-14 主人拍板「横向也严格跟头，clamp 一起删掉」】
+            // 直接落点：_root.pivot = (0.5, 0) → 水平中心恒等于单位 x、底边恒在头顶上方固定比例处。
+            // 单位贴到画面边缘时长句气泡允许被切掉一半（主人明确接受的代价），换「任何站位都不脱头」。
+            _root.anchoredPosition = local;
+        }
+        else
+        {
+            // UI 锚点分支保留原四边 clamp，数值一字不改：锚点是画布内元素（佣兵升级台词挂顶部头像槽、
+            // 宠物界面叫两声），本身不会出画，删掉 clamp 只会让气泡顶出屏幕上沿看不见。
+            float halfW = _root.rect.width * 0.5f;
+            float h = _root.rect.height;
+            float minX = hostRt.rect.xMin + halfW + 8f;
+            float maxX = hostRt.rect.xMax - halfW - 8f;
+            float minY = hostRt.rect.yMin + 8f;
+            float maxY = hostRt.rect.yMax - h - 8f;
+            _root.anchoredPosition = new Vector2(
+                Mathf.Clamp(local.x, minX, maxX),
+                Mathf.Clamp(local.y, minY, maxY));
+        }
 
         RevealBubble();
     }

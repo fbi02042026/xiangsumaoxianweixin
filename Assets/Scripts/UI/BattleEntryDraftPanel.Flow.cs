@@ -626,9 +626,25 @@ public partial class BattleEntryDraftPanel
         inst.ApplyMapState(1f);
     }
 
-    /// <summary>动态视野倍率规整（1 = 现状；非法值一律当 1，绝不把地图缩没）。</summary>
-    static float MapFormationFactor()
+    /// <summary>
+    /// 【2026-12-14】分辨率变化后重算 map 落点。
+    /// <para>为什么需要：map「抬到背包面板上方」的量随屏高变 —— 1080×1920 实测 164 逻辑px
+    /// （面板挡住 walk 下缘 152 + 12 间隙），1080×2340 只有 24（画布更高，遮挡只剩 12）。
+    /// 而 map 位置的唯一出口在本类，ViewportFitDriver 切分辨率后必须喊这里重算，
+    /// 否则 map 会停在旧抬升量上，高屏被抬过头 140px。</para>
+    /// <para>让路规则与 <see cref="SetFormationMapScale"/> 一致：入场归位动画在跑时不插队，
+    /// 保证「同一时刻只有一处写 map」。面板还没建 / 已经销毁时静默跳过。</para>
+    /// </summary>
+    public static void RefreshMapPlacement()
     {
+        var inst = Instance;
+        if (inst == null || inst._mapRt == null) return;
+        if (inst._animCo != null || inst._settleCo != null) return;
+        inst.ApplyMapState(1f);
+    }
+
+    /// <summary>动态视野倍率规整（1 = 现状；非法值一律当 1，绝不把地图缩没）。</summary>
+    static float MapFormationFactor()    {
         float f = FormationMapScale;
         return (float.IsNaN(f) || f < 0.01f) ? 1f : f;
     }
@@ -660,8 +676,13 @@ public partial class BattleEntryDraftPanel
         // 让 Y 也乘同一个倍率，等于把 map 中心搬到 Y0*f → 屏幕中心那颗像素原地不动，
         // 与摄像机 ortho 的世界缩放严格同基准。
         float f = MapFormationFactor();
+        // 【2026-12-14 主人拍板「面板不动，按分辨率把 map 上下调整，让 walk 落在面板上方」】
+        // 抬升量必须加在【这里】：WriteMapTransform 是 map 位置的唯一出口，每帧「目标 − 当前」拉回，
+        // 在 UiLayoutStretch.ApplyBattleMapWidth 里改会被它下一帧拽回 255（实测 offset 写进去又变回来）。
+        // × k：收起态（k=0）不加，免得 map 藏进面板时又被顶出去；展开态（战斗中 k=1）加满。
+        float liftY = UiLayoutStretch.ResolveMapLiftAboveBackpack(_mapRt);
         WriteMapTransform(
-            Mathf.Lerp(MapCollapsedPosY, MapExpandedPosY, k) * f,
+            Mathf.Lerp(MapCollapsedPosY, MapExpandedPosY, k) * f + liftY * k,
             MapScaleAt(Mathf.Lerp(MapScaleMulCollapsed, MapScaleMulExpanded, k)));
     }
 

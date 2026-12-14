@@ -41,6 +41,13 @@ public static class UiLayoutStretch
     static readonly System.Collections.Generic.Dictionary<int, VerticalSplitBase> _verticalSplitBase =
         new System.Collections.Generic.Dictionary<int, VerticalSplitBase>();
 
+    /// <summary>
+    /// 【2026-12-14】找不到 walk 节点的警告只打一次，避免每帧抬升查询刷屏。
+    /// （原「记上一轮加了多少」的 _battleMapAppliedLift 字典已随方案改为纯计算而删除：
+    /// 真正落笔的是 BattleEntryDraftPanel.WriteMapTransform，它自己按「目标 − 当前」算差值，天然幂等。）
+    /// </summary>
+    static bool _warnedNoWalkNode;
+
     public static UiLayoutRole InferRole(string nodeName)
     {
         if (string.IsNullOrEmpty(nodeName)) return UiLayoutRole.Unknown;
@@ -271,17 +278,17 @@ public static class UiLayoutStretch
 
         var top = FindNamed(battleUIRoot, "TopBar", "ResourceBar", "TopResourceBar", "HUDTop");
         var backpack = FindNamed(battleUIRoot, "BackpackPanel", "Backpack", "EquipPanel");
+        var parent = mapRt.parent as RectTransform;
 
         if (top == null && backpack == null)
         {
             ApplyStretchHorizontal(mapRt);
-            return;
+            return;   // 没有背包就没有「被挡」这回事，不抬升
         }
 
         // 顶栏底 ~ 背包顶：纵向 stretch，左右拉满（仅 map 节点）
         float topInset = 0f;
         float botInset = 0f;
-        var parent = mapRt.parent as RectTransform;
         if (parent != null)
         {
             float parentH = Mathf.Max(1f, parent.rect.height);
@@ -310,6 +317,62 @@ public static class UiLayoutStretch
         mapRt.offsetMax = new Vector2(0f, -topInset);
         if (mapRt.localScale.sqrMagnitude < 0.0001f)
             mapRt.localScale = Vector3.one;
+    }
+
+    /// <summary>map 抬到背包面板上沿之上的净间隙（逻辑 px）。</summary>
+    const float BattleMapBackpackGap = 12f;
+
+    /// <summary>
+    /// 【2026-12-14 主人拍板「面板不动，按分辨率把 map 上下调整，让 walk 落在面板上方」】
+    /// 返回 map 在展开态需要额外上抬多少（逻辑 px，与 anchoredPosition.y 同一把尺子：相对父级中心）。
+    /// 纯计算、不写任何东西 —— 真正落笔的是 BattleEntryDraftPanel.WriteMapTransform（见下）。
+    ///
+    /// 【为什么不在这里直接改 map】那个类是 map 位置的唯一出口，每帧按「目标 − 当前」把 map 拉回 220/255。
+    /// 实测在 ApplyBattleMapWidth 里写 offset，下一帧就被拽回 255（offsetMin/offsetMax 一直是 205/305，纹丝不动）。
+    ///
+    /// 【为什么不用世界坐标 / parent.rect】运行时实测 map 的父级 BattleUI 的 RectTransform.rect 是 0×0
+    /// （FitBattleBottomPanel 也因此要走 ResolveUiLogicalWidth 兜底），GetWorldCorners 在早期布局中
+    /// 还会返回全 0（walkBot 被算成 0，抬升量从 152 翻成 709）。这里全程只用 localPosition / rect / localScale，
+    /// 三者都是「父级本地尺子」，与 rect 尺寸、世界相机、布局时机都无关。
+    ///
+    /// 实测闭环（1080×1920）：面板顶边 = −640 + 755.1×0.923 = +57；walk 下缘 = 255 + (−180 − 70)×1.4 = −95；
+    /// 差值 152 —— 与当初手动把 255 改成 407 的有效位移一致。站位框与视觉地面（Front_tile1 等）同属 map 子树，
+    /// 实测位移分毫不差（各 +1.2825），不会出现「怪悬空」或「人陷地」。
+    /// </summary>
+    public static float ResolveMapLiftAboveBackpack(RectTransform mapRt)
+    {
+        if (mapRt == null) return 0f;
+
+        var walk = mapRt.Find("walk") as RectTransform;
+        if (walk == null)
+        {
+            if (!_warnedNoWalkNode)
+            {
+                _warnedNoWalkNode = true;
+                Debug.LogWarning("[UiLayoutStretch] map 下找不到 walk 节点，跳过「map 抬到背包上方」");
+            }
+            return 0f;
+        }
+
+        Transform mapParent = mapRt.parent;
+        if (mapParent == null) return 0f;
+
+        var backpack = UiFind.Deep(mapRt.root, "BackpackPanel") as RectTransform;
+        if (backpack == null) backpack = UiFind.Deep(mapRt.root, "Backpack") as RectTransform;
+        if (backpack == null) return 0f;
+
+        // 面板顶边：先把面板 pivot 点换算到 map 的父级本地空间（纯矩阵变换，与相机无关），
+        // 再加「pivot 到顶边」的距离（rect.yMax 已含 pivot 语义）。
+        float panelTopY = mapParent.InverseTransformPoint(backpack.position).y
+                          + backpack.rect.yMax * Mathf.Abs(backpack.localScale.y);
+
+        // walk 下缘：walk 位置在 map 本地 → 乘 map 缩放 → 再加 map 自身在父级的位置。
+        float mapScaleY = Mathf.Abs(mapRt.localScale.y);
+        float walkCenterY = mapRt.localPosition.y + walk.localPosition.y * mapScaleY;
+        float walkBottomY = walkCenterY + walk.rect.yMin * Mathf.Abs(walk.localScale.y) * mapScaleY;
+
+        float lift = panelTopY - walkBottomY + BattleMapBackpackGap;
+        return lift > 0.01f ? lift : 0f;
     }
 
     /// <summary>

@@ -43,7 +43,6 @@ public static class WeChatMiniGameConfig
             if (s == null) continue;
             s.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
             s.referenceResolution = new Vector2(DesignWidth, DesignHeight);
-            s.matchWidthOrHeight = GameConfig.UI_MATCH;
         }
     }
 }

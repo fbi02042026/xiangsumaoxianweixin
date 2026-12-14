@@ -46,6 +46,13 @@ public abstract partial class UnitBase : MonoBehaviour
     public float LaneAlignBiasX { get; private set; }
     /// <summary>是否启用车道对齐容错（基类默认关；Hero 打开）。关=完全回退成严丝合缝对齐。</summary>
     protected virtual bool UseLaneAlignTolerance => false;
+
+    /// <summary>
+    /// 【2026-12-14】量身高时是否只算 activeInHierarchy 的帧。
+    /// 宠物 prefab 的 Attack/Hit/Hit_2/Dead 帧 m_IsActive=0 但 SpriteRenderer.enabled=1 且尺寸远大于躯干，
+    /// 混进来会让身高虚高（原 Pet.MeasureBodyHeight 的 2026-11-23 判据）。基类默认关，Hero/Monster 量法一字不变。
+    /// </summary>
+    protected virtual bool CountActiveFramesOnly => false;
     /// <summary>当前这份偏移是为哪个目标抽的（换目标才重抽，绝不每帧重抽）。</summary>
     UnitBase _laneBiasOwner;
 
@@ -94,4 +101,31 @@ public abstract partial class UnitBase : MonoBehaviour
     public UnitAnimation unitAnim;
     /// <summary>是否正在执行死亡流程（防止重复进入）</summary>
     protected bool _isDying = false;
+
+    /// <summary>
+    /// 量任一战斗单位的世界身高（所有躯干 SpriteRenderer 的合并 bounds，排除影子/血条节点）。
+    /// 【2026-12-14】从 Pet.MeasureBodyHeight 逐字上提到基类：战斗头顶气泡（BattleHeadTalkUI）
+    /// 要按「单位实际身高」定头顶，人型/怪/友军/宠物必须同一口径。判据一个字都没改，
+    /// 只把 `unit is Pet` 换成虚属性 <see cref="CountActiveFramesOnly"/>（避免基类反向依赖子类）。
+    /// </summary>
+    public static bool MeasureBodyHeight(UnitBase unit, out float height)
+    {
+        height = 0f;
+        if (unit == null) return false;
+        var srs = unit.GetComponentsInChildren<SpriteRenderer>(true);
+        Bounds b = new Bounds();
+        bool has = false;
+        for (int i = 0; i < srs.Length; i++)
+        {
+            var r = srs[i];
+            if (r == null || r.sprite == null || !r.enabled) continue;
+            if (unit.CountActiveFramesOnly && !r.gameObject.activeInHierarchy) continue;
+            if (r.name == "Shadow" || r.name.IndexOf("shadow", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
+            if (!has) { b = r.bounds; has = true; }
+            else b.Encapsulate(r.bounds);
+        }
+        if (!has) return false;
+        height = b.size.y;
+        return height > 0.0001f;
+    }
 }

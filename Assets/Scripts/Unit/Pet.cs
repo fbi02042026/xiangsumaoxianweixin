@@ -296,7 +296,7 @@ public partial class Pet : Mercenary
     {
         float targetH = 0f;
         var hero = Hero.Instance;
-        if (hero != null && MeasureBodyHeight(hero, out float heroH) && heroH > 0.01f)
+        if (hero != null && UnitBase.MeasureBodyHeight(hero, out float heroH) && heroH > 0.01f)
             targetH = heroH * Mathf.Min(PET_HEIGHT_RATIO, 1f);   // 上限=玩家身高（11-23 主人：最大不要超过玩家）
 
         if (TryGetBodyHeight(out float myH) && myH > 0.01f && targetH > 0.01f)
@@ -316,33 +316,15 @@ public partial class Pet : Mercenary
     }
 
     /// <summary>合并所有躯干 SpriteRenderer（排除影子）的世界高度。</summary>
-    bool TryGetBodyHeight(out float height) => MeasureBodyHeight(this, out height);
+    bool TryGetBodyHeight(out float height) => UnitBase.MeasureBodyHeight(this, out height);
 
-    /// <summary>量任一战斗单位的世界高度（排除影子/血条节点），静态供玩家与宠物同源比较。</summary>
-    static bool MeasureBodyHeight(UnitBase unit, out float height)
-    {
-        height = 0f;
-        if (unit == null) return false;
-        var srs = unit.GetComponentsInChildren<SpriteRenderer>(true);
-        Bounds b = new Bounds();
-        bool has = false;
-        for (int i = 0; i < srs.Length; i++)
-        {
-            var r = srs[i];
-            if (r == null || r.sprite == null || !r.enabled) continue;
-            // 2026-11-23 主人「战斗宠物别缩太小、还是玩家一半大」：prefab 的 Attack/Hit/Hit_2/Dead
-            // 动画帧节点 m_IsActive=0 但 SpriteRenderer.enabled=1 且尺寸远大于躯干(Hit 高 2.01>
-            // Body 1.27)，旧版把它们算进 bounds → myH 虚高 → 反推 s 偏小。只给宠物排除 inactive 帧；
-            // 玩家(Hero)量法一字不改，targetH 口径不变。
-            if (unit is Pet && !r.gameObject.activeInHierarchy) continue;
-            if (r.name == "Shadow" || r.name.IndexOf("shadow", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
-            if (!has) { b = r.bounds; has = true; }
-            else b.Encapsulate(r.bounds);
-        }
-        if (!has) return false;
-        height = b.size.y;
-        return height > 0.0001f;
-    }
+    /// <summary>
+    /// 【2026-12-14】宠物量身高只算 activeInHierarchy 的帧：prefab 的 Attack/Hit/Hit_2/Dead
+    /// 帧 m_IsActive=0 但 SpriteRenderer.enabled=1 且尺寸远大于躯干（Hit 高 2.01 大于 Body 1.27），
+    /// 混进来会让 myH 虚高。原 MeasureBodyHeight 的 2026-11-23 判据已随方法一并上提到
+    /// <see cref="UnitBase.MeasureBodyHeight"/>，此处只留开关，不再保留同名私有实现（避免隐藏基类静态成员）。
+    /// </summary>
+    protected override bool CountActiveFramesOnly => true;
 
     void ConfigureHitFirePoints()
     {

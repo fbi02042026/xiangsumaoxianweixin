@@ -60,7 +60,7 @@ public class BattleWaveAnnounceUI : MonoBehaviour
 
         var scaler = gameObject.GetComponent<CanvasScaler>();
         if (scaler != null)
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.matchWidthOrHeight = DesignAspectLetterbox.ResolveUiMatch();
 
         _group = gameObject.AddComponent<CanvasGroup>();
         _group.alpha = 0f;

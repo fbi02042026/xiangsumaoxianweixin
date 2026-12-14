@@ -112,7 +112,7 @@ public class QuestPanelPrefabGenerator
         if (scaler == null) scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.referenceResolution = new Vector2(720f, 1280f);
+        scaler.referenceResolution = new Vector2(GameConfig.DESIGN_WIDTH, GameConfig.DESIGN_HEIGHT);
         scaler.matchWidthOrHeight = 1f;
 
         // ---- Dim：全屏半透明黑，兼点击关闭 ----

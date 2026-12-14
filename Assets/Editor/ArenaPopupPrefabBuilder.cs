@@ -106,7 +106,7 @@ public static class ArenaPopupPrefabBuilder
         root.AddComponent<Canvas>();
         var scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(720f, 1280f);
+        scaler.referenceResolution = new Vector2(GameConfig.DESIGN_WIDTH, GameConfig.DESIGN_HEIGHT);
         scaler.matchWidthOrHeight = 1f;
         root.AddComponent<GraphicRaycaster>();
         root.AddComponent<ArenaPopupUI>();
