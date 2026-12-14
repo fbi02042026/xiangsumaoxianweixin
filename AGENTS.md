@@ -130,6 +130,15 @@
    提交时若该文件 diff 含此行，**只还原这一行**再提交（其余字段照常入库，不要整文件跳过）。
    `.gitignore` 按文件生效、无法按行排除，故只能靠此纪律；历史 `64794cab`（1→0）是误提交，以后不再复现。
    本地按需切换，切换后不必再管远程；`git pull` 遇到远程动过该文件时，保留本地该行即可。
+6. 🔴 **本机设置类文件一律不入库（2026-12-14 补记，与上条同一性质）**：
+   `ProjectSettings/ProjectSettings.asset` 里除 `bundleVersion` 外的**本机字段**——`weixinMiniGameTemplate`
+   （机器绝对路径 / `APPLICATION:Default`）与 `activeSubplatform`（见上条）——**都不得提交**；
+   `ProjectSettings/EditorBuildSettings.asset` 的 `m_BuildProfiles` 段（本机 WeChat Build Profile 指认）、
+   `ProjectSettings/GvhProjectSettings.xml`（显卡/画质本机档）、`ProjectSettings/McpUnitySettings.json`（MCP 桥接本机配置）、
+   `Docs/Monstersmoban_运行尺寸.txt`（运行时只读快照，数值随分辨率变化）同样不入库。
+   业务字段（`bundleVersion` 等）照常入库，不受此限。
+   **提交前先跑 `python Tools/GuardLocalSettings.py`** 体检暂存区（已装 pre-commit 钩子，自动拦 activeSubplatform /
+   m_BuildProfiles / MiniGameConfig DST）；被拦下时按行还原，不要图省事整文件跳过功能改动。
 
 ## 4. 工作纪律
 
@@ -138,12 +147,13 @@
 - 不动美术排版，改前先问；没明确指令不动文件。
 - 资源 / 代码 / .meta 全部入库。
 - 🚫 不主动提交推送；用户说「提交」= 提交 + 推送，一次做完不再回头问。
-- 🔴 **只推 origin（2026-11-06 主人拍板「以后这个项目只是安卓端的 只提交和推送到不是后缀weixin的那个GitHub上」，覆盖 2026-11-03）**：
-  项目**仅安卓端**，不再打微信小游戏包；说「提交」= 提交 + **只推 `origin`：`git push origin main`**，一次做完。
-  本仓库三个远程：`origin`=GitHub `fbi02042026/-game.git`（**唯一推送目标**）、`gitee`（❌ 不再推）、
-  `weixin`=GitHub `fbi02042026/xiangsumaoxianweixin.git`（❌ 不再推，微信端已停）。
-  本地 `main` 已改为跟踪 `origin/main`（2026-11-06），裸 `git push` 即推 GitHub 的 `-game.git`；仍建议显式写 `git push origin main`。
-  「同步提交」旧口径作废；主人明确要求「推两个 GitHub」时才额外 `git push weixin main`。
+- 🔴 **主推送目标 = 微信端 `xiangsumaoxianweixin.git`（2026-12-14 主人拍板，覆盖 2026-11-06「只推 -game.git」）**：
+  本项目**主要提交微信端仓库，除非主人明确要求别的**。说「提交」= 提交 + `git push origin main`，一次做完，不再回头问。
+  当前实际配置：**只有一个远程** `origin` = GitHub `fbi02042026/xiangsumaoxianweixin.git`，
+  本地 `main` 跟踪 `origin/main`；`gitee` / `weixin` 两个远程已不存在。
+  安卓端 `fbi02042026/-game.git` **仅在主人明确点名时才推**。⚠️ 它与本库**是两条不连通的历史**
+  （其 main 头 `2c34f136` 在本地不存在、非祖先，`merge-base` 无交集），直接 push 会覆盖对面，
+  必须先对齐历史再推。2026-11-06「只推 -game.git、微信端已停」的旧口径作废。
 - 汇报讲人话，不堆术语。
 - 🔴 **不许为救断链而兜底**（2026-10-08 主人拍板）：
   断链就**修 guid** 或**在预制体里重新拖好**，**禁止**这两件事 ——
