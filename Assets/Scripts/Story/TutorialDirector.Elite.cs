@@ -101,7 +101,12 @@ public partial class TutorialDirector
         yield return null;
 
         bm.UnitsCanAct = true;                     // 临时解冻：预警 / 蓄力压扁 / 高跳 才能推进
-        elite.ForceCastActiveSkillNow(Hero.Instance, skipTelegraph: true, trackTargetOnLand: true);
+        // 【2026-12-15 主人拍板】「精英出现之前玩家脚下显示红圈，然后再直接跳过来」→ 保留红圈，改成跳过来。
+        // 旧值 skipTelegraph:true 把红圈预警与蓄力压扁整段跳过，只剩 0.37s 的抛物线，
+        // 观感就是人「唰」地直接贴到玩家脸上。改 false 后走完整链路：
+        // 玩家脚下红圈读秒(3s) → 蓄力压扁 → 抛物线高跳 → 落地砸地，跳的过程看得见。
+        // 冻结仍由本方法负责：预警循环在 UnitsCanAct=false 时不计时，故上面临时解冻、砸完冻回。
+        elite.ForceCastActiveSkillNow(Hero.Instance, skipTelegraph: false, trackTargetOnLand: true);
 
         // 等「起手成功」：强制入口是同步起协程、_skillTelegraphing 当帧就置 true。
         // 若技能不可用被跳过（有 Warning），这里等不到起手，直接放行，绝不卡流程。

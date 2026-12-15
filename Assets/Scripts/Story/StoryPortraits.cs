@@ -18,6 +18,8 @@ public static class StoryPortraits
     public const string Altor = "altor";
     public const string LaoDun = "laodun";
     public const string Grey = "grey";
+    /// <summary>【2026-12-15】小白 = 牧师 H011 的剧情别名（别名表见 MercRosterDefs.AliasToHireId），第 5 关入队剧情用。</summary>
+    public const string Xiaobai = "xiaobai";
 
     // —— 叙事 V2.0 新增角色 ——
     /// <summary>梅莉莎（M）：公会装备科记录员，装箱的人。第 3 章出场。立绘已到位。</summary>

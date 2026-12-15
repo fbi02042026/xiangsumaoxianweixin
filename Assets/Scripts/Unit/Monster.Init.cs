@@ -884,4 +884,18 @@ public partial class Monster
             Debug.Log($"[Monster] ?Resources????: {path}");
         return sprite;
     }
+
+    /// <summary>
+    /// 【2026-12-15 主人拍板】按波次抬攻击（关内第二波专用，真源 <see cref="GameConfig.WAVE2_ATTACK_MUL"/>）。
+    /// <para>只乘物理 Attack / 魔法 MagicAttack 两条写入线，不动血量 / 防御 / 攻速。
+    /// 放在 <see cref="Init"/> 全部乘区算完之后调用，不塞进 Init 以免多一处口径。</para>
+    /// </summary>
+    public void ApplyWaveAttackBoost(float mul)
+    {
+        if (mul <= 1f || attr == null) return;
+        float atk = attr.GetAttr(AttrType.Attack);
+        if (atk > 0f) attr.SetAttr(AttrType.Attack, atk * mul);
+        float magic = attr.GetAttr(AttrType.MagicAttack);
+        if (magic > 0f) attr.SetAttr(AttrType.MagicAttack, magic * mul);
+    }
 }

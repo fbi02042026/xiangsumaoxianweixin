@@ -547,8 +547,10 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     }
 
     /// <summary>
-    /// 试炼场解锁 toast（2026-11-02 主人拍板）：显示关卡 2-5 通关后第一次进冒险页弹一次，记档防重弹。
-    /// force=true：防止正巧有续局询问等气泡把它吞掉——标记已写就再也不弹了；Loading 期间 GlobalToastUI 自会攥住。
+    /// 试炼场解锁提示（2026-11-02 主人拍板）：显示关卡 2-5 通关后第一次进冒险页弹一次，记档防重弹。
+    /// 【2026-12-15 主人拍板「所有的功能开启都是单独的这个界面加文字 不要以前那个toast的底框」】
+    /// 不再走 GlobalToastUI，改用独立弹窗 FeatureUnlockPopupUI（新图 + 功能名），3 秒自动收。
+    /// 标记已写就再也不弹了；Loading 期间由 LoadingUI 盖在上面，不影响记档。
     /// </summary>
     void TryShowArenaUnlockToast()
     {
@@ -557,7 +559,7 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
         if (data.arenaUnlockToastShown) return;
         data.arenaUnlockToastShown = true;
         SaveSystem.Instance?.Save();
-        GlobalToastUI.Show("试炼场已开启，快去看看吧！", true);
+        FeatureUnlockPopupUI.Show("试炼场", transform, autoHideSeconds: 3f);
     }
 
     // 「继续上一局 / 重新开始」询问：2026-11-07 曾停用，11-11 曾恢复，

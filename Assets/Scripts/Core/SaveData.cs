@@ -464,6 +464,16 @@ public class SaveData
     /// <summary>当前级已攒经验（攒满升级后扣掉本级门槛、余量结转）</summary>
     public int playerExp = 0;
 
+    /// <summary>【2026-12-11 主人拍板「执照靠考，不靠等级」】冒险执照下标（0=F … 6=S）。
+    /// 唯一写入点 = LicenceSystem.Pass（考核通过）；与 playerLevel 彻底解耦，旧档缺字段自然回落 0=F。</summary>
+    public int playerLicence = 0;
+    /// <summary>【2026-12-11】累计消耗钻石（执照考核进度条件统计真源；唯一累加点 = ResourceWallet.TrySpendDiamond）。</summary>
+    public int licenceDiamondSpent = 0;
+    /// <summary>【2026-12-11】累计观看激励视频成功条数（执照考核进度条件统计真源；唯一累加点 = AdGateway.TryWatch 成功回调）。</summary>
+    public int licenceAdsWatched = 0;
+    /// <summary>【2026-12-11】累计获得佣兵数（执照考核进度条件统计真源；唯一累加点 = UnlockMerc 新解锁时）。</summary>
+    public int licenceMercsOwned = 0;
+
     public int playerStrength = 0;     // 额外力量（天赋/遗产加成）
     public int playerIntelligence = 0; // 额外智力
     public int playerAgility = 0;      // 额外敏捷
@@ -533,6 +543,12 @@ public class SaveData
     /// 老档新字段默认空串，等价「无待上阵」，零兼容分支。
     /// </summary>
     public string pendingEnlistHireId = "";
+    /// <summary>
+    /// 【2026-12-15 主人拍板】通关第 8 关开启酒馆三选一时，欠玩家一次「免费三选一」。
+    /// 唯一写入点 = 通关第 8 关首通（BattleManager.StagePortal）；唯一消费点 = MercenaryRecruitPopupUI
+    /// 免费抽取成功后清标记。老档新字段默认 false，等价「没有待抽」，零兼容分支。
+    /// </summary>
+    public bool pendingFreeMercRecruit = false;
     /// <summary>【2026-11-16 主人需求】「可以去酒馆换佣兵上阵」箭头气泡已弹（账号全局一次，记档防重弹）。</summary>
     public bool mercSwapHintTavernShown = false;
     /// <summary>【2026-11-16 主人需求】佣兵队列里「点击替换可以把谁换下来」箭头气泡已弹（账号全局一次，记档防重弹）。</summary>
@@ -1801,7 +1817,11 @@ public class SaveData
         }
     }
 
-    /// <summary>新档/空集合兜底：默认解锁基础佣兵，保证第一局就有佣兵卡可抽。</summary>
+    /// <summary>
+    /// 【2026-12-15 主人拍板】新档不再默认送任何佣兵（「默认两白」整体取消）：
+    /// 第一位来自第 5 关小白剧情（H011），第二位来自第 8 关酒馆三选一，另可第 4 关每日登录领塔克。
+    /// 本方法保留为空名单的幂等播种口（老档已有解锁的不受影响），别再往里塞默认 H 编号。
+    /// </summary>
     void SeedDefaultUnlockedMercs()
     {
         unlockedMercIds ??= new HashSet<string>();
@@ -1922,13 +1942,12 @@ public class SaveData
     }
 
     /// <summary>
-    /// 默认解锁（新档默认两白=牧师 H011 + 游侠 H005）：
-    /// H011 路加（牧师）· H005 米娅（游侠）。
-    /// 【老盾 H001】已移出默认名单——老档已解锁的不回收，新档转酒馆购买/抽卡获得。
-    /// 【2026-10-20 二次拍板】塔克（H003）移出默认名单——改由每日登录 D1 真发佣兵本体，
-    /// 领取时报喜「恭喜获得稀有佣兵·塔克，实力大增！」（与三选一抽中报喜统一）。
+    /// 【2026-12-15 主人拍板「把默认的两白去掉」】新档**不默认解锁任何佣兵**。
+    /// H011 小白改由第 5 关剧情入队并记为已获得；H003 塔克走第 4 关每日登录 D1；
+    /// 第 8 关开放酒馆三选一时免费抽一位。老档已解锁的不回收。
+    /// 保留空数组而非删字段，避免外部引用断链；任何恢复默认名单的写法都是口径回退。
     /// </summary>
-    public static readonly string[] DefaultUnlockedMercIds = { "H011", "H005" };
+    public static readonly string[] DefaultUnlockedMercIds = new string[0];
 
     // === 佣兵招募次数（2026-10-31 主人拍板「同样的佣兵每次抽加500」）===
 
@@ -1978,6 +1997,8 @@ public class SaveData
         RecordMercUnlockOrder(hireId);
         // 【2026-10-29】每日任务「招贤纳士」计数：任何来源的新解锁都算（酒馆/抽卡/登录/邮件）
         CountRecruit();
+        // 【2026-12-11】执照考核进度条件统计：全项目唯一获得口，新解锁即累计（获得佣兵条件读它）。
+        licenceMercsOwned++;
         return true;
     }
 
@@ -2444,8 +2465,8 @@ public class SaveData
     {
         string today = DayKeyUtil.TodayKey();
         if (string.IsNullOrEmpty(today)) return 0;
-        // 【2026-11-25 主人拍板「每日任务在第三关通关后开启」】未开启不累计、不产生待发经验，
-        // 避免玩家在第 3 关之前攒下「今日通关」进度，一解锁就白拿一条奖励。
+        // 【2026-12-15 主人拍板「引导结束后开放任务」】未开启不累计、不产生待发经验，
+        // 避免玩家在引导期攒下「今日通关」进度，一解锁就白拿一条奖励。
         if (!DailyTasksUnlocked) return 0;
         if (dailyStageClearDayKey != today)
         {
@@ -2474,12 +2495,12 @@ public class SaveData
     }
 
     /// <summary>
-    /// 每日 / 周常任务是否已开启（2026-11-25 主人拍板「把每日任务在第三关通关后开启」）。
-    /// 真源 = 正式主线第 1 篇第 3 关通关（clearedStages "1_2"），与宠物功能解锁同一个门槛
-    /// （PetFeatureGuide.ShouldGuideFromSave / CharacterUI.RefreshPetEntry 同判据）。
-    /// 未开启：任务栏日常行只显示「通关第 3 关后开启」、面板日常页只给解锁提示、计数器不累加、Settle 不发放。
+    /// 【2026-12-15 主人拍板「引导结束后开放任务」】每日 / 周常任务真源 = 新手引导完成（tutorialDone）。
+    /// 与佣兵队列（FeatureUnlock.MercQueueOpen）同批开放，早于宠物（通关第 3 关）/ 每日登录（第 4 关）。
+    /// 未开启：任务栏日常行只显示「完成新手引导后开启」、面板日常页只给解锁提示、计数器不累加、Settle 不发放。
+    /// 🔴 不要再改回 HasStageCleared(1,4)：那是旧的第 5 关门槛，与本口径冲突。
     /// </summary>
-    public bool DailyTasksUnlocked => HasStageCleared(1, 4);
+    public bool DailyTasksUnlocked => tutorialDone;
 
     /// <summary>跨天/跨周归零（幂等；所有计数入口与读进度前都先调）。</summary>
     public void EnsureDailyTaskKeys()
@@ -2512,7 +2533,7 @@ public class SaveData
     public void CountGoldGain(long added)
     {
         if (added <= 0) return;
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加，解锁当天从 0 开始
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加，解锁当天从 0 开始
         EnsureDailyTaskKeys();
         dailyGoldGained += (int)System.Math.Min(added, (long)int.MaxValue);
     }
@@ -2520,7 +2541,7 @@ public class SaveData
     /// <summary>今日击败小怪 / 击杀 Boss（精英按小怪算）。</summary>
     public void CountKill(bool isBoss)
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         if (isBoss) dailyKillBoss++;
         else dailyKillNormal++;
@@ -2529,7 +2550,7 @@ public class SaveData
     /// <summary>今日获取佣兵（UnlockMerc 新解锁时内调）。</summary>
     public void CountRecruit()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         dailyRecruitMerc++;
     }
@@ -2537,7 +2558,7 @@ public class SaveData
     /// <summary>今日竞技场对战一场（ResolveChallenge 结算完调；不论胜负都算场次）。</summary>
     public void CountArenaBattle()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         dailyArenaBattle++;
     }
@@ -2545,7 +2566,7 @@ public class SaveData
     /// <summary>今日喂养宠物一次（2026-11-25 新增；PetUI.Actions.TryFeed 扣费成功、属性已落盘后调）。</summary>
     public void CountPetFeed()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         dailyPetFeed++;
     }
@@ -2553,7 +2574,7 @@ public class SaveData
     /// <summary>今日点亮/升级天赋一次（2026-11-25 新增；TalentSystem 两个成功入口各调一次，与 talentClickTotal 同点）。</summary>
     public void CountTalentClick()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         dailyTalentClick++;
     }
@@ -2561,7 +2582,7 @@ public class SaveData
     /// <summary>今日活动副本通关一次（2026-11-25 新增；ActivityDungeonRules.MarkCleared 是四本共同出口，只在这一处挂）。</summary>
     public void CountActivityClear()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         dailyActivityClear++;
     }
@@ -2569,7 +2590,7 @@ public class SaveData
     /// <summary>今日无限裂隙通关一层（2026-11-25 新增；BattleManager.SettleEndlessStageClear 每层调一次）。</summary>
     public void CountRiftClear()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         dailyRiftClear++;
     }
@@ -2577,7 +2598,7 @@ public class SaveData
     /// <summary>今日与佣兵闲聊一次（2026-11-25 新增；MercFavorSystem.Talk 成功后调）。</summary>
     public void CountMercTalk()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         dailyMercTalk++;
     }
@@ -2593,7 +2614,7 @@ public class SaveData
     /// （daily_starup 走日常限定日，周四五六出现）；weekly 字段保留仅为存档兼容，不再有任务读它。</summary>
     public void CountMercStarUp()
     {
-        if (!DailyTasksUnlocked) return;   // 日常未开启（1-3 未通）不累加
+        if (!DailyTasksUnlocked) return;   // 日常未开启（引导未完成）不累加
         EnsureDailyTaskKeys();
         weeklyMercStarUp++;
         dailyMercStarUp++;

@@ -34,6 +34,11 @@ public static class TitleDefs
             Id = "log_chronicler", Name = "传说记录者", Rarity = SkillRarity.Legendary,
             Source = "冒险日志里程等级 Lv6"
         },
+        new Def
+        {
+            Id = "seven_badges", Name = "七照通", Rarity = SkillRarity.Legendary,
+            Source = "执照考核：集齐 F~S 七枚徽章（2026-12-11 定稿终极大奖）"
+        },
     };
 
     public static Def[] AllDefs => All;

@@ -302,6 +302,12 @@ public partial class BattleManager
                 // 岛是一次性关，不记「看过」，中途退出重进会重播（文案短，可接受）。
                 playing = IslandStoryBeats.TryPlayPreBattle(SideIslandId, () => done = true);
             }
+            // 【2026-12-15 主人拍板】第 5 关小白入队剧情：先于章节战前剧情判定（该关本来也不会命中
+            // ChapterStoryBeats 的「每章首关」分支），播完才刷首波，小白当场进本局队伍。
+            else if (XiaobaiStoryBeats.TryPlayPreBattle(() => done = true))
+            {
+                playing = true;
+            }
             else if (ShouldPlayPreBattleStory())
             {
                 playing = ChapterStoryBeats.TryPlayPreBattle(CurrentChapter, () => done = true);

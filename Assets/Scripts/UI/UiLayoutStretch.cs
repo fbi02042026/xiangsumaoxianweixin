@@ -335,11 +335,21 @@ public static class UiLayoutStretch
     /// 还会返回全 0（walkBot 被算成 0，抬升量从 152 翻成 709）。这里全程只用 localPosition / rect / localScale，
     /// 三者都是「父级本地尺子」，与 rect 尺寸、世界相机、布局时机都无关。
     ///
-    /// 实测闭环（1080×1920）：面板顶边 = −640 + 755.1×0.923 = +57；walk 下缘 = 255 + (−180 − 70)×1.4 = −95；
-    /// 差值 152 —— 与当初手动把 255 改成 407 的有效位移一致。站位框与视觉地面（Front_tile1 等）同属 map 子树，
+    /// 🔴【2026-12-15 修「引导抽奖时单位瞬间窜到上面」反馈震荡】
+    /// mapBaseCenterY 必须传「目标态、尚未叠加 lift 的基准中心 Y」（展开态 = MapExpandedPosY × f），
+    /// 绝不能读 mapRt.localPosition.y —— 后者是上一帧 WriteMapTransform 已写过的当前位（基准 + 上帧 lift）。
+    /// 读当前位会让 lift 与写回互为输入形成负反馈：1080×1920 下 lift = 419 − 当前Y，
+    /// map 于是在 255 ↔ 419 之间每帧来回弹，walk 框连带全场单位跟着跳 ~1.38 世界单位。
+    /// 传基准位后 lift 只依赖背包顶边与基准 walk 下缘，是恒定值：1080×1920 恒 164、1080×2340 恒 24，
+    /// 与分辨率/帧序无关（这正是初版注释推导里用的 255，代码却误读成了当前位）。
+    ///
+    /// 实测闭环（1080×1920）：面板顶边 = −640 + 755.1×0.923 = +57；基准 walk 下缘 = 255 + (−180 − 70)×1.4 = −95；
+    /// 差值 152 + 间隙 12 = 抬 164 → walk 下缘落到 +69 = 面板顶 57 + 间隙 12。站位框与视觉地面（Front_tile1 等）同属 map 子树，
     /// 实测位移分毫不差（各 +1.2825），不会出现「怪悬空」或「人陷地」。
     /// </summary>
-    public static float ResolveMapLiftAboveBackpack(RectTransform mapRt)
+    /// <param name="mapRt">map 节点。</param>
+    /// <param name="mapBaseCenterY">map 在目标态、<b>尚未叠加 lift</b> 时的中心 Y（相对父级中心，与 anchoredPosition.y 同尺）。</param>
+    public static float ResolveMapLiftAboveBackpack(RectTransform mapRt, float mapBaseCenterY)
     {
         if (mapRt == null) return 0f;
 
@@ -366,9 +376,10 @@ public static class UiLayoutStretch
         float panelTopY = mapParent.InverseTransformPoint(backpack.position).y
                           + backpack.rect.yMax * Mathf.Abs(backpack.localScale.y);
 
-        // walk 下缘：walk 位置在 map 本地 → 乘 map 缩放 → 再加 map 自身在父级的位置。
+        // walk 下缘：walk 位置在 map 本地 → 乘 map 缩放 → 再加 map【基准中心 Y】（不含 lift）。
+        // 🔴 不能读 mapRt.localPosition.y：那是写回后的当前位，会与 lift 互为输入形成每帧震荡（见方法头注释）。
         float mapScaleY = Mathf.Abs(mapRt.localScale.y);
-        float walkCenterY = mapRt.localPosition.y + walk.localPosition.y * mapScaleY;
+        float walkCenterY = mapBaseCenterY + walk.localPosition.y * mapScaleY;
         float walkBottomY = walkCenterY + walk.rect.yMin * Mathf.Abs(walk.localScale.y) * mapScaleY;
 
         float lift = panelTopY - walkBottomY + BattleMapBackpackGap;

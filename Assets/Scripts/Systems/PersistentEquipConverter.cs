@@ -166,4 +166,60 @@ public static class PersistentEquipConverter
         SaveSystem.Instance.Save();
         return gold;
     }
+
+    /// <summary>
+    /// 按槽位把局外池里的旧档件替换成新生成的同模板件（执照 B 档里程武器发奖用）。
+    /// 倒序扫：保留最后一条命中位承载新记录（池顺序 = 进战注入顺序，后进覆盖前进），其余同模板旧档移除。
+    /// 池里没有该件时不追加（升阶不等于「带出」）；不落盘，由调用方统一 Save。
+    /// 返回被覆盖的旧记录条数（0 = 池中无此件、未改动；-1 = 入参/存档异常）。
+    /// </summary>
+    public static int ReplacePoolSameTemplate(EquipInstance eq, int job, int qualityScore)
+    {
+        if (eq == null || string.IsNullOrEmpty(eq.templateId))
+        {
+            Debug.LogError(LogTag + " ReplacePoolSameTemplate 入参异常：装备或 templateId 为空");
+            return -1;
+        }
+        var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+        if (data == null)
+        {
+            Debug.LogError(LogTag + " ReplacePoolSameTemplate 存档未就绪：" + eq.templateId);
+            return -1;
+        }
+        var rec = ToPersistent(eq, job, qualityScore);
+        if (rec == null)
+        {
+            Debug.LogError(LogTag + " ReplacePoolSameTemplate 转换返回 null：" + eq.templateId);
+            return -1;
+        }
+
+        var pool = data.legacyEquipPool;
+        if (pool == null || pool.Count == 0)
+        {
+            Debug.Log(LogTag + " 升阶回写跳过：局外仓库为空，未新增 " + eq.templateId);
+            return 0;
+        }
+
+        int keepAt = -1;
+        int replaced = 0;
+        for (int i = pool.Count - 1; i >= 0; i--)
+        {
+            var d = pool[i];
+            if (d == null || d.job != job || d.equipId != eq.templateId) continue;
+            if (keepAt < 0) keepAt = i;
+            else
+            {
+                pool.RemoveAt(i);
+                replaced++;
+            }
+        }
+
+        if (keepAt < 0)
+        {
+            Debug.Log(LogTag + " 升阶回写跳过：池中无 " + eq.templateId + "（job=" + job + "），未新增记录");
+            return 0;
+        }
+        pool[keepAt] = rec;
+        return replaced + 1;
+    }
 }

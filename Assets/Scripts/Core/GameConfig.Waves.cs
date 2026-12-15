@@ -348,6 +348,18 @@ public static partial class GameConfig
     /// </summary>
     public const float FORMAL_WAVE2_DISCOUNT = 0.75f;
 
+    /// <summary>
+    /// 【2026-12-15 主人拍板】关内<b>第二波</b>（waveIndex=1）怪物攻击倍率。
+    /// <para>初版 1.5f 主人判定「一下提升太高」——改为<b>暗升 1.12f</b>（约 +12%），
+    /// 玩家不容易察觉差异，只让血掉得略快。<b>不动玩家血量、不动怪物血量</b>；
+    /// 第一波与第三波之后完全不受影响。</para>
+    /// <para>⚠ 本倍率<b>不决定塔克出场时机</b>：引导塔克闸按固定时间走（见 CoWaitAmbushPressure），
+    /// 与掉血多少无关；别再靠调攻击去缩短引导等待。</para>
+    /// 唯一消费方 = <c>WavePlanner.CoSpawnWaveMonsters</c> 生成后调 <c>Monster.ApplyWaveAttackBoost</c>；
+    /// 调回 1f 即整条下线，不留开关。
+    /// </summary>
+    public const float WAVE2_ATTACK_MUL = 1.12f;
+
     // —— 精英/Boss 必掉天赋石（2026-11-24 主人拍板：精英 2 颗、Boss 5 颗；概率判定废弃改必掉）——
     // 旧口径 2026-10-20：精英 30%×1、Boss 60%×2。CHANCE 常量保留=1f 便于一键回退，下方判定链不动。
     /// <summary>击杀精英掉天赋石的几率（0~1）。1f=必掉。引导里的宿敌精英同样带精英标记，走同一条判定。</summary>

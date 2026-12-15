@@ -242,6 +242,41 @@ public partial class BattleEntryDraftPanel
         ui.BeginLive(onFight);
     }
 
+    // ============================================================
+    // 【2026-12-15 主人拍板】抽奖时先隐藏「开始战斗」按钮，等装备装上后再弹回来
+    // ============================================================
+
+    /// <summary>正在出货的实时抽数量（CoLiveDraw 起止配对）。&gt;0 期间「开始战斗」按钮保持隐藏。</summary>
+    int _liveDrawInFlight;
+
+    /// <summary>
+    /// 【2026-12-15 主人拍板】点抽奖后立刻藏起「开始战斗」（由 BattleManager.CoLiveDraw 入口调）：
+    /// 掉落 → 停稳 → 替换确认 → 飞进装备栏 这段时间里不让玩家点开打；与 <see cref="EndLiveDraw"/> 成对。
+    /// </summary>
+    public static void BeginLiveDraw()
+    {
+        var ui = Instance;
+        if (ui == null) return;
+        ui._liveDrawInFlight++;
+        if (ui._liveMode && ui._continueBtn != null)
+            ui._continueBtn.gameObject.SetActive(false);
+    }
+
+    /// <summary>
+    /// 【2026-12-15 主人拍板】出货结束（装备已装上 / 抽奖失败退场）后把「开始战斗」弹回来。
+    /// 只有还在进关阶段（<c>_liveMode</c> 且 <c>_onFight != null</c>，即玩家还没点开始战斗）才显示；
+    /// 已开打 / 已收面板（Finish）时保持隐藏，绝不凭空冒出来。多抽并发按计数收尾，最后一抽结束才弹。
+    /// </summary>
+    public static void EndLiveDraw()
+    {
+        var ui = Instance;
+        if (ui == null) return;
+        if (ui._liveDrawInFlight > 0) ui._liveDrawInFlight--;
+        if (ui._liveDrawInFlight > 0) return;
+        if (ui._liveMode && ui._onFight != null && ui._continueBtn != null)
+            ui._continueBtn.gameObject.SetActive(true);
+    }
+
     void BeginLive(Action onFight)
     {
         Build();
@@ -680,9 +715,12 @@ public partial class BattleEntryDraftPanel
         // 抬升量必须加在【这里】：WriteMapTransform 是 map 位置的唯一出口，每帧「目标 − 当前」拉回，
         // 在 UiLayoutStretch.ApplyBattleMapWidth 里改会被它下一帧拽回 255（实测 offset 写进去又变回来）。
         // × k：收起态（k=0）不加，免得 map 藏进面板时又被顶出去；展开态（战斗中 k=1）加满。
-        float liftY = UiLayoutStretch.ResolveMapLiftAboveBackpack(_mapRt);
+        // 【2026-12-15 修反馈震荡】传给抬升查询的是【基准中心 Y】（不含 lift），不是 map 当前位；
+        // 否则 lift 读当前位→写回当前位→下帧又读到，1080×1920 下每帧在 255↔419 弹、单位跟着瞬移。
+        float baseY = Mathf.Lerp(MapCollapsedPosY, MapExpandedPosY, k) * f;
+        float liftY = UiLayoutStretch.ResolveMapLiftAboveBackpack(_mapRt, baseY);
         WriteMapTransform(
-            Mathf.Lerp(MapCollapsedPosY, MapExpandedPosY, k) * f + liftY * k,
+            baseY + liftY * k,
             MapScaleAt(Mathf.Lerp(MapScaleMulCollapsed, MapScaleMulExpanded, k)));
     }
 

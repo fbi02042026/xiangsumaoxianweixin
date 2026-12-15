@@ -425,13 +425,13 @@ public class QuestPanelUI : MonoBehaviour
 
     void RefreshDaily()
     {
-        // 【2026-11-25 主人拍板「把每日任务在第三关通关后开启」】未开启只给一行解锁目标：
+        // 【2026-12-15 主人拍板「引导结束后开放任务」】未开启只给一行解锁目标：
         // 不渲染任何任务行，也不追加周常小节（周常与日常同一个门槛）；判定真源 = DailyTasksUnlocked。
         var save = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
         if (save != null && !save.DailyTasksUnlocked)
         {
             if (_headerText != null) _headerText.text = "每日任务";
-            AddRow("通关第 5 关后开启", "打通第 5 关解锁每日 / 周常任务", 0, null);
+            AddRow("完成新手引导后开启", "新手引导结束后解锁每日 / 周常任务", 0, null);
             return;
         }
 

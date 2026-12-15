@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-团结 GUID 守卫（56 字符防复发 · 快照 + diff）
+团结 GUID 守卫（只盯「已引用资源被从 hex32 改写成 56」的蜕变 · 2026-12-15 口径收口）
 
-为什么要有这个脚本：
-  团结引擎"重新导入"时会把部分 .meta 的 guid 写成 **56 字符长串**（引擎自有标识，
-  不是合法 hex32），prefab 里存的旧 hex32 引用立刻断链 → UI 空图。
-  实测会反复长：2026-09-24 换发过 626 个，2026-09-29 又长出 309 个。
-  主人 09-30 拍板：**以后尽量避免重新导入**，所以需要一个便宜的哨兵。
+口径：
+  56 字符 Base64（解码 41 字节）是团结引擎原生 `.meta` 合法标识，新导入资源自动就是 56，
+  **不是非法 / 脏数据，不需要修、不需要换发**。本脚本**不把新增的 56 当问题**。
+
+它只抓真正会断链的情况：
+  原本是 hex32、且被 prefab/scene/asset 引用的资源，.meta 被引擎改写成 56 字符
+  → prefab 里存的旧 hex32 引用立刻断链 → UI 空图 / 粉块。
+  （实测会反复长：2026-09-24 换发过 626 个，09-29 又长出 309 个。）
 
 它做什么：
   快照存「全量 .meta 的 相对路径 → guid」（不只存 56 的），这样能抓出
@@ -103,7 +106,7 @@ print('Assets 下 .meta 总数: %d    扫描耗时: %.2fs' % (len(cur), time.tim
 
 cur56 = [(p, g) for p, g in cur.items() if kind(g) == '56']
 cur_bad = [(p, g) for p, g in cur.items() if kind(g) == 'other']
-print('当前 56 字符: %d    其它非法形态: %d    合法 hex32: %d'
+print('当前 56 字符(团结原生，合法): %d    其它形态: %d    合法 hex32: %d'
       % (len(cur56), len(cur_bad), len(cur) - len(cur56) - len(cur_bad)))
 
 if SAVE:
@@ -149,10 +152,10 @@ print('  新增资源: %d    删除资源: %d    guid 变化: %d'
       % (len(added), len(gone), len(mutated)))
 
 if not to56 and not fixed and not reshuffled:
-    print('\n✅ 没有任何 .meta 的 guid 发生形态蜕变，56 字符没有新增。')
+    print('\n✅ 没有任何 .meta 的 guid 发生形态蜕变（hex32 未被改写成 56）。')
 
 if to56:
-    print('\n🔴🔴 高危：hex32 → 56 字符（重新导入写坏的，会断链）: %d 个' % len(to56))
+    print('\n🔴🔴 高危：hex32 → 56 字符（已引用资源会断链）: %d 个' % len(to56))
     if FAST:
         print('   （--fast 模式，跳过残留引用确认）')
     else:
@@ -208,7 +211,7 @@ if gone:
         print('   ...共 %d 个' % len(gone))
 
 print('\n' + '=' * 68)
-print('当前 56 字符总量: %d' % len(cur56))
+print('当前 56 字符总量（团结原生合法格式，仅统计）: %d' % len(cur56))
 if cur56:
     by = {}
     for p, g in cur56:
@@ -217,5 +220,4 @@ if cur56:
     print('按目录分布（前 10）:')
     for d in sorted(by, key=lambda k: -by[k])[:10]:
         print('   %-52s %d' % (d, by[d]))
-print('\n顺带可跑断链检查: python Tools/CheckDanglingRefs.py --strict')
-print('本脚本未做任何改动（.meta 一字未动）。')
+print('\n本脚本未做任何改动（.meta 一字未动）。')

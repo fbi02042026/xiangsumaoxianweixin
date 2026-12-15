@@ -139,6 +139,8 @@ public class GuildHallUI : MonoBehaviour
         BindRedDots();
         RedDot.RefreshCommon();
         RefreshAllHud();
+        // 2026-12-11 主人需求：执照升档瞬间主界面徽章即时换图（升级特效由 LicencePromotionUI 自己播）
+        LicenceSystem.Passed += OnLicencePassed;
         EnsureIntroCover();
         if (ShouldHideTownForIntro)
         {
@@ -194,6 +196,7 @@ public class GuildHallUI : MonoBehaviour
     {
         if (Instance == this) Instance = null;
         if (_blinkCo != null) StopCoroutine(_blinkCo);
+        LicenceSystem.Passed -= OnLicencePassed;   // 2026-12-11：执照徽章即时换图订阅反订阅
     }
 
     IEnumerator StaminaHudLoop()
@@ -330,8 +333,9 @@ public class GuildHallUI : MonoBehaviour
     {
         if (playerNameText != null)
             playerNameText.text = StoryProgress.GetPlayerName();
+        // 【2026-12-11 主人改口径】数字等级改冒险执照短名（与格子地图名牌同源 LicenceSystem.Name）
         if (playerLevelText != null)
-            playerLevelText.text = Mathf.Max(1, LevelSystem.CurrentLevel).ToString();
+            playerLevelText.text = LicenceSystem.Name;
         // 【2026-11-03 主人拍板「换成头像1节点 + 重新绑下脚本」】绑定手摆 mask/icon/kuang 只设图，尺寸位置零操作（硬规矩：以主人预制体效果为准）
         // 图源 AvatarDefs = 1 玩家(player) / 2~25 佣兵 H001~H024；弹窗确认后走 RefreshAllHud 到这里换脸
         // 【2026-11-03 踩坑修】「头像1」根节点【没有 Image 组件】（纯布局节点，mask/icon/kuang 挂在它下面）——
@@ -343,7 +347,43 @@ public class GuildHallUI : MonoBehaviour
             playerAvatarIcon.sprite = AvatarDefs.LoadSprite(AvatarDefs.CurrentSlot());   // 旧叶子 Icon 口径
         else
             Debug.LogError("[GuildHall] 名牌头像节点取不到（玩家名牌下无 头像1/Icon），头像刷新不了（不兜底）");
+        RefreshLicenceBadge();   // 2026-12-11 主人加的「执照」徽章：按当前档换图，没有就不显示
     }
+
+    /// <summary>
+    /// 2026-12-11 主人需求：主界面玩家名牌头像下挂「执照」徽章图（玩家名牌/执照 节点，预制体手摆），
+    /// 玩家当前是哪个档就换哪张图（普通F~普通S，图源 Resources/UI/执照/，与 LicenceUI 共用 SpriteOf 唯一出口）；
+    /// 图取不到就隐藏节点（「没有就不显示」，不兜底、不复制资源）。尺寸/位置全在预制体，代码只换 Sprite。
+    /// </summary>
+    void RefreshLicenceBadge()
+    {
+        Transform plate = FindDeepChild(transform, "玩家名牌");
+        if (plate == null) return;
+        var badge = plate.Find("执照");
+        if (badge == null)
+        {
+            Debug.LogError("[GuildHall] 玩家名牌下缺「执照」节点，执照徽章不显示（不兜底）");
+            return;
+        }
+        var img = badge.GetComponent<Image>();
+        if (img == null)
+        {
+            Debug.LogError("[GuildHall] 「执照」节点缺 Image 组件，执照徽章不显示（不兜底）");
+            return;
+        }
+        Sprite sp = LicenceUI.SpriteOf("普通" + LicenceDefs.Of(LicenceSystem.Current).Id);
+        if (sp == null)
+        {
+            badge.gameObject.SetActive(false);   // 没有就不显示
+            return;
+        }
+        badge.gameObject.SetActive(true);
+        img.sprite = sp;
+        img.color = Color.white;
+    }
+
+    /// <summary>执照升档回调：主界面徽章即时换图（战力等其余 HUD 一并刷新）。</summary>
+    void OnLicencePassed(int oldIdx, int newIdx) => RefreshAllHudStatic();
 
     /// <summary>名牌头像点击入口：打开头像选择弹窗（2026-10-25 主人需求；2026-10-28 随主界面头像一并恢复）。</summary>
     void OpenAvatarSelect()
@@ -707,6 +747,8 @@ public class GuildHallUI : MonoBehaviour
         // 里程商店入口（2026-11-29 主人拍板：主界面左侧多加一个入口方便查看）：运行时克隆每日登录按钮
         // 落到左列 LeftBar，点击打开冒险日志并弹里程商店面板（复用侧栏 Emblem 同一路径）。
         MileageShopEntryUI.EnsureInGuildHall(dailyLoginButton);
+        // 执照考核入口（2026-12-11 主人拍板）：运行时克隆到 LeftBar，排在里程商店下方一格，点击开执照弹窗。
+        LicenceEntryUI.EnsureInGuildHall(dailyLoginButton);
         // 切换人物按钮：主界面预制体 HallScene 下的 Turn 节点（主人 2026-10-16 加的），点击随机换看板人物
         EnsureTurnButton();
         // 商店入口：2026-10-31 主人拍板「商店功能删掉」→ ShopUI / ShopSystem 已整体删除，

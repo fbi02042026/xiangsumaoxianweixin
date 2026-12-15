@@ -144,6 +144,17 @@ public partial class EquipGroundDropFx : MonoBehaviour
     const int ORDER_FRAME = GameConfig.SORT_VFX;
     const int ORDER_ICON = GameConfig.SORT_VFX + 1;
     const int ORDER_NAME = GameConfig.SORT_VFX + 6;
+    /// <summary>
+    /// 贴地阴影排序：单位层之下（15-1）、map 背景（10）之上（2026-12-15 主人追加）。
+    /// <b>不能放进 VFX 层</b>（50 档）：那会盖住从掉落点经过的单位，黑影不该压在角色身上；
+    /// 品质光（42/41）是加色光，在阴影之上不受影响。
+    /// </summary>
+    const int ORDER_SHADOW = GameConfig.SORT_UNIT - 1;
+    /// <summary>阴影椭圆尺寸 / 最大黑度 / 落地淡入时长。贴图复用 SPUM/Shadow。</summary>
+    const float SHADOW_WORLD_WIDTH = 0.95f;
+    const float SHADOW_WORLD_HEIGHT = 0.34f;
+    const float SHADOW_ALPHA = 0.38f;
+    const float SHADOW_APPEAR_SEC = 0.10f;
 
     /// <summary>
     /// 光效亮度（加色混合下 alpha 就是亮度倍率，不是"半透明程度"）：光柱 / 地面光环 / 贴身外发光。
@@ -207,6 +218,13 @@ public partial class EquipGroundDropFx : MonoBehaviour
     public bool Rested { get; private set; }
 
     /// <summary>
+    /// 整场演出结束（飞进装备栏 / 原地收回都算）—— 外部可轮询的信号。
+    /// 【2026-12-15 主人拍板「等装上装备后再弹出开始战斗按钮」】CoInstantPick 放行 ReleaseAbsorb / Dismiss 后
+    /// 等这个标志为 true 才返回，保证「开始战斗」按钮在装备真正飞进槽位之后才弹回来。
+    /// </summary>
+    public bool Finished { get; private set; }
+
+    /// <summary>
     /// true = 停稳后<b>挂在吸收前</b>，等外部 <see cref="ReleaseAbsorb"/> 放行才飞向终点。
     /// 抽奖装备走 true：停稳 → 弹替换窗 → 玩家确认 → 才飞进槽位（用户口径「最后跑到装备栏」）。
     /// </summary>
@@ -250,6 +268,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         fx.gameObject.name = "EquipGroundDrop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId);
         fx.Apply(eq, iconSprite);
         fx.Rested = false;
+        fx.Finished = false;
         fx._absorbTargetOverride = absorbTarget;
         fx._gateBeforeAbsorb = gateBeforeAbsorb;
         fx._absorbReleased = false;
@@ -304,6 +323,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         _beamPoolMul = 1f;
         _flashMul = 0f;
         _haloMul = 0f;          // 下落那段不出外发光，落地才涨（主人口径，见 HALO_APPEAR_SEC）
+        _shadowMul = 0f;        // 下落阶段没有阴影，落地那一帧才淡入
         _frameIndex = 0;
         _frameTimer = 0f;
         _nameAlphaMul = 0f;
@@ -331,6 +351,9 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
         // ② 天降光柱 + 地面光环 + 爆闪副本：白（Common）/ 绿（Uncommon）不出，主人拍板
         ApplyGroundLight();
+
+        // ②-b 贴地阴影：所有品质都有（不挂 _lightRoot，白/绿关掉整组光也不受影响）
+        ApplyDropShadow();
 
         // ③ 框：垫在图标之下（框中心是实心深底）
         //    2026-12-12 主人「去掉图标框试试」→ 默认不出框，只留「图标 + 外形发光 + 名字」。
@@ -402,6 +425,22 @@ public partial class EquipGroundDropFx : MonoBehaviour
     }
 
     /// <summary>
+    /// 贴地阴影（2026-12-15 主人「掉落的道具能不能落地的时候加个阴影」）：
+    /// 摆在真正的地面点（与地面光环同一 y），椭圆压扁；贴图复用 <c>SPUM/Shadow</c>，缺失就静默不出。
+    /// <para>登记为 <see cref="AlphaGroup.Shadow"/>：只吃自己的出现倍率与全局淡出，
+    /// <b>不吃</b>品质光呼吸 / 落地爆闪 / 收光倍率（否则会跟着光一起明暗闪烁，黑影不该闪）。</para>
+    /// 节点挂在根节点下而不是 <c>_lightRoot</c> —— 白 / 绿品质整组光是关的，但阴影照出。
+    /// </summary>
+    void ApplyDropShadow()
+    {
+        var sp = ResolveDropShadowSprite();
+        Config(_shadow, sp, Color.black, SHADOW_ALPHA, AlphaGroup.Shadow);
+        if (_shadow == null || sp == null) return;
+        FitSize(_shadow, SHADOW_WORLD_WIDTH, SHADOW_WORLD_HEIGHT);
+        _shadow.transform.localPosition = new Vector3(0f, _groundPoint.y - _land.y, 0f);
+    }
+
+    /// <summary>
     /// 配置一个常驻渲染器并登记进本场的亮度表。<b>不 new 节点、不换材质</b>
     /// （节点与材质由骨架按角色定死）。sprite 为空时自动关节点 —— 素材缺失也不会有空渲染器。
     /// </summary>
@@ -423,8 +462,8 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     // 外发光的形状方案 / 螺旋采样 / 两种构建函数都在 EquipGroundDropFx.Halo.cs
 
-    /// <summary>渲染器吃哪一档 alpha 倍率：地面那套光 / 落地爆闪 / 贴身外发光 / 都不吃。</summary>
-    enum AlphaGroup { None, Halo, GroundLight, Flash }
+    /// <summary>渲染器吃哪一档 alpha 倍率：地面那套光 / 落地爆闪 / 贴身外发光 / 贴地阴影 / 都不吃。</summary>
+    enum AlphaGroup { None, Halo, GroundLight, Flash, Shadow }
 
     /// <summary>按目标世界宽度定等比缩放（sprite 的 ppu 各家不同，一律从 bounds 反算）。</summary>
     static void FitWidth(SpriteRenderer sr, float targetWorldWidth)
@@ -467,6 +506,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         // ② 落地：外发光这时才亮起来（和光柱同一帧、同一时长涨满）——主人口径「掉到地上再出现外发光」。
         //    白 / 绿没有光柱，也走这一条，只是峰值很低，不会变成「凭空冒光」。
         StartCoroutine(CoHaloAppear());
+        StartCoroutine(CoShadowAppear());   // 阴影与外发光同一帧起：落地才出现，下落全程地面干净
 
         // 光柱从天上砸下来并弹开 + 地面光环张开 + 整组白光爆闪 + 帧动画开始
         //（白 / 绿没有这一组，_hasGroundLight 为 false）
@@ -518,6 +558,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         {
             StartCoroutine(CoLightCut());
             yield return CoDismissInPlace();
+            Finished = true;
             Recycle();
             yield break;
         }
@@ -525,6 +566,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         // ⑤ 飞向终点（装备栏槽位 / 英雄胸口）：先撤地面那套光（光柱 / 光池），飞行途中只留图标 + 外发光
         StartCoroutine(CoLightCut());
         yield return CoAbsorb();
+        Finished = true;
 
         // 收尾归还对象池。Recycle 里会 StopAllCoroutines（逐帧换图的 CoFlipbook 是死循环，
         // 不掐断的话下次复用会两个协程一起推帧）。这里是最后一帧，停自己无副作用。
@@ -658,32 +700,41 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// </summary>
     IEnumerator CoLightCut()
     {
-        if (!_hasGroundLight || _beam == null) yield break;
-
-        Vector3 beamBase = _beam.transform.localPosition;
-        Vector3 ringScale = _ring != null ? _ring.transform.localScale : Vector3.one;
+        // 【2026-12-15】阴影与地面光同一时刻收：白 / 绿品质没有光柱（原来这里直接 yield break），
+        // 但地上的黑影也必须随起飞消失，不能留在地面等 Recycle。
+        float shadowAtStart = _shadowMul;
+        bool hasLight = _hasGroundLight && _beam != null;
+        Vector3 beamBase = hasLight ? _beam.transform.localPosition : Vector3.zero;
+        Vector3 ringScale = hasLight && _ring != null ? _ring.transform.localScale : Vector3.one;
 
         float t = 0f;
         while (t < LIGHT_CUT_SEC)
         {
             t += Time.unscaledDeltaTime;
             float u = Mathf.Clamp01(t / LIGHT_CUT_SEC);
-            _beamPoolMul = 1f - u;
-
-            if (_beam != null) _beam.transform.localPosition = beamBase + Vector3.up * (LIGHT_CUT_RISE * u);
-            if (_ring != null) _ring.transform.localScale = ringScale * (1f - u);
+            _shadowMul = shadowAtStart * (1f - u);
+            if (hasLight)
+            {
+                _beamPoolMul = 1f - u;
+                if (_beam != null) _beam.transform.localPosition = beamBase + Vector3.up * (LIGHT_CUT_RISE * u);
+                if (_ring != null) _ring.transform.localScale = ringScale * (1f - u);
+            }
 
             ApplyAlpha();
             yield return null;
         }
 
-        _beamPoolMul = 0f;
+        _shadowMul = 0f;
+        if (hasLight) _beamPoolMul = 0f;
         ApplyAlpha();
 
         // 收干净就整组关掉（别留在地面，下一局 / 换关也不能有残影）；节点本身留着给下次复用
-        if (_lightRoot != null) _lightRoot.gameObject.SetActive(false);
-        _beamPoolMul = 1f;
-        _hasGroundLight = false;
+        if (hasLight && _lightRoot != null) _lightRoot.gameObject.SetActive(false);
+        if (hasLight)
+        {
+            _beamPoolMul = 1f;
+            _hasGroundLight = false;
+        }
     }
 
     /// <summary>飞向英雄胸口：目标每帧实时取（英雄可能在走）；只动物品，地面光已由 <see cref="CoLightCut"/> 撤掉。</summary>

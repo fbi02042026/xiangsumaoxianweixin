@@ -278,7 +278,11 @@ public partial class MercObtainPopupUI : MonoBehaviour
     const string ReviveCharmHintNode = "ReviveCharmHint";
 
 
-    public static void ShowForRecruit(MercenaryData offer, System.Func<bool> tryBuy)
+    /// <summary>
+    /// 【2026-12-15】free=true = 第 8 关赠送的免费三选一：确认钮写「免费」、不挂货币图标、不标买不起红。
+    /// 默认 false，普通酒馆招募零变化。
+    /// </summary>
+    public static void ShowForRecruit(MercenaryData offer, System.Func<bool> tryBuy, bool free = false)
     {
         var ui = Ensure();
         if (ui == null || offer == null) return;
@@ -297,14 +301,14 @@ public partial class MercObtainPopupUI : MonoBehaviour
         ui._recruitMode = true;
         ui._tryBuy = tryBuy;
         ui._onReplace = null;
-        ui.ApplyRecruitFill(offer);
+        ui.ApplyRecruitFill(offer, free);
         // 【2026-10-18 主人拍板】获得类弹窗互斥：本弹窗要开了，先关掉开着的技能弹窗
         SkillObtainPopupUI.CloseIfOpen();
         ui.OpenRoot();
     }
 
     /// <summary>招募模式内容覆盖：标题/名字用招募卡口径（displayName），技能用 offer 的（主动优先、无主动上被动）。</summary>
-    void ApplyRecruitFill(MercenaryData offer)
+    void ApplyRecruitFill(MercenaryData offer, bool free = false)
     {
         // 名字兜底链与 Fill 同口径：HireId 查不到走 AssetId（Fill 已保证两者必有一个能查到）
         if (!MercRosterDefs.TryGetByHireId(offer.hireId, out var def))
@@ -319,17 +323,24 @@ public partial class MercObtainPopupUI : MonoBehaviour
         string skillId = !string.IsNullOrEmpty(offer.skillId) ? offer.skillId : offer.passiveSkillId;
         FillSkill(skillId);
 
-        ApplyRecruitButtons(true, BuildBuyLabel(offer));
-        ApplyBuyIcon(offer);   // 【2026-11-08】购买钮货币图标：只在招募购买模式显示（ApplyRecruitButtons 不管显隐）
-        // 【2026-10-31 主人需求】买不起 → 购买钮文字变红（判定与招募卡同一出口
-        // MercHireSession.CanAffordOffer，红色同一常量 MercHireSession.InsufficientPriceColor）
-        if (_keepLabel != null)
+        ApplyRecruitButtons(true, free ? "免费" : BuildBuyLabel(offer));
+        if (free)
         {
-            _keepLabel.color = MercHireSession.CanAffordOffer(offer)
-                ? _keepLabelColor0
-                : MercHireSession.InsufficientPriceColor;
-            PurchasePriceStyle.Apply(_keepLabel);   // 2026-11-08：购买数字统一描边（颜色仍走预制体原色 / 不足红）
+            if (_buyIcon != null) _buyIcon.gameObject.SetActive(false);
+            if (_keepLabel != null) _keepLabel.color = _keepLabelColor0;
         }
+        else
+        {
+            ApplyBuyIcon(offer);   // 【2026-11-08】购买钮货币图标：只在招募购买模式显示（ApplyRecruitButtons 不管显隐）
+            // 【2026-10-31 主人需求】买不起 → 购买钮文字变红（判定与招募卡同一出口
+            // MercHireSession.CanAffordOffer，红色同一常量 MercHireSession.InsufficientPriceColor）
+            if (_keepLabel != null)
+                _keepLabel.color = MercHireSession.CanAffordOffer(offer)
+                    ? _keepLabelColor0
+                    : MercHireSession.InsufficientPriceColor;
+        }
+        if (_keepLabel != null)
+            PurchasePriceStyle.Apply(_keepLabel);   // 2026-11-08：购买数字统一描边（颜色仍走预制体原色 / 不足红）
     }
 
     /// <summary>购买钮文案（【2026-10-19 主人拍板】货币跟稀有度走）：

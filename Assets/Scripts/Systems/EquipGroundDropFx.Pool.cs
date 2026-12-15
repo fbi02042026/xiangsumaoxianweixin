@@ -56,6 +56,26 @@ public partial class EquipGroundDropFx
     Vector3 _beamTargetScale;
     Vector3 _ringTargetScale;
 
+    /// <summary>
+    /// 落地贴地阴影（2026-12-15 主人「掉落的道具落地的时候加个阴影」）。
+    /// <b>挂在根节点而不是 _lightRoot</b>：白 / 绿品质没有品质光、整组光节点是关的，但阴影要有。
+    /// 常驻节点一次建满，每场只换 sprite / 缩放 / alpha 倍率。
+    /// </summary>
+    SpriteRenderer _shadow;
+    static Sprite _cachedDropShadow;
+
+    /// <summary>复用怪物脚底阴影的现成贴图（SPUM/Shadow），与 Monster.Visual.LoadPlayerShadowSprite 同路径口径。</summary>
+    static Sprite ResolveDropShadowSprite()
+    {
+        if (_cachedDropShadow != null) return _cachedDropShadow;
+        _cachedDropShadow = Resources.Load<Sprite>("SPUM/Shadow");
+        if (_cachedDropShadow != null) return _cachedDropShadow;
+        var tex = Resources.Load<Texture2D>("SPUM/Shadow");
+        if (tex != null)
+            _cachedDropShadow = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        return _cachedDropShadow;
+    }
+
     Sprite[] _beamFrames;
     Sprite[] _ringFrames;
     int _frameIndex;
@@ -127,6 +147,7 @@ public partial class EquipGroundDropFx
         _beamPoolMul = 1f;
         _flashMul = 0f;
         _haloMul = 0f;          // 外发光回落成「还没出场」，否则下次复用会在下落阶段就亮着
+        _shadowMul = 0f;        // 阴影同理：下次复用下落阶段不能先在地上留一块黑
         _frameIndex = 0;
         _frameTimer = 0f;
         _nameAlphaMul = 0f;
@@ -146,6 +167,7 @@ public partial class EquipGroundDropFx
             _itemRoot.localScale = Vector3.one;
         }
         if (_lightRoot != null) _lightRoot.gameObject.SetActive(false);
+        if (_shadow != null) _shadow.gameObject.SetActive(false);
         if (_nameRoot != null) _nameRoot.gameObject.SetActive(false);
 
         _alive.Remove(this);
@@ -229,7 +251,10 @@ public partial class EquipGroundDropFx
         _beamFlash = NewNode(_lightRoot, "BeamFlash", ORDER_FLASH, _additiveMat);
         _lightRoot.gameObject.SetActive(false);
 
-        // ④ 名字（4 描边 + 1 实心）
+        // ④ 贴地阴影：与地面光分开挂（白/绿无品质光也要有阴影），排序压在所有特效之下
+        _shadow = NewNode(transform, "Shadow", ORDER_SHADOW, null);
+
+        // ⑤ 名字（4 描边 + 1 实心）
         EnsureNameSkeleton();
     }
 

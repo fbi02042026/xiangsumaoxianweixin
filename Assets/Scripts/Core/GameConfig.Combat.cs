@@ -166,6 +166,11 @@ public static partial class GameConfig
         /// </summary>
         public const int BattleResult = 355;
         /// <summary>
+        /// 【2026-12-15 主人拍板「新功能开启是单独的界面」】新功能开启独立弹窗（FeatureUnlockPopupUI）：
+        /// 独立 Canvas，盖过战斗结果(355)与其界面粒子(356)，低于分享(360)/结算(365)/升级窗(996)。
+        /// </summary>
+        public const int FeatureUnlockPopup = 358;
+        /// <summary>
         /// 通用分享界面（SharePanelUI，2026-10-25 主人拍板）：盖过战斗结果(355)（从胜利界面点「分享」弹出）、
         /// 低于结算面板(365)。预制体 meta 的 sortingOrder 由 ApplyPopup 覆盖到此值（meta 原写 985，随本次同步为 355）。
         /// 【2026-12-13】987 → 360。

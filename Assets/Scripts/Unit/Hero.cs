@@ -53,6 +53,10 @@ public class Hero : UnitBase
         // 2026-09-26 主人拍板：挂载毒 DOT 运行器（游侠武器「中毒」词缀结算点），照抄 Mercenary 挂 PassiveRunner
         if (GetComponent<PoisonDotRunner>() == null)
             gameObject.AddComponent<PoisonDotRunner>();
+
+        // 【2026-12-15 修「走路滑步，攻击瞬间尤其明显」】脚步频率跟实际位移联动，
+        // 落点见 TickMoveAnimSpeed（由 Update 每帧驱动，不放协程：死亡回收 SetActive(false) 会停协程，
+        // 而 Hero 复活是原地复用同一实例、不会重新 Awake，协程一断复活后就再也不联动）。
     }
 
     void OnDestroy()
@@ -281,8 +285,38 @@ public class Hero : UnitBase
     protected override void Update()
     {
         base.Update();
+        TickMoveAnimSpeed();
         TickLowHpWarn();
         // 通关只由 BattleManager 在「传送门已激活」后检测，避免未清怪就结算、每帧刷爆 OnStageClear
+    }
+
+    /// <summary>
+    /// 【2026-12-15 修「走路滑步，攻击瞬间尤其明显」】每帧按 |水平速度| / 移速基准 调 moveAnimSpeedScale。
+    /// <para>原因：MOVE 动画速率是固定常量 MOVE_ANIM_SPEED_SCALE(0.4853，按基础移速 0.96 标定)，
+    /// 但玩家移速随职业(0.768~1.152)/连杀加速变化，脚频不跟着走 → 身体滑；攻击收招起步那一下最明显。</para>
+    /// <para>复用 Pet.CoPetMoveAnimSpeed 同一范式：只写 unitAnim 的 public 字段，借 UnitAnimation 每帧现成通道生效，
+    /// 不新开第二套 anim.speed 写入；攻击/受击锁期间跳过，那两段由 UnitAnimation 专用倍率接管。</para>
+    /// <para>放 Update（不是协程）：Hero 死亡回收 SetActive(false) →复活原地复用同一实例，Update 随 active 自动停/恢复；
+    /// 且 Update 必然早于 UnitAnimation.LateUpdate，本帧写入当帧就生效。</para>
+    /// <para>基准取 <see cref="GameConfig.BASE_MOVE_SPEED"/>（动画速率当初就是按它标定的），
+    /// 基础移速下倍率恒等于 MOVE_ANIM_SPEED_SCALE，与改动前逐帧一致；快/慢职业按比例缩放。</para>
+    /// </summary>
+    const float MOVE_ANIM_SPEED_MIN = 0.6f;
+    const float MOVE_ANIM_SPEED_MAX = 3f;
+    void TickMoveAnimSpeed()
+    {
+        if (isDead || unitAnim == null) return;
+        // 攻击 / 受击锁期间不覆盖：那两段由 UnitAnimation 用自己的攻击倍率 / DAMAGED 速率接管
+        if (unitAnim.InAttackLock || unitAnim.InDamagedRecovery()) return;
+
+        float vx = rb != null ? Mathf.Abs(rb.velocity.x) : 0f;
+        float refSpeed = Mathf.Max(0.01f, GameConfig.BASE_MOVE_SPEED);
+        bool moving = vx >= refSpeed * 0.05f;
+        float ratio = Mathf.Clamp(vx / refSpeed, MOVE_ANIM_SPEED_MIN, MOVE_ANIM_SPEED_MAX);
+        // 移动中按比例联动；静止/近静止回基准倍率，避免站立态倍率漂移（改回移动时突变）。
+        unitAnim.moveAnimSpeedScale = moving
+            ? GameConfig.MOVE_ANIM_SPEED_SCALE * ratio
+            : GameConfig.MOVE_ANIM_SPEED_SCALE;
     }
 
     void TickLowHpWarn()

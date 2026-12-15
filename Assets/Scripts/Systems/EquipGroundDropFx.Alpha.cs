@@ -13,6 +13,8 @@ using UnityEngine;
 /// <item><see cref="_haloMul"/> —— <b>外发光的出现</b>：下落阶段 0，落地那一帧才涨（主人口径：
 ///       「掉到地上的时候再出现外发光，和光柱一起出现」）。</item>
 /// <item><see cref="_flashMul"/> —— <b>落地爆闪</b>：只给闪光副本用的独立曲线，平时 0。</item>
+/// <item><see cref="_shadowMul"/> —— <b>贴地阴影的出现 / 收起</b>：下落阶段 0，落地才淡入；
+///       起飞时随收光一起归零。不吃呼吸 / 爆闪，黑影不跟着品质光闪。</item>
 /// </list>
 /// <para>历史教训（2026-12-12 自检修掉的真 bug）：早期「地面光出现」和「呼吸」共用一条倍率，
 /// 光柱从 0 亮起那一档把<b>外发光</b>一起压到 0，于是落地那一帧外发光闪灭一下再淡回来。
@@ -71,6 +73,12 @@ public partial class EquipGroundDropFx
     float _haloMul;
 
     /// <summary>
+    /// 贴地阴影出现倍率（<b>下落阶段为 0</b>，落地那一帧起在 <see cref="SHADOW_APPEAR_SEC"/> 内淡入）。
+    /// 与品质光完全独立：白 / 绿品质没有光柱，阴影照样出现；起飞时由 <c>CoLightCut</c> 一起压回 0。
+    /// </summary>
+    float _shadowMul;
+
+    /// <summary>
     /// 外发光出现：0 → 1 的 <b>smoothstep</b>，时长与光柱砸下来的 <see cref="BEAM_DROP_SEC"/> 一致，
     /// 落定那一刻正好接上爆闪。
     /// <para>为什么用 smoothstep 而不是 ease-out：主人要的是「<b>和光柱一起</b>出现」。
@@ -90,6 +98,24 @@ public partial class EquipGroundDropFx
             yield return null;
         }
         _haloMul = 1f;
+        ApplyAlpha();
+    }
+
+    /// <summary>
+    /// 阴影出现：0 → 1 的线性淡入，与外发光同帧起（见 <see cref="CoHaloAppear"/>），
+    /// 但只花 <see cref="SHADOW_APPEAR_SEC"/>，比光来得快一点——黑影是"接触地面"的即时反馈。
+    /// </summary>
+    IEnumerator CoShadowAppear()
+    {
+        float t = 0f;
+        while (t < SHADOW_APPEAR_SEC)
+        {
+            t += Time.unscaledDeltaTime;
+            _shadowMul = Mathf.Clamp01(t / SHADOW_APPEAR_SEC);
+            ApplyAlpha();
+            yield return null;
+        }
+        _shadowMul = 1f;
         ApplyAlpha();
     }
 
@@ -131,6 +157,9 @@ public partial class EquipGroundDropFx
                     break;
                 case AlphaGroup.Flash:
                     mul = _flashMul;                               // 落地爆闪：独立曲线
+                    break;
+                case AlphaGroup.Shadow:
+                    mul = _shadowMul;                              // 贴地阴影：只吃自己的出现/收起，不呼吸不爆闪
                     break;
                 default:
                     mul = 1f;                                      // 图标 / 框 / 名字以外：只吃全局淡出

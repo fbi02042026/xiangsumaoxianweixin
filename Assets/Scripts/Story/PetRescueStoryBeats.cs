@@ -39,7 +39,9 @@ public static class PetRescueStoryBeats
     {
         if (!IsDogRescueStageSlot()) return false;
         var save = SaveSystem.Instance?.Data;
-        return save != null && !save.HasStageCleared(1, 4);
+        // 【2026-12-15】宠物统一回到通关第 3 关开放：关位 sub0=2 与未通关判据必须同关，
+        // 否则关 3 剧情演完却算「未通关」，重进会再演一遍。
+        return save != null && !save.HasStageCleared(1, 2);
     }
 
     /// <summary>浅黄狗本体 id（营救成功即预解锁，真源 PetDefs.Def.id）。</summary>

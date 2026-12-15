@@ -531,6 +531,9 @@ public partial class Monster
             Debug.LogWarning($"[Tutorial] 精英入场砸地跳过：主动技不可用（canUse={_canUseActiveSkill}, skillId={_skillId}）");
             return;
         }
+        // 【2026-12-15 主人拍板】入场这一发要「红圈 → 跳过来」看得见：先收掉可能残留的攒槽圈，
+        // 否则 CoSkillTelegraphThenCast 会把旧圈当「已预警完成」直接接管、跳过读秒又变瞬移。
+        if (!skipTelegraph) ClearHpChargeTelegraph();
         UseActiveSkill(target != null ? target : Hero.Instance, skipTelegraph, trackTargetOnLand);
     }
 

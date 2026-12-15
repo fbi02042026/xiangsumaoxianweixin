@@ -3,8 +3,8 @@ using UnityEngine;
 
 /// <summary>
 /// 宠物功能新手引导（2026-11-22；2026-11-23 主人拍板「胜利界面先报喜、回城只指路」）：
-/// 整数制关 3（精英）正式主线首通 → 胜利结果界面奖励展示完弹「宠物功能已开启」toast（ShowUnlockToastOnVictory）→
-/// 回城 → 底栏气泡指角色页 → 玩家自己进角色页后气泡指宠物入口 → 上阵 → 喂养（随机属性 +X + 亲密度）→ 宠物用战斗对话框叫两声。
+/// 整数制关 3（精英）正式主线首通 → 胜利结果界面独立「新功能开启」弹窗（FeatureUnlockPopupUI，文字「宠物」）+
+/// 结算指路气泡 → 回城 → 底栏气泡指角色页 → 玩家自己进角色页后气泡指宠物入口 → 上阵 → 喂养（随机属性 +X + 亲密度）→ 宠物用战斗对话框叫两声。
 /// 【2026-11-23 主人拍板】不替玩家自动切页（旧版 OpenCharacter 的「下滑转场」观感差），一律酒馆气泡模式：
 /// 贴目标 + 尖角 + 无手指滑动 + 点击即收，见 ShowBubble()。
 ///
@@ -24,8 +24,8 @@ public static class PetFeatureGuide
     internal const float HintSeconds = 9f;            // 软提示自动消失时长
     /// <summary>【2026-11-25 主人拍板】第一章第三关首通：结算界面下方指路气泡文案。</summary>
     public const string SettlementGuideText = "回角色界面开启宠物上阵";
-    /// <summary>结算指路气泡层级：压过战斗结果(985)，低于升级窗(996)/Toast(11000)。</summary>
-    const int SettlementGuideSort = GameConfig.UiSort.BattleResult + 1;
+    /// <summary>结算指路气泡层级：压过独立新功能弹窗(UiSort.FeatureUnlockPopup=358)，低于升级窗(996)/Toast(11000)。</summary>
+    const int SettlementGuideSort = GameConfig.UiSort.FeatureUnlockPopup + 1;
 
     /// <summary>本引导普通气泡 250×120（文案已精简到两行内）：底栏角色 / 上阵 / 喂养三条沿用原样。
     /// 【2026-11-24 主人「把箭头旋转90对着图标，在图标左边或右边生成引导框」】
@@ -72,13 +72,13 @@ public static class PetFeatureGuide
     }
 
     /// <summary>
-    /// 胜利结果界面「奖励展示完」时调（2026-11-23 主人拍板「胜利界面加上功能开启的 toast」）：
-    /// 只弹一条前台小姐告知宠物功能已开启，不清 pending —— 回城引导（TryConsumeOnTown）照旧。
+    /// 【2026-12-15 主人拍板「所有的功能开启都是单独的这个界面加文字 不要以前那个toast的底框」】
+    /// 已停用：宠物开启改由 <see cref="FeatureUnlock.NewlyUnlockedText"/>（第 3 关返回「宠物」）→
+    /// 战斗结果界面的独立弹窗 FeatureUnlockPopupUI 展示；不再弹旧 toast 底框。
+    /// 方法保留为空实现便于回退，调用方（StagePortal）已移除调用。
     /// </summary>
     public static void ShowUnlockToastOnVictory()
     {
-        if (!_pending || IsDone) return;
-        GlobalToastUI.ShowPersona("宠物功能开啦～回城找我，我可不等你哦～");
     }
 
     /// <summary>
@@ -144,7 +144,7 @@ public static class PetFeatureGuide
         if (data == null) return false;
         if (data.HasIntruderStorySeen(DoneKey)) return false;
         if (!data.HasIntruderStorySeen(PetRescueStoryBeats.SeenKey)) return false;
-        return data.HasStageCleared(1, 4);
+        return data.HasStageCleared(1, 2);   // 【2026-12-15】宠物回到通关第 3 关开放，与入口/剧情同判据
     }
 
     static PetFeatureGuideDriver Ensure()

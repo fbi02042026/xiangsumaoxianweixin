@@ -90,6 +90,21 @@ public static class AdGateway
         }
 
         UIManager.Instance?.ShowToast("广告加载中…");
-        RewardedAdBridge.ShowRewarded(placement, onDone);
+        // 【2026-12-11】执照考核进度条件统计：广告成功看完即累计（供 LicenceSystem 报名门槛读）。
+        // 包一层回调只加计数、不改业务回调时机与次数（至多一次口径不变）。
+        Action<bool> counted = result =>
+        {
+            if (result)
+            {
+                var data = SaveSystem.Instance?.Data;
+                if (data != null)
+                {
+                    data.licenceAdsWatched++;
+                    SaveSystem.Instance?.Save();
+                }
+            }
+            onDone?.Invoke(result);
+        };
+        RewardedAdBridge.ShowRewarded(placement, counted);
     }
 }

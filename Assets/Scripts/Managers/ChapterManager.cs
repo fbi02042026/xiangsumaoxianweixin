@@ -243,6 +243,30 @@ public class ChapterManager : Singleton<ChapterManager>
     }
 
     /// <summary>
+    /// 执照考核（2026-12-11 主人拍板「执照改为挑战考官考出来」）：单场 Elite 战斗，考官 = 该档指定单位
+    /// （人形走首波口生成 / 怪物走常规 Boss 波表，见 WavePlanner.BuildLicenceExamWaves）。
+    /// 场景/怪池章 = 该档难度锚 LicenceDefs.Of(examIdx).Chapter（入参 examIdx = 考核档下标 0..6，不是章号）；
+    /// 不推进主线（OnStageComplete 首行 IsFormalMainRun 短路，天然不进）。结构照抄 StartArena。
+    /// </summary>
+    public void StartLicenceExam(int examIdx)
+    {
+        int chapter = LicenceDefs.Of(examIdx).Chapter;
+        currentChapter = Mathf.Clamp(chapter, 1, 8);
+        currentStageIndex = 0;
+        stageMap.Clear();
+        availableNextStages.Clear();
+        var stage = new StageData
+        {
+            stageIndex = 0,
+            type = StageType.Elite,
+            nextStages = new List<int>()
+        };
+        stageMap.Add(stage);
+        availableNextStages.Add(stage);
+        Debug.Log($"[ChapterManager] 执照考核 场景=第{currentChapter}章 单场（{LicenceDefs.ExamTitleOf(examIdx)}）");
+    }
+
+    /// <summary>
     /// 支线岛（2026-10-23 合并方案）：单场 Boss 战。currentChapter = 岛的背景篇（怪池/背景资产同源复用），
     /// stageIndex=0 的 Boss 关（WavePlanner 的 Boss 取池按 STAGES_PER_GRAND-1，与 stageIndex 无关，真 Boss 行必入池）。
     /// 结构照抄 StartBadgeDungeon；通关结算走 SideIslandBattleMode.SettleStageClear（不进 OnStageComplete 主线链）。

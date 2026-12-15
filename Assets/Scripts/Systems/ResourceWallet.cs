@@ -239,6 +239,8 @@ public static class ResourceWallet
         }
 
         Set(data, ResourceType.Diamond, cur - amount);
+        // 【2026-12-11】执照考核进度条件统计：全项目唯一钻石扣费口，成功即累计（供 LicenceSystem 报名门槛读）。
+        data.licenceDiamondSpent += (int)Mathf.Min(amount, int.MaxValue - data.licenceDiamondSpent);
         Analytics.DiamondChange("spend", amount, Get(data, ResourceType.Diamond)); // 埋点：钻石支出
         if (save && saveSys != null) saveSys.Save();
         GuildHallUI.RefreshAllHudStatic();

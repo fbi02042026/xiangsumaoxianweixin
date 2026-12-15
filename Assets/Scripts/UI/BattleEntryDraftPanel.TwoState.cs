@@ -12,7 +12,9 @@ public partial class BattleEntryDraftPanel
     void SetDraftVisible(bool on)
     {
         if (_draftRoot != null) _draftRoot.gameObject.SetActive(on);
-        if (_continueBtn != null) _continueBtn.gameObject.SetActive(on);
+        // 【2026-12-15 主人拍板】抽奖出货期间（_liveDrawInFlight &gt; 0）强制压住「开始战斗」，
+        // 任何 SetDraftVisible(true) 都不许在装备还没装上时把它重新点亮（与 BeginLiveDraw/EndLiveDraw 同一出口）。
+        if (_continueBtn != null) _continueBtn.gameObject.SetActive(on && _liveDrawInFlight <= 0);
     }
 
     /// <summary>

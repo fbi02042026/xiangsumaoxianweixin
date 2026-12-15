@@ -827,18 +827,17 @@ public class RunDraftDirector : MonoBehaviour
     }
 
     /// <summary>
-    /// 【2026-12-12 主人拍板】开局直接带玩家在酒馆配置好的战队进战斗。
-    /// 真源 = SaveData.mercDrawPool（保序队列，玩家亲手排的），不再写死三个 hireId。
-    /// 队列为空（新档 / 老档未补池）时才回退到默认候选，保证新手开局仍有队伍。
+    /// 【2026-12-15 主人拍板「默认两白去掉」】开局只带玩家在酒馆已配置的战队（SaveData.mercDrawPool）。
+    /// 🔴 不再有硬编码 fallback：新档空队列就是空队伍，第一位佣兵由第 5 关小白剧情给、
+    /// 第二位由第 8 关酒馆三选一免费抽，塔克走第 4 关每日登录 D1（且要玩家手动上阵）。
+    /// 老档已配好的队列照旧生效。
     /// </summary>
     void SeedDefaultRunMercs()
     {
         var data = SaveSystem.Instance?.Data;
         if (data == null) return;
         IList<string> candidates = data.mercDrawPool;
-        bool usingConfigured = candidates != null && candidates.Count > 0;
-        if (!usingConfigured)
-            candidates = new[] { "H011", "H005", "H003" };
+        if (candidates == null || candidates.Count == 0) return;
         for (int i = 0; i < candidates.Count; i++)
         {
             string hid = candidates[i];
@@ -885,6 +884,40 @@ public class RunDraftDirector : MonoBehaviour
         }
         AdventureLogAchievements.OnMercBattled(hid);
         Debug.Log("[RunDraft] 引导塔克剧情后直接上阵：" + hid);
+        return true;
+    }
+
+    /// <summary>
+    /// 【2026-12-15 小白剧情】剧情发放佣兵后当场进本局队伍（永久解锁由调用方先写存档）。
+    /// 与 EnlistTutorialMerc 同构，但不局限引导局：正式主线第 5 关战前剧情结束即上阵，
+    /// 不从左侧重新入场（此时首波未刷，按编队位直接生成）。
+    /// </summary>
+    public bool EnlistStoryMerc(string hireId, bool showJoinBanner = true)
+    {
+        var bm = BattleManager.Instance;
+        if (bm == null || string.IsNullOrEmpty(hireId)) return false;
+        if (RunLoadout.FindMerc(hireId) != null) return true;   // 幂等
+        var entry = BuildRunMercEntry(hireId);
+        if (entry == null)
+        {
+            Debug.LogError("[RunDraft] 剧情佣兵上阵失败：花名册取不到 " + hireId);
+            return false;
+        }
+        if (!RunLoadout.TryAddMerc(entry))
+        {
+            Debug.LogError("[RunDraft] 剧情佣兵上阵失败：本局队伍已满或账本异常 " + hireId);
+            return false;
+        }
+        SpawnRunMerc(entry);
+        RunLoadout.Save();
+        if (showJoinBanner && MercRosterDefs.TryGetByHireId(hireId, out var rd))
+        {
+            string fullName = !string.IsNullOrEmpty(entry.displayName)
+                ? entry.displayName : entry.nickname;
+            MercJoinBannerUI.Show(hireId, fullName, rd.Rarity);
+        }
+        AdventureLogAchievements.OnMercBattled(hireId);
+        Debug.Log("[RunDraft] 剧情佣兵入队：" + hireId);
         return true;
     }
 

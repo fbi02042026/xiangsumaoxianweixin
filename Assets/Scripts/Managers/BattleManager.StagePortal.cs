@@ -234,6 +234,21 @@ public partial class BattleManager
                 && guideCm.CurrentSubIndex0 == 2)
                 PetFeatureGuide.MarkDogRescueCleared();
         }
+        // 【2026-12-15 主人拍板】第 8 关首通开启酒馆三选一 → 欠玩家一次免费抽取（不可跳过）。
+        // 必须在 OnStageComplete() 之前判首通：之后 clearedStages 已写入，判据会失效。
+        if (IsFormalMainRun && NormalOnlyContentAllowed(BattleDifficulty)
+            && Mode != null && Mode.Id == BattleModeId.Normal)
+        {
+            var recruitCm = ChapterManager.Instance;
+            var recruitData = SaveSystem.Instance?.Data;
+            if (recruitCm != null && recruitData != null && recruitCm.currentChapter == 1
+                && recruitCm.CurrentSubIndex0 == 7 && !recruitData.HasStageCleared(1, 7))
+            {
+                recruitData.pendingFreeMercRecruit = true;
+                SaveSystem.Instance.Save();
+                Debug.Log("[BattleManager] 第 8 关首通：欠一次免费酒馆三选一");
+            }
+        }
         // 【2026-11-22 动态难度】过关推进橡皮筋：清本关失败数 + 判定缓坡/陡坡（真源 AdaptiveDifficulty）。
         // ⚠ 必须在 OnStageComplete() 之前——那一步会推进 currentStageIndex，key 会变成下一关。
         AdaptiveDifficulty.OnStageCleared();
@@ -273,6 +288,11 @@ public partial class BattleManager
             ArenaBattleSkip.Restore();   // 跳过加速跑到结算即恢复（timeScale=1，防带进结果演出/回城）
             BattleResultScreen.Show(true, RunStats, () => Mode.SettleStageClear(this), true, SettleArenaVictoryCells());
         }
+        else if (Mode.Id == BattleModeId.LicenceExam)
+        {
+            // 执照考核（2026-12-11）：胜利面板展示定稿表奖励格；点继续 → Mode.SettleStageClear 调 SettleLicenceExam 升档发奖。
+            BattleResultScreen.Show(true, RunStats, () => Mode.SettleStageClear(this), true, SettleLicenceExamCells());
+        }
         else if (Mode.UsesBattleResultScreen)
         {
             // 【2026-11-12 主人拍板「战斗结果界面加下一关」】主线 Normal 同章有下一关 → 并排【下一关】钮：
@@ -303,12 +323,12 @@ public partial class BattleManager
                     true, null, false,
                     ContinueToNextStageInPlace,
                     TrySpendStaminaForNextStage,
-                    () => { LevelUpPopup.FlushPending(); PetFeatureGuide.ShowUnlockToastOnVictory(); },
+                    () => { LevelUpPopup.FlushPending(); },
                     unlockText);
             else
                 BattleResultScreen.Show(true, RunStats, () => Mode.SettleStageClear(this),
                     true, null, false, null, null,
-                    () => { LevelUpPopup.FlushPending(); PetFeatureGuide.ShowUnlockToastOnVictory(); },
+                    () => { LevelUpPopup.FlushPending(); },
                     unlockText);
         }
         else

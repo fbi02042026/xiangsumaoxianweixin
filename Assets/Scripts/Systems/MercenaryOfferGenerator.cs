@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using MercJobKind = MercRosterDefs.MercJobKind;
 
 /// <summary>
 /// 酒馆招募：从佣兵形象池抽 3 个候选项；技能按 H 表与稀有度绑定。
@@ -66,6 +67,110 @@ public static class MercenaryOfferGenerator
             offers.Add(offer);
         }
         return offers;
+    }
+
+    /// <summary>
+    /// 【2026-12-15 主人拍板】第 8 关「免费三选一」专用批次：
+    /// 首屏三张<b>不含</b>能与当前队列凑成羁绊的人（逼玩家用掉那一次免费刷新），
+    /// 免费刷新后三张<b>必含</b>一位成羁绊佣兵；普通酒馆抽卡完全不受影响。
+    /// 队列不足 2 人时无法成配方（SquadBondDefs.Resolve 要 3 个职位），此时退回普通批次。
+    /// </summary>
+    public static List<MercenaryData> GenerateFreeDrawOffers(IList<string> queueHireIds,
+        ICollection<string> ownedHireIds, bool bondGuaranteed)
+    {
+        if (queueHireIds == null || queueHireIds.Count < 2) return GenerateOffers();
+
+        var jobs = new List<MercJobKind>(SquadBondDefs.RecipeSize);
+        for (int i = 0; i < queueHireIds.Count && jobs.Count < SquadBondDefs.RecipeSize; i++)
+            jobs.Add(MercRosterDefs.JobKindOf(queueHireIds[i]));
+
+        List<MercenaryData> offers;
+        if (bondGuaranteed)
+        {
+            string pick = PickCandidate(jobs, ownedHireIds, true);
+            if (string.IsNullOrEmpty(pick)) return GenerateOffers();
+            offers = GenerateOffers();
+            var forced = BuildOfferForHireId(pick);
+            if (forced == null)
+            {
+                Debug.LogError("[MercOffer] 免费三选一强制羁绊候选构造失败：" + pick);
+                return offers;
+            }
+            // 同一 hireId / 立绘只留一份，避免两张同人卡
+            for (int i = offers.Count - 1; i >= 0; i--)
+                if (IdentityOf(offers[i]) == pick || offers[i] != null && offers[i].mercId == forced.mercId)
+                    offers.RemoveAt(i);
+            offers.Insert(0, forced);
+            var filler = GenerateOffers();
+            int fi = 0, guard = 0;
+            while (offers.Count < OfferCount && filler.Count > 0 && guard++ < 24)
+            {
+                var extra = filler[fi++ % filler.Count];
+                if (IdentityOf(extra) == pick) continue;
+                offers.Add(extra);
+            }
+            if (offers.Count > OfferCount) offers.RemoveRange(OfferCount, offers.Count - OfferCount);
+            return offers;
+        }
+
+        // 首屏：重掷到三张都不是羁绊候选（最多 12 次；池子太小就照常出，不卡死）
+        for (int attempt = 0; attempt < 12; attempt++)
+        {
+            offers = GenerateOffers();
+            bool clean = true;
+            for (int i = 0; i < offers.Count; i++)
+                if (FormsBond(offers[i] != null ? offers[i].hireId : null, jobs)) { clean = false; break; }
+            if (clean) return offers;
+        }
+        return GenerateOffers();
+    }
+
+    static bool FormsBond(string hireId, IList<MercJobKind> jobs)
+    {
+        if (string.IsNullOrEmpty(hireId) || jobs == null) return false;
+        var withCandidate = new List<MercJobKind>(jobs);
+        withCandidate.Add(MercRosterDefs.JobKindOf(hireId));
+        return SquadBondDefs.Resolve(withCandidate) != SquadBondId.None;
+    }
+
+    static string PickCandidate(IList<MercJobKind> jobs, ICollection<string> ownedHireIds, bool wantBond)
+    {
+        var all = MercRosterDefs.All;
+        var picked = new List<string>();
+        for (int i = 0; i < all.Count; i++)
+        {
+            var d = all[i];
+            if (string.IsNullOrEmpty(d.HireId)) continue;   // Def 是 struct，不做 null 比较
+            if (MercSkillMapping.TavernExcludedHireIds.Contains(d.HireId)) continue;
+            if (ownedHireIds != null && ownedHireIds.Contains(d.HireId)) continue;
+            if (!MercSkillMapping.TryGetByHireId(d.HireId, out _)) continue;
+            if (FormsBond(d.HireId, jobs) != wantBond) continue;
+            picked.Add(d.HireId);
+        }
+        if (picked.Count == 0) return null;
+        return picked[Random.Range(0, picked.Count)];
+    }
+
+    /// <summary>按指定 hireId 造一张与普通招募同构的候选卡（等级随机 1~10、零星、技能走映射表）。</summary>
+    static MercenaryData BuildOfferForHireId(string hireId)
+    {
+        if (!MercSkillMapping.TryGetByHireId(hireId, out var row)) return null;
+        if (!MercRosterDefs.TryGetByHireId(hireId, out var def)) return null;
+        string name = CountAssetUsers(def.AssetId) > 1
+            ? NamePool[Random.Range(0, NamePool.Length)] : def.Name;
+        return new MercenaryData
+        {
+            mercId = def.AssetId,
+            displayName = name,
+            nickname = def.Nickname,
+            hireId = hireId,
+            uid = System.Guid.NewGuid().ToString("N"),
+            favorLevel = 1,
+            level = Random.Range(1, 11),
+            star = 0,
+            skillId = row.ActiveSkillId,
+            passiveSkillId = row.PassiveSkillId
+        };
     }
 
     /// <summary>候选的唯一身份：优先 hireId（H 编号），兜底路径没有 hireId 时退回 mercId。</summary>

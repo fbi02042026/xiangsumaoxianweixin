@@ -13,8 +13,9 @@ EnsureMeta.py —— 检查（并可选补齐）Assets 下缺失的 .meta 文件
 补齐策略（保守）：
     - 绝不覆盖已存在的 .meta；
     - 模板取自工程内**同扩展名**的现有 .meta（保证格式与当前引擎版本一致）；
-    - 只替换模板里的 guid（32 位 hex），其余字段原样保留；
-    - 新 guid 全工程查重，保证唯一。
+    - 只替换模板里的 guid（新生成 32 位 hex），其余字段原样保留；
+    - 新 guid 全工程查重，保证唯一（hex32 与团结 56 字符两种现有标识都纳入查重）。
+    - 2026-12-15 口径收口：团结原生 56 字符 Base64 的 .meta 合法，已有 .meta 的 56 字符不会被改动。
 
 建议跑完 --fix 后，在 Unity 里确认一次导入设置（尤其是图片的 Sprite/纹理类型）。
 """
@@ -38,7 +39,8 @@ TRACKED_EXT = {
     ".xml", ".asmdef", ".asmref", ".uxml", ".uss", ".spriteatlas", ".preset",
 }
 
-GUID_RE = re.compile(r"^guid:\s*([0-9a-fA-F]{32})", re.M)
+# hex32 或团结原生 56 字符 Base64（两种都是合法 .meta 标识，查重时都要算）
+GUID_RE = re.compile(r"^guid:\s*([0-9a-fA-F]{32}|[0-9A-Za-z+/]{55}=)", re.M)
 
 
 def collect_existing_guids():
@@ -55,7 +57,9 @@ def collect_existing_guids():
                 continue
             m = GUID_RE.search(head)
             if m:
-                guids.add(m.group(1).lower())
+                g = m.group(1)
+                # hex32 统一小写；56 字符 Base64 区分大小写，原样保留
+                guids.add(g.lower() if len(g) == 32 else g)
     return guids
 
 
@@ -122,7 +126,9 @@ def main():
         while guid in guids:
             guid = uuid.uuid4().hex
         guids.add(guid)
-        new = re.sub(r"^guid:\s*[0-9a-fA-F]{32}", "guid: " + guid, body, count=1, flags=re.M)
+        # 模板里的 guid 可能是 hex32 或团结 56 字符，两种都要替换成新的 hex32（否则会撞号）
+        new = re.sub(r"^guid:\s*(?:[0-9a-fA-F]{32}|[0-9A-Za-z+/]{55}=)",
+                     "guid: " + guid, body, count=1, flags=re.M)
         with open(p + ".meta", "w", encoding="utf-8", newline="\n") as fh:
             fh.write(new)
         made += 1

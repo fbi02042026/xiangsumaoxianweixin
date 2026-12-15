@@ -119,7 +119,7 @@ public static class PetTalentHint
     {
         if (!Usable(rect)) return false;
         var save = SaveSystem.Instance?.Data;
-        return save != null && save.HasStageCleared(1, 4);
+        return save != null && save.HasStageCleared(1, 2);   // 【2026-12-15】宠物=通关第 3 关
     }
 
     static bool Usable(RectTransform rect)

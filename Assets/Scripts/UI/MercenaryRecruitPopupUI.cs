@@ -102,13 +102,19 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
     }
 
     List<MercenaryData> _offers = new List<MercenaryData>();
+    // 【2026-12-15】第 8 关首通送的「免费三选一」：首屏无羁绊候选 → 强制用 1 次免费刷新 → 必出羁绊候选 → 免费挑一位。
+    bool _freeDraw;
+    bool _freeRefreshUsed;
+    string _subtitleBeforeFreeDraw;
     bool _wired;
     string _lastBanterKey;
     float _nextIdleBanterUnscaled;
 
     public static void Show()
     {
-        Ensure().Open();
+        // 【2026-12-15】存档里欠一次免费三选一（第 8 关首通发的）→ 本次开窗进强抽模式。
+        var data = SaveSystem.Instance?.Data;
+        Ensure().Open(data != null && data.pendingFreeMercRecruit);
     }
 
     public static MercenaryRecruitPopupUI Ensure()
@@ -155,9 +161,13 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
-    void Open()
+    void Open(bool freeDraw = false)
     {
+        _freeDraw = freeDraw;
+        _freeRefreshUsed = false;
         AutoBind();
+        if (_freeDraw && _subtitleBeforeFreeDraw == null && subtitleText != null)
+            _subtitleBeforeFreeDraw = subtitleText.text;
         EnsureCanvas();
         // 主人预制体里的「对话框」默认带着占位字激活 → 打开先绑好并收起，等台词来了再亮
         EnsureMercBubble();
@@ -165,7 +175,9 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         FitPanelScale();
         TownSaveAlign.AlignAll();
         EnsureResBar();   // 顶条金币+钻石资源条（2026-10-24 主人拍板二次）：全局唯一 ResourceStrip，数字由其内部轮询刷
-        EnsureOffersFresh();
+        // 【2026-12-15】强抽每次开窗现掷专用批次，不恢复旧存档批次（首屏排羁绊 / 刷新后必出）。
+        if (_freeDraw) RerollOffers();
+        else EnsureOffersFresh();
         RefreshAll();
         WireOnce();
         PlaceRefreshCostAboveButton();
@@ -186,6 +198,9 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
     /// </summary>
     bool EnsureOffersFresh()
     {
+        // 【2026-12-15】免费强抽批次由本窗专用生成器管，绝不能被 0 点 / 3 小时自动换批顶掉
+        // （否则「首屏无羁绊 → 免费刷新必出」的教学链断掉）。
+        if (_freeDraw) return false;
         MercHireSession.EnsureDailyOfferRefresh();
         var data = SaveSystem.Instance?.Data;
         bool dayRefresh = data != null && data.mercOfferDirty;
@@ -219,10 +234,22 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
 
     void RerollOffers()
     {
-        // 【2026-10-19 主人拍板】三名候选全部随机；卡面（普通/稀有/传奇三套卡牌美术）
-        // 由 RefreshCard 按佣兵稀有度实时切换（2026-11-11 起走 LoadRarityFrame 路径加载）。
-        _offers = MercenaryOfferGenerator.GenerateOffers();
-        PersistOffers(SaveSystem.Instance?.Data);
+        // 【2026-10-19 主人拍板】普通酒馆三选一仍全部随机；只有第 8 关免费强抽走专用批次。
+        var data = SaveSystem.Instance?.Data;
+        if (_freeDraw)
+        {
+            // 首屏排掉羁绊候选；玩家用掉唯一一次免费刷新后，三张必含一位能成羁绊的佣兵。
+            _offers = MercenaryOfferGenerator.GenerateFreeDrawOffers(
+                data != null ? data.mercDrawPool : null,
+                data != null ? data.unlockedMercIds : null,
+                _freeRefreshUsed);
+        }
+        else
+        {
+            _offers = MercenaryOfferGenerator.GenerateOffers();
+        }
+        // 卡面（普通/稀有/传奇三套卡牌美术）由 RefreshCard 按稀有度实时切换。
+        PersistOffers(data);
     }
 
     /// <summary>
@@ -266,8 +293,15 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         if (remainText != null)
             remainText.text = $"本局雇佣：{hired}/{max}";
 
+        // 【2026-12-15】免费强抽教学：先点一次免费刷新（首屏故意没有羁绊候选），再免费挑一位。
+        if (_freeDraw && subtitleText != null)
+            subtitleText.text = _freeRefreshUsed
+                ? "本次招募免费：三选一，挑一位入队"
+                : "本次招募免费：先点「免费刷新」换一批，再挑人";
         if (autoRefreshText != null)
-            autoRefreshText.text = "每 3 小时自动刷新";
+            autoRefreshText.text = _freeDraw && !_freeRefreshUsed
+                ? "免费刷新（本次专属，不扣钻 / 广告）"
+                : "每 3 小时自动刷新";
 
         // 左下角两种卷轴数量绑存档（2026-10-18 主人拍板）：沿用静态文案的「X{数量}」格式
         var data = SaveSystem.Instance?.Data;
@@ -291,6 +325,22 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
     /// </summary>
     void UpdateRefreshCostText()
     {
+        // 【2026-12-15】免费强抽的刷新钮只管那一次专属免费刷新，不显示钻石/广告倒计时。
+        if (_freeDraw)
+        {
+            bool canFree = !_freeRefreshUsed;
+            if (refreshButton != null)
+            {
+                refreshButton.interactable = true;
+                var freeLabel = refreshButton.GetComponentInChildren<Text>();
+                if (freeLabel != null && freeLabel != _diamondLeftText && freeLabel != refreshCostText)
+                    freeLabel.text = canFree ? "免费刷新" : "已完成刷新";
+            }
+            if (_diamondIcon != null) _diamondIcon.gameObject.SetActive(false);
+            if (_diamondLeftText != null) _diamondLeftText.text = canFree ? "本次免费" : "已用完";
+            if (refreshCostText != null) refreshCostText.text = "";
+            return;
+        }
         bool autoRefreshReady = MercHireSession.CanManualRefresh(out int remainSec);
         bool canDiamond = MercHireSession.CanDiamondRefresh(out int usedToday, out int diamondCost);
         int leftToday = MercHireSession.DiamondRefreshPerDay - usedToday;
@@ -363,11 +413,38 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
 
     void Close()
     {
+        // 【2026-12-15】第 8 关送的免费三选一不能跳过：没挑人之前关窗只给提示。
+        if (_freeDraw)
+        {
+            UIManager.Instance?.ShowToast("先从三张卡里免费挑一位再走", force: true);
+            return;
+        }
         if (_infoRoot != null) _infoRoot.SetActive(false);
         HideMercBubble();
         StopRefreshCountdown();
         if (root != null) root.SetActive(false);
         ResourceStrip.Release();   // 资源条归还主界面顶条（与 EnsureResBar 的 Show 成对，2026-10-24 二次口径）
+    }
+
+    /// <summary>【2026-12-15】免费强抽完成：清存档欠账、恢复普通招募界面文案/卡价，之后可正常关窗。</summary>
+    void ExitFreeDraw()
+    {
+        if (!_freeDraw) return;
+        _freeDraw = false;
+        _freeRefreshUsed = false;
+        var data = SaveSystem.Instance?.Data;
+        if (data != null && data.pendingFreeMercRecruit)
+        {
+            data.pendingFreeMercRecruit = false;
+            SaveSystem.Instance.Save();
+        }
+        // 强抽期间 EnsureOffersFresh 被屏蔽，没走过 MarkRefreshed；完成后补一次，
+        // 让普通招募的「3 小时自动刷新」从此刻起算（否则要等重启才启动计时）。
+        MercHireSession.MarkRefreshed();
+        if (subtitleText != null && _subtitleBeforeFreeDraw != null)
+            subtitleText.text = _subtitleBeforeFreeDraw;
+        _subtitleBeforeFreeDraw = null;
+        if (autoRefreshText != null) autoRefreshText.text = "每 3 小时自动刷新";
     }
 
     // ============================================================

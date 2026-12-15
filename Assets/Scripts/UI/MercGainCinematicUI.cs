@@ -49,8 +49,9 @@ public class MercGainCinematicUI : MonoBehaviour
 
     /// <summary>播一场获得佣兵演出；关闭（点击 / 超时）后回调 onClosed。预制体缺失时直接回调不阻塞流程。
     /// subtitle 非空时在名字下方显示副标题（引导入队用「已加入小队」；领取场景不传）。
-    /// 【2026-10-20 主人拍板】默认发放的 3 白（路加/马库斯/米娅）**永远不弹演出**——他们开局就在队，
-    /// 没有"获得"仪式；此闸加在入口，任何接线点都不会误弹。</summary>
+    /// 【2026-12-15 重排】默认名单已清空（不再有开局白给），此闸保留为空数组的幂等守卫：
+    /// 小白第 5 关剧情入队 / 塔克 D1 / 酒馆三选一都算真「获得」，照常弹演出。
+    /// 若以后恢复默认名单，闸门会重新生效（老行为不丢）。</summary>
     public static void Show(string hireId, System.Action onClosed, string subtitle = null)
     {
         string resolved = MercRosterDefs.ResolveHireId(hireId) ?? hireId;

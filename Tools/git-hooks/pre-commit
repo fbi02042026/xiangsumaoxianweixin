@@ -1,12 +1,14 @@
 #!/bin/sh
-# git pre-commit：拦截「56 字符 guid」的 .meta 被提交（2026-10-08 新增）
+# git pre-commit：只拦「hex32 → 56 字符」的 guid 蜕变（2026-12-15 口径收口）
 #
-# 为什么要有这道钩子：
-#   团结引擎"重新导入"时会把部分 .meta 的 guid 写成 56 字符长串（引擎自有标识，
-#   不是合法 hex32），prefab 里存的旧 hex32 引用会立刻断链 → UI 空图 / 粉块。
+# 口径：
+#   56 字符 Base64（解码 41 字节）是团结引擎原生 `.meta` 合法标识——新导入的资源
+#   本来就是 56，**不是非法 / 脏数据**，本钩子不再拦截新增的 56 字符 .meta。
+#
+# 只拦真正会断链的情况：
+#   某个 .meta 在 HEAD 里原本是 hex32，本次提交被改成了 56 字符 →
+#   prefab/scene 里存的旧 hex32 引用立刻断链 → UI 空图 / 粉块。
 #   实测反复复发：2026-09-24 换发 626 个、09-29 又长出 309 个、10-08 pull 又带回 4 个。
-#   根因是「某台机器重导写坏 → 提交推送 → 另一台 pull 拿到 → 又断」，
-#   所以在提交口子上卡死，谁都推不上远端，从源头断根。
 #
 # 安装（.git/hooks 不受版本控制，换机器 / 新克隆都要重装一次）：
 #   cp Tools/git-hooks/pre-commit .git/hooks/pre-commit
@@ -22,8 +24,19 @@ HITS=""
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ -f "$f" ] || continue
-    # 合法 hex32 是 32 位；{40,} 只命中 56 字符那类长串
-    if grep -Eq '^guid:[[:space:]]*[0-9A-Za-z+/=]{40,}' "$f"; then
+
+    # 当前 guid
+    cur=$(grep -m1 -E '^guid:' "$f" | tr -d '\r' | sed 's/^guid:[[:space:]]*//')
+    [ -n "$cur" ] || continue
+    # 只关心 56 字符长串（40+ 位 Base64 字符）
+    printf '%s' "$cur" | grep -Eq '^[0-9A-Za-z+/=]{40,}$' || continue
+
+    # HEAD 里的旧 guid；新文件（HEAD 里没有）直接放过——新资源本来就是团结 56 字符
+    old=$(git show "HEAD:$f" 2>/dev/null | grep -m1 -E '^guid:' | tr -d '\r' | sed 's/^guid:[[:space:]]*//')
+    [ -n "$old" ] || continue
+
+    # 旧 hex32 → 新 56：这是蜕变，会断链，拦下
+    if printf '%s' "$old" | grep -Eq '^[0-9a-f]{32}$'; then
         HITS="$HITS  $f
 "
     fi
@@ -33,15 +46,14 @@ EOF
 
 if [ -n "$HITS" ]; then
     echo ""
-    echo "❌ 提交被拦截：下面这些 .meta 的 guid 是 56 字符长串（重导写坏），推上去别人 pull 完就断链："
+    echo "❌ 提交被拦截：下面这些 .meta 原本是 hex32，被改成了 56 字符（已引用资源会断链）："
     echo ""
     printf '%s' "$HITS"
     echo ""
     echo "   修法（写回旧 hex32，改完必须重启引擎才生效）："
-    echo "     python Tools/FixGuid56.py --apply"
-    echo "   先看看是哪些 / 影响多大："
-    echo "     python Tools/Guid56Guard.py --fast"
-    echo "     python Tools/CheckDanglingRefs.py --strict"
+    echo "     先看蜕变详情： python Tools/Guid56Guard.py --fast"
+    echo "     把 HEAD 里的旧 guid 写回 .meta 的 guid: 一行（不要改 prefab）"
+    echo "   注意：新增的 56 字符 .meta 是团结原生合法格式，本钩子不会拦。"
     echo ""
     exit 1
 fi

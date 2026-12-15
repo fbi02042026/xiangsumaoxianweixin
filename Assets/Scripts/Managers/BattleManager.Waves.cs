@@ -227,6 +227,13 @@ public partial class BattleManager
             ArenaEnemySpawner.ResetForStage();
             Debug.Log($"[BattleManager] 竞技场建关：第{CurrentChapter}章地图（无常规怪波，敌=佣兵镜像小队）");
         }
+        else if (Mode != null && Mode.Id == BattleModeId.LicenceExam)
+        {
+            // 执照考核（2026-12-11）：人形考官生成器复位；波表由 SetupEliteWaves → BuildCombatWaves 的 IsLicenceExam 分支规划。
+            LicenceExamSpawner.ResetForStage();
+            Debug.Log($"[BattleManager] 执照考核建关：第{CurrentChapter}章地图（1 波考官，{LicenceDefs.ExamTitleOf(LicenceExamIdx)}）");
+            Planner.SetupEliteWaves(stage.stageIndex);
+        }
         else switch (stage.type)
         {
             case StageType.Normal:
@@ -1095,6 +1102,26 @@ public partial class BattleManager
         {
             if (ArenaEnemySpawner.SpawnSquad(this))
                 _firstWaveSpawned = true;
+            return;
+        }
+
+        // 执照考核（2026-12-11「执照改为挑战考官考出来」）：人形考官由 LicenceExamSpawner 首波口直接生成
+        // （替代常规怪波，一次性幂等）；怪物考官（KindBoss）Spawner 返回 false → 走下方常规 Boss 波表生成。
+        if (Mode != null && Mode.Id == BattleModeId.LicenceExam)
+        {
+            if (LicenceExamSpawner.TrySpawnHumanExaminer(this))
+                _firstWaveSpawned = true;
+            else
+            {
+                ForceSpawnFirstWaveNow();
+                if (CountAliveMonsters() > 0) _firstWaveSpawned = true;
+                else
+                {
+                    Debug.LogError("[BattleManager] 执照考核考官刷怪失败 → EmergencySpawnVisibleMonsters");
+                    EmergencySpawnVisibleMonsters(Mathf.Min(3, GameConfig.WAVE_MONSTER_MAX));
+                    if (CountAliveMonsters() > 0) _firstWaveSpawned = true;
+                }
+            }
             return;
         }
 

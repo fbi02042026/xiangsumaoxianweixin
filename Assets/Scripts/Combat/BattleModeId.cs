@@ -88,5 +88,13 @@ public enum BattleModeId
     /// 敌方 = 机器人佣兵镜像小队（ArenaEnemySpawner 生成，替代常规怪波）；
     /// 打赢换位+积分（无金币），打输掉分不掉名（无复活）。入口 = 竞技场弹窗「对战」（ArenaPopupUI 置 PendingArenaRowIdx）。
     /// </summary>
-    Arena
+    Arena,
+
+    /// <summary>
+    /// 冒险执照考核（2026-12-11 主人拍板「执照不再由等级自动给，改为挑战考官考出来」）：
+    /// 单场考核战，考官 = 该档指定佣兵镜像（人形 KindMerc）或该章 Boss（怪物 KindBoss），
+    /// 难度锚 = 该档 Chapter（LicenceDefs 表）。通关 = 执照升档 + 一次性首通奖励（F~S 定稿表）。
+    /// 入口 = 角色页「执照」→ LicenceUI「考核」（置 PendingLicenceExam）。
+    /// </summary>
+    LicenceExam
 }

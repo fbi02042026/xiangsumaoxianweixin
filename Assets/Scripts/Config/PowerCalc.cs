@@ -260,6 +260,34 @@ public static class PowerCalc
     }
 
     /// <summary>
+    /// 城镇口径玩家战力：执照考核报名战力门槛（LicenceSystem.IsExamAvailable）取数用。
+    /// 与 PlayerPowerSegment 同一套公式，取数走存档永久账（等级 + 装备 + 天赋），不含局内上下文。
+    /// 取不到 SaveSystem / BattleBagSystem → LogError + return 0（不兜底）。
+    /// </summary>
+    public static int TownPlayerPower()
+    {
+        var save = SaveSystem.Instance;
+        if (save == null || save.Data == null)
+        {
+            Debug.LogError("[PowerCalc] TownPlayerPower 失败：SaveSystem 为空，城镇战力按 0 显示");
+            return 0;
+        }
+        var bag = BattleBagSystem.Instance;
+        if (bag == null)
+        {
+            Debug.LogError("[PowerCalc] TownPlayerPower 失败：BattleBagSystem 为空，城镇战力按 0 显示");
+            return 0;
+        }
+
+        var attr = new AttrSystem(AttrOwnerKind.Player);
+        LevelSystem.ApplyTendencyToAttr(attr, LevelSystem.CurrentLevel);
+        var bonuses = EquipStatRollup.BuildBonusList(bag);
+        attr.RecalcAllAttr(bonuses);
+        ApplyWeaponAttackSpeedMul(attr, bag.GetEquippedItems());
+        return PlayerPowerSegment(attr);
+    }
+
+    /// <summary>
     /// 佣兵单体战力（2026-11-18 主人拍板）：与 <see cref="PlayerPowerSegment"/>
     /// <b>同一套系数与取整</b>，只是属性来源换成佣兵（等级/稀有度成长/局外星/养成资质，
     /// 由 <see cref="MercPowerOf"/> 取好再传进来）。

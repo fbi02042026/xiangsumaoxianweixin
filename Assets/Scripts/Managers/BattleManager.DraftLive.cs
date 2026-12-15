@@ -158,6 +158,8 @@ public partial class BattleManager
     IEnumerator CoLiveDraw(DraftCategory? picked, int cost, List<DraftCategory> cats)
     {
         if (IsArena && picked.HasValue) _arenaFocusDrawPending = true;
+        // 【2026-12-15 主人拍板】抽奖时先藏「开始战斗」，等装备装上（掉落→替换确认→飞进装备栏）再弹回来
+        BattleEntryDraftPanel.BeginLiveDraw();
         try
         {
             var target = picked.HasValue ? picked.Value : SlotMachineSystem.ResolveCategory(cats);
@@ -179,6 +181,8 @@ public partial class BattleManager
         finally
         {
             _arenaFocusDrawPending = false;
+            // 【2026-12-15】与 BeginLiveDraw 成对：出货结束（装备已装上 / 失败退场）才把「开始战斗」弹回来
+            BattleEntryDraftPanel.EndLiveDraw();
         }
     }
 
@@ -381,6 +385,15 @@ public partial class BattleManager
             {
                 if (ok && !_runClosed) fx.ReleaseAbsorb(slotTarget);
                 else fx.Dismiss();
+
+                // 【2026-12-15 主人拍板「等装上装备后再弹出开始战斗按钮」】等飞进装备栏 / 原地收回演完
+                // 再返回，LiveMode 的 EndLiveDraw 才把「开始战斗」弹回来。守卫 2 秒防演出被回收卡死。
+                float fxDoneGuard = 0f;
+                while (fx != null && !fx.Finished && fxDoneGuard < 2f && !_runClosed)
+                {
+                    fxDoneGuard += Time.unscaledDeltaTime;
+                    yield return null;
+                }
             }
 
             // 【2026-11-23】局已收尾（换关/回城/死亡/撤离）：换装弹窗那笔已作废、不回调 done，

@@ -297,6 +297,16 @@ public partial class BattleManager
     /// <summary>当前局是否竞技场挑战（2026-10-30 新玩法，见 ArenaBattleMode）。派生写法照抄 IsGoldDungeon。</summary>
     public bool IsArena => Mode != null && Mode.Id == BattleModeId.Arena;
 
+    /// <summary>当前局是否执照考核（2026-12-11 主人拍板，见 LicenceExamBattleMode）。派生写法照抄 IsArena。</summary>
+    public bool IsLicenceExam => Mode != null && Mode.Id == BattleModeId.LicenceExam;
+
+    /// <summary>
+    /// 本局考核档下标（2026-12-11；0..6 = F..S，非考核局恒 -1）。
+    /// 进本时从 AdventureUI.PendingLicenceExam 拷入（照 ArenaChallengeRowIdx「进本捕获」模式），
+    /// 供结算升档（LicenceSystem.Pass）与按定稿表发奖读。
+    /// </summary>
+    public int LicenceExamIdx { get; private set; } = -1;
+
     /// <summary>
     /// 本模式掉不掉装备。由 <see cref="Mode"/> 自己声明（金币本 false，主线/引导 true）。
     /// 结算只看这个，不再判「是不是金币本」—— 以后「武器副本」这类活动也能自然掉装。

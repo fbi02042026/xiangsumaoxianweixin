@@ -311,6 +311,11 @@ public partial class WavePlanner
             {
                 ForceEnableMonsterRenderers(m.transform);
                 wave.aliveCount++;
+                // 【2026-12-15 主人拍板】第二波（0 基 1）怪攻击 ×1.5：让这一波玩家掉血明显更快。
+                // 只抬攻击、不动血量/玩家属性；直接乘在 Init 已算完的攻击上，不进 Init 多开口径。
+                // 唯一真源 GameConfig.WAVE2_ATTACK_MUL，改回 1f 即下线。
+                if (waveIndex == 1 && GameConfig.WAVE2_ATTACK_MUL > 1f)
+                    m.ApplyWaveAttackBoost(GameConfig.WAVE2_ATTACK_MUL);
                 // 【2026-10-26 词缀怪 / 2026-11-20 改】吐槽台词改为进屏后再说：这里只武装，
                 // 真正说话在 Monster.AIUpdate 检测身体进入可视区后触发（贴边即算，说完就能看见怪）。
                 m.ArmAffixBanter();

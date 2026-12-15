@@ -87,6 +87,14 @@ _root.anchoredPosition = new Vector2(
 >
 > **实测结果**：1080×1920 → lift **164**（`anchoredPosition.y` 255→**419**，`walk.position.y` 0.0253→**1.4092**，
 > 位移 1.3839 世界单位 = 164×0.008438，分毫不差）；1080×2340 → lift **24**（`anchoredPosition.y`=**279**）。
+>
+> 🔴 **2026-12-15 修反馈震荡（覆盖上面 §实际实现第 1 条）**：原 `ResolveMapLiftAboveBackpack(mapRt)` 读
+> `mapRt.localPosition.y`（**当前位**）算 lift，而 `ApplyMapState` 每帧把 lift 写回 map —— 形成负反馈：
+> `lift = 419 − 当前Y`，map 在 255↔419 每帧来回弹，walk 连带全场单位瞬移（引导第一次抽奖面板 Build 后最明显）。
+> 修法：`ResolveMapLiftAboveBackpack(mapRt, mapBaseCenterY)` 增参，walk 下缘改用**基准中心 Y**（不含 lift）算；
+> `ApplyMapState` 传 `baseY = Lerp(220,255,k)*f`。lift 从此恒定（1920=164 / 2340=24），与帧序无关。
+> 这正是 A2「必须从基准重算，不能在当前值上累加」警告的同类问题——只是换了出口又踩了一次。
+> 该 bug 与分辨率无关，凡 lift>0 的屏都会弹；修一处即全覆盖。
 
 ### A1. 在 `ApplyBattleMapWidth` 末尾加「纵向抬升」
 - **文件**：`Assets/Scripts/UI/UiLayoutStretch.cs` · `ApplyBattleMapWidth()`（:259-313）

@@ -52,6 +52,13 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
     /// </summary>
     void OnBuyButtonClicked(int index)
     {
+        // 【2026-12-15】免费强抽：必须先用掉那一次专属免费刷新，才允许挑人
+        // （首屏三张故意不含羁绊候选，教学点是「刷新 → 认出能成羁绊的那张」）。
+        if (_freeDraw && !_freeRefreshUsed)
+        {
+            UIManager.Instance?.ShowToast("先点下方「免费刷新」换一批，再免费挑人", force: true);
+            return;
+        }
         if (index < 0 || index >= _offers.Count || _offers[index] == null)
         {
             UIManager.Instance?.ShowToast("无效的佣兵");
@@ -60,35 +67,59 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         var offer = _offers[index];
         var rarity = MercHireSession.OfferRarity(offer);
         bool isCommon = rarity == MercRosterDefs.MercRarity.Common;
-        if (isCommon)
+        // 【2026-12-15】免费强抽不查金币/卷轴：本次三选一由第 8 关首通赠送。
+        if (!_freeDraw)
         {
-            // 【2026-10-31】判定统一走单一出口 MercHireSession.CanAffordOffer（与卡钮变红/弹窗购买钮同源）
-            if (!MercHireSession.CanAffordOffer(offer))
+            if (isCommon)
             {
-                UIManager.Instance?.ShowToast("金币不足");
+                // 【2026-10-31】判定统一走单一出口 MercHireSession.CanAffordOffer（与卡钮变红/弹窗购买钮同源）
+                if (!MercHireSession.CanAffordOffer(offer))
+                {
+                    UIManager.Instance?.ShowToast("金币不足");
+                    return;
+                }
+            }
+            else if (!MercHireSession.HasScrollFor(rarity))
+            {
+                UIManager.Instance?.ShowToast("道具不足");
                 return;
             }
         }
-        else if (!MercHireSession.HasScrollFor(rarity))
-        {
-            UIManager.Instance?.ShowToast("道具不足");
-            return;
-        }
 
         // 买得起 → 弹确认（佣兵信息 + 购买/取消，购买钮带货币价格）
-        MercObtainPopupUI.ShowForRecruit(offer, () => TryHireOffer(offer, index));
+        MercObtainPopupUI.ShowForRecruit(offer, () => TryHireOffer(offer, index), _freeDraw);
     }
 
     /// <summary>点招募卡：弹佣兵信息弹窗（MercObtainPopupUI），弹窗内「购买」回调 TryHireOffer。</summary>
     void OnCardClicked(int index)
     {
+        if (_freeDraw && !_freeRefreshUsed)
+        {
+            UIManager.Instance?.ShowToast("先点下方「免费刷新」换一批，再免费挑人", force: true);
+            return;
+        }
         if (index < 0 || index >= _offers.Count || _offers[index] == null) return;
         var offer = _offers[index];
-        MercObtainPopupUI.ShowForRecruit(offer, () => TryHireOffer(offer, index));
+        MercObtainPopupUI.ShowForRecruit(offer, () => TryHireOffer(offer, index), _freeDraw);
     }
 
     void OnRefresh()
     {
+        // 【2026-12-15】免费强抽专属的一次刷新：不扣钻、不占广告、不占每日 2 次，刷新后三张必含羁绊候选。
+        if (_freeDraw)
+        {
+            if (_freeRefreshUsed)
+            {
+                UIManager.Instance?.ShowToast("免费刷新已经用过了，挑一位吧", force: true);
+                return;
+            }
+            _freeRefreshUsed = true;
+            RerollOffers();
+            RefreshAll();
+            UIManager.Instance?.ShowToast("免费刷新完成：三张里必有一位能组成羁绊", force: true);
+            ScheduleNextIdleBanter();
+            return;
+        }
         // 手动刷新：每天 2 次（免费手动刷新已取消 —— 候选由 3 小时到点自动重掷，见 EnsureOffersFresh）。
         if (!MercHireSession.CanDiamondRefresh(out _, out int cost))
         {
@@ -154,6 +185,12 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
             UIManager.Instance?.ShowToast("无效的佣兵");
             return false;
         }
+        // 【2026-12-15】免费强抽必须挑未拥有的人（强抽批次已排除，这里再守一道）
+        if (_freeDraw && MercHireSession.IsMercOwned(offer))
+        {
+            UIManager.Instance?.ShowToast("本次免费招募请挑一位还没拥有的佣兵", force: true);
+            return false;
+        }
         // 【2026-10-25 主人拍板】已拥有佣兵可重复购买：不再解锁，扣费后转本命碎片
         if (MercHireSession.IsMercOwned(offer))
             return TryBuyDuplicateOffer(offer, index);
@@ -174,33 +211,41 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         var rarity = MercHireSession.OfferRarity(offer);
         bool isCommon = rarity == MercRosterDefs.MercRarity.Common;
         int gold = 0;
-        if (isCommon)
+        // 【2026-12-15】免费强抽：候选已排除已拥有的人，且本次不扣金币/卷轴。
+        if (!_freeDraw)
         {
-            gold = MercHireSession.GoldCost(offer);
-            if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Gold, gold, save: false, notify: true))
+            if (isCommon)
             {
-                UIManager.Instance?.ShowToast("金币不足");
+                gold = MercHireSession.GoldCost(offer);
+                if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Gold, gold, save: false, notify: true))
+                {
+                    UIManager.Instance?.ShowToast("金币不足");
+                    return false;
+                }
+                // 【2026-10-24 建立；2026-10-31 商店整体删除后更新】金币消费累计唯一喂食点（S005/S010）：
+                // 商店（ShopUI / ShopSystem）已删，酒馆招募是当前唯一活跃的金币出口。
+                // 出口唯一 = OnShopGoldSpent（商店已删，这里是唯一喂食点）。
+                AdventureLogAchievements.OnShopGoldSpent(gold);
+            }
+            else if (!MercHireSession.TrySpendScroll(rarity))
+            {
+                UIManager.Instance?.ShowToast("道具不足");
                 return false;
             }
-            // 【2026-10-24 建立；2026-10-31 商店整体删除后更新】金币消费累计唯一喂食点（S005/S010）：
-            // 商店（ShopUI / ShopSystem）已删，酒馆招募是当前唯一活跃的金币出口。
-            // 出口唯一 = OnShopGoldSpent（商店已删，这里是唯一喂食点）。
-            AdventureLogAchievements.OnShopGoldSpent(gold);
-        }
-        else if (!MercHireSession.TrySpendScroll(rarity))
-        {
-            UIManager.Instance?.ShowToast("道具不足");
-            return false;
         }
 
         // 永久解锁（进「已拥有」，下次开酒馆自动按既有口径补进三选一池资格）
         if (!data.UnlockMerc(hid))
         {
             // 【2026-11-04 主人拍板】解锁失败必须退款：扣费与到账同生共死，不许白扣
-            if (isCommon)
-                ResourceWallet.Add(ResourceWallet.ResourceType.Gold, gold, save: false, notify: false);
-            else
-                MercHireSession.RefundScroll(rarity);
+            // 【2026-12-15】免费强抽根本没扣费，别反向补发金币/卷轴
+            if (!_freeDraw)
+            {
+                if (isCommon)
+                    ResourceWallet.Add(ResourceWallet.ResourceType.Gold, gold, save: false, notify: false);
+                else
+                    MercHireSession.RefundScroll(rarity);
+            }
             Debug.LogError("[MercRecruit] 解锁佣兵失败：hireId=" + hid + "，已退款（gold=" + gold + "）");
             UIManager.Instance?.ShowToast("购买失败");
             return false;
@@ -210,6 +255,8 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         // （首次购买与重复购买同一本账，落在 SaveSystem 存档里，跨天/跨局不清零）。
         MercHireSession.NoteRecruit(offer);
         SaveSystem.Instance.Save();
+        // 【2026-12-15】免费强抽完成：清掉第 8 关欠账、恢复普通招募态（此后可正常关窗）。
+        ExitFreeDraw();
 
         // 【2026-10-20 主人拍板】酒馆三选一购买完成 = 已拥有 → 弹「获得佣兵」全屏演出（同战斗三选一口径）。
         // 酒馆能买成功的必是首次获得（已拥有灰显不可买）；演出层 11500 盖过 Toast，点任意处关闭回到招募界面。

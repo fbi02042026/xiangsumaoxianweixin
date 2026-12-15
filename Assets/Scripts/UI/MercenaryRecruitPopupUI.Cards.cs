@@ -122,6 +122,17 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
             FillCurrencyButton(c.goldButton.GetComponent<Image>(), c.goldIcon, c.goldLabel,
                 c.goldIconDefault, isCommon, isLegendary, gold, affordable);
         }
+        // 【2026-12-15】第 8 关免费强抽：卡上不显示价格/卷轴数，统一写「免费」，
+        // 免得玩家以为要花钱（实际 TryHireOffer 在 _freeDraw 下完全不扣费）。
+        if (_freeDraw)
+        {
+            var freeLabel = useScrollNode ? c.scrollLabel1 : c.goldLabel;
+            if (freeLabel != null)
+            {
+                freeLabel.text = "免费";
+                freeLabel.color = Color.white;
+            }
+        }
     }
 
     /// <summary>余额不足时货币钮文字红色（2026-10-31 主人需求「不足变红，统一其他界面」；色值唯一出口 MercHireSession.InsufficientPriceColor）。</summary>

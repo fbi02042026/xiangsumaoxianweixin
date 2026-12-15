@@ -117,6 +117,17 @@ public partial class BattleManager
             FinishStageAfterPortalReached();
             return;
         }
+        // 执照考核（2026-12-11 主人拍板「执照改为挑战考官考出来」）：单场考官战，产出只有定稿表
+        //（钻/金币/卷/武器/佣兵，全在 SettleLicenceExam 发）——常规掉落链（stage_drop 徽记/碎片）、
+        // 宝箱/三选一/传送门/剧情一律跳过，与竞技场同口径；清场直接进战斗结果。
+        if (IsLicenceExam)
+        {
+            _rewardSequenceStarted = true;
+            BattleEntryDraftPanel.LockDrawKeepVisible();
+            Debug.Log("[BattleManager] 执照考核清场：跳过宝箱/掉落/传送门，直接进战斗结果（奖励走 SettleLicenceExam）");
+            FinishStageAfterPortalReached();
+            return;
+        }
         // 🔴【2026-10-29 实时抽改版】通关链开始 → 收常显抽卡按钮（Hide 幂等；普通关无剧情路径
         // 原来没有任何 Hide 调用，按钮会一直亮到宝箱/三选一阶段误导玩家；TryLiveDraw 侧守卫同帧拦截）。
         // 【2026-11-14 主人拍板「不收走 只是不能抽就行了」】改为就地锁抽、按钮保持显示：

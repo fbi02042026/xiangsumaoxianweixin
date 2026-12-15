@@ -16,8 +16,8 @@ using System.Collections.Generic;
 ///   喂养宠物 = PetUI.Actions.TryFeed（扣费成功）；点亮/升级天赋 = TalentSystem.TryUnlock/TryUpgradeRightNode（成功）；
 ///   活动副本 = ActivityDungeonRules.MarkCleared（四本共同出口）；裂隙 = BattleManager.SettleEndlessStageClear；
 ///   佣兵闲话 = MercFavorSystem.Talk（成功）。后四项 2026-11-25 新增（配套限定日任务）。
-/// 开启门槛（2026-11-25 主人拍板）：日常整体在正式主线 1-3（精英）通关后开启，
-///   真源 = SaveData.DailyTasksUnlocked；未开启时本类直接不结算、计数器不累加、任务栏/面板只显示解锁提示。
+/// 开启门槛（2026-12-15 主人拍板）：日常整体在新手引导结束后开启，
+///   真源 = SaveData.DailyTasksUnlocked（= tutorialDone）；未开启时本类直接不结算、计数器不累加、任务栏/面板只显示解锁提示。
 /// 结算驱动 = QuestBarBinder 每 0.5s 轮询（城镇内），奖励与 Toast 统一在城镇落地，不在战斗里弹。
 /// daily_clear 不走本类（ChapterManager 独立发经验链路，2026-10-30 起改发经验不再发石）；daily_login 走通用路径
 /// （2026-10-29 主人拍板「打开游戏就给奖励」：进度=loginLastDay==今天，不再强制点开登录弹窗领取）。
@@ -39,9 +39,9 @@ using System.Collections.Generic;
         if (data == null) return;
         if (!QuestTable.HasData) return;
 
-        // 【2026-11-25 主人拍板「把每日任务在第三关通关后开启」】未开启（正式主线 1-3 未通）一律不结算：
+        // 【2026-12-15 主人拍板「引导结束后开放任务」】未开启（引导未完成）一律不结算：
         // 任务栏/面板此时只显示解锁提示，计数器与自动发奖必须同口径关掉，否则玩家会在开启前就收到奖励。
-        // LastRunFailed 照清，防止 1-3 那一局的失败标记污染解锁后的第一次成功补发。
+        // LastRunFailed 照清，防止引导期失败标记污染解锁后的第一次成功补发。
         if (!data.DailyTasksUnlocked)
         {
             LastRunFailed = false;

@@ -129,6 +129,15 @@ public partial class WavePlanner
             return;
         }
 
+        // 【2026-12-11 执照改为挑战考官考出来】执照考核：1 波 = 考官本体。
+        // 怪物考官（KindBoss）走该章 Boss 段（isBossWave=true，章节池取模板，同羁绊本 Boss）；
+        // 人形考官（KindMerc）波留空，由首波口 LicenceExamSpawner 生成佣兵实体。判据 IsLicenceExam，别的模式一行不碰。
+        if (bm != null && bm.IsLicenceExam)
+        {
+            BuildLicenceExamWaves(startX, usable);
+            return;
+        }
+
         StageType spawnType = elite ? StageType.Elite : StageType.Normal;
 
         bool formalMain = bm != null && bm.IsFormalMainRun;
@@ -552,6 +561,41 @@ public partial class WavePlanner
         PlanStageEvents();   // 候选波 = 非 Boss 且非首波，羁绊本 2 波天然无候选 → 不挂事件
         _totalWaves = _waves.Count;
         GamePerf.Log("[BattleManager] 羁绊副本定死波次：1 波小怪 + 1 波 Boss（章节池），共 " + _totalWaves + " 波");
+    }
+
+    /// <summary>
+    /// 【2026-12-11 执照改为挑战考官考出来】执照考核波次骨架：1 波 = 考官本体。
+    /// · 怪物考官（KindBoss）：isBossWave=true 走该章 Boss 段（章节池取模板，同羁绊本 Boss）；
+    /// · 人形考官（KindMerc）：monsterCount=0，波不刷常规怪，考官由首波口 LicenceExamSpawner 生成佣兵实体；
+    ///   该波仍占位以走清关链，人形考官死亡后 bm.monsters 清空即通关。判据 IsLicenceExam，别的模式一行不碰。
+    /// 注：小游戏端无精英竞技场表（arena_elite_boss）/ GridArena，怪物考官走章节 Boss 池，不去依赖那套系统。
+    /// </summary>
+    void BuildLicenceExamWaves(float startX, List<Transform> usable)
+    {
+        var exam = LicenceDefs.Of(bm != null ? bm.LicenceExamIdx : -1);
+        bool human = exam.Kind == LicenceDefs.KindMerc;
+
+        Transform anchor = usable.Count > 0 ? usable[0] : null;
+        float triggerX = anchor != null ? anchor.position.x : startX + 3.5f;
+        if (endPoint != null) triggerX = endPoint.position.x - 3f;
+
+        var wave = new WaveData
+        {
+            triggerX = triggerX,
+            spawnAnchor = anchor,
+            monsterCount = human ? 0 : GameConfig.GetBossStageMonsterTotal(),
+            isBossWave = true,
+            isRoundEnd = false,
+            spawned = false,
+            aliveCount = 0,
+            eliteBonus = 0,
+            bossCountInWave = 0
+        };
+        _waves.Add(wave);
+        PlanStageEvents();
+        _totalWaves = _waves.Count;
+        GamePerf.Log("[BattleManager] 执照考核定死波次：1 波" + (human ? "人形考官（首波口生成）" : "怪物考官（章节 Boss 池）")
+            + " · " + exam.Examiner);
     }
 
     void BuildActivityDungeonWaves(float startX, List<Transform> usable)

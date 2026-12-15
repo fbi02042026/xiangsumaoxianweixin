@@ -198,8 +198,10 @@ public class GameSceneManager : Singleton<GameSceneManager>
         bool activityRun = AdventureUI.PendingGoldDungeon || AdventureUI.PendingBadgeDungeon
                         || AdventureUI.PendingScrollDungeon || AdventureUI.PendingGiftDungeon
                         || AdventureUI.PendingBondDungeon;
+        // 执照考核（2026-12-11）：没有「进本前真实章节」，场景章 = 该档难度锚章；Loading 图走占位章（同竞技场/支线岛）。
+        bool licenceExamRun = AdventureUI.PendingLicenceExam >= 0;
         int battleChapter = (arenaChallenge || sideIslandRun) ? 0
-            : (activityRun || finaleRun || endlessRun) ? LoadingUI.FallbackChapter
+            : (activityRun || finaleRun || endlessRun || licenceExamRun) ? LoadingUI.FallbackChapter
             : ChapterManager.Instance != null ? ChapterManager.Instance.currentChapter : 1;
         SceneLoadingCoordinator.Begin(SceneLoadingCoordinator.LoadTarget.Battle);
         // 2026-10-11 主人拍板：loading 背景图按章取（Resources/UI/loading/beijing0N）。

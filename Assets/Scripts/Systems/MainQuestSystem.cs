@@ -540,9 +540,9 @@ public static class MainQuestSystem
         var list = new List<DailyQuestView>();
         var d = Data;
 
-        // 【2026-11-25 主人拍板「把每日任务在第三关通关后开启」】未开启返回空表：
+        // 【2026-12-15 主人拍板「引导结束后开放任务」】未开启返回空表：
         // 任务栏日常行、任务面板日常页、任务条补充行、跳转全部跟随这一处，不各自判门槛。
-        // 门槛真源 = SaveData.DailyTasksUnlocked（正式主线 1-3 通关，与宠物功能同一判据）。
+        // 门槛真源 = SaveData.DailyTasksUnlocked（新手引导结束，与佣兵队列同批）。
         if (d == null || !d.DailyTasksUnlocked) return list;
 
         // 文案/参数来自 quest.csv（2026-10-26 任务体系单独成模块）；缺行 LogError 不兜底。

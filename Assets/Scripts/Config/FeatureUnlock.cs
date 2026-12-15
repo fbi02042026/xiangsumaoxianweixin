@@ -5,19 +5,20 @@
 /// 所有挂在它上面的功能门槛集体后移，出现「标签能点、进本被拦」的假开门状态。
 /// 故把所有门槛收成一处，业务代码不许再自己写 HasClearedChapter(N) 判功能开没开。
 ///
-/// 【2026-12-13 门槛重排 · 主人拍板】关卡一律用**全局关号 1~80**
+/// 【2026-12-13 门槛重排；2026-12-15 主人再拍板重排前期】关卡一律用**全局关号 1~80**
 /// （路线 B：8 章 × 每章 10 关）。节奏按「一类一起给、每批≤3、批间隔≥2 关」，
-/// 深度玩法跨章疏散，佣兵线留第一章。定稿节奏：
-/// ├ 引导结束 → 佣兵队列
-/// ├ 第 4 关 → 每日登录（D1 送塔克，第 5 关数值墙前必须领了才打得过）
-/// ├ 第 5 关 → 日常任务（宠物按剧情同关；结算清单不列，避免与指路气泡重叠）
+/// 深度玩法跨章疏散。定稿节奏：
+/// ├ 引导结束 → 佣兵队列 + 日常 / 周常任务
+/// ├ 通关第 3 关 → 宠物（第 3 关营救剧情同关开；【2026-12-15】结算独立弹窗列「宠物」，指路气泡另挂）
+/// ├ 第 4 关（= 通关第 3 关）→ 每日登录（D1 送塔克，第 5 关数值墙前必须领了才打得过）
+/// ├ 第 5 关 → 小白剧情入队（H011 记已获得，**不占功能清单**）
 /// ├ 第 6 关 → 支线岛（按剧情提示，不占本清单）
-/// ├ 第 8 关 → 佣兵招募 / 羁绊（没招募就没羁绊对象，同批开）
+/// ├ 第 8 关 → 佣兵招募 / 羁绊 + 免费三选一（没招募就没羁绊对象，同批开）
 /// ├ 第 10 关 → 试炼场 / 进阶升星 / 徽记副本（升阶+徽记配对）
 /// ├ 第 12 关 → 无限裂隙（世界地图、城镇入口均已隐藏，不报）
 /// ├ 第 14 关 → 金币副本 / 卷轴副本 / 礼物副本（活动副本放一起）
 /// ├ 第 16 关 → 佣兵情报（靠后）
-/// └ 第 18 关 → 抽池第 4 格 / 换职业（账号级深度，最末）
+/// └ 第 18 关 → 换职业（账号级深度，最末；「抽池第 4 格」已作废）
 ///
 /// 🔴 本文件只做**判定**，不改存档、不碰 UI、不写文案以外的副作用。
 /// 🔴 提示文案与判定同源：改门槛常量时同步改下面的 LockHint / LockDesc 文案。
@@ -62,7 +63,7 @@ public static class FeatureUnlock
     public const int MERC_BOND_CHAPTER = 1;
     public const int MERC_BOND_SUB0 = 7;
 
-    /// <summary>账号级深度档：全局第 18 关 = 第 2 章节下标 0 基 7 —— 抽池第 4 格 / 换职业。</summary>
+    /// <summary>账号级深度档：全局第 18 关 = 第 2 章节下标 0 基 7 —— 换职业（抽池第 4 格已作废，队列恒 3 固定）。</summary>
     public const int DEEP_CHAPTER = 2;
     public const int DEEP_SUB0 = 7;
 
@@ -104,7 +105,7 @@ public static class FeatureUnlock
     static bool MercSocialGate(SaveData data)
         => data != null && data.HasStageCleared(MERC_SOCIAL_CHAPTER, MERC_SOCIAL_SUB0);
 
-    // 注：账号级深度档（第 18 关 = 抽池第 4 格 / 换职业）的真源分别在
+    // 注：账号级深度档（第 18 关 = 换职业；抽池第 4 格已作废）的真源分别在
     // SaveData.DrawPoolSlots 与 TalentSystem.CanChangeJobByProgress 各自判 HasStageCleared(DEEP_CHAPTER, DEEP_SUB0)，
     // 本文件只提供常量与「新开启」文案，不放判定（避免 SaveData 反向依赖本类）。
 
@@ -157,10 +158,12 @@ public static class FeatureUnlock
 
     // ── 佣兵功能（判定）────────────────────────────────────────────
 
-    /// <summary>佣兵队列是否开放：新手引导结束即开（D1 登录已送佣兵，先能排队）。</summary>
+    /// <summary>【2026-12-15】佣兵队列 + 日常任务同批：新手引导结束即开；
+    /// 此时队列可能还是空的（第一位佣兵第 5 关剧情给、塔克第 4 关登录领、第 8 关免费三选一补位）。</summary>
     public static bool MercQueueOpen(SaveData data) => data != null && data.tutorialDone;
 
-    /// <summary>佣兵招募（三选一）：第 8 关（2026-12-13 主人拍板「招募放第 8 关」）。</summary>
+    /// <summary>佣兵招募（三选一）：第 8 关（2026-12-13 主人拍板「招募放第 8 关」）；
+    /// 首通该关另送一次免费三选一（SaveData.pendingFreeMercRecruit），玩家必须挑一位才关窗。</summary>
     public static bool MercRecruitOpen(SaveData data)
         => data != null && data.HasStageCleared(MERC_RECRUIT_CHAPTER, MERC_RECRUIT_SUB0);
 
@@ -189,7 +192,7 @@ public static class FeatureUnlock
            ? "通关第 10 关后开启" + ActivityDungeonRules.DungeonName(kind)
            : "通关第 14 关后开启" + ActivityDungeonRules.DungeonName(kind);
 
-    public static string MercRecruitLockHint() => "通关第 8 关后开启佣兵招募";
+    public static string MercRecruitLockHint() => "通关第 8 关后开启佣兵招募（免费三选一）";
     public static string MercQueueLockHint() => "完成新手引导后开启佣兵队列";
     /// <summary>每日登录未开启提示：判定 = 通关第 3 关（第 4 关开启）。</summary>
     public static string DailyLoginLockHint() => "通关第 3 关后开启每日登录";
@@ -213,7 +216,9 @@ public static class FeatureUnlock
     /// 门槛跨到第二章，故本章普通难度都判（不再只 chapter==1）；难度局不解锁功能。
     /// 🔴 隐藏入口一律不报：世界地图（冒险页图标整体隐藏）、城镇入口 SLG（主界面入口 EntryEnabled=false）——
     ///    报了玩家也点不进去。支线岛/宠物按剧情提示，不列本清单。
-    /// 【2026-11-28 主人拍板】第 5 关不再列本清单（与宠物指路气泡同屏重叠），该关气泡仍锚确定按钮。
+    /// 【2026-12-15 重排】宠物已回到通关第 3 关开放：【2026-12-15 主人拍板「所有的功能开启都是单独的这个界面加文字」】
+    /// 宠物也列本清单（独立弹窗显示「宠物」），指路气泡仍由 PetFeatureGuide 另挂、锚确定按钮不重叠；
+    /// 第 5 关只是小白剧情入队，不占「功能开启」清单。
     /// </summary>
     public static string NewlyUnlockedText(int chapter, int stageIndex0, int difficulty)
     {
@@ -222,10 +227,10 @@ public static class FeatureUnlock
         {
             switch (stageIndex0)
             {
-                case 4:                         // 全局第 5 关：不弹本清单（2026-11-28 主人拍板，与宠物指路气泡重叠）
-                    return null;
+                case 2:                         // 全局第 3 关：宠物（营救剧情同关开；引导气泡另挂）
+                    return "宠物";
                 case MERC_RECRUIT_SUB0:         // 全局第 8 关
-                    return "佣兵招募 · 羁绊";
+                    return "佣兵招募 · 羁绊 · 免费三选一";
                 case MID_GATE_SUB0:             // 全局第 10 关
                     return "试炼场 · 进阶升星 · 徽记副本";
                 default:
@@ -240,8 +245,8 @@ public static class FeatureUnlock
                     return "金币副本 · 卷轴副本 · 礼物副本";
                 case MERC_SOCIAL_SUB0:          // 全局第 16 关
                     return "佣兵情报";
-                case DEEP_SUB0:                 // 全局第 18 关
-                    return "抽池第 4 格 · 换职业";
+                case DEEP_SUB0:                 // 全局第 18 关（抽池第 4 格已作废）
+                    return "换职业";
                 default:
                     return null;
             }
@@ -271,16 +276,16 @@ public static class FeatureUnlock
         if (MercAscendOpen(data)) items.Add("佣兵升星");
         // ③ 招募新佣兵：第 8 关开
         if (MercRecruitOpen(data)) items.Add("招募佣兵");
-        // ④ 宠物：第 5 关首通开放（与 PetFeatureGuide 同一判据），且确实还有没解锁的本体
+        // ④ 宠物：通关第 3 关开放（与 PetFeatureGuide 同一判据），且确实还有没解锁的本体
         if (PetAdviceAvailable(data)) items.Add("解锁宠物");
         return items;
     }
 
-    /// <summary>失败建议里「解锁强力宠物」是否该出现：宠物功能已开（第 5 关首通，与 PetFeatureGuide 同源）
+    /// <summary>失败建议里「解锁强力宠物」是否该出现：宠物功能已开（通关第 3 关，与 PetFeatureGuide 同源）
     /// 且还有未解锁的本体（皮肤不计）。</summary>
     static bool PetAdviceAvailable(SaveData data)
     {
-        if (data == null || !data.HasStageCleared(1, 4)) return false;
+        if (data == null || !data.HasStageCleared(1, 2)) return false;
         var bodies = PetDefs.Bodies;
         if (bodies == null) return false;
         for (int i = 0; i < bodies.Count; i++)
