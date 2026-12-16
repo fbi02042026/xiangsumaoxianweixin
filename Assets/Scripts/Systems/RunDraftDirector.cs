@@ -128,7 +128,10 @@ public class RunDraftDirector : MonoBehaviour
             var entryBm = BattleManager.Instance;
             if (entryBm != null && (entryBm.IsFormalMainRun || entryBm.IsSideIsland))
                 entryBm.ClearPoolGoldBeforeStageStart();
-            SlotMachineSystem.GrantRunStarterGold(tutorial);
+            // ⛔【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币」】启动金下线（T6，下线≠删除）：
+            // 局内不再有抽奖币这个单位，也不再发启动金；改回 SlotMachineDefs.RUN_DRAFT_ENABLED=true 时恢复。
+            if (SlotMachineDefs.RUN_DRAFT_ENABLED)
+                SlotMachineSystem.GrantRunStarterGold(tutorial);
         }
 
         // 【2026-10-25 主人拍板】局内等级复活：每次进战斗都从存档永久账本回填等级/经验
@@ -541,9 +544,11 @@ public class RunDraftDirector : MonoBehaviour
         // 【2026-11-08 主人拍板】裂隙里 GrantScrapGold 返回 0 → 不发币、不弹折币提示，
         // 装备照常丢弃，统一只弹「替换成功」。
         bag.ScrapEquip(eq);
+        // 【2026-12-16】抽奖币下线：折币提示改口径为折强化石（与 WeaponLoadoutRules.GrantScrapGold 同步）
+        string scrapLabel = SlotMachineDefs.RUN_DRAFT_ENABLED ? "抽奖币" : "强化石";
         done?.Invoke(true, riftSameSlotReplace
             ? "替换成功"
-            : $"{NameOf(card, eq)} 已折成抽奖币");   // 【2026-10-31 主人拍板】统一叫抽奖币
+            : $"{NameOf(card, eq)} 已折成{scrapLabel}");
     }
 
     static string NameOf(DraftCard card, EquipInstance eq)

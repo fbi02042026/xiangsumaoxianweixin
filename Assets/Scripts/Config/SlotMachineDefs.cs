@@ -363,6 +363,16 @@ public static class SlotMachineDefs
     /// ⚠ 正式关开局 40 起、每抽 +10（40 → 50 → 60 …），启动金只负责「开局紧一点」，
     ///   后面靠击杀产币 / 每关产出放宽（见 <see cref="COIN_GROWTH_PER_STAGE"/>）。
     /// </summary>
+    /// <summary>
+    /// 【2026-12-16 主人拍板「局内取消抽奖、改杀怪掉装备」】局内抽奖总开关。
+    /// <para><b>false = 局内不再有抽奖</b>：进战斗不显示抽奖按钮、不发启动金、击杀不掉抽奖币、
+    /// 关末不再三选一；装备只从杀怪掉落（<see cref="EquipDropDefs"/>）。</para>
+    /// <para>下线用开关不删代码（AGENTS.md §4 最小增量）：SlotMachineSystem / DraftPool /
+    /// BattleEntryDraftPanel 整套保留，改回 true 即恢复旧抽奖流程（裂隙 / 资源副本 / 竞技场的
+    /// 既有抽奖入口同受此开关控制 —— 它们本就不在本次「杀怪掉落」口径内，见 EquipDropDefs 模式门）。</para>
+    /// </summary>
+    public const bool RUN_DRAFT_ENABLED = false;
+
     public const int STARTER_COINS = 100;
 
     /// <summary>

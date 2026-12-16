@@ -2014,9 +2014,9 @@ public partial class BattleManager
                 // 【2026-11-30 修·强盗波一开打抽奖按钮整组消失】上面那次 Hide() 走的是 Finish()：
                 // 它把 _liveMode 置 false + SetDraftVisible(false) 整组收掉（语义只是「别压住剧情窗」），
                 // 而剧情播完这里原本没有任何还原 → 这一波从开打一路到结算都没有抽奖入口（1-7 实机反馈）。
-                // 还原出口 = EnterLiveStart(null)：onFight == null 表示已经开打，不会再挂一个点了没反应的
-                // 「开始战斗」（BeginLive 注释同口径）。本局本来就是 LiveMode 常显（intruderGate 限定正式主线）。
-                BattleEntryDraftPanel.EnterLiveStart(null);
+                // 【2026-12-16】抽奖下线后没有常显抽奖面板要还原，剧情播完保持收起态
+                if (SlotMachineDefs.RUN_DRAFT_ENABLED)
+                    BattleEntryDraftPanel.EnterLiveStart(null);
             }
 
             yield return BattleWaveAnnounceUI.CoPlay(kind, announce);

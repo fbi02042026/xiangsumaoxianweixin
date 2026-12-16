@@ -9,6 +9,28 @@ using UnityEngine.UI;
 public partial class BattleEntryDraftPanel
 {
     /// <summary>
+    /// 【2026-12-16 主人报「抽奖按钮暗了但按钮名字和抽奖数没跟着变」】引导局常驻灰时，
+    /// 名称文字与价格数字随按钮一起变灰；恢复时读缓存原色原样还回，不永久覆盖主人调好的美术。
+    /// 色值复用 <see cref="PurchasePriceStyle.BuyDisabledColor"/>（11-10 全界面统一禁用灰），不新造色。
+    /// 与 <see cref="Refresh"/> 的 <c>_holdVisible</c> 判据同源，两条刷新路不打架。
+    /// </summary>
+    void ApplyGrayTint(DraftSlot s, bool gray)
+    {
+        Color tint = PurchasePriceStyle.BuyDisabledColor;
+        // 只在「当前不是禁用灰」时缓存原色：防止某个调用顺序下先灰后缓存，把灰误当成美术原色再也还不回去。
+        if (s.NameText != null)
+        {
+            if (!s.NameColorDefault.HasValue && s.NameText.color != tint) s.NameColorDefault = s.NameText.color;
+            s.NameText.color = gray ? tint : (s.NameColorDefault ?? tint);
+        }
+        if (s.CostText != null)
+        {
+            if (!s.CostColorDefault.HasValue && s.CostText.color != tint) s.CostColorDefault = s.CostText.color;
+            s.CostText.color = gray ? tint : (s.CostColorDefault ?? tint);
+        }
+    }
+
+    /// <summary>
     /// 【2026-10-11 主人拍板】「再来一次」命中后<b>立刻</b>把按钮金额刷成免费，不重开面板。
     /// 主人原话：「抽中再来一次时 抽奖按钮上的金额变成免费一次」。
     /// 用 <see cref="Begin"/> 记下的同一组参数重刷，绝不在这里另算一套（与「抽完锁按钮」同一口径）。
@@ -74,13 +96,18 @@ public partial class BattleEntryDraftPanel
             // KeepVisibleGrayedInternal 置灰后，每拍 Begin 的 Refresh 会按余额把 interactable 刷回 true
             //（_drawLocked 在 Begin 里被清），玩家抽的过程中看到的就是亮的。加这一道判据后
             // Refresh / RefreshLive / RefreshFromRunState 三条路在引导局统一保持灰，正式关不受影响。
-            bool on = !_holdVisible && !_drawLocked && !_cdActive && has
+            // 【2026-12-16】抽奖总开关关闭：按钮恒置灰（即使节点被隐藏，interactable 也保持 false，
+            // 任何 anyClickable 判据都不会误判成可抽）
+            bool on = SlotMachineDefs.RUN_DRAFT_ENABLED && !_holdVisible && !_drawLocked && !_cdActive && has
                       && (activityQuotaMode ? slotFree
                       : arenaQuotaMode ? (freeLeft > 0 && focusOk)
                       : (slotFree || wallet >= price));
             // 置灰交给 Button.interactable —— 它会按 disabledColor 作用在 icon 上；
-            // 不去改 name/金额 的文字颜色，那是主人调好的美术。
+            // 文字颜色仅在引导局常驻灰时跟着变（下方 ApplyGrayTint），其余情况仍是主人调好的美术。
             s.Btn.interactable = on;
+            // 【2026-12-16】引导局常驻灰时名字 / 价格数字跟着按钮一起变灰（与下面「不足红」互斥，不叠加）。
+            // 正式关 / 竞技场 _holdVisible=false → 原样还原主人调好的颜色，零影响。
+            ApplyGrayTint(s, _holdVisible);
             if (s.NameText != null) s.NameText.text = Name(s.Cat);
             bool insufficient = !arenaQuotaMode && !activityQuotaMode && !slotFree && wallet < price;
             if (s.CostText != null)
@@ -97,14 +124,15 @@ public partial class BattleEntryDraftPanel
                 if (!s.CostAlignDefault.HasValue) s.CostAlignDefault = s.CostText.alignment;
                 s.CostText.alignment = slotFree ? TextAnchor.MiddleCenter : s.CostAlignDefault.Value;
                 // 【2026-10-13 #7】币不够：价格数字变红；够了恢复主人调好的原色（懒缓存，不永久覆盖）。
-                if (!s.CostColorDefault.HasValue) s.CostColorDefault = s.CostText.color;
-                s.CostText.color = insufficient ? new Color(1f, 0.42f, 0.42f) : s.CostColorDefault.Value;
-                PurchasePriceStyle.Apply(s.CostText);   // 2026-11-08：抽取消耗统一描边；颜色仍走懒缓存原色 / 不足红，不覆盖美术
+                // 【2026-12-16】引导局常驻灰优先于「不足红」：上面 ApplyGrayTint 已写灰，这里只在非灰态叠红。
+                // 原色懒缓存已并入 ApplyGrayTint，不再重复写以免把灰态色误缓存成原色。
+                if (!_holdVisible && insufficient) s.CostText.color = new Color(1f, 0.42f, 0.42f);
+                PurchasePriceStyle.Apply(s.CostText);   // 2026-11-08：抽取消耗统一描边；默认不动颜色，不覆盖美术
             }
             // 【2026-10-13 #7】币不够：价格下方红字「还差 N」（与价格数字三态互斥思路一致）。
             if (s.ShortfallText != null)
             {
-                bool showSf = insufficient && has;
+                bool showSf = insufficient && has && !_holdVisible;   // 引导局常驻灰：按钮都点不动，不弹「还差N」红字
                 s.ShortfallText.gameObject.SetActive(showSf);
                 if (showSf) s.ShortfallText.text = $"还差 {price - wallet}";
             }
@@ -138,16 +166,19 @@ public partial class BattleEntryDraftPanel
 
     /// <summary>
     /// 【2026-12-13 主人拍板「引导局全程显示按钮」】把四个抽奖按钮统一置灰 / 恢复可点，
-    /// <b>不</b>涉价格与余额 —— 用在「还没进抽奖拍」和「本拍已抽完」这两种没有 Refresh 参数的时刻。
-    /// <para>置灰语义与 <see cref="Refresh"/> 完全一致：只走 <c>Button.interactable</c>，
-    /// 不另开第二套灰色/遮罩。进抽奖拍时 <see cref="Begin"/> 的 Refresh 会按真实余额覆盖回正确状态。</para>
+    /// <b>不</b>改价格与余额的<b>数值</b> —— 用在「还没进抽奖拍」和「本拍已抽完」这两种没有 Refresh 参数的时刻。
+    /// <para>置灰语义与 <see cref="Refresh"/> 一致：<c>Button.interactable</c> + 名称/价格文字一起走统一禁用灰
+    ///（2026-12-16 补，主人报「按钮暗了但名字和抽奖数没跟着变」），不另开第二套灰色/遮罩。
+    /// 进抽奖拍时 <see cref="Begin"/> 的 Refresh 会按真实余额覆盖回正确状态。</para>
     /// <para>⚠ 只给常驻显示用（引导局）；正式关 / 裂隙的置灰仍走 <c>_drawLocked</c> + Refresh。</para>
     /// </summary>
     internal void SetSlotsGray(bool gray)
     {
         for (int i = 0; i < _slots.Count; i++)
         {
-            if (_slots[i].Btn != null) _slots[i].Btn.interactable = !gray;
+            var s = _slots[i];
+            if (s.Btn != null) s.Btn.interactable = !gray;
+            ApplyGrayTint(s, gray);   // 名字 + 价格数字跟着按钮一起变灰 / 复原
         }
     }
 

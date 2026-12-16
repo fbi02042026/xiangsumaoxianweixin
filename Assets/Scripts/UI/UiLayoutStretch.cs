@@ -651,6 +651,15 @@ public static class UiLayoutStretch
         new System.Collections.Generic.HashSet<string> { "AdventureUI", "DailyLoginUI", "RewardPopup", "GlobalToastUI", "MercGainCinematic", "ArenaPopupUI", "BattleHeadTalkUI" };
 
     /// <summary>
+    /// 【2026-12-16】史莱姆农场自己按 720×1280 居中排好背景与点击格，通用重锚定会把它贴顶贴底，
+    /// 故在名单里补一项；只在此处登记名字，适配逻辑仍在本界面自己的脚本里（G7）。
+    /// </summary>
+    static UiLayoutStretch()
+    {
+        IndividuallyFitted.Add("SlimeFarmDrawUI");
+    }
+
+    /// <summary>
     /// 判断 root 是否属于「已单独适配」的界面：按 root 自身名字、或 root 上挂载的组件类型名，
     /// 并沿整条父级链向上查找（防止传进来的是界面内的某个子节点）。
     /// 命中即返回 true，通用重锚定 / 垫黑底必须整块跳过。

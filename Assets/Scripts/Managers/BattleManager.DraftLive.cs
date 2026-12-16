@@ -65,6 +65,12 @@ public partial class BattleManager
     /// </summary>
     public bool TryLiveDraw(DraftCategory? picked)
     {
+        // 【2026-12-16 主人拍板「局内取消抽奖」】总开关关闭：实时抽入口一律拦截（按钮已隐藏，这里兜底）
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED)
+        {
+            Debug.Log("[BattleManager] 实时抽拦截：局内抽奖已下线（SlotMachineDefs.RUN_DRAFT_ENABLED=false）");
+            return false;
+        }
         // —— 守卫（每个都报原因，不静默，铁律 12）——
         // 【2026-11-12 主人拍板「全部常显」】裂隙也进 LiveMode 常显，从守卫里放开；
         // 引导局 / 羁绊副本仍全程无抽奖，照旧拦截。
@@ -552,6 +558,9 @@ public partial class BattleManager
         // 【2026-10-13 #2】第 3 行两件套：品质词（色 = 卡面 tint）+ 特例文案（note）
         string rarityLabel = null;
         string note = null;
+        // 【2026-12-16 P2】第 4 行属性来源：只有「装备且战力真涨了」才填，
+        // 直接复用 DraftPool.FormatEquipDesc（替换确认弹窗同一份真源），不另写一份属性文案。
+        string detail = null;
 
         // 【2026-10-13 #4】金币安慰奖分支<b>提到最前</b>：安慰奖是按类别混进各类池子的，
         // card.Kind==Gold 时 cat 仍可能是技能/佣兵 —— 旧写法排在 cat 分支后面，
@@ -581,6 +590,22 @@ public partial class BattleManager
             rarityLabel = EquipUiText.RarityName(card.Equip.rarity);
             // 【2026-10-13 #2·裁定1】实际增量为 0 = 玩家留着旧的、新件已折成分解材料 → 不显示「战力 +0」
             if (powerDelta <= 0) note = "已折成分解材料";
+            // 【2026-12-16 P2】战力真涨了才在卡面第 4 行写清「强在哪」；留旧件时不写，免得和 note 打架。
+            // 逐条文本仍取自 FormatEquipDescLines 这唯一真源，只取前两条属性、丢掉部位/强化/被动，
+            // 免得 460×156 的卡面第 4 行折行压到第 3 行。
+            else
+            {
+                var lines = DraftPool.FormatEquipDescLines(card.Equip);
+                var parts = new List<string>();
+                for (int i = 1; i < lines.Count && parts.Count < 2; i++)
+                {
+                    string line = lines[i];
+                    if (string.IsNullOrEmpty(line) || line == "无附加属性") continue;
+                    if (line.StartsWith("【被动】") || line.StartsWith("+")) continue;
+                    parts.Add(line);
+                }
+                if (parts.Count > 0) detail = string.Join("　", parts.ToArray());
+            }
         }
         else if (cat == DraftCategory.Skill)
         {
@@ -603,7 +628,7 @@ public partial class BattleManager
 
         if (string.IsNullOrEmpty(title)) title = kind;
         DraftPrizePopupUI.Show(BattleUI.Instance != null ? BattleUI.Instance.transform : null,
-                               title, kind, tint, icon, tier, powerDelta, rarityLabel, note, onCardFinished);
+                               title, kind, tint, icon, tier, powerDelta, rarityLabel, note, onCardFinished, detail);
     }
 
     static int SkillRarityTier(SkillRarity r)
@@ -649,6 +674,15 @@ public partial class BattleManager
     /// <param name="multiDraw">true = 连抽循环（波间抽奖用）；false = 一次一抽（引导局，行为不变）。</param>
     public IEnumerator CoMidBattleDraft(string guideText = null, bool multiDraw = false)
     {
+        // 【2026-12-16 主人拍板「局内取消抽奖；引导特殊处理 掉落」】抽奖总开关关闭时：
+        // 引导局三拍（TutorialDirector 调）走 CoTutorialDropBeat：第一拍等「打第 2 个怪当场掉落」的掉落链收尾
+        // （不重复掉），第二、三拍照旧各掉一件；其余模式不该走到这里，直接退场。
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED)
+        {
+            if (IsTutorialRun)
+                yield return CoTutorialDropBeat();
+            yield break;
+        }
         var cats = SlotMachineSystem.AvailableCategories();
         if (cats.Count == 0)
         {

@@ -211,7 +211,9 @@ public class SaveSystem : Singleton<SaveSystem>
         //   这一行现在只是给老存档字段 slotCoins 一个初值，不再有人消费它。
         // ⚠ 2026-10-05 主人拍板：「开始金币是每局的 不是每关的」—— 只在开新局那一关补一次，
         //   续关不再补；每关要能抽靠的是通关产出（已抬到 ≥ 下一关一抽的价格）。
-        data.slotCoins = SlotMachineDefs.STARTER_COINS;
+        // 【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币这个单位」】新档 slotCoins 初值改 0
+        //（字段保留兼容老档，不再发放 / 消费 / 显示）。
+        data.slotCoins = SlotMachineDefs.RUN_DRAFT_ENABLED ? SlotMachineDefs.STARTER_COINS : 0;
         return data;
     }
 

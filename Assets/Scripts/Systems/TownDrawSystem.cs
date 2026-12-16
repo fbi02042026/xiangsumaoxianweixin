@@ -1,0 +1,487 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 一次史莱姆农场抽奖的现场（付款成功 → 压扁期间的有效数据）。
+/// 十连：12 只普通 + 1~2 只特殊（稀有 / 史诗）；带宝箱的史莱姆恰好 10 只（特殊必有，普通随机），
+/// 压扁时飘「宝箱 +1」，最终奖励恒 10 件。
+/// </summary>
+public class TownDrawSession
+{
+    public bool IsTen;
+    public int Cost;
+    public readonly List<TownDrawDefs.SlimeColor> Slimes = new List<TownDrawDefs.SlimeColor>();
+    /// <summary>每只史莱姆是否已被压扁（自动压扁 / 玩家手动点扁都记这里，不重复计）。</summary>
+    public readonly List<bool> Squashed = new List<bool>();
+    /// <summary>每只史莱姆被压扁时是否飘「宝箱 +1」（十连：特殊必有、普通随机，总数恒 TenRewardCount；单抽恒 false）。</summary>
+    public readonly List<bool> HasChest = new List<bool>();
+
+    public int Total => Slimes.Count;
+
+    public int ChestCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < HasChest.Count; i++) if (HasChest[i]) n++;
+            return n;
+        }
+    }
+
+    public int SpecialCount => CountColor(TownDrawDefs.SlimeColor.Rare) + CountColor(TownDrawDefs.SlimeColor.Legend);
+
+    public int SquashedCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < Squashed.Count; i++) if (Squashed[i]) n++;
+            return n;
+        }
+    }
+
+    public bool AllSquashed => Total > 0 && SquashedCount >= Total;
+
+    public int CountColor(TownDrawDefs.SlimeColor c)
+    {
+        int n = 0;
+        for (int i = 0; i < Slimes.Count; i++) if (Slimes[i] == c) n++;
+        return n;
+    }
+
+    public bool HasRareOrBetter
+    {
+        get
+        {
+            for (int i = 0; i < Slimes.Count; i++)
+                if (Slimes[i] != TownDrawDefs.SlimeColor.Normal) return true;
+            return false;
+        }
+    }
+
+    /// <summary>标记第 index 只被压扁；重复压返回 false。</summary>
+    public bool MarkSquashed(int index)
+    {
+        if (index < 0 || index >= Squashed.Count || Squashed[index]) return false;
+        Squashed[index] = true;
+        return true;
+    }
+}
+
+/// <summary>一份已掷出但尚未发放的奖品。</summary>
+public class TownDrawPrize
+{
+    public TownDrawDefs.PrizeKind Kind;
+    public EquipInstance Equip;
+    public string SkillId;
+    public string SkillName;
+    public string ItemId;
+    public string ItemName;
+    public int Amount;
+    /// <summary>品质档（0 普通 / 1 稀有 / 2 史诗 / 3 传说）。</summary>
+    public int Tier;
+    public string RarityLabel;
+    public string Detail;
+    public string Note;
+
+    public string Title
+    {
+        get
+        {
+            if (Kind == TownDrawDefs.PrizeKind.Equip) return Equip != null ? Equip.equipName : "装备";
+            if (Kind == TownDrawDefs.PrizeKind.Skill) return string.IsNullOrEmpty(SkillName) ? "技能" : SkillName;
+            if (Kind == TownDrawDefs.PrizeKind.Item) return string.IsNullOrEmpty(ItemName) ? "道具" : ItemName;
+            if (Kind == TownDrawDefs.PrizeKind.Gold) return "金币";
+            return "钻石";
+        }
+    }
+
+    public string KindLabel
+    {
+        get
+        {
+            if (Kind == TownDrawDefs.PrizeKind.Equip) return "装备 · 已永久入库";
+            if (Kind == TownDrawDefs.PrizeKind.Skill) return "技能 · 已解锁";
+            if (Kind == TownDrawDefs.PrizeKind.Item) return "道具 · 已放入随身仓库";
+            if (Kind == TownDrawDefs.PrizeKind.Gold) return "金币";
+            return "钻石";
+        }
+    }
+}
+
+/// <summary>
+/// 局外史莱姆农场抽奖的付款 / 掷奖 / 发放唯一出口。
+/// <para>铁律：金币扣费走 <see cref="ResourceWallet.TrySpend"/>；装备发放走
+/// <see cref="ItemGrantSystem.GrantEquipInstance"/>（永久仓库 + 立即生效）；技能走
+/// <see cref="PlayerSkillDefs.Unlock"/>；道具走 <see cref="ItemGrantSystem.GrantItem"/>；
+/// 金币钻石走 <see cref="ResourceWallet.Add"/>。不碰 SlotCoin。</para>
+/// </summary>
+public static class TownDrawSystem
+{
+    // ============================================================
+    // 开场（扣钱 + 生成史莱姆 + 推进十连保底计数）
+    // ============================================================
+
+    /// <summary>
+    /// 开一场抽奖。扣款成功才生成史莱姆；余额不足返回 false 且不生成。
+    /// 单抽：1 只普通史莱姆（对应场上被随机压扁的那一只），不带宝箱。
+    /// 十连：12 只普通 + 保底 1 只特殊（稀有；第 10 次十连为史诗）+ 概率额外 1 只特殊，
+    /// 带宝箱的恰好 10 只（特殊必有、普通随机）→ 最终奖励恒 10 件。
+    /// </summary>
+    public static bool TryBegin(bool ten, out TownDrawSession session)
+    {
+        session = null;
+        int cost = ten ? TownDrawDefs.TenCostGold : TownDrawDefs.SingleCostGold;
+        if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Gold, cost, true, true))
+            return false;
+
+        session = new TownDrawSession { IsTen = ten, Cost = cost };
+        if (ten)
+        {
+            RollTenSlimes(session);
+        }
+        else
+        {
+            session.Slimes.Add(TownDrawDefs.SlimeColor.Normal);
+            session.Squashed.Add(false);
+            session.HasChest.Add(false);
+        }
+
+        Debug.Log("[TownDraw] 开场 " + (ten ? "十连" : "单抽") + "，扣金币 " + cost
+                  + "，史莱姆 " + session.Total + " 只（稀有" + session.CountColor(TownDrawDefs.SlimeColor.Rare)
+                  + " 史诗" + session.CountColor(TownDrawDefs.SlimeColor.Legend) + "，宝箱 " + session.ChestCount + " 个），余额 "
+                  + ResourceWallet.Get(SaveSystem.Instance?.Data, ResourceWallet.ResourceType.Gold));
+        return true;
+    }
+
+    /// <summary>
+    /// 十连生成史莱姆：
+    /// ① 固定 12 只普通（>10，保证普通足够凑满 10 个宝箱）；
+    /// ② 保底 1 只特殊：第 10 次十连（pity + 1 >= 10）为史诗，否则稀有；
+    /// ③ 35% 概率额外再多 1 只特殊（其中 30% 为史诗，否则稀有）；
+    /// ④ 普通里随机挑 (10 - 特殊数) 只带宝箱 → 宝箱总数恒 10；
+    /// ⑤ 推进 SaveData.townDrawTenPity（出史诗清零）；最后打乱排列，特殊史莱姆不固定站最后。
+    /// </summary>
+    static void RollTenSlimes(TownDrawSession s)
+    {
+        var data = SaveSystem.Instance?.Data;
+        int pity = data != null ? data.townDrawTenPity : 0;
+        int normal = TownDrawDefs.TenNormalCount;
+
+        for (int i = 0; i < normal; i++)
+        {
+            s.Slimes.Add(TownDrawDefs.SlimeColor.Normal);
+            s.Squashed.Add(false);
+            s.HasChest.Add(false);
+        }
+
+        // ② 保底 1 只特殊
+        bool pityLegend = pity + 1 >= TownDrawDefs.TenPityLegendCount;
+        s.Slimes.Add(pityLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Rare);
+        s.Squashed.Add(false);
+        s.HasChest.Add(true);
+        if (pityLegend)
+            Debug.Log("[TownDraw] 十连史诗保底触发（连续第 " + (pity + 1) + " 次十连）");
+
+        // ③ 额外特殊（0 / 1 只）
+        if (Random.value < TownDrawDefs.TenExtraSpecialChance)
+        {
+            bool extraLegend = Random.value < TownDrawDefs.TenExtraLegendChance;
+            s.Slimes.Add(extraLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Rare);
+            s.Squashed.Add(false);
+            s.HasChest.Add(true);
+        }
+
+        // ④ 普通史莱姆里随机挑 (10 - 特殊数) 只带宝箱 → 宝箱总数恒为 10
+        int special = s.SpecialCount;
+        int needChests = Mathf.Max(0, TownDrawDefs.TenRewardCount - special);
+        var normalIdx = new List<int>();
+        for (int i = 0; i < normal; i++) normalIdx.Add(i);
+        for (int i = normalIdx.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            int tmp = normalIdx[i]; normalIdx[i] = normalIdx[j]; normalIdx[j] = tmp;
+        }
+        for (int i = 0; i < needChests && i < normalIdx.Count; i++)
+            s.HasChest[normalIdx[i]] = true;
+
+        // ⑤ 保底计数
+        bool hasLegend = s.CountColor(TownDrawDefs.SlimeColor.Legend) > 0;
+        if (data != null)
+        {
+            data.townDrawTenPity = hasLegend ? 0 : Mathf.Min(pity + 1, TownDrawDefs.TenPityLegendCount - 1);
+            SaveSystem.Instance?.Save();
+        }
+
+        // 打乱排列（颜色 / 压扁 / 宝箱 三个列表同步交换）
+        for (int i = s.Slimes.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            if (j == i) continue;
+            var c = s.Slimes[i]; s.Slimes[i] = s.Slimes[j]; s.Slimes[j] = c;
+            bool q = s.Squashed[i]; s.Squashed[i] = s.Squashed[j]; s.Squashed[j] = q;
+            bool ch = s.HasChest[i]; s.HasChest[i] = s.HasChest[j]; s.HasChest[j] = ch;
+        }
+    }
+
+    // ============================================================
+    // 结算（十连：特殊按品质给 + 普通池补足到 10 件；单抽：1 件普通）
+    // ============================================================
+
+    /// <summary>
+    /// 全部压扁后结算。
+    /// 单抽：1 份普通奖（不涉及宝箱 / 凑数）。
+    /// 十连：每只特殊史莱姆按品质给 1 份（稀有→稀有+；史诗→传说），其余用普通池补足到
+    /// <see cref="TownDrawDefs.TenRewardCount"/> 件（= 宝箱 +1 总数），最后打乱展示顺序。
+    /// </summary>
+    public static List<TownDrawPrize> Resolve(TownDrawSession s)
+    {
+        var prizes = new List<TownDrawPrize>();
+        if (s == null) return prizes;
+
+        if (!s.IsTen)
+        {
+            prizes.Add(RollNormal());
+            Debug.Log("[TownDraw] 结算：单抽 1 只普通史莱姆 → " + prizes.Count + " 件奖励");
+            return prizes;
+        }
+
+        for (int i = 0; i < s.Slimes.Count; i++)
+        {
+            if (s.Slimes[i] == TownDrawDefs.SlimeColor.Legend) prizes.Add(RollHigh(true));
+            else if (s.Slimes[i] == TownDrawDefs.SlimeColor.Rare) prizes.Add(RollHigh(false));
+        }
+        int normalRewards = Mathf.Max(0, TownDrawDefs.TenRewardCount - prizes.Count);
+        for (int i = 0; i < normalRewards; i++) prizes.Add(RollNormal());
+
+        for (int i = prizes.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            if (j == i) continue;
+            var tmp = prizes[i]; prizes[i] = prizes[j]; prizes[j] = tmp;
+        }
+
+        Debug.Log("[TownDraw] 结算：十连 " + s.Total + " 只史莱姆（稀有 "
+                  + s.CountColor(TownDrawDefs.SlimeColor.Rare) + " / 史诗 "
+                  + s.CountColor(TownDrawDefs.SlimeColor.Legend) + "，宝箱 " + s.ChestCount
+                  + " 个）→ " + prizes.Count + " 件奖励");
+        return prizes;
+    }
+
+    /// <summary>把一批奖品全部发放（单一出口）。装备永久保留 + 立即生效。</summary>
+    public static void GrantAll(List<TownDrawPrize> prizes)
+    {
+        if (prizes == null) return;
+        for (int i = 0; i < prizes.Count; i++) Grant(prizes[i]);
+    }
+
+    static void Grant(TownDrawPrize p)
+    {
+        if (p == null) return;
+        switch (p.Kind)
+        {
+            case TownDrawDefs.PrizeKind.Equip:
+                if (p.Equip == null) { Debug.LogError("[TownDraw] 装备奖为空，未发放"); return; }
+                // 唯一发放入口：写 legacyEquipPool（角色页 / 下局注入同源），永久保留。
+                if (ItemGrantSystem.GrantEquipInstance(p.Equip))
+                {
+                    // 立即生效：角色页装备栏按池内同槽最后一件展示；下局 PlayerJobDefs 注入同样取最新件。
+                    CharacterEquipBar.RefreshIfBound();
+                    GuildHallUI.RefreshAllHudStatic();
+                }
+                break;
+            case TownDrawDefs.PrizeKind.Skill:
+                if (string.IsNullOrEmpty(p.SkillId)) { Debug.LogError("[TownDraw] 技能奖 id 为空，未发放"); return; }
+                if (PlayerSkillDefs.Unlock(p.SkillId, SaveSystem.Instance?.Data))
+                    SaveSystem.Instance?.Save();
+                break;
+            case TownDrawDefs.PrizeKind.Item:
+                if (string.IsNullOrEmpty(p.ItemId)) { Debug.LogError("[TownDraw] 道具奖 id 为空，未发放"); return; }
+                ItemGrantSystem.GrantItem(p.ItemId, p.Amount);
+                break;
+            case TownDrawDefs.PrizeKind.Gold:
+                ResourceWallet.Add(ResourceWallet.ResourceType.Gold, p.Amount);
+                break;
+            case TownDrawDefs.PrizeKind.Diamond:
+                ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, p.Amount);
+                break;
+        }
+    }
+
+    // ============================================================
+    // 掷奖内部
+    // ============================================================
+
+    /// <summary>普通史莱姆（蓝）：装备 / 技能 / 金币 / 钻石。</summary>
+    static TownDrawPrize RollNormal()
+    {
+        var kind = TownDrawDefs.RollCategory();
+        if (kind == TownDrawDefs.PrizeKind.Equip)
+            return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
+        if (kind == TownDrawDefs.PrizeKind.Skill)
+            return MakeSkillPrize(TownDrawDefs.RollSkillRarity(false, false));
+        if (kind == TownDrawDefs.PrizeKind.Gold)
+            return new TownDrawPrize
+            {
+                Kind = TownDrawDefs.PrizeKind.Gold,
+                Amount = TownDrawDefs.RollGoldAmount(),
+                Tier = 0,
+            };
+        return new TownDrawPrize
+        {
+            Kind = TownDrawDefs.PrizeKind.Diamond,
+            Amount = TownDrawDefs.RollDiamondAmount(),
+            Tier = 0,
+        };
+    }
+
+    /// <summary>稀有 / 史诗史莱姆：装备 / 道具 / 技能 三选一（保底可以是装备也可以是道具）。</summary>
+    static TownDrawPrize RollHigh(bool legend)
+    {
+        var kind = TownDrawDefs.RollHighDropKind(legend);
+        if (kind == TownDrawDefs.HighDropKind.Equip)
+            return MakeEquipPrize(TownDrawDefs.RollEquipRarity(true, legend));
+        if (kind == TownDrawDefs.HighDropKind.Item)
+            return MakeItemPrize(legend);
+        return MakeSkillPrize(TownDrawDefs.RollSkillRarity(true, legend));
+    }
+
+    static TownDrawPrize MakeEquipPrize(Rarity rarity)
+    {
+        var eq = GenerateEquip(rarity);
+        if (eq == null)
+        {
+            // ConfigManager 没加载出来时不能静默吞掉这次奖励，报出来让测试看见。
+            Debug.LogError("[TownDraw] 装备生成失败（ConfigManager 为空 / 模板池空）");
+            return new TownDrawPrize { Kind = TownDrawDefs.PrizeKind.Gold, Amount = TownDrawDefs.SkillFallbackGold, Tier = 0 };
+        }
+        return new TownDrawPrize
+        {
+            Kind = TownDrawDefs.PrizeKind.Equip,
+            Equip = eq,
+            Tier = TierOfEquip(rarity),
+            RarityLabel = EquipUiText.RarityName(rarity),
+            Detail = DraftPool.FormatEquipDesc(eq),
+            Note = "已永久入库并装备",
+        };
+    }
+
+    static EquipInstance GenerateEquip(Rarity rarity)
+    {
+        if (ConfigManager.Instance == null) return null;
+        int chapter = 1;
+        if (ChapterManager.Instance != null) chapter = Mathf.Max(1, ChapterManager.Instance.currentChapter);
+        int heroLv = Hero.Instance != null ? Mathf.Max(1, Hero.Instance.level) : 1;
+
+        // 走项目唯一的随机装备生成口，再把品质强制到目标档（保底 / 紫金史莱姆用）。
+        var list = ConfigManager.Instance.GetRandomEquipInstances(
+            1, 1, 0, StageType.Normal, 0f, false, chapter,
+            false, rarity >= Rarity.Rare, 0, false);
+        if (list == null || list.Count == 0 || list[0] == null) return null;
+        var eq = list[0];
+        if (eq.template != null && eq.rarity != rarity)
+            eq = EquipInstance.GenerateFromTemplate(eq.template, eq.enhanceLevel, heroLv, true, rarity);
+        return eq;
+    }
+
+    static TownDrawPrize MakeItemPrize(bool legend)
+    {
+        var drop = TownDrawDefs.RollItemDrop(legend);
+        var def = ItemDefs.Get(drop.defId);
+        if (def == null)
+        {
+            // 道具表缺行不能静默吞掉：报错并折成金币（不让这次奖励凭空消失）。
+            Debug.LogError("[TownDraw] 道具表缺行：" + drop.defId + "（转为金币）");
+            return new TownDrawPrize
+            {
+                Kind = TownDrawDefs.PrizeKind.Gold,
+                Amount = TownDrawDefs.SkillFallbackGold,
+                Tier = 0,
+                Note = "道具表缺行，转为金币",
+            };
+        }
+        int amount = Random.Range(drop.minAmount, drop.maxAmount + 1);
+        return new TownDrawPrize
+        {
+            Kind = TownDrawDefs.PrizeKind.Item,
+            ItemId = drop.defId,
+            ItemName = def.name,
+            Amount = amount,
+            Tier = legend ? 2 : 1,
+            RarityLabel = legend ? "史诗" : "稀有",
+            Detail = def.desc,
+            Note = "已放入随身仓库",
+        };
+    }
+
+    static TownDrawPrize MakeSkillPrize(SkillRarity rarity)
+    {
+        var data = SaveSystem.Instance?.Data;
+        var all = PlayerSkillDefs.All;
+        string picked = null;
+        SkillRarity pickedRarity = rarity;
+
+        // 只抽未解锁技能（重复技能不进池）；池空走金币 ×150（14:46 口径，不转材料）。
+        var candidates = new List<string>();
+        if (all != null)
+        {
+            for (int i = 0; i < all.Length; i++)
+            {
+                var def = all[i];
+                if (def == null || string.IsNullOrEmpty(def.id)) continue;
+                if (!SkillDraftMeta.InDraftPool(def.id)) continue;   // 职业专属技能不进奖池
+                if (PlayerSkillDefs.IsUnlocked(def, data)) continue;
+                candidates.Add(def.id);
+            }
+        }
+        if (candidates.Count > 0)
+        {
+            // 先按目标品质筛，筛不到就在全部未解锁里退一档（保证不空手）。
+            var sameTier = new List<string>();
+            for (int i = 0; i < candidates.Count; i++)
+                if (SkillDraftMeta.Rarity(candidates[i]) == rarity) sameTier.Add(candidates[i]);
+            var pool = sameTier.Count > 0 ? sameTier : candidates;
+            picked = pool[Random.Range(0, pool.Count)];
+            pickedRarity = SkillDraftMeta.Rarity(picked);
+        }
+
+        if (string.IsNullOrEmpty(picked))
+            return new TownDrawPrize
+            {
+                Kind = TownDrawDefs.PrizeKind.Gold,
+                Amount = TownDrawDefs.SkillFallbackGold,
+                Tier = 0,
+                Note = "技能已全解锁，转为金币",
+            };
+
+        int idx = -1;
+        if (all != null)
+            for (int i = 0; i < all.Length; i++) if (all[i] != null && all[i].id == picked) { idx = i; break; }
+        return new TownDrawPrize
+        {
+            Kind = TownDrawDefs.PrizeKind.Skill,
+            SkillId = picked,
+            SkillName = idx >= 0 ? all[idx].displayName : picked,
+            Tier = TierOfSkill(pickedRarity),
+            RarityLabel = SkillRarityUtil.DisplayName(pickedRarity),
+            Detail = idx >= 0 ? all[idx].desc : null,
+            Note = null,
+        };
+    }
+
+    public static int TierOfEquip(Rarity r)
+    {
+        if (r == Rarity.Legendary) return 3;
+        if (r == Rarity.Epic) return 2;
+        if (r == Rarity.Rare) return 1;
+        return 0;
+    }
+
+    public static int TierOfSkill(SkillRarity r)
+    {
+        if (r == SkillRarity.Legendary) return 3;
+        if (r == SkillRarity.Epic) return 2;
+        if (r == SkillRarity.Rare) return 1;
+        return 0;
+    }
+}

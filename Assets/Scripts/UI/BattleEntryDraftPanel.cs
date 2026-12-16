@@ -49,6 +49,18 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     /// <summary>收起态抽奖容器比预制体沉多少（预制体本地 -99 → 收起 -192，整组落到面板下方）。</summary>
     const float DraftDeltaCollapsed = -93f;
 
+    /// <summary>
+    /// 【2026-12-16 主人拍板「引导把抽奖按钮和左右两个装饰去掉 把下面的空隙收掉」】抽奖总开关关闭
+    /// （面板不再有抽奖入口）时，把面板底部原本给抽奖按钮 / 左右装饰留的空带整条收掉：
+    /// 收起态面板 605.1 里，装备栏（zhuangbei 底图）底边在本地 78.5，以下整段都是空的 →
+    /// 面板再矮 70、内容跟着下移 70（与面板顶边的相对位置不变），底部只留 ~8.5 边距。
+    /// 改回 RUN_DRAFT_ENABLED=true 时本值为 0，两态数值与预制体逐像素一致（下线≠删除）。
+    /// </summary>
+    const float NoDraftBottomCut = 70f;
+
+    /// <summary>【2026-12-16】无抽奖入口时的底部收带量（Build 定一次；0 = 不收，原两态数值）。</summary>
+    float _noDraftBottomCut;
+
     // ── 预制体基准（Build 时抓一次，展开态原样用，绝不覆盖）──────────────────
     /// <summary>面板在预制体里的高（当前 700）。展开态就写这个数。</summary>
     float _basePanelH;
@@ -166,6 +178,8 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
         public DraftCategory? Cat;
         /// <summary>按钮左侧的货币图标（运行时建在 Cost 左外侧，见 BuildCoinIcon）。</summary>
         public Image CoinIcon;
+        /// <summary>【2026-12-16】引导局常驻灰时名称文字随按钮一起变灰，缓存主人调好的原色，恢复时原样还回（不永久覆盖美术）。</summary>
+        public Color? NameColorDefault;
         /// <summary>【2026-10-13 #7】币不够时价格数字变红，缓存主人调好的原色，够了再恢复（不永久覆盖美术）。</summary>
         public Color? CostColorDefault;
         /// <summary>【2026-10-18 主人拍板】「免费」两字要居中：缓存预制体原对齐，非免费时恢复，不永久覆盖美术。</summary>

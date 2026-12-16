@@ -122,6 +122,19 @@ public partial class BattleManager
 
     IEnumerator CoStageEntryDraft()
     {
+        // 【2026-12-16 主人拍板「局内取消抽奖」】抽奖总开关关闭：进关抽奖面板一律不弹、直接开打。
+        // 裂隙的记录点装备恢复 / 免费额度重置副作用保留（它们与抽奖面板解耦）；下线≠删除。
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED)
+        {
+            if (IsEndlessRift)
+            {
+                SlotMachineSystem.ResetStageFreeDraws();
+                EndlessRiftCheckpoint.RestoreEquipsOnce();
+            }
+            BattleEntryDraftPanel.Hide();
+            TutorialHintUI.Instance?.Hide();
+            yield break;
+        }
         // 【2026-10-31 主人拍板「一场战斗只出现一次」】引导是否已弹过的标记走**本协程局部变量**：
         // CoStageEntryDraft 每场战斗只跑一次（裂隙每层各跑一次但免费抽不弹引导），
         // 局部变量天然每场从 false 开始 —— BattleManager 是 DontDestroyOnLoad 常驻单例，

@@ -145,7 +145,12 @@ public static class WeaponLoadoutRules
         if (g <= 0) return 0;
         if (bm != null)
         {
-            bm.AddRunGold(g, false);
+            // 【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币这个单位」】抽奖币下线：局内替换/分解旧装备
+            // 不再进已废弃的 currentGold 池，改折强化石（数值沿用 EquipScrapDraftCoin 同一口径）。
+            if (!SlotMachineDefs.RUN_DRAFT_ENABLED)
+                ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, g, save: false, notify: true);
+            else
+                bm.AddRunGold(g, false);
         }
         else
         {

@@ -77,6 +77,16 @@ public partial class BattleEntryDraftPanel
 
             // 【2026-10-13 #9】连抽提示（见 BuildComboText 注释）
             BuildComboText();
+            // 【2026-12-16 主人拍板「局内取消抽奖」】总开关关闭时四个抽奖按钮整组隐藏：
+            // 面板容器 /「开始战斗」/「继续」按钮与整套时序一律不动，只把抽奖按钮本身收掉；
+            // 改回 SlotMachineDefs.RUN_DRAFT_ENABLED=true 按钮自动回来（下线≠删除）。
+            if (!SlotMachineDefs.RUN_DRAFT_ENABLED)
+            {
+                for (int i = 0; i < _slots.Count; i++)
+                    if (_slots[i].Root != null) _slots[i].Root.gameObject.SetActive(false);
+                // 【2026-12-16 主人拍板「把左右两个装饰去掉」】DraftRoot 下左右两个「装饰」一并隐藏（只关显隐、不动预制体）
+                HideDraftDecorations();
+            }
             // 【2026-10-21 主人拍板「抽奖数都在顶部」】原 BuildPoolChip（按钮上方抽奖币计数）已拆，
             // 余额只走顶栏 DraftDisplay 抽奖币条（BattleUI.UpdateDraftCoin）。
         }
@@ -116,7 +126,11 @@ public partial class BattleEntryDraftPanel
         //   （同帧幂等再写一次 1f）。跳过 SetExpanded 是为守住 10-31「不走动画」拍板，
         //   也避免 IsLotteryOpen 在 LiveMode 就绪前被误判成旧面板展开。
         var bm = BattleManager.InstanceQuiet;
-        bool defaultOpen = bm != null
+        // 【2026-12-16 主人拍板「把下面的空隙收掉」】抽奖总开关关闭（面板没有抽奖入口）时，
+        // 面板底部原本给抽奖按钮 / 左右装饰留的空带整条收掉（见 NoDraftBottomCut）；
+        // 必须在下面 ApplyPanelState 之前定下来，否则首帧还是旧高度。
+        _noDraftBottomCut = SlotMachineDefs.RUN_DRAFT_ENABLED ? 0f : NoDraftBottomCut;
+        bool defaultOpen = bm != null && SlotMachineDefs.RUN_DRAFT_ENABLED
             && !bm.IsTutorialRun && !bm.IsBondDungeon && !bm.IsEndlessRift && !bm.IsResourceDungeon;
         if (bm == null)
             Debug.LogError("[BattleEntryDraftPanel] Build 时拿不到 BattleManager，无法判定默认展开，按收起态落位");
@@ -136,7 +150,28 @@ public partial class BattleEntryDraftPanel
         // 面板 720 / DraftRoot 展开位、四个按钮可见但置灰、「继续」收回。
         // 复用 KeepVisibleGrayedInternal 一处落位（含 _expanded/_animK，遮罩判据 IsLotteryOpen 才会
         // 让开、按钮才看得见）；上面的 defaultOpen 判据留给其余玩法，不在这里再复制一套数值。
-        if (bm != null && bm.IsTutorialRun) KeepVisibleGrayedInternal();
+        if (bm != null && bm.IsTutorialRun && SlotMachineDefs.RUN_DRAFT_ENABLED) KeepVisibleGrayedInternal();
+    }
+
+    /// <summary>
+    /// 【2026-12-16 主人拍板「把左右两个装饰去掉」】隐藏 DraftRoot 下主人摆的左右两个装饰节点
+    /// （节点名「装饰」「装饰 (1)」是预制体原名，带空格/括号）。只 SetActive(false)、不动预制体；
+    /// 缺节点只告警不抛（装饰是纯美术，缺了不影响流程）。
+    /// </summary>
+    void HideDraftDecorations()
+    {
+        if (_draftRoot == null) return;
+        string[] names = { "装饰", "装饰 (1)" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            var node = FindDeep(_draftRoot, names[i]);
+            if (node == null)
+            {
+                Debug.LogWarning("[BattleEntryDraftPanel] DraftRoot 下找不到装饰节点: " + names[i]);
+                continue;
+            }
+            node.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>

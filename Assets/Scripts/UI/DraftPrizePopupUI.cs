@@ -59,6 +59,8 @@ public class DraftPrizePopupUI : MonoBehaviour
     Text _nameText;
     /// <summary>第 3 行（2026-10-13 #2）：品质词 · 战力 +N · 称赞词，富文本分色。</summary>
     Text _thirdText;
+    /// <summary>【2026-12-16 P2】第 4 行：装备属性来源（直接复用 DraftPool.FormatEquipDesc），让玩家知道战力为什么涨。</summary>
+    Text _detailText;
     Image _flash;
     Coroutine _co;
     /// <summary>【2026-10-13 #8】边框白闪协程（传说专属），打断/销毁时须停掉，免得旧卡的闪覆盖新卡。</summary>
@@ -105,8 +107,10 @@ public class DraftPrizePopupUI : MonoBehaviour
     /// <param name="rarityLabel">【2026-10-13 #2】第 3 行品质词（调用方走 <see cref="SkillRarityUtil.DisplayName"/>，装备先过 <see cref="DraftPool.MapRarity"/>）；金币卡传 null。</param>
     /// <param name="note">【2026-10-13 #2/#4】第 3 行特例文案（装备被拒换 = 「已拆成强化石」；金币 = 「回血 N」），替换战力/称赞段；null 走常规段。</param>
     /// <param name="onFinished">【2026-10-13 #1】演出结束（淡出完成 / 被下一张打断）时回调一次 —— 延后 Toast 等这个唯一通知再弹。</param>
+    /// <param name="detail">【2026-12-16 P2】第 4 行属性来源（装备卡传 DraftPool.FormatEquipDesc，其它卡传 null）。</param>
     public static void Show(Transform parent, string title, string kindLabel, Color tint, Sprite icon, int tier,
-                            int powerDelta, string rarityLabel, string note, System.Action onFinished = null)
+                            int powerDelta, string rarityLabel, string note, System.Action onFinished = null,
+                            string detail = null)
     {
         if (parent == null)
         {
@@ -120,7 +124,7 @@ public class DraftPrizePopupUI : MonoBehaviour
         }
         var ui = Ensure(parent);
         if (ui == null) return;
-        ui.Play(title, kindLabel, tint, icon, tier, powerDelta, rarityLabel, note, onFinished);
+        ui.Play(title, kindLabel, tint, icon, tier, powerDelta, rarityLabel, note, onFinished, detail);
     }
 
     static DraftPrizePopupUI Ensure(Transform parent)
@@ -224,14 +228,14 @@ public class DraftPrizePopupUI : MonoBehaviour
         _icon.raycastTarget = false;
         _icon.preserveAspect = true;
 
-        // 三行文字：左边让开图标位（16+84=100，从 112 起），右边内缩 16（可用宽 332px，放得下 4 位数战力）。
-        // 卡高 156：kind 距顶 16 高 28；name 居中一带（与图标中线对齐）；third 距底 14 高 30。
+        // 四行文字：左边让开图标位（16+84=100，从 112 起），右边内缩 16（可用宽 332px，放得下 4 位数战力）。
+        // 卡高 156：kind 距顶 16 高 28；name 居中一带；third 战力行；detail 属性来源行（P2）。
         _kindText = MakeText(_cardRt, "Kind", 20, TextAnchor.MiddleLeft, new Vector2(112f, 112f), new Vector2(-16f, -16f));
-        _nameText = MakeText(_cardRt, "Name", 26, TextAnchor.MiddleLeft, new Vector2(112f, 48f), new Vector2(-16f, -46f));
-        // 【2026-10-13 #2】第 3 行：品质词 · 战力 +N · 称赞词（24px，富文本分色在 Play 里拼）
+        _nameText = MakeText(_cardRt, "Name", 26, TextAnchor.MiddleLeft, new Vector2(112f, 66f), new Vector2(-16f, -46f));
         // 右内缩 -16 → -90（2026-10-13 换金框后）：卡框右下角有角饰带（右侧约 83px 宽），
-        // 第 3 行贴底最容易和它撞上，左边让到 x≤370；kind / name 在竖直中段，不撞角饰，仍 -16。
-        _thirdText = MakeText(_cardRt, "Third", 24, TextAnchor.MiddleLeft, new Vector2(112f, 14f), new Vector2(-90f, -112f));
+        // 贴底的 third / detail 最容易和它撞上，右边让到 x≤370；kind / name 在竖直中段仍 -16。
+        _thirdText = MakeText(_cardRt, "Third", 22, TextAnchor.MiddleLeft, new Vector2(112f, 34f), new Vector2(-90f, -96f));
+        _detailText = MakeText(_cardRt, "Detail", 16, TextAnchor.MiddleLeft, new Vector2(112f, 8f), new Vector2(-90f, -124f));
 
         gameObject.SetActive(false);
     }
@@ -263,7 +267,7 @@ public class DraftPrizePopupUI : MonoBehaviour
     // ============================================================
 
     void Play(string title, string kindLabel, Color tint, Sprite icon, int tier,
-              int powerDelta, string rarityLabel, string note, System.Action onFinished)
+              int powerDelta, string rarityLabel, string note, System.Action onFinished, string detail)
     {
         // 【2026-10-13 #1】上一张卡还在演就被打断 = 它的演出到此为止 —— 先把它的结束通知补发出去，
         // 连抽时不会把上一张的延后 Toast 吞掉（新卡的 Toast 由新卡自己那轮结束再发）。
@@ -309,6 +313,10 @@ public class DraftPrizePopupUI : MonoBehaviour
                   + PlayerPowerHud.PraiseOf(powerDelta) + "</color>";
         }
         _thirdText.text = third;
+        // 【P2】属性来源独占第 4 行：只展示调用方传进来的现成描述（装备走 DraftPool.FormatEquipDesc），
+        // 没有就留空，不造文案、不占位。空行时卡面仍是原来的三行视觉。
+        _detailText.text = detail ?? "";
+        _detailText.color = RarityPalette.Common;
 
         bool hasIcon = icon != null;
         _icon.gameObject.SetActive(hasIcon);

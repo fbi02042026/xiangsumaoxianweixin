@@ -37,14 +37,19 @@ public static class RiftEquipGenerator
     /// 引导局（fixedForTutorial）不生效。签名末尾默认参数，既有调用点零改动。
     /// 【2026-11-23 主人拍板】升档后属性取「稀有档最低值」（非随机区间），避免保底件意外超模。
     /// </param>
-    public static List<EquipInstance> Generate(int count, StageType stageType, int blacksmithLevel = 1, float attrBonus = 0f, bool forceWeapon = false, int chapter = 1, bool fixedForTutorial = false, bool forceAtLeastRare = false, int difficulty = 0, bool capToMilestone = false)
+    /// <param name="forcedRarityId">
+    /// 【2026-12-16 主人拍板「杀怪掉落按档位定品质」】指定品质 ID（NORMAL/UNCOMMON/RARE/LEGEND），
+    /// null = 走原概率曲线（既有调用点零改动）。杀怪掉落由 <see cref="EquipDropDefs.RollRarityId"/> 掷好后传入；
+    /// 引导局 fixedForTutorial 的确定性口径不受影响（只在传了 forcedRarityId 时优先于它）。
+    /// </param>
+    public static List<EquipInstance> Generate(int count, StageType stageType, int blacksmithLevel = 1, float attrBonus = 0f, bool forceWeapon = false, int chapter = 1, bool fixedForTutorial = false, bool forceAtLeastRare = false, int difficulty = 0, bool capToMilestone = false, string forcedRarityId = null)
     {
         RiftEquipTables.EnsureLoaded();
         var list = new List<EquipInstance>();
         PlayerJobId job = PlayerJobDefs.GetSelected();
         for (int i = 0; i < count; i++)
         {
-            var inst = GenerateOne(stageType, job, blacksmithLevel, attrBonus, forceWeapon, chapter, fixedForTutorial, forceAtLeastRare, difficulty, capToMilestone);
+            var inst = GenerateOne(stageType, job, blacksmithLevel, attrBonus, forceWeapon, chapter, fixedForTutorial, forceAtLeastRare, difficulty, capToMilestone, forcedRarityId);
             if (inst != null) list.Add(inst);
         }
         return list;
@@ -54,7 +59,7 @@ public static class RiftEquipGenerator
     /// 【2026-11-22 主人拍板「降数值 / 第一章不要有高过里程武器的」】true 时第一章武器主属性 / 火伤按
     /// combat_tuning 上限钳位。只有关卡结算掉落调用点传 true；抽奖 / 裂隙 / 商店 / 引导一律默认 false，曲线零影响。
     /// </param>
-    public static EquipInstance GenerateOne(StageType stageType, PlayerJobId job, int blacksmithLevel = 1, float attrBonus = 0f, bool forceWeapon = false, int chapter = 1, bool fixedForTutorial = false, bool forceAtLeastRare = false, int difficulty = 0, bool capToMilestone = false)
+    public static EquipInstance GenerateOne(StageType stageType, PlayerJobId job, int blacksmithLevel = 1, float attrBonus = 0f, bool forceWeapon = false, int chapter = 1, bool fixedForTutorial = false, bool forceAtLeastRare = false, int difficulty = 0, bool capToMilestone = false, string forcedRarityId = null)
     {
         RiftEquipTables.EnsureLoaded();
         // 【2026-11-19 R2】难度装备系数：困难+15%/噩梦+35%温和档；只算一次，引导恒 1.0（确定性不破）。
@@ -72,7 +77,15 @@ public static class RiftEquipGenerator
             chapterStage0 = Mathf.Clamp(ChapterManager.Instance.currentStageIndex, 0,
                 Mathf.Max(0, GameConfig.StagesPerGrandOf(chapter) - 1));
         // 【2026-11-24】关型倾斜透传：精英/Boss 关品质上浮、普通关回落（只作用主线正式关）。
+        // 【2026-12-16】杀怪掉落指定品质：传了 forcedRarityId 就跳过概率曲线直接用该档规则
+        // （取不到规则 fail closed：LogError 并回落原概率曲线，不静默升/降档）。
         var rarity = fixedForTutorial ? FindRarityRule("NORMAL") : RollRarity(chapter, stageType, chapterStage0, difficulty);
+        if (!string.IsNullOrEmpty(forcedRarityId))
+        {
+            var forced = FindRarityRule(forcedRarityId);
+            if (forced != null && forced.Id == forcedRarityId) rarity = forced;
+            else Debug.LogError($"[RiftEquipGenerator] 指定品质 {forcedRarityId} 在 rarity 表里取不到，回落概率曲线（实得 {rarity?.Id}）");
+        }
         // 【2026-11-23 主人拍板】只有真的从白升到稀有才取该档最低属性；表缺行 LogError 时不置位。
         bool pityUpgraded = false;
         // 【2026-10-24 主人拍板】保底稀有：保底抽出的装备不许再是普通（白）。

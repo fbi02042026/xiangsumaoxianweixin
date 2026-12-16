@@ -73,10 +73,15 @@ public partial class TutorialDirector
         if (bm != null) bm.UnitsCanAct = false;
         HaltUnit(Hero.Instance);
         yield return EnsureTutorialStep(bm, 1);
-        hint.Show(
-            "本局启动金 " + SlotMachineSystem.RunStarterGold(true) + " 抽奖币（自带金币不带入战斗）· 抽价每抽 +10，抽完还剩 50",
-            null, 3f);
-        yield return new WaitForSecondsRealtime(3f);
+        // 【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币」】引导局特殊处理：不再有启动金 / 抽奖，
+        // 「本局启动金 200 抽奖币…」这一步整段跳过（下线保留代码；三拍抽奖已改为脚本掉落 CoTutorialDropBeat）。
+        if (SlotMachineDefs.RUN_DRAFT_ENABLED)
+        {
+            hint.Show(
+                "本局启动金 " + SlotMachineSystem.RunStarterGold(true) + " 抽奖币（自带金币不带入战斗）· 抽价每抽 +10，抽完还剩 50",
+                null, 3f);
+            yield return new WaitForSecondsRealtime(3f);
+        }
 
         // —— 0) 第一波进场 + 自动技能（选职已在冒险页完成）——
         // 【2026-10-09】摇杆已于 2026-10-05 整条链路停用（BattleJoystick 永不创建，见 BattleUI.Backpack.cs:386），
@@ -121,6 +126,9 @@ public partial class TutorialDirector
         //   玩家还没拿过装备、也还没体会过换装前后的差别就抽了 —— 看不出「换了装备」。
         //   现在<b>前移到第一波（order=1）清场之后</b>：先用初始武器打完一波 → 抽到装备换上 →
         //   紧接着压场波，换装带来的变强立刻看得见。【2026-12-13】总计三抽，全装备（技能默认自带，不抽）。
+        // 【2026-12-16 主人拍板】局内取消抽奖后：第一件装备改成「打第 2 个怪当场掉落」（BattleManager.EquipDrop
+        //   TryDropTutorialOnKill，首波 order=1 正好 2 只怪）；这里这一拍只等那件掉落链走完再放行压场波
+        //   （CoTutorialDropBeat 不再重复掉）；第二、三拍照旧各掉一件。
         if (bm != null)
             yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
         // 抽后刷一次头像栏（塔克在救场戏后由 EnlistTutorialMerc 入队，那里也会刷；此行保底）。

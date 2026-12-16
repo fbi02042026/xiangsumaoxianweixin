@@ -41,6 +41,15 @@ public class PlayerPowerHud : MonoBehaviour
     /// <summary>飘字往上飘多远（世界单位）。</summary>
     const float GainRise = 0.50f;
 
+    /// <summary>
+    /// 【2026-12-16 优化 P0】常驻战力数字的滚动时长（秒）：战力增长时从旧值追到新值，
+    /// 让「数字在长大」被看见，而不是一帧跳到终值。只影响显示，不改战力真值。
+    /// </summary>
+    const float PowerRollDur = 0.45f;
+    /// <summary>数字弹跳时长（秒）/ 峰值倍率。只缩放预制体里已有的数字位，不改预制体。</summary>
+    const float PowerBounceDur = 0.22f;
+    const float PowerBounceScale = 1.15f;
+
     // ===== 常驻数字：预制体「战斗力」节点（单位 = 像素，缩放由美术在预制体里定）=====
     /// <summary>
     /// 数字之间的字距（像素）。
@@ -79,7 +88,19 @@ public class PlayerPowerHud : MonoBehaviour
     float _digitStartX;
 
     float _gainT;
+    /// <summary>【P1】当前飘字累计增量：连抽时把新 delta 累加进同一条，不吞前一条。</summary>
+    int _gainAccum;
     int _shownPower = -1;
+
+    // ===== P0：常驻数字滚动 / 弹跳的运行时状态 =====
+    int _displayPower = -1;
+    int _powerRollFrom;
+    int _powerRollTo;
+    float _powerRollT;
+    bool _powerRolling;
+    float _powerBounceT;
+    Vector3[] _digitBaseScales;
+    bool _digitBaseScaleCached;
 
     void Awake()
     {
@@ -149,6 +170,13 @@ public class PlayerPowerHud : MonoBehaviour
         // 否则读到的是上一轮代码排过的居中值。取不到就退回 0（竖版旧行为）。
         var first = slot.powerDigitSlots[0];
         _digitStartX = first != null ? first.rectTransform.anchoredPosition.x : 0f;
+        // P0：逐位缓存美术摆好的原始缩放，弹跳后原样还回去，不改预制体。
+        var allSlots = slot.powerDigitSlots;
+        _digitBaseScales = new Vector3[allSlots.Length];
+        for (int i = 0; i < allSlots.Length; i++)
+            _digitBaseScales[i] = allSlots[i] != null ? allSlots[i].rectTransform.localScale : Vector3.one;
+        _digitBaseScaleCached = allSlots.Length > 0;
+        ResetPowerAnim();
         _shownPower = -1;          // 强制下一帧重写数字
         RefreshPower();
     }
@@ -202,6 +230,8 @@ public class PlayerPowerHud : MonoBehaviour
 
     void LateUpdate()
     {
+        // P0：常驻数字滚动不依赖头顶跟随目标，先跑；没有玩家时也不影响数字长大。
+        TickPowerRoll();
         if (_follow == null) { if (_canvas != null) _canvas.gameObject.SetActive(false); return; }
         if (_canvas != null && !_canvas.gameObject.activeSelf) _canvas.gameObject.SetActive(true);
 
@@ -212,14 +242,97 @@ public class PlayerPowerHud : MonoBehaviour
         TickGain();
     }
 
-    /// <summary>常驻战力数字：只在数字真的变了的时候重写，避免每帧重摆字形。</summary>
+    /// <summary>
+    /// 常驻战力数字：只在数字真的变了的时候重写。增长走短滚动（P0），
+    /// 首帧绑定 / 下降 / 换关归零一律直接跳到终值，避免把「新局从 0 开始」演成掉血动画。
+    /// </summary>
     public void RefreshPower()
     {
         int power = RunLoadout.TotalPower();
         if (power == _shownPower) return;
-        _shownPower = power;
 
-        if (_powerBound && _powerSlot != null) PaintNumber(power);
+        if (_shownPower < 0 || !_powerBound || _powerSlot == null)
+        {
+            _shownPower = power;
+            _displayPower = power;
+            _powerRolling = false;
+            _powerBounceT = 0f;
+            PaintNumber(power);
+            return;
+        }
+
+        if (power > _shownPower)
+        {
+            // 滚动途中又涨：从当前显示值接着追，不从上一次起点重来（连抽手感）。
+            _powerRollFrom = _displayPower >= 0 ? _displayPower : _shownPower;
+            _powerRollTo = power;
+            _powerRollT = 0f;
+            _powerRolling = true;
+            _powerBounceT = PowerBounceDur;
+        }
+        else
+        {
+            _powerRolling = false;
+            _powerBounceT = 0f;
+            _displayPower = power;
+            PaintNumber(power);
+            RestoreDigitScale();
+        }
+        _shownPower = power;
+    }
+
+    /// <summary>P0：每帧把显示值追到目标值，顺带做一次短弹跳。终值始终等于 RunLoadout.TotalPower()。</summary>
+    void TickPowerRoll()
+    {
+        if (_powerRolling)
+        {
+            _powerRollT += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(_powerRollT / PowerRollDur);
+            float eased = 1f - (1f - k) * (1f - k) * (1f - k);
+            int value = Mathf.RoundToInt(Mathf.Lerp(_powerRollFrom, _powerRollTo, eased));
+            if (value != _displayPower)
+            {
+                _displayPower = value;
+                PaintNumber(value);
+            }
+            if (k >= 1f)
+            {
+                _powerRolling = false;
+                _displayPower = _powerRollTo;
+                PaintNumber(_displayPower);
+            }
+        }
+
+        if (_powerBounceT > 0f)
+        {
+            _powerBounceT = Mathf.Max(0f, _powerBounceT - Time.unscaledDeltaTime);
+            float t = 1f - _powerBounceT / PowerBounceDur;
+            float scale = 1f + (PowerBounceScale - 1f) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t));
+            ApplyDigitScale(scale);
+            if (_powerBounceT <= 0f) RestoreDigitScale();
+        }
+    }
+
+    /// <summary>给「战斗力」节点的数字位统一乘一个缩放；只动运行时，不写回预制体。</summary>
+    void ApplyDigitScale(float scale)
+    {
+        if (!_digitBaseScaleCached || !_powerBound || _powerSlot == null) return;
+        var slots = _powerSlot.powerDigitSlots;
+        if (slots == null || _digitBaseScales == null || _digitBaseScales.Length != slots.Length) return;
+        for (int i = 0; i < slots.Length; i++)
+            if (slots[i] != null) slots[i].rectTransform.localScale = _digitBaseScales[i] * scale;
+    }
+
+    void RestoreDigitScale()
+    {
+        if (_digitBaseScaleCached) ApplyDigitScale(1f);
+    }
+
+    void ResetPowerAnim()
+    {
+        _powerRolling = false;
+        _powerBounceT = 0f;
+        RestoreDigitScale();
     }
 
     /// <summary>
@@ -274,13 +387,20 @@ public class PlayerPowerHud : MonoBehaviour
 
     /// <summary>
     /// 拿到东西、战力真的涨了 → 头顶飘「战力提升 N」+ 三档称赞。
+    /// 【P1】连抽时新 delta 累加进当前这条并重置时长，前一条不再被直接覆盖；
+    /// 称赞档位按累计值取，玩家看到的是「这一串抽奖一共让我强了多少」。
     /// delta ≤ 0 什么都不做（降战力没有发生，别乱飘）。
     /// </summary>
     public void ShowGain(int delta)
     {
         if (_gainText == null || delta <= 0) return;
         RefreshPower();
-        _gainText.text = $"战力提升 {delta}　{PraiseOf(delta)}";
+        _gainAccum = _gainText.gameObject.activeSelf ? _gainAccum + delta : delta;
+        _gainText.text = $"战力提升 {_gainAccum}　{PraiseOf(_gainAccum)}";
+        // 上一条可能停在淡出末段，被新抽打断时先把透明度拉回来。
+        var c = _gainText.color;
+        c.a = 1f;
+        _gainText.color = c;
         _gainText.gameObject.SetActive(true);
         _gainT = 0f;
     }
@@ -300,10 +420,17 @@ public class PlayerPowerHud : MonoBehaviour
         float k = Mathf.Clamp01(_gainT / GainLife);
         // 往上飘 + 末段淡出
         _gainText.rectTransform.anchoredPosition = new Vector2(0f, GainRise * 100f * k);
+        // P1：每次累计都给一次短促放大回弹，连抽也能感到「又涨了一下」。
+        float pop = Mathf.Clamp01(_gainT / 0.15f);
+        _gainText.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.12f, 1f, pop);
         var c = _gainText.color;
         c.a = k > 0.65f ? Mathf.Clamp01((1f - k) / 0.35f) : 1f;
         _gainText.color = c;
-        if (k >= 1f) _gainText.gameObject.SetActive(false);
+        if (k >= 1f)
+        {
+            _gainText.gameObject.SetActive(false);
+            _gainAccum = 0;
+        }
     }
 
     /// <summary>
@@ -328,6 +455,8 @@ public class PlayerPowerHud : MonoBehaviour
     {
         if (Instance == null) return;
         Instance._follow = null;
+        Instance._gainAccum = 0;
+        Instance.ResetPowerAnim();
         if (Instance._canvas != null) Instance._canvas.gameObject.SetActive(false);
         // 称号跟画布一起收（画布灭了本来也看不见，这里显式关掉，免得下次进战斗先闪一帧旧称号）
         PlayerTitleHud.Hide();

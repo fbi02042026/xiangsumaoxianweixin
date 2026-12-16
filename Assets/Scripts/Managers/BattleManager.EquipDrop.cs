@@ -1,0 +1,385 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+// 战斗编排器 partial —— 2026-12-16 主人拍板「局内取消抽奖、改杀怪掉装备」：
+// 击杀掉落触发（TryDropEquipOnKill）/ 按档位生成（RollDropEquips）/ 地面掉落演出 + 生效链（CoDropAndApplyEquip）。
+//
+// 唯一出口约定：
+//   · 数值真源 = EquipDropDefs（掉率 / 件数 / 品质档 / bonusStar / 模式门）；
+//   · 生成出口 = ConfigManager.GetRandomEquipInstances（透传 forcedRarityId）；
+//   · 表现出口 = EquipGroundDropFx.SpawnForDraftReward（复用抽奖掉落演出，不另造一套）；
+//   · 生效出口 = RunDraftDirector.CoApplyEquipCard（空槽自动穿、有旧件弹替换确认，与抽奖同一出口）；
+//   · 战力反馈 = PlayerPowerHud.NotifyGain + DraftPrizePopupUI（精英/Boss 才弹开奖卡，小怪只落地）。
+public partial class BattleManager
+{
+    /// <summary>待处理的掉落卡（串行泵用：同一时刻只跑一件，避免 Boss 掉 2 件时替换确认窗并发冲突）。</summary>
+    struct PendingDrop
+    {
+        public DraftCard Card;
+        public bool ShowCard;
+    }
+
+    readonly List<PendingDrop> _pendingDrops = new List<PendingDrop>();
+    bool _dropPumpRunning;
+    bool _stageClearWaitingDrops;
+    /// <summary>【2026-12-16 检查补】局代号：每次新局 <see cref="ResetEquipDropStateForNewRun"/> 时 +1，
+    /// 上一局残留的掉落泵 / 等掉落协程据此自行退场，不串新局、不覆盖新局状态。</summary>
+    int _dropGen;
+
+    // 引导局掉落计数（新一局在 ResetEquipDropStateForNewRun 里清零）
+    /// <summary>引导局已击杀的怪数（1-based 计到第几个怪；只在 TryDropTutorialOnKill 里累加）。</summary>
+    int _tutorialKillCount;
+    /// <summary>引导局脚本掉落拍序号（TutorialDirector 的 CoMidBattleDraft 每调一次 +1；第 1 拍只等打怪掉落）。</summary>
+    int _tutorialDropBeatIndex;
+    /// <summary>引导局「打第 2 个怪掉落」是否已触发（防重复掉；第 1 拍据此判断是等掉落还是兜底补掉）。</summary>
+    bool _tutorialFirstDropTriggered;
+
+    /// <summary>
+    /// 新一局开始（<c>BattleManager.StartNewRunInternal</c>）：清掉上一局残留的掉落队列、运行标志与引导击杀/掉落拍计数，
+    /// 保证同一进程连打多局时引导口径不串、旧局残留协程不串新局。
+    /// </summary>
+    void ResetEquipDropStateForNewRun()
+    {
+        // 局代号 +1：上一局若还有残留的 CoDropPump / CoWaitDropsThenStageClear 协程，看到代号变了就自行退场，
+        // 其 finally 也按代号判断，不覆盖新局的队列与标志。
+        _dropGen++;
+        _pendingDrops.Clear();
+        _dropPumpRunning = false;
+        _stageClearWaitingDrops = false;
+        _tutorialKillCount = 0;
+        _tutorialDropBeatIndex = 0;
+        _tutorialFirstDropTriggered = false;
+    }
+
+    // ============================================================
+    // T2：击杀掉落触发（由 BattleManager.MonsterDeath.OnMonsterDead 调）
+    // ============================================================
+
+    /// <summary>
+    /// 击杀怪掉装备：按 <see cref="EquipDropDefs"/> 档位掷掉率 → 生成 → 严格变强过滤 → 排队走掉落演出 + 生效。
+    /// <para>模式门：只正式主线（<see cref="EquipDropDefs.IsKillDropAllowed"/>）；引导局特殊处理为
+    /// 「打第 2 个怪必掉 1 件」（<see cref="TryDropTutorialOnKill"/>）；竞技场 / 裂隙 / 资源副本等一律不掉。</para>
+    /// </summary>
+    void TryDropEquipOnKill(Monster m)
+    {
+        if (m == null) return;
+        // 【2026-12-16 主人拍板「引导装备改成打第二个怪掉落」】引导局不走随机掉落：
+        // 数击杀，打第 2 个怪必掉 1 件（其余击杀不掉）；后面第二/三拍仍走 CoTutorialDropBeat 照旧各掉一件。
+        if (IsTutorialRun)
+        {
+            TryDropTutorialOnKill(m);
+            return;
+        }
+        if (!EquipDropDefs.IsKillDropAllowed(this)) return;
+
+        // 关位必须取章内 0..9（CurrentSubIndex0）：currentStageIndex 只是大关内 0..4，
+        // 拿它判 BossKindOfStage 会把「第 2 大关的关 5」误判成普通关、关 10 永远判不到大 Boss。
+        int stageIdx0 = ChapterManager.Instance != null ? ChapterManager.Instance.CurrentSubIndex0 : 0;
+        var tier = EquipDropDefs.TierOf(m, stageIdx0);
+        if (tier == EquipDropDefs.Tier.None) return;
+
+        float chance = EquipDropDefs.DropChanceOf(tier);
+        if (chance < 1f && Random.value >= chance) return;
+
+        int count = EquipDropDefs.DropCountOf(tier);
+        var equips = RollDropEquips(tier, count);
+        if (equips == null || equips.Count == 0) return;
+
+        bool showCard = !EquipDropDefs.IsSmallMob(tier);
+        for (int i = 0; i < equips.Count; i++)
+        {
+            var eq = equips[i];
+            if (eq == null) continue;
+            // T3 严格变强过滤：换装净差 <= 0（不如身上同槽）→ 不掉落，按 EquipScrapGold 折强化石。
+            // 与 DraftPool.CollectEquipCards 的 strictlyBetter 同一真值（PowerCalc.EquipSwapPowerDelta）。
+            if (PowerCalc.EquipSwapPowerDelta(eq) <= 0)
+            {
+                ConvertDropToEnhanceStone(eq);
+                continue;
+            }
+            EnqueueDrop(BuildDropCard(eq), showCard);
+        }
+    }
+
+    /// <summary>
+    /// 引导局：数击杀，打第 <see cref="EquipDropDefs.TUTORIAL_KILL_DROP_INDEX"/> 个怪必掉 1 件
+    /// （2026-12-16 主人拍板「装备改成打第二个怪掉落」）。
+    /// <para>只触发一次；生成口径与脚本掉落拍 <see cref="CoTutorialDropBeat"/> 同一出口
+    /// （<see cref="DraftPool.PickOne"/>，首件确定性 tutorialFixed 由 DraftPool 已抽模板计数维护）。
+    /// 取不到卡时不置 <c>_tutorialFirstDropTriggered</c>，让第一拍脚本走兜底补掉，别让引导断档。</para>
+    /// </summary>
+    void TryDropTutorialOnKill(Monster m)
+    {
+        if (!EquipDropDefs.IsDropModeAllowed(this)) return;
+        _tutorialKillCount++;
+        if (!EquipDropDefs.IsTutorialKillDrop(this, _tutorialKillCount)) return;
+        if (_tutorialFirstDropTriggered) return;
+
+        var card = DraftPool.PickOne(DraftCategory.Equip, false);
+        if (!card.IsValid || card.Kind != DraftCardKind.Equip || card.Equip == null)
+        {
+            Debug.LogWarning($"[BattleManager.EquipDrop] 引导第 {_tutorialKillCount} 个怪掉落：装备卡取不到，本件跳过（第一拍走兜底）");
+            return;
+        }
+        _tutorialFirstDropTriggered = true;
+        Debug.Log($"[BattleManager.EquipDrop] 引导局第 {_tutorialKillCount} 个怪击杀 → 掉落 1 件装备（{card.Title}）");
+        EnqueueDrop(card, showCard: true);
+    }
+
+    // ============================================================
+    // T3：掉落生成
+    // ============================================================
+
+    /// <summary>
+    /// 按档位生成 <paramref name="count"/> 件掉落装备：逐件掷品质（<see cref="EquipDropDefs.RollRarityId"/>）
+    /// → <c>GetRandomEquipInstances(..., bonusStar, ..., capToMilestone:true, forcedRarityId)</c>。
+    /// 生成失败只 LogWarning 不静默吞（该件跳过，其余照常）。
+    /// </summary>
+    List<EquipInstance> RollDropEquips(EquipDropDefs.Tier tier, int count)
+    {
+        if (ConfigManager.Instance == null)
+        {
+            Debug.LogWarning("[BattleManager.EquipDrop] ConfigManager 缺失，本次掉落跳过");
+            return null;
+        }
+        int ch = CurrentChapter;
+        int blacksmithLevel = TownSystem.Instance != null ? TownSystem.Instance.GetBuildingLevel(BuildingType.Blacksmith) : 1;
+        int bonusStar = EquipDropDefs.BonusStarOf(tier);
+        StageType stageType = currentStage != null ? currentStage.type : StageType.Normal;
+        var list = new List<EquipInstance>(count);
+        for (int i = 0; i < count; i++)
+        {
+            string rarityId = EquipDropDefs.RollRarityId(tier, ch);
+            var one = ConfigManager.Instance.GetRandomEquipInstances(
+                1, blacksmithLevel, bonusStar, stageType, GameConfig.RIFT_DROP_ATTR_BONUS,
+                false, ch, false, false, BattleDifficulty, capToMilestone: true, forcedRarityId: rarityId);
+            if (one == null || one.Count == 0 || one[0] == null)
+            {
+                Debug.LogWarning($"[BattleManager.EquipDrop] 掉落生成失败（tier={tier} 品质={rarityId} 章={ch}），本件跳过");
+                continue;
+            }
+            list.Add(one[0]);
+        }
+        return list;
+    }
+
+    /// <summary>不合格掉落折强化石：数量取 <see cref="GameConfig.EquipScrapGold"/>（与结算折金同一公式）。</summary>
+    void ConvertDropToEnhanceStone(EquipInstance eq)
+    {
+        if (eq == null) return;
+        int stones = GameConfig.EquipScrapGold(eq.rarity, eq.star);
+        if (stones <= 0) return;
+        ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, stones, save: false, notify: true);
+        Debug.Log($"[BattleManager.EquipDrop] 掉落不如当前同槽，折强化石 ×{stones}（{eq.equipName} {eq.rarity}）");
+    }
+
+    /// <summary>把掉落装备包成 <see cref="DraftCard"/>（复用 CoApplyEquipCard / 开奖卡的装备卡口径）。</summary>
+    static DraftCard BuildDropCard(EquipInstance eq)
+    {
+        return new DraftCard
+        {
+            Kind = DraftCardKind.Equip,
+            Id = "drop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId),
+            Title = string.IsNullOrEmpty(eq.equipName) ? eq.templateId : eq.equipName,
+            Desc = DraftPool.FormatEquipDesc(eq),
+            Rarity = DraftPool.MapRarity(eq.rarity),
+            Tag = SynergyTag.None,
+            Star = eq.star < 1 ? 1 : eq.star,
+            PowerDelta = PowerCalc.EquipSwapPowerDelta(eq),
+            Equip = eq,
+        };
+    }
+
+    // ============================================================
+    // T4：拾取与生效链（串行泵 + 单件流程）
+    // ============================================================
+
+    void EnqueueDrop(DraftCard card, bool showCard)
+    {
+        if (!card.IsValid) return;
+        _pendingDrops.Add(new PendingDrop { Card = card, ShowCard = showCard });
+        if (!_dropPumpRunning) StartCoroutine(CoDropPump());
+    }
+
+    /// <summary>串行处理队列：同一时刻只跑一件掉落，避免 Boss 掉 2 件时替换确认窗并发打架。</summary>
+    IEnumerator CoDropPump()
+    {
+        int gen = _dropGen;
+        _dropPumpRunning = true;
+        try
+        {
+            while (_pendingDrops.Count > 0 && !_runClosed && gen == _dropGen)
+            {
+                var p = _pendingDrops[0];
+                _pendingDrops.RemoveAt(0);
+                yield return CoDropAndApplyEquip(p.Card, p.ShowCard);
+            }
+        }
+        finally
+        {
+            // 旧局残留泵（代号已变）不许清 / 改新局的队列与运行标志。
+            if (gen == _dropGen)
+            {
+                _dropPumpRunning = false;
+                _pendingDrops.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 通关链等掉落队列收尾（由 <see cref="StartStageClearRewardSequence"/> 在末只怪掉落未完成时挂起）：
+    /// 掉落演出 / 替换确认 / 生效全部走完再真正进通关结算，保证 Boss / 精英的必掉装备能生效并随
+    /// <c>ClearRunEquipment → SnapshotEquippedToPersistent</c> 带出。超时兜底 70s（覆盖替换确认 60s 自动选 + 演出）。
+    /// </summary>
+    IEnumerator CoWaitDropsThenStageClear()
+    {
+        int gen = _dropGen;
+        _stageClearWaitingDrops = true;
+        yield return CoWaitDropPumpIdle(70f);
+        // 等待期间已换新局（Reset 已把标志清零）：不再碰标志，也不对新局误触发通关链。
+        if (gen != _dropGen) yield break;
+        _stageClearWaitingDrops = false;
+        if (_runClosed || _stageCleared || _rewardSequenceStarted) yield break;
+        if (CountAliveMonsters() > 0) yield break;
+        StartStageClearRewardSequence();
+    }
+
+    /// <summary>等掉落队列（串行泵）全部跑完再返回；超时 / 局收尾即放行（不抛错、不卡流程）。</summary>
+    IEnumerator CoWaitDropPumpIdle(float timeoutSec)
+    {
+        float guard = 0f;
+        while ((_dropPumpRunning || _pendingDrops.Count > 0) && guard < timeoutSec && !_runClosed)
+        {
+            guard += Time.unscaledDeltaTime;
+            yield return null;
+        }
+    }
+
+    /// <summary>
+    /// 单件掉落：天降演出（停稳后挂起）→ 生效（空槽自动穿 / 有旧件弹替换确认）→ 放行飞进槽位或原地收回
+    /// → 战力反馈（数字滚动 + 飘字 + 精英/Boss 开奖卡）。与 <c>CoInstantPick</c> 的装备分支同一套节拍。
+    /// </summary>
+    IEnumerator CoDropAndApplyEquip(DraftCard card, bool showCard)
+    {
+        var eq = card.Equip;
+        if (eq == null || _runClosed) yield break;
+
+        var dir = RunDraftDirector.Instance ?? RunDraftDirector.Ensure(this);
+        if (dir == null)
+        {
+            Debug.LogError("[BattleManager.EquipDrop] RunDraftDirector 缺失，掉落装备无法生效");
+            yield break;
+        }
+
+        int powerBefore = RunLoadout.TotalPower();
+        Vector3? slotTarget = ResolveEquipSlotWorld(eq.slotType);
+        var fx = EquipGroundDropFx.SpawnForDraftReward(eq, slotTarget, gateBeforeAbsorb: true);
+        if (fx != null)
+        {
+            // 等落地停稳再弹替换窗（与抽奖掉落同一口径，主人口径「掉了 1-2 秒后再出现替换弹窗」）
+            float waitGuard = 0f;
+            while (!fx.Rested && waitGuard < 5f && !_runClosed)
+            {
+                waitGuard += Time.unscaledDeltaTime;
+                yield return null;
+            }
+        }
+        // 局在演出途中收尾（死亡 / 撤离 / 换关）：当场收掉残影退场，绝不再弹替换窗（防盖在结算 / 带回城）。
+        if (_runClosed)
+        {
+            if (fx != null) fx.Dismiss();
+            yield break;
+        }
+
+        bool ok = false;
+        string msg = null;
+        yield return dir.CoApplyEquipCard(card, (o, m) => { ok = o; msg = m; });
+
+        if (fx != null)
+        {
+            if (ok && !_runClosed) fx.ReleaseAbsorb(slotTarget);
+            else fx.Dismiss();
+            float fxDoneGuard = 0f;
+            while (fx != null && !fx.Finished && fxDoneGuard < 2f && !_runClosed)
+            {
+                fxDoneGuard += Time.unscaledDeltaTime;
+                yield return null;
+            }
+        }
+        if (_runClosed) yield break;
+
+        if (!ok)
+        {
+            Debug.LogWarning($"[BattleManager.EquipDrop] 掉落装备未能生效：{msg}");
+            yield break;
+        }
+
+        RunLoadout.Save();
+        RunDraftDirector.RefreshSkillPower();
+        int powerDelta = RunLoadout.TotalPower() - powerBefore;
+        if (powerDelta > 0) PlayerPowerHud.NotifyGain(powerDelta);
+        else PlayerPowerHud.NotifyPowerChanged();
+        RunSkillBarUI.Refresh();
+        BattleUI.Instance?.UpdateRunSkillSlots();
+        BattleUI.Instance?.UpdateMercSkillSlots();
+        BattleUI.Instance?.UpdateCharacterSlots();
+        BattleUI.Instance?.UpdateEquipQuickSlots();
+
+        // 精英 / Boss 当场弹开奖卡（第 4 行属性来源复用 DraftLive.ShowDrawPrizeCard 唯一出口）；
+        // 小怪只落地不弹窗（T2 口径），玩家靠地面掉落 + 战力飘字感知。
+        if (showCard)
+        {
+            string toastMsg = !string.IsNullOrEmpty(msg) ? msg : card.Title;
+            ShowDrawPrizeCard(card, DraftCategory.Equip, powerDelta, () => UIManager.Instance?.ShowToast(toastMsg, true));
+        }
+    }
+
+    // ============================================================
+    // 引导局特殊处理（主人 12-16 拍板「引导特殊处理 掉落」）
+    // ============================================================
+
+    /// <summary>
+    /// 引导局脚本掉落拍（TutorialDirector 的 <c>CoMidBattleDraft</c> 在抽奖关闭后的替代）：
+    /// <para>【2026-12-16 主人拍板「装备改成打第二个怪掉落 第二波照常可以再掉一个 后面跟以前引导一样」】
+    /// 第一拍：装备已在打第 <see cref="EquipDropDefs.TUTORIAL_KILL_DROP_INDEX"/> 个怪时当场掉落
+    /// （<see cref="TryDropTutorialOnKill"/>），这里不重复掉，只等那件掉落链走完（天降 → 替换确认 → 生效）
+    /// 再放行后面的引导波；若击杀没触发（波次改动等异常）才补掉一件，别让引导断档。</para>
+    /// <para>第二、三拍照旧：直接按 <see cref="DraftPool.PickOne"/>（装备类）取一件（首件仍是确定性
+    /// tutorialFixed，由 DraftPool 已抽模板计数维护），走同一条「天降 → 停稳 → 替换确认 → 生效」掉落链。</para>
+    /// </summary>
+    IEnumerator CoTutorialDropBeat()
+    {
+        if (!EquipDropDefs.IsDropModeAllowed(this)) yield break;
+        _tutorialDropBeatIndex++;
+
+        if (_tutorialDropBeatIndex == 1)
+        {
+            if (_tutorialFirstDropTriggered)
+            {
+                // 正常路径：打第 2 个怪时已触发掉落 → 等掉落链收尾再继续引导（不重复掉）
+                yield return CoWaitDropPumpIdle(70f);
+                yield break;
+            }
+            // 兜底：第 2 个怪的击杀没触发掉落（例如波次被改）→ 这一拍补掉一件
+            _tutorialFirstDropTriggered = true;
+            Debug.LogWarning("[BattleManager.EquipDrop] 引导第一拍：打第 2 个怪没触发掉落，改由脚本拍补掉一件");
+            yield return CoSpawnTutorialDropCard("引导第一拍");
+            yield break;
+        }
+
+        yield return CoSpawnTutorialDropCard($"引导第 {_tutorialDropBeatIndex} 拍");
+    }
+
+    /// <summary>脚本掉落拍取一件装备并走掉落链（取不到卡只告警跳过）。</summary>
+    IEnumerator CoSpawnTutorialDropCard(string tag)
+    {
+        var card = DraftPool.PickOne(DraftCategory.Equip, false);
+        if (!card.IsValid || card.Kind != DraftCardKind.Equip || card.Equip == null)
+        {
+            Debug.LogWarning($"[BattleManager.EquipDrop] {tag}掉落：装备卡取不到，本拍跳过");
+            yield break;
+        }
+        yield return CoDropAndApplyEquip(card, showCard: true);
+    }
+}

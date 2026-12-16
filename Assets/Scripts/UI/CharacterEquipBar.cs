@@ -319,6 +319,16 @@ public class CharacterEquipBar : MonoBehaviour
     // 刷新：三个职业一律取该职业起步套（严格按 job 隔离）
     // ============================================================
 
+    /// <summary>
+    /// 局外改动持久化装备池（如史莱姆农场抽奖入池）后的刷新出口：
+    /// 角色页装备栏只读 legacyEquipPool，已绑定时当场重画，未绑定则下次 Bind 自然读到新数据。
+    /// 【2026-12-16】只做「让已显示的装备栏立即跟上存档」，不读背包、不写存档。
+    /// </summary>
+    public static void RefreshIfBound()
+    {
+        if (_inst != null) _inst.RefreshCurrent();
+    }
+
     void RefreshCurrent()
     {
         var job = PlayerJobDefs.Playable[_idx];

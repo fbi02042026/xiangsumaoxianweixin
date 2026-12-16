@@ -749,6 +749,8 @@ public class GuildHallUI : MonoBehaviour
         MileageShopEntryUI.EnsureInGuildHall(dailyLoginButton);
         // 执照考核入口（2026-12-11 主人拍板）：运行时克隆到 LeftBar，排在里程商店下方一格，点击开执照弹窗。
         LicenceEntryUI.EnsureInGuildHall(dailyLoginButton);
+        // 史莱姆农场抽奖入口（2026-12-16 主人拍板「主界面常驻按钮」）：同样式克隆到 LeftBar 列尾，点击开农场抽奖。
+        SlimeFarmEntryUI.EnsureInGuildHall(dailyLoginButton);
         // 切换人物按钮：主界面预制体 HallScene 下的 Turn 节点（主人 2026-10-16 加的），点击随机换看板人物
         EnsureTurnButton();
         // 商店入口：2026-10-31 主人拍板「商店功能删掉」→ ShopUI / ShopSystem 已整体删除，

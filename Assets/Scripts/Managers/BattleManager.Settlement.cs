@@ -101,6 +101,14 @@ public partial class BattleManager
     {
         if (_rewardSequenceStarted || _stageCleared) return;
         if (CountAliveMonsters() > 0) return;
+        // 【2026-12-16 杀怪掉落】末只怪（最常见就是 Boss / 精英）的掉落还在走生效链时先等它收尾：
+        // 否则下一帧就进通关链 → EndRunAndReturnToTown 清装备并回城，Boss 必掉装备直接被吞，
+        // 或换装确认窗盖在战斗结果上。等待协程超时兜底，不会卡死（见 CoWaitDropsThenStageClear）。
+        if ((_dropPumpRunning || _pendingDrops.Count > 0) && !_stageClearWaitingDrops)
+        {
+            StartCoroutine(CoWaitDropsThenStageClear());
+            return;
+        }
         // 【2026-10-31 主人报「竞技场打完怎么出现宝箱和传送门，这个不是都取消了吗，直接出战斗结果」】
         // 竞技场（单场挑战）没有通关奖励链：不走宝箱/三选一/传送门/剧情，清场即直接进统一结算门
         // （与正式关 v4.1 同一口径，见 BeginRewardSequence 的 IsFormalMainRun 分支）。
@@ -307,7 +315,9 @@ public partial class BattleManager
             // 【2026-11-15 主人口径「每次给200抽奖币但是不能抽感觉很别扭」「没有抽奖卷的事」】
             // 裂隙停发通关补贴抽奖币：改成每层固定 3 次免费抽（唯一出口 EndlessFreeDrawsForRun），
             // 不再出现「通关奖励：抽奖币 +200」却没额度可花的假收益。其余模式原样保留。
-            if (!IsFormalMainRun && !IsEndlessRift)
+            // 【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币这个单位」】总开关关闭时通关补贴一律不发
+            //（目前 GrantsRunCoins 为真的只有正式主线 / 无限裂隙，上面已排除；这里再兜一道防以后新增模式漏网）。
+            if (SlotMachineDefs.RUN_DRAFT_ENABLED && !IsFormalMainRun && !IsEndlessRift)
                 SlotMachineSystem.GrantStageCoins(currentStage.type);
 
         // 2026-10-05 主人拍板「局外在结算界面才发」：这里**不再**即时加金币、不再飘字。
@@ -376,6 +386,12 @@ public partial class BattleManager
         }
         else if (currentStage.type == StageType.Elite)
             bonusStar = 1;
+
+        // 【2026-12-16 主人拍板「关末三选一不保留」】正式主线关末装备三选一关停（T5）：
+        // 装备产出全部改为击杀掉落（EquipDropDefs + BattleManager.EquipDrop），结算不再另发装备，
+        // 避免与击杀掉落双份。裂隙（层结算宝箱三选一）/ 引导（无结算）保持原样不动。
+        if (IsFormalMainRun)
+            equipCount = 0;
 
         // 多出的奖励件直接折金，三选一只展示 3 张
         int blacksmithLevel = TownSystem.Instance != null ? TownSystem.Instance.GetBuildingLevel(BuildingType.Blacksmith) : 1;

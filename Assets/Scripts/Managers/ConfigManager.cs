@@ -145,7 +145,7 @@ public class ConfigManager : Singleton<ConfigManager>
         return GetRandomEquipInstances(count, blacksmithLevel, bonusStar, StageType.Normal, attrBonus);
     }
 
-    public List<EquipInstance> GetRandomEquipInstances(int count, int blacksmithLevel, int bonusStar, StageType stageType, float attrBonus = 0f, bool forceWeapon = false, int chapter = 1, bool fixedForTutorial = false, bool forceAtLeastRare = false, int difficulty = 0, bool capToMilestone = false)
+    public List<EquipInstance> GetRandomEquipInstances(int count, int blacksmithLevel, int bonusStar, StageType stageType, float attrBonus = 0f, bool forceWeapon = false, int chapter = 1, bool fixedForTutorial = false, bool forceAtLeastRare = false, int difficulty = 0, bool capToMilestone = false, string forcedRarityId = null)
     {
         // 裂缝程序化掉落。稀有度真源 HiddenLevelSystem；本回退才走 EquipDropRules。
         try
@@ -154,7 +154,8 @@ public class ConfigManager : Singleton<ConfigManager>
             if (RiftEquipTables.Slots != null && RiftEquipTables.Slots.Count > 0)
                 // 【2026-10-24 主人拍板】forceAtLeastRare 透传给生成器（保底稀有升档，见 RiftEquipGenerator.GenerateOne）。
                 // 【2026-11-22】capToMilestone 透传：只有关卡结算掉落点传 true，其余调用点默认 false 不受钳。
-                return RiftEquipGenerator.Generate(count, stageType, blacksmithLevel, attrBonus, forceWeapon, chapter, fixedForTutorial, forceAtLeastRare, difficulty, capToMilestone);
+                // 【2026-12-16】forcedRarityId 透传：杀怪掉落按档位指定品质（EquipDropDefs），默认 null 零影响。
+                return RiftEquipGenerator.Generate(count, stageType, blacksmithLevel, attrBonus, forceWeapon, chapter, fixedForTutorial, forceAtLeastRare, difficulty, capToMilestone, forcedRarityId);
         }
         catch (System.Exception e)
         {

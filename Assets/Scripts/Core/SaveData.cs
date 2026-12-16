@@ -145,6 +145,12 @@ public class SaveData
     /// 又不至于多到跳过前期积累。要改只改这一处（新档唯一真源），老档从磁盘读不受影响。
     /// </summary>
     public long totalGold = 500;
+    /// <summary>【2026-12-16 二次改版停用】旧「30 抽保底传说」计数：口径改为十连保底（见 townDrawTenPity），字段保留不删防旧档丢字段。</summary>
+    public int townDrawPity = 0;
+    /// <summary>【2026-12-16 二次改版停用】旧「连续 10 抽无技能保底」计数：新口径只保留十连稀有 / 史诗保底，字段保留不删。</summary>
+    public int townDrawNoSkill = 0;
+    /// <summary>【2026-12-16 局外史莱姆农场】连续未出史诗史莱姆的十连次数（满 10 次下一次十连必出史诗，出史诗清零）。</summary>
+    public int townDrawTenPity = 0;
     /// <summary>
     /// 抽奖币（2026-09-29 新增）：只用于进关抽奖，与 totalGold 完全分开。
     /// 战斗通关产出，抽奖消耗；城镇升级 / 商店 / 天赋仍旧只花 totalGold。
@@ -404,6 +410,14 @@ public class SaveData
 
     // === 遗产装备 ===
     public List<EquipmentData> legacyEquipPool = new List<EquipmentData>();
+
+    /// <summary>
+    /// 【2026-12-16 主人拍板「引导走完剧情出师才算过」】引导战打赢时穿戴的装备先暂存这里，
+    /// 不直接进 legacyEquipPool（随身仓库 / 进战注入的唯一数据源）。只有走到
+    /// <c>StoryProgress.MarkTutorialDone()</c>（回城剧情 + 起名 + 职业三选一全部完成）才转入正池。
+    /// 没出师就强退 → 装备停在暂存，角色页看不到、下局也不会注入 = 「引导没过不保留装备」。
+    /// </summary>
+    public List<EquipmentData> pendingTutorialEquip = new List<EquipmentData>();
 
     // === 城镇等级 ===
     public TownLevel townLevel = new TownLevel();
@@ -1170,6 +1184,7 @@ public class SaveData
         claimedMilestoneEntries ??= new List<IntIdEntry>();
         mailInbox ??= new List<MailEntry>();
         legacyEquipPool ??= new List<EquipmentData>();
+        pendingTutorialEquip ??= new List<EquipmentData>();
         permanentMercs ??= new List<MercenaryData>();
         hiredMercs ??= new List<MercenaryData>();
         lastRunMercHireIds ??= new List<string>();

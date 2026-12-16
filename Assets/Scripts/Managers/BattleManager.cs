@@ -163,6 +163,8 @@ public partial class BattleManager : Singleton<BattleManager>, ICombatBoundSingl
         StageClearRewardDirector.Instance?.HideClearProps();
         // 【2026-12-12】开新局 / 换关：上一局还在演的装备掉落物统一清掉，别带进新关。
         EquipGroundDropFx.CleanupAll();
+        // 【2026-12-16】上一局残留的掉落队列 + 引导击杀/掉落拍计数一并清零（同进程连打多局不串口径）。
+        ResetEquipDropStateForNewRun();
         // 【2026-12-12】顺手预热对象池：掉落演出的节点（40+ 个）在这里一次建好，
         // 抽中装备那一帧就只剩「改 sprite / 颜色 / 文本」，不会在玩家盯着看的时候卡一下。
         EquipGroundDropFx.Prewarm();
@@ -278,7 +280,9 @@ public partial class BattleManager : Singleton<BattleManager>, ICombatBoundSingl
         // 只补一次：_endlessCheckpointRestored 每次进本由 RestoreToPrefs 重算。
         if (IsEndlessRift && _endlessCheckpointRestored)
         {
-            SlotMachineSystem.GrantRunStarterGold(Rules.Active);
+            // ⛔【2026-12-16 T6】抽奖币 / 启动金下线：裂隙记录点不再补发启动金（下线≠删除，保留开关）。
+            if (SlotMachineDefs.RUN_DRAFT_ENABLED)
+                SlotMachineSystem.GrantRunStarterGold(Rules.Active);
             Debug.Log("[BattleManager] 裂隙记录点续局：补发启动金（续局口径不自动发）");
         }
 

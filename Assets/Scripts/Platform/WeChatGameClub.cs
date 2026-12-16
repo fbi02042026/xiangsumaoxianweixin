@@ -58,19 +58,40 @@ public static class WeChatGameClub
         Vector2 bl = RectTransformUtility.WorldToScreenPoint(cam, corners[0]);
         Vector2 tr = RectTransformUtility.WorldToScreenPoint(cam, corners[2]);
 
-        var sys = WX.GetSystemInfoSync();
-        if (sys == null)
+        // 【2026-12-16 修·主人报「GetSystemInfoSync 返回 null，无法换算游戏圈按钮坐标」】
+        // 根因：wx.getSystemInfoSync 在新版基础库已废弃，客户端可能返回 undefined → SDK 反序列化成 null；
+        // 旧代码直接 return，原生按钮整块消失。官方替代是 wx.getWindowInfo —— SDK 自带 JS 适配层
+        //（ad.js / screen-adapter.js）同样走「getWindowInfo 优先、旧接口兜底」，这里对齐同一口径。
+        // 两条路都取不到时退回 Screen 尺寸按 1:1 换算：坐标可能有偏差，但入口不会整个消失。
+        float cssW = 0f, cssH = 0f;
+        try
         {
-            Debug.LogError("[WeChatGameClub] GetSystemInfoSync 返回 null，无法换算游戏圈按钮坐标");
-            return;
+            var win = WX.GetWindowInfo();   // 需基础库 2.25.3+
+            if (win != null) { cssW = (float)win.windowWidth; cssH = (float)win.windowHeight; }
         }
-        // sys.windowWidth/Height 在 SDK 里是 double，除法/减法结果是 double —— 显式强转 float（CS0266）
-        float sx = (float)sys.windowWidth / Screen.width;
-        float sy = (float)sys.windowHeight / Screen.height;
+        catch (System.Exception) { /* 低版本基础库无 getWindowInfo，转下一条 */ }
+        if (cssW <= 0f || cssH <= 0f)
+        {
+            try
+            {
+                var sys = WX.GetSystemInfoSync();
+                if (sys != null) { cssW = (float)sys.windowWidth; cssH = (float)sys.windowHeight; }
+            }
+            catch (System.Exception) { /* 两个接口都不可用，走下面的 Screen 兜底 */ }
+        }
+        if (cssW <= 0f || cssH <= 0f)
+        {
+            cssW = Screen.width;
+            cssH = Screen.height;
+            Debug.LogWarning("[WeChatGameClub] 取不到微信窗口信息，按 Screen 尺寸 1:1 换算游戏圈按钮坐标");
+        }
+        // 窗口尺寸 / Unity 屏幕像素 —— 都用 CSS 像素口径，显式 float 避免 double 运算（CS0266）。
+        float sx = cssW / Mathf.Max(1, Screen.width);
+        float sy = cssH / Mathf.Max(1, Screen.height);
         float left = bl.x * sx;
         float width = Mathf.Max(40f, (tr.x - bl.x) * sx);
         float height = Mathf.Max(28f, (tr.y - bl.y) * sy);
-        float top = (float)sys.windowHeight - tr.y * sy;   // 顶边向下偏移（左上原点）
+        float top = cssH - tr.y * sy;   // 顶边向下偏移（左上原点）
 
         _btn = WX.CreateGameClubButton(new WXCreateGameClubButtonParam
         {

@@ -176,7 +176,8 @@ public partial class BattleUI : MonoBehaviour
         HideTopBarEntryByLabel(enchantStoneText);  // 天赋石（旧布局第三资源位 EnchantText，新顶栏借它显示天赋石）
         // 【2026-11-09 主人拍板「去掉抽奖币资源条」】资源副本（金币/徽记/卷轴/礼物）抽奖全免费、
         // 局内抽奖币无消费出口 → DraftDisplay 整条隐藏；竞技场（「剩余N次」）/裂隙/正式关不受影响。
-        if (bmHud != null && (bmHud.IsResourceDungeon || bmHud.IsBondDungeon))
+        // 【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币这个单位」】抽奖总开关关闭 → 顶栏抽奖币条全模式隐藏。
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED || (bmHud != null && (bmHud.IsResourceDungeon || bmHud.IsBondDungeon)))
             HideTopBarEntryByLabel(draftCoinText);
         else
             ShowTopBarEntryByLabel(draftCoinText);   // 【11-11】只藏不亮补齐：主线/裂隙/竞技场恢复（刚打过资源本后条不亮）
@@ -307,6 +308,8 @@ public partial class BattleUI : MonoBehaviour
     /// </summary>
     public void ShowDraftCoinGain(int amount)
     {
+        // 【2026-12-16】抽奖币下线：击杀不再掉币，飘字入口一并关闭（保留方法便于回退）
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED) return;
         if (amount <= 0 || draftCoinText == null || !draftCoinText.gameObject.activeInHierarchy) return;
         var baseRt = (RectTransform)draftCoinText.transform;
         if (_draftGainText == null)

@@ -166,6 +166,24 @@ public static class StoryProgress
         data.tutorialIntroDone = true;
         data.tutorialBattleCleared = true;
         data.tutorialOutroPending = false;
+        // 【2026-12-16 主人拍板「引导走完剧情出师才算过」】把引导胜利时暂存的穿戴装备
+        //（见 BattleBagSystem.SnapshotEquippedToPersistent 的 tutorialHold 分支）转入正池，出师这一刻才真正带出。
+        // 只转一次（转完即清暂存）；没走到这里就强退 → 装备留在暂存池、不入随身仓库。
+        data.legacyEquipPool ??= new List<EquipmentData>();
+        data.pendingTutorialEquip ??= new List<EquipmentData>();
+        if (data.pendingTutorialEquip.Count > 0)
+        {
+            int carried = 0;
+            for (int i = 0; i < data.pendingTutorialEquip.Count; i++)
+            {
+                var rec = data.pendingTutorialEquip[i];
+                if (rec == null) continue;
+                data.legacyEquipPool.Add(rec);
+                carried++;
+            }
+            data.pendingTutorialEquip.Clear();
+            Debug.Log($"[StoryProgress] 引导出师：暂存装备转入随身仓库 {carried} 件");
+        }
         SaveSystem.Instance.Save();
         AdventureCodex.CompleteMain("P0");
         AdventureCodex.UnlockWorld("W006");

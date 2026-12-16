@@ -92,22 +92,25 @@ public partial class BattleManager
         // 通关补贴抽奖币已按同日口径对裂隙停发。
         // 【2026-11-29 主人拍板】表现不再用 DamageTextSystem.SpawnGoldText（怪头顶飘像加血），
         // 改到顶栏 DraftDisplay 抽奖券条上弹「+N」。数字本身仍走 AddRunGold → NotifyPoolGoldChanged。
-        if (!IsGoldDungeon && !IsBadgeDungeon && !IsScrollDungeon && !IsGiftDungeon && !IsEndlessRift)
-        {
-            // 【2026-11-25 主人拍板「后期一关掉一堆抽奖币抽不完」】改按章取值：
-            // ch1/ch2 维持 10/25/50，ch3 起 5/12/25（真源 = GameConfig.KillGoldNormal/Elite/Boss）。
-            int killGold = m.IsBossUnit ? GameConfig.KillGoldBoss(CurrentChapter)
-                         : m.IsEliteWave ? GameConfig.KillGoldElite(CurrentChapter)
-                         : GameConfig.KillGoldNormal(CurrentChapter);
-            // 【2026-11-14 主人拍板】右列天赋「敛财」：击杀掉币 +10%/级（满 5 级 +50%），
-            // 普通/精英/Boss 三档一起放大。加成值唯一真源 = TalentDefs R_GOLD 的 optValues，
-            // 这里只乘一次，别在别处再写第二份。
-            float goldBonus = SlotMachineSystem.KillGoldBonus();
-            if (goldBonus > 0f)
-                killGold = Mathf.Max(1, Mathf.RoundToInt(killGold * (1f + goldBonus)));
-            AddRunGold(killGold, countsAsEarned: false);
-            BattleUI.Instance?.ShowDraftCoinGain(killGold);
-        }
+        // ⛔【2026-12-16 主人拍板「局内取消抽奖、改杀怪掉装备」】「击杀发局内抽奖币」整段下线（下线≠删除，
+        // 代码原样注释保留便于回退；GameConfig.KillGoldNormal/Elite/Boss 常量保留不删）：
+        // 局内不再有抽奖币这个单位，击杀改为按档位掉装备（唯一入口 TryDropEquipOnKill → EquipDropDefs）。
+        // 原口径备查：ch1/ch2 普通 10 / 精英 25 / Boss 50，ch3 起 5/12/25，右列天赋「敛财」+10%/级。
+        //if (!IsGoldDungeon && !IsBadgeDungeon && !IsScrollDungeon && !IsGiftDungeon && !IsEndlessRift)
+        //{
+        //    int killGold = m.IsBossUnit ? GameConfig.KillGoldBoss(CurrentChapter)
+        //                 : m.IsEliteWave ? GameConfig.KillGoldElite(CurrentChapter)
+        //                 : GameConfig.KillGoldNormal(CurrentChapter);
+        //    float goldBonus = SlotMachineSystem.KillGoldBonus();
+        //    if (goldBonus > 0f)
+        //        killGold = Mathf.Max(1, Mathf.RoundToInt(killGold * (1f + goldBonus)));
+        //    AddRunGold(killGold, countsAsEarned: false);
+        //    BattleUI.Instance?.ShowDraftCoinGain(killGold);
+        //}
+        // 【2026-12-16】杀怪掉装备：模式门 / 档位 / 掉率 / 严格变强过滤全在 EquipDropDefs + EquipDrop 分部。
+        // 小怪只落地不弹窗；精英 / Boss 当场演出 + 开奖卡。引导局不走随机掉落：
+        // 在 TryDropEquipOnKill 里转 TryDropTutorialOnKill，只打第 2 个怪必掉 1 件（其余击杀不掉）。
+        TryDropEquipOnKill(m);
         // 【2026-11-09 主人拍板「金币按文案设定来发」】金币本金币改按文案总额逐怪分摊
         //（普通 500 / 困难 800 / 噩梦 1200，= 冒险页详情文案同一真源 GetGoldDungeonClearGold）：
         // 权重 普通1/精英2/Boss5（真源 ActivityDungeonDefs），按累计权重占比发放、末只补齐零头

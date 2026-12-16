@@ -21,6 +21,13 @@ public partial class BattleEntryDraftPanel
     public static void Show(int randomPrice, int focusPrice, List<DraftCategory> cats, long coins,
                             Action<DraftCategory?> onPick, Action onFight, int freeLeft = 0)
     {
+        // 【2026-12-16 主人拍板「局内取消抽奖」】总开关关闭：旧面板（裂隙/资源副本/引导）一律不弹，
+        // 直接按防卡死口径回调开战（下线≠删除，改回 RUN_DRAFT_ENABLED=true 即恢复）。
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED)
+        {
+            onFight?.Invoke();
+            return;
+        }
         // 【2026-10-28 主人报「不是说过抽奖时把这个弹窗都关了吗」】抽奖面板弹出前，
         // 把还开着的「获得」弹窗关掉（获得佣兵详情 MercObtainPopupUI / 获得技能 SkillObtainPopupUI）：
         //   引导里「点新伙伴头像看底细」那一步（引导第 15 步）开的佣兵详情窗是带暗幕的模态，
@@ -73,6 +80,8 @@ public partial class BattleEntryDraftPanel
 
     void LockDrawKeepVisibleInternal()
     {
+        // 【2026-12-16】抽奖总开关关闭：没有常显按钮可留，清场直接收起面板（幂等）
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED) { Finish(); return; }
         // 只有常显实时抽（正式关/金币本/活动本）才有这套按钮；旧面板路径（裂隙/引导局/羁绊本）
         // 没有常显按钮可留，照旧收起（与改造前 Hide 等价，幂等）
         if (!_liveMode) { Finish(); return; }
@@ -104,6 +113,8 @@ public partial class BattleEntryDraftPanel
     /// </summary>
     public static void KeepVisibleGrayed()
     {
+        // 【2026-12-16】抽奖总开关关闭：引导局不再常驻灰按钮（改走脚本三拍掉落）
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED) return;
         var ui = Instance;
         if (ui == null) return;
         ui.KeepVisibleGrayedInternal();
@@ -401,6 +412,11 @@ public partial class BattleEntryDraftPanel
     /// </summary>
     void TickLiveDrawHint()
     {
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED)   // 【2026-12-16】抽奖下线：不再有「币够没抽」引导
+        {
+            _liveDrawHintTimer = 0f;
+            return;
+        }
         if (!IsDrawHintStageAllowed())
         {
             _liveDrawHintTimer = 0f;
@@ -465,6 +481,7 @@ public partial class BattleEntryDraftPanel
     /// </summary>
     void ShowLiveEntryDrawHint()
     {
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED) return;   // 【2026-12-16】无抽奖按钮，不弹「币够啦先抽一次」引导
         if (!IsDrawHintStageAllowed()) return;
         // 【2026-11-14 主人报「章节卡上演着抽奖气泡」】卡片还在屏上就不弹。
         // 根因：2026-11-13 把 BeginLive 提到战斗协程开头（Waves.cs，与章节卡同一帧），本气泡随即在

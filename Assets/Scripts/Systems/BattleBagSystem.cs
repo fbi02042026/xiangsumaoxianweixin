@@ -52,9 +52,12 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
     /// </summary>
     void SnapshotEquippedToPersistent()
     {
-        // 【2026-11-23 主人拍板「引导关的装备也要带出去」，覆盖 2026-11-19 T3「引导不带出」】
-        // 引导局 Mode 仍是 Normal ⇒ IsFormalMainRun 天然为真，所以这里不再单独排除 IsTutorialRun：
-        // 引导三抽换上的武器/防具，收尾时与主线同一出口快照进随身仓库（legacyEquipPool）。
+        // 【2026-12-16 主人拍板「引导走完剧情出师才算过」】引导胜利时穿戴的装备不直接进随身仓库，
+        // 先写 <c>SaveData.pendingTutorialEquip</c> 暂存；只有走到 StoryProgress.MarkTutorialDone()
+        //（回城剧情 + 起名 + 职业三选一全部完成）才转入正池 legacyEquipPool。
+        // 效果：打赢引导战但没走完剧情就强退 → 装备停在暂存，角色页看不到、下局也不注入（＝引导没过不保留装备）。
+        // 旧口径【2026-11-23「引导装备也要带出去」】的出师后结果不变，只是入池时机从「引导胜利」推迟到「出师」。
+        // 引导局 Mode 仍是 Normal ⇒ IsFormalMainRun 天然为真，仍走本方法同一出口，只是替换写入目标池。
         // 【第九节 R1 / 2026-11-19 + 第十节 / 2026-11-19 主人拍板】带出范围：主线正式关（三难度）+ 支线岛 + 终章。
         // 主线困难/噩梦 Mode 仍是 Normal，IsFormalMainRun 天然包含；支线岛/终章按主人拍板「算主线可带出」纳入。
         // 竞技场/裂隙/资源本/羁绊本仍排除（但进战注入无玩法守卫，照样穿主线带出的装备）。
@@ -76,7 +79,11 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
             return;
         }
         int job = (int)PlayerJobDefs.GetSelected();
-        data.legacyEquipPool ??= new List<EquipmentData>();
+        // 【2026-12-16】引导局未出师 → 写暂存池，出师时由 MarkTutorialDone 转入正池；其余照旧直接入正池。
+        bool tutorialHold = bm != null && bm.IsTutorialRun && !StoryProgress.TutorialDone;
+        var destPool = tutorialHold
+            ? (data.pendingTutorialEquip ??= new List<EquipmentData>())
+            : (data.legacyEquipPool ??= new List<EquipmentData>());
         var equipped = GetEquippedItems();
         int carried = 0;
         for (int i = 0; i < equipped.Count; i++)
@@ -91,7 +98,7 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
                     Debug.LogError($"[GridBackpack] 带出快照：{eq.equipName}({eq.templateId}) 转换返回 null，未入池");
                     continue;
                 }
-                data.legacyEquipPool.Add(rec);
+                destPool.Add(rec);
                 carried++;
             }
             catch (System.Exception e)
@@ -107,7 +114,7 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
         {
             Debug.LogError($"[GridBackpack] 带出快照：落盘失败：{e}");
         }
-        Debug.Log($"[GridBackpack] 带出快照：本局穿戴装备入池 {carried}/{equipped.Count} 件（职业 job={job}）");
+        Debug.Log($"[GridBackpack] 带出快照：本局穿戴装备入{(tutorialHold ? "引导暂存池（待出师转仓）" : "随身仓库")} {carried}/{equipped.Count} 件（职业 job={job}）");
     }
 
     /// <summary>
@@ -556,27 +563,31 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
     void ScrapBagEquip(EquipInstance equip) => ScrapEquip(equip);
 
     /// <summary>同部位替换折币（【2026-10-18 主人拍板】拆分旧武器改发局内币，不再发分解材料）：按当前职业给一点口吻。
-    /// 【2026-10-31 主人拍板】文案统一叫「抽奖币」（折的是局内抽奖币池，与 10-18 战斗内货币命名口径一致）。</summary>
+    /// 【2026-10-31 主人拍板】文案统一叫「抽奖币」（折的是局内抽奖币池，与 10-18 战斗内货币命名口径一致）。
+    /// 【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币这个单位」】单位名跟 <see cref="SlotMachineDefs.RUN_DRAFT_ENABLED"/> 走：
+    /// 关闭时 <see cref="WeaponLoadoutRules.GrantScrapGold"/> 实际发的是<b>强化石</b>，文案同步改「强化石」；
+    /// 改回 true 时恢复「抽奖币」。与 RunDraftDirector.CoApplyEquipCard 的 scrapLabel 同一口径。</summary>
     static string BuildScrapToast(EquipInstance equip, int gold)
     {
         string name = equip != null && !string.IsNullOrEmpty(equip.equipName) ? equip.equipName : "旧装备";
         string goldTxt = gold > 0 ? $" +{gold}" : "";
+        string unit = SlotMachineDefs.RUN_DRAFT_ENABLED ? "抽奖币" : "强化石";
         switch (PlayerJobDefs.GetSelected())
         {
             case PlayerJobId.SwordShield:
-                return $"盾墙换防！{name} 折成抽奖币{goldTxt}";
+                return $"盾墙换防！{name} 折成{unit}{goldTxt}";
             case PlayerJobId.Heavy:
-                return $"沉甸甸的不要了——{name} 折成抽奖币{goldTxt}";
+                return $"沉甸甸的不要了——{name} 折成{unit}{goldTxt}";
             case PlayerJobId.Berserker:
-                return $"旧货碍手！{name} 折成抽奖币{goldTxt}";
+                return $"旧货碍手！{name} 折成{unit}{goldTxt}";
             case PlayerJobId.Ranger:
-                return $"换新的更好射——{name} 折成抽奖币{goldTxt}";
+                return $"换新的更好射——{name} 折成{unit}{goldTxt}";
             case PlayerJobId.Mage:
-                return $"魔力重组：{name} → 抽奖币{goldTxt}";
+                return $"魔力重组：{name} → {unit}{goldTxt}";
             case PlayerJobId.Priest:
-                return $"旧物归尘，化为抽奖币{goldTxt}（原：{name}）";
+                return $"旧物归尘，化为{unit}{goldTxt}（原：{name}）";
             default:
-                return $"{name} 折成抽奖币{goldTxt}";
+                return $"{name} 折成{unit}{goldTxt}";
         }
     }
 

@@ -1,0 +1,172 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// 主界面左列「史莱姆农场」常驻入口（2026-12-16 主人拍板）。
+/// 照 <see cref="LicenceEntryUI"/> 同款形态：运行时克隆 DailyLoginButton 落到 LeftBar，
+/// 排到列尾，不改任何预制体（AGENTS.md §4 最小增量）。
+/// <para>点击唯一出口 = <see cref="SlimeFarmDrawUI.Show"/>。</para>
+/// <para>图标 = 主人提供的像素风魔法宝箱图（Resources/UI/抽奖/史莱姆农场/抽奖入口图标）；缺图只 LogError 不造图。</para>
+/// </summary>
+public static class SlimeFarmEntryUI
+{
+    public const string NodeName = "SlimeFarmButton";
+    const string LabelText = "史莱姆农场";
+    const string BgSpritePath = "UI/Art/Tavern/酒馆_0004_图层-3";
+    const float OffsetY = -140f;
+    const float FallbackBaseY = -173f;
+
+    const float StripWidth = 130f;
+    const float StripHeight = 111f;
+    const float StripCenterY = 0f;
+
+    /// <summary>可重复调用：已有则只重排 / 重接线，不重建。</summary>
+    public static void EnsureInGuildHall(Button dailyLoginButton)
+    {
+        if (dailyLoginButton == null)
+        {
+            Debug.LogError("[SlimeFarmEntry] 每日登录按钮为空，取不到入口模板");
+            return;
+        }
+        var hall = GuildHallUI.Instance;
+        if (hall == null)
+        {
+            Debug.LogError("[SlimeFarmEntry] 主界面实例为空，入口未生成");
+            return;
+        }
+        var leftBar = hall.transform.Find("LeftBar");
+        if (leftBar == null)
+        {
+            Debug.LogError("[SlimeFarmEntry] 主界面缺 LeftBar 节点，入口未生成");
+            return;
+        }
+
+        var exist = leftBar.Find(NodeName);
+        if (exist != null)
+        {
+            exist.gameObject.SetActive(true);
+            PlaceAtColumnBottom(exist as RectTransform, leftBar);
+            EnsureBackplate(exist);
+            Wire(exist.GetComponent<Button>());
+            return;
+        }
+
+        var go = Object.Instantiate(dailyLoginButton.gameObject, leftBar);
+        go.name = NodeName;
+        go.SetActive(true);
+        // 只保留 Icon / Label，其余（红点等）清掉
+        for (int i = go.transform.childCount - 1; i >= 0; i--)
+        {
+            var child = go.transform.GetChild(i);
+            if (child.name != "Icon" && child.name != "Label" && child.name != "Bg")
+                Object.Destroy(child.gameObject);
+        }
+        PlaceAtColumnBottom(go.GetComponent<RectTransform>(), leftBar);
+        EnsureBackplate(go.transform);
+        ApplyIcon(go.transform);
+        ApplyLabel(go.transform);
+        Wire(go.GetComponent<Button>());
+    }
+
+    static void PlaceAtColumnBottom(RectTransform rt, Transform parent)
+    {
+        if (rt == null) return;
+        float lowestY = float.NaN, refX = float.NaN;
+        for (int i = 0; i < parent.childCount; i++)
+        {
+            var child = parent.GetChild(i);
+            if (child == rt || !child.gameObject.activeSelf) continue;
+            if (child.GetComponent<Button>() == null) continue;
+            var crt = child as RectTransform;
+            if (crt == null) continue;
+            if (float.IsNaN(lowestY) || crt.anchoredPosition.y < lowestY)
+            {
+                lowestY = crt.anchoredPosition.y;
+                refX = crt.anchoredPosition.x;
+            }
+        }
+        if (float.IsNaN(lowestY))
+        {
+            Debug.LogError("[SlimeFarmEntry] 左列找不到可见入口按钮，退回兜底位置（不静默）");
+            lowestY = FallbackBaseY;
+            refX = 0f;
+        }
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(100f, 60f);
+        rt.anchoredPosition = new Vector2(refX, lowestY + OffsetY);
+    }
+
+    static void EnsureBackplate(Transform root)
+    {
+        var t = root.Find("Bg");
+        if (t == null)
+        {
+            var go = new GameObject("Bg", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(root, false);
+            go.transform.SetAsFirstSibling();
+            t = go.transform;
+        }
+        var rt = (RectTransform)t;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(StripWidth, StripHeight);
+        rt.anchoredPosition = new Vector2(0f, StripCenterY);
+        rt.localScale = new Vector3(1f, -1f, 1f);
+        var img = t.GetComponent<Image>();
+        if (img == null) return;
+        var sp = Resources.Load<Sprite>(BgSpritePath);
+        if (sp == null) Debug.LogError("[SlimeFarmEntry] 半透黑底加载失败：" + BgSpritePath);
+        else img.sprite = sp;
+        img.type = Image.Type.Sliced;
+        img.color = new Color(1f, 1f, 1f, 0.5058824f);
+        img.raycastTarget = false;
+    }
+
+    static void ApplyIcon(Transform root)
+    {
+        var node = root.Find("Icon");
+        if (node == null)
+        {
+            Debug.LogError("[SlimeFarmEntry] 克隆体里没有 Icon 节点");
+            return;
+        }
+        var img = node.GetComponent<Image>();
+        if (img == null) return;
+        var sp = Resources.Load<Sprite>(TownDrawDefs.ArtEntryIcon);
+        if (sp == null)
+            Debug.LogError("[SlimeFarmEntry] 宝箱入口图缺失：Resources/" + TownDrawDefs.ArtEntryIcon);
+        else
+        {
+            img.sprite = sp;
+            img.preserveAspect = true;
+        }
+    }
+
+    static void ApplyLabel(Transform root)
+    {
+        var node = root.Find("Label");
+        if (node == null)
+        {
+            Debug.LogError("[SlimeFarmEntry] 克隆体里没有 Label 节点");
+            return;
+        }
+        var txt = node.GetComponent<Text>();
+        if (txt != null)
+        {
+            txt.text = LabelText;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+        }
+    }
+
+    static void Wire(Button btn)
+    {
+        if (btn == null)
+        {
+            Debug.LogError("[SlimeFarmEntry] 入口没有 Button 组件");
+            return;
+        }
+        btn.onClick.RemoveAllListeners();
+        btn.onClick.AddListener(() => SlimeFarmDrawUI.Show());
+    }
+}
