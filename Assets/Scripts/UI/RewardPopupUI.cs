@@ -74,9 +74,19 @@ public class RewardPopupUI : MonoBehaviour
 
     // ---- 排版常量：只用来算「相对预制体原始值的增量」，绝不覆盖预制体几何 ----
     // 2026-09-25 主人定版：≤4 个一行、整体保持原样；>4 个每行 4 个，框体上下拉伸。
-    const int PER_ROW_MAX = 4;      // 一行最多 4 个（4×109 + 3×12 = 472 ≤ 面板 720，不会溢出）
-    const float ROW_GAP = 4f;       // 行间距：主人要「上下拉伸」，不留大缝
-    const float COL_GAP = 12f;      // 列间距
+    const int PER_ROW_MAX = 4;      // 一行最多 4 个
+    const float ROW_GAP = 12f;      // 行间距下限；真实行距由 Label 向下溢出量 + 下一行图标顶算出（见 Layout）
+    const float COL_GAP = 12f;      // 列间距下限
+    // 【2026-12-16 主人报「1080×1920 获得弹窗两个图标下面的字重叠了」】
+    // 根因：主人预制体 CellTemplate 宽 109、原列距 121，而 Label 宽 130 → 相邻两格 Label 框已互叠 9px，
+    // 名字稍长（尤其带「稀有·」前缀的装备名）/ 带描边时字就贴/叠在一起。
+    // 修法：列距按「Label 宽 + 左右空隙」撑开（面板 500 放不下时按面板可用宽封顶，并把该行 Label 折行宽同步收窄，
+    // 长名折两行而不是溢出压到邻格）；2/3 个图标整行天然放得下，一字不用折。
+    const float LABEL_COL_PADDING = 16f;
+    /// <summary>上下两行之间的额外呼吸量：上一行字（含折第二行）与下一行图标顶之间至少留这么多。</summary>
+    const float ROW_CLEARANCE = 12f;
+    /// <summary>长名按 Label 宽折成两行时，文字块在竖直居中下比单行多向下溢出的量（22 号字半行约 18）。</summary>
+    const float WRAPPED_LINE_EXTRA = 18f;
 
     /// <summary>
     /// 【2026-11-10 主人拍板「把弹窗升高30 特效不动」】Panel（底图 + 标题飘带 + 装饰 + 确定 + 奖励格）
@@ -202,6 +212,7 @@ public class RewardPopupUI : MonoBehaviour
     {
         public Geo Panel;
         public Geo Title;
+        public Geo Decor;
         public Geo Confirm;
         public Geo Grid;
         public Geo Cell;
@@ -215,6 +226,7 @@ public class RewardPopupUI : MonoBehaviour
     RectTransform _cellTemplate;
     Button _confirmBtn;
     RectTransform _titleRt;
+    RectTransform _decorRt;
     RectTransform _confirmRt;
     Button _maskBtn;
     // 本次生成的格子（挂在 Panel 下；Panel 还挂着 Title/ConfirmBtn/Grid，所以只能按名单删，不能清空子节点）
@@ -795,7 +807,13 @@ public class RewardPopupUI : MonoBehaviour
             _panelScaleCaptured = true;
         }
 
-        _titleRt = FindChild(panelT, "Title") as RectTransform;
+        // 【2026-12-16】主人预制体改版后标题图节点名是 Tile（旧名 Title 是文字节点）：
+        // 多行拉高时标题必须跟着上半程上移，否则会被顶到第一行图标上；两套名字都认，不碰 prefab。
+        var titleT = FindChild(panelT, "Title");
+        if (titleT == null) titleT = FindChild(panelT, "Tile");
+        _titleRt = titleT as RectTransform;
+        // 底部装饰条：面板拉高时跟下半程下移，保持与底边/确定钮的相对位置（单行时 half=0 不动）
+        _decorRt = panelT != null ? FindChild(panelT, "装饰") as RectTransform : null;
         _confirmRt = _confirmBtn != null
             ? _confirmBtn.transform as RectTransform
             : FindChild(panelT, "ConfirmBtn") as RectTransform;
@@ -804,6 +822,7 @@ public class RewardPopupUI : MonoBehaviour
         {
             Panel = Geo.Capture(_panel != null ? _panel.transform as RectTransform : null),
             Title = Geo.Capture(_titleRt),
+            Decor = Geo.Capture(_decorRt),
             Confirm = Geo.Capture(_confirmRt),
             Grid = Geo.Capture(_grid),
             Cell = Geo.Capture(_cellTemplate),
@@ -839,10 +858,24 @@ public class RewardPopupUI : MonoBehaviour
         int perRow = Mathf.Min(PER_ROW_MAX, n);
         int rows = Mathf.Max(1, Mathf.CeilToInt((float)n / (float)perRow));
 
-        // B2：格子尺寸一律取自 base（主人定版 109×108），行距 = 格子高 + ROW_GAP
+        // B2：格子尺寸一律取自 base（主人定版 109×108）；行距/列距按「Label 实际几何」算，保证字不压邻格/邻行
         float cellW = _base.Cell.Has ? _base.Cell.SizeDelta.x : FB_CELL_W;
         float cellH = _base.Cell.Has ? _base.Cell.SizeDelta.y : FB_CELL_H;
+        float panelW = _base.Panel.Has ? _base.Panel.SizeDelta.x : FB_PANEL_W;
+        float labelW = _base.Label.Has ? _base.Label.SizeDelta.x : FB_LABEL_W;
         float rowStep = cellH + ROW_GAP;
+        if (rows > 1)
+        {
+            // 【2026-12-16】主人预制体 Label 挂在格子底边下方（y=-31.7）、Icon 比格心高 50.64；
+            // 原 ROW_GAP=4 让行心距只有 112 → 上一行字（单行都占 87.5，长名折两行更低）必然压到下一行图标。
+            // 行心距下限 = 半格高 + Label 向下溢出 + 折行余量 + 下一行图标顶 + 呼吸量。
+            float labelOverhang = _base.Label.Has ? Mathf.Max(0f, -_base.Label.AnchoredPos.y) : 32f;
+            float iconTop = _base.Icon.Has
+                ? _base.Icon.AnchoredPos.y + _base.Icon.SizeDelta.y * IconScale * 0.5f
+                : 50.64f;
+            float neededStep = cellH * 0.5f + labelOverhang + WRAPPED_LINE_EXTRA + iconTop + ROW_CLEARANCE;
+            rowStep = Mathf.Max(rowStep, neededStep);
+        }
         // 【2026-10-31 结算双倍】多一颗广告按钮时，面板上下各让出 extra，
         // 于是「确定」下移 extra、广告钮正好落在原「确定」的位置，几何完全自洽。
         float btnH = _base.Confirm.Has ? _base.Confirm.SizeDelta.y : 0f;
@@ -862,11 +895,16 @@ public class RewardPopupUI : MonoBehaviour
             prt.anchoredPosition = _base.Panel.AnchoredPos + new Vector2(0f, PanelRaiseY);
         }
 
-        // Title 上移半程、ConfirmBtn 下移半程：先 Apply 回 base，再叠半程增量 —— 从 base 重算，不累积
+        // Title 上移半程、底部装饰与 ConfirmBtn 下移半程：先 Apply 回 base，再叠半程增量 —— 从 base 重算，不累积
         if (_titleRt != null)
         {
             _base.Title.Apply(_titleRt);
             _titleRt.anchoredPosition = _base.Title.AnchoredPos + new Vector2(0f, half);
+        }
+        if (_decorRt != null)
+        {
+            _base.Decor.Apply(_decorRt);
+            _decorRt.anchoredPosition = _base.Decor.AnchoredPos - new Vector2(0f, half);
         }
         if (_confirmRt != null)
         {
@@ -899,21 +937,39 @@ public class RewardPopupUI : MonoBehaviour
             crt.pivot = cellPivot;
             crt.sizeDelta = cellSize;   // 主人定版 109×108，一个像素都不改
 
-            float x = (col - (inRow - 1) * 0.5f) * (cellW + COL_GAP);
+            // 【2026-12-16】列距按本行实际个数算（末行 2 个也能撑开），不再固定 121：
+            // 2/3 个图标 → 列距 = Label 宽 130 + 16 = 146（整行放得下，字不再互叠）；4 个 → 按面板可用宽封顶。
+            float rowPitch = RowPitch(inRow, panelW, cellW, labelW);
+            float x = (col - (inRow - 1) * 0.5f) * (rowPitch > 0f ? rowPitch : (cellW + COL_GAP));
             // 面板对称拉伸后，格子块同步上移半程，最后一行才不会压到确定按钮；
             // rows==1 时 half=0，y 就是主人的原始 −55（「≤4 个整体保持原样」）。
             float y = baseY + half - row * rowStep;
             crt.anchoredPosition = new Vector2(x, y);
 
-            FillCell(cell.transform, items[i]);
+            // 4 格一行时面板放不下 130 宽 Label 的间距 → 同步把该行 Label 的折行宽收窄到 pitch-8，
+            // 长名折成两行（不溢出压到邻格）；2/3 格一行时收窄值 ≥ 原宽 130，等于不动。
+            float wrapW = rowPitch > 0f ? Mathf.Min(labelW, rowPitch - 8f) : labelW;
+            FillCell(cell.transform, items[i], wrapW);
         }
 
         // 整体缩放在几何算完后施加；随后 PlayImpact 会在同一基准上叠加缩放动画
         ApplyPanelScale();
     }
 
-    /// <summary>把一个格子的图标 / 文案 / 碎片卡填好（几何一律不动）。</summary>
-    void FillCell(Transform cell, Entry e)
+    /// <summary>
+    /// 一行 <paramref name="inRow"/> 个格子的列心距：先按「Label 宽 + LABEL_COL_PADDING」保证字不叠，
+    /// 再用面板可用宽度（左右各留 6）封顶，避免整行超出预制体底框；单个格子无需列距返回 0。
+    /// </summary>
+    static float RowPitch(int inRow, float panelW, float cellW, float labelW)
+    {
+        if (inRow <= 1) return 0f;
+        float fit = (panelW - 12f - cellW) / (inRow - 1);
+        return Mathf.Min(labelW + LABEL_COL_PADDING, Mathf.Max(cellW + COL_GAP, fit));
+    }
+
+    /// <summary>把一个格子的图标 / 文案 / 碎片卡填好（几何一律不动；仅按需收窄 Label 折行宽防溢出压邻格）。</summary>
+    /// <param name="labelWrapWidth">Layout 按本行列距算出的折行宽；≤0 表示沿用预制体原宽。</param>
+    void FillCell(Transform cell, Entry e, float labelWrapWidth = -1f)
     {
         string countPart = null;   // 【2026-11-05 主人拍板「数量写到图标框里」】从 label 拆出的 ×N，末尾统一建角标
         var iconT = FindChild(cell, "Icon");
@@ -929,6 +985,11 @@ public class RewardPopupUI : MonoBehaviour
         var lblT = FindChild(cell, "Label");
         if (lblT != null)
         {
+            // 【2026-12-16】4 格一行时列距被面板宽度封顶在 ~126，Label 原宽 130 会越过列距压到邻格：
+            // 按 Layout 传入的 wrapW 收窄折行宽（只改 sizeDelta.x，字号/锚点/位置全不动）；2/3 格时 wrapW≥130 原样不动。
+            var lblRt = lblT as RectTransform;
+            if (lblRt != null && labelWrapWidth > 0f && Mathf.Abs(lblRt.sizeDelta.x - labelWrapWidth) > 0.01f)
+                lblRt.sizeDelta = new Vector2(labelWrapWidth, lblRt.sizeDelta.y);
             var t = lblT.GetComponent<Text>();
             if (t != null)
             {
@@ -1077,6 +1138,7 @@ public class RewardPopupUI : MonoBehaviour
         var prt = _panel != null ? _panel.transform as RectTransform : null;
         if (prt != null) _base.Panel.Apply(prt);
         if (_titleRt != null) _base.Title.Apply(_titleRt);
+        if (_decorRt != null) _base.Decor.Apply(_decorRt);
         if (_confirmRt != null) _base.Confirm.Apply(_confirmRt);
     }
 

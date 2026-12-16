@@ -153,6 +153,10 @@ public partial class EquipGroundDropFx
         _nameAlphaMul = 0f;
         _hasGroundLight = false;
         _hasName = false;
+        _burstFromMonster = false;
+        _burstCenter = Vector3.zero;
+        _burstFootY = 0f;
+        _burstDir = 0f;
 
         // 【2026-12-13】挂起 / 外部终点状态也一律复位：否则下次复用会「一落地就被上次的放行标志直接飞走」
         Rested = false;

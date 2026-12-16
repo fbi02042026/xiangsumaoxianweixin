@@ -50,15 +50,13 @@ public partial class BattleEntryDraftPanel : MonoBehaviour
     const float DraftDeltaCollapsed = -93f;
 
     /// <summary>
-    /// 【2026-12-16 主人拍板「引导把抽奖按钮和左右两个装饰去掉 把下面的空隙收掉」】抽奖总开关关闭
-    /// （面板不再有抽奖入口）时，把面板底部原本给抽奖按钮 / 左右装饰留的空带整条收掉：
-    /// 收起态面板 605.1 里，装备栏（zhuangbei 底图）底边在本地 78.5，以下整段都是空的 →
-    /// 面板再矮 70、内容跟着下移 70（与面板顶边的相对位置不变），底部只留 ~8.5 边距。
-    /// 改回 RUN_DRAFT_ENABLED=true 时本值为 0，两态数值与预制体逐像素一致（下线≠删除）。
+    /// 底部收带量的回退开关。当前值 0：面板高 / zhuangshi / DraftRoot 全部按预制体现值，
+    /// 两态都不再额外裁剪 —— 主人换了底框之后以预制体里的效果为准。
+    /// 非 0 只作为历史口径（收掉抽奖按钮留下的底部空带）的回退值，不是现行效果。
     /// </summary>
-    const float NoDraftBottomCut = 70f;
+    const float NoDraftBottomCut = 0f;
 
-    /// <summary>【2026-12-16】无抽奖入口时的底部收带量（Build 定一次；0 = 不收，原两态数值）。</summary>
+    /// <summary>无抽奖入口时的底部收带量（Build 定一次；恒 0 = 完全按预制体）。</summary>
     float _noDraftBottomCut;
 
     // ── 预制体基准（Build 时抓一次，展开态原样用，绝不覆盖）──────────────────

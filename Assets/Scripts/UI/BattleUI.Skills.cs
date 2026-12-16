@@ -271,7 +271,8 @@ public partial class BattleUI : MonoBehaviour
     }
 
     // ============================================================
-    // 技槽点击 → 「获得技能」弹窗（2026-10-19 主人拍板「点击后弹出获得技能那个弹出 统一一下」）
+    // 技槽点击 → 技能详情弹窗（2026-10-19 主人拍板「点击后弹出获得技能那个弹出 统一一下」；
+    // 2026-12-16 主人拍板「技能是一开始就带的 不是掉落出来的」→ 标题改「技能详情」，不写获得）
     // ============================================================
 
     // 前身是 2026-10-12 的「技能简介小浮框」（WireSkillInfoClick），2026-10-19 按主人口径下线，
@@ -321,8 +322,9 @@ public partial class BattleUI : MonoBehaviour
 
     /// <summary>
     /// 技槽点击：按下标取本局技能 id（与 <see cref="UpdateRunSkillSlots"/> 同一取法），
-    /// 弹「获得技能」弹窗（<see cref="SkillObtainPopupUI.ShowFromId"/>）。空槽不弹。
-    /// 点击<b>不会施放</b>技能：玩家技全由 PlayerSkillPassive 自动释放，这里纯查看。
+    /// 弹技能详情弹窗（<see cref="SkillObtainPopupUI.ShowFromId"/>；2026-12-16 起标题「技能详情」——
+    /// 技槽里是开局自带的技能，不是掉落获得的）。空槽不弹。
+    /// 点击<b>不会施放</b>技能（手动模式下先尝试施放，放不出去才退回详情）。
     /// </summary>
     void OnSkillSlotClick(int index, GameObject slotRoot)
     {

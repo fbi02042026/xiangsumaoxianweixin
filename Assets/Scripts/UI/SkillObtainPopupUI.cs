@@ -32,10 +32,19 @@ public class SkillObtainPopupUI : MonoBehaviour
 
     static SkillObtainPopupUI _instance;
 
+    /// <summary>抽奖真获得技能时，标题沿用预制体原字「获得技能」。</summary>
+    const string HeaderObtain = "获得技能";
+    /// <summary>
+    /// 【2026-12-16 主人拍板「技能是一开始就带的 不是掉落出来的」】战斗技槽点开只是查看<b>已带</b>技能，
+    /// 不是抽到的战利品：标题改「技能详情」（只改 biaoti 的文字，字体/字号/颜色/描边全沿用预制体）。
+    /// </summary>
+    const string HeaderDetail = "技能详情";
+
     GameObject _root;
     Button _dimBtn;
     Button _keepBtn;
     GameObject _skillRoot;
+    Text _title;
     Text _skillName;
     Text _skillInfo;
     Image _skillIcon;
@@ -61,7 +70,7 @@ public class SkillObtainPopupUI : MonoBehaviour
         if (ui == null || !card.IsValid) { onClosed?.Invoke(); yield break; }
         ui._onClosed = onClosed;
         ui._closeReq = false;
-        if (!ui.Fill(card.Id, card.Title)) { ui.Close(); yield break; }
+        if (!ui.Fill(card.Id, card.Title, HeaderObtain)) { ui.Close(); yield break; }
         // 【2026-10-18 主人拍板】获得类弹窗互斥：技能弹窗要开了，先把开着的佣兵详情弹窗关掉，
         // 别两个叠在一起（玩家点佣兵头像看详情时又抽中技能就会叠，主人报）。
         MercObtainPopupUI.CloseIfOpen();
@@ -73,8 +82,9 @@ public class SkillObtainPopupUI : MonoBehaviour
 
     /// <summary>
     /// 【2026-10-19 主人拍板「点击后弹出获得技能那个弹窗 统一一下」】战斗技槽点击入口：
-    /// 点底部技能槽 → 弹<b>同一个</b>「获得技能」弹窗（同一预制体 / 填充 / 8 秒自动关，
-    /// 与抽中技能、佣兵头像点弹详情完全一套口径，不另写第二份）。
+    /// 点底部技能槽 → 弹同一个预制体（同一填充 / 8 秒自动关）。
+    /// 【2026-12-16 主人拍板「技能是一开始就带的 不是掉落出来的」】技槽里是自带 / 已上阵技能，
+    /// 点开是查看详情：标题写「技能详情」，不再写「获得技能」（只有抽奖真获得才写获得）。
     /// 互斥同款：开之前先关掉开着的 <see cref="MercObtainPopupUI"/>。
     /// </summary>
     public static void ShowFromId(string skillId)
@@ -84,7 +94,7 @@ public class SkillObtainPopupUI : MonoBehaviour
         if (ui == null) return;
         ui._onClosed = null;
         ui._closeReq = false;
-        if (!ui.Fill(skillId, null)) { ui.Close(); return; }
+        if (!ui.Fill(skillId, null, HeaderDetail)) { ui.Close(); return; }
         MercObtainPopupUI.CloseIfOpen();
         ui.OpenRoot();
         ui.StopAutoClose();
@@ -167,6 +177,7 @@ public class SkillObtainPopupUI : MonoBehaviour
         _dimBtn = _root.transform.Find("Dim")?.GetComponent<Button>();
         _keepBtn = _root.transform.Find("Panel/KeepButton")?.GetComponent<Button>();
         _skillRoot = _root.transform.Find("Panel/Skill")?.gameObject;
+        _title = _root.transform.Find("Panel/biaoti")?.GetComponent<Text>();
         _skillName = _root.transform.Find("Panel/Skill/SkillName")?.GetComponent<Text>();
         _skillInfo = _root.transform.Find("Panel/Skill/Skillxinxi")?.GetComponent<Text>();
         _skillIcon = _root.transform.Find("Panel/Skill/SkillIcon")?.GetComponent<Image>();
@@ -248,7 +259,8 @@ public class SkillObtainPopupUI : MonoBehaviour
     // ============================================================
 
     /// <param name="titleFallback">简介名字回退（抽中路径传卡面 Title；技槽点击路径无卡面传 null）。</param>
-    bool Fill(string skillId, string titleFallback)
+    /// <param name="header">标题文字（抽奖获得 = 获得技能；技槽点开查看 = 技能详情）。只写文字，不碰样式。</param>
+    bool Fill(string skillId, string titleFallback, string header = HeaderObtain)
     {
         if (_root == null)
         {
@@ -262,6 +274,10 @@ public class SkillObtainPopupUI : MonoBehaviour
             Debug.LogError("[SkillObtainPopup] 技能数据缺失：" + skillId);
             return false;
         }
+
+        // 【2026-12-16】标题只改文字（字体/字号/颜色/描边沿用预制体 biaoti 作者值）。
+        if (_title != null)
+            _title.text = string.IsNullOrEmpty(header) ? HeaderObtain : header;
 
         // 名字：displayName 为空回退卡面 Title；仍为空 → 报出来，不静默显示空白
         string name = string.IsNullOrEmpty(def.displayName) ? (titleFallback ?? "") : def.displayName;

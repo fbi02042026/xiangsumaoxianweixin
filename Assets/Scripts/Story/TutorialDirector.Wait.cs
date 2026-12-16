@@ -10,7 +10,9 @@ using UnityEngine.UI;
 public partial class TutorialDirector
 {
     /// <summary>等场上活怪都走完进场（停稳），再播惊吓台词。</summary>
-    static IEnumerator WaitMonstersFinishedEnter(BattleManager bm, float timeout = 10f)
+    /// <para><paramref name="minArrived"/> &gt; 0 时改为：只要有这么多只怪已经进场/开打就放行（不再等全员站定），
+    /// 上限仍是 <paramref name="timeout"/>。</para>
+    static IEnumerator WaitMonstersFinishedEnter(BattleManager bm, float timeout = 10f, int minArrived = 0)
     {
         if (bm == null) yield break;
         // 等至少刷出一只并进入进场状态（或已停稳）
@@ -25,6 +27,7 @@ public partial class TutorialDirector
         while (t < timeout)
         {
             bool anyEntering = false;
+            int arrived = 0;
             var list = bm.monsters;
             if (list != null)
             {
@@ -35,16 +38,20 @@ public partial class TutorialDirector
                     // 剧情暂停窗里怪只走到屏幕边缘就站定（_isEnteringMap 仍为 true，
                     // 要等「！」后才继续推进），所以必须把 EnterAtPauseStop 也算作业已入场，
                     // 否则这里会一直空转到 timeout（10 秒）才弹对白。
-                    if (mon.IsEnteringMap && !mon.EnterAtPauseStop)
-                    {
-                        anyEntering = true;
-                        break;
-                    }
+                    if (mon.IsEnteringMap && !mon.EnterAtPauseStop) anyEntering = true;
+                    else arrived++;
                 }
             }
             if (!anyEntering && bm.GetAliveMonsterCount() > 0)
             {
                 // 停稳后再短顿一拍，让玩家看清
+                yield return new WaitForSecondsRealtime(0.2f);
+                yield break;
+            }
+            // 【2026-12-16 主人报「第二波有点太提前了，还没打就开始说了」】有 minArrived 只怪已进场（开打）就放行：
+            // 不必等 18 只全部走完（最远那只错峰 + 深度要六七秒），也不会在怪还没挨到玩家时空场开说。
+            if (minArrived > 0 && arrived >= minArrived)
+            {
                 yield return new WaitForSecondsRealtime(0.2f);
                 yield break;
             }

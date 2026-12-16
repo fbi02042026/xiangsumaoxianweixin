@@ -113,7 +113,7 @@ public partial class BattleEntryDraftPanel
         }
 
         // 【2026-12-13 主人拍板「以预制体为准」】展开态目标 = 预制体里 DraftRoot 的本地 Y，原样不推。
-        // 【2026-12-16】无抽奖入口时 ApplyPanelState 会再减底部收带量，目标同口径扣掉，日志才不误报越界。
+        // ApplyPanelState 若启用底部收带量（当前 0），目标同口径扣掉，日志才不误报越界。
         float target = _baseCaptured ? _baseDraftY - _noDraftBottomCut : centerY;
         bool landedRight = Mathf.Abs(centerY - target) < 12f;
 
@@ -169,11 +169,16 @@ public partial class BattleEntryDraftPanel
     /// </summary>
     void ApplyPanelState(float k)
     {
+        // 【2026-12-16 主人拍板「局内取消抽奖，按预制体还原外框」】抽奖总开关关闭 = 没有抽奖按钮要藏，
+        // 收起态真值表（面板 -150 / zhuangshi -133 / DraftRoot -93）会把主人手摆的 632.5 底框缩成 482.5、
+        // 内容整体下沉 133 被挤出屏底。抽奖下线期间恒按预制体展开态（k=1）落位：外框尺寸/位置与预制体一致，
+        // map 的抬升量由 ResolveMapLiftAboveBackpack 按面板当前顶边现算，会随之重新匹配。
+        if (!SlotMachineDefs.RUN_DRAFT_ENABLED) k = 1f;
+
         CaptureBase();
 
         // 面板高：展开态 = 预制体高（原样），收起态 = 预制体高 - 150。
-        // 【2026-12-16】无抽奖入口（_noDraftBottomCut > 0）时整体再矮一截：把面板底部原本给
-        // 抽奖按钮 / 左右装饰留的空带收掉（见 NoDraftBottomCut 注释）。
+        // 底部收带量当前为 0，面板高度完全按预制体（含主人换过的底框）；非 0 仅是回退口径。
         float panelH = _basePanelH + Mathf.Lerp(PanelDeltaCollapsed, 0f, k) - _noDraftBottomCut;
         if (_panel != null)
             _panel.sizeDelta = new Vector2(_panel.sizeDelta.x, panelH);
@@ -186,7 +191,7 @@ public partial class BattleEntryDraftPanel
         // 按钮重叠，玩家看到上半屏挤成一团、下半屏只剩面板黑底、找不到开打按钮。
         // 与 DraftRoot 同一把尺子：先定「离面板底边多少」的本地落点，再按当时真实锚点反算回 Pos Y。
         // 【2026-12-13 主人拍板「以预制体为准」】展开态落点 = 预制体里 zhuangshi 的本地 Y，不再推算。
-        // 【2026-12-16】内容跟着面板一起下移同样的量（与面板顶边的相对位置不变，底部空带被收掉）。
+        // 收起态按下面的增量下移；底部收带量当前为 0，不再额外挪内容。
         float contentY = _baseContentY + Mathf.Lerp(ContentDeltaCollapsed, 0f, k) - _noDraftBottomCut;
         SetPivotLocalY(_contentRt, contentY, panelH);
 
@@ -237,7 +242,7 @@ public partial class BattleEntryDraftPanel
         }
 
         // 抽奖容器：展开态原样留在预制体位置，收起态从基准沉 93（整组落到面板下方看不见）。
-        // 【2026-12-16】同样减去无抽奖入口的底部收带量（容器此时整组隐藏，只为尺子一致）。
+        // 底部收带量当前为 0，不为 0 时这里只为尺子一致跟着减（容器本身整组隐藏）。
         float draftY = _baseDraftY + Mathf.Lerp(DraftDeltaCollapsed, 0f, k) - _noDraftBottomCut;
         SetPivotLocalY(_draftRt, draftY, panelH);
     }

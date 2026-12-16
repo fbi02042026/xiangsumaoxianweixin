@@ -161,9 +161,17 @@ public partial class BattleUI : MonoBehaviour
         if (string.IsNullOrEmpty(n)) return false;
         // 【2026-12-02】BondSkillBar = 羁绊技两个槽（BondSkillBarUI 运行时建的），也不是技槽
         if (n == "BondSkillBar") return true;
-        // 【2026-12-14】SkillBar 下的两张纯背景板（青=玩家 / 黄=羁绊底框）也不是技槽：
-        // 不排除会被算成槽 [0]/[1]，把上阵技能图标填到背景板上、被真槽框压住只露一条。
-        if (n == "bg" || n == "bg (1)") return true;
+        // 【2026-12-16 主人报「两个羁绊的字还有技能图标都跑到左边了」并授权改节点名】SkillBar 下的四个纯装饰节点
+        // 在预制体里已改成唯一名字：bg_player / bg_bond（青=玩家 / 黄=羁绊底框）、
+        // label_player / label_bond（竖排「玩家 / 羁绊」文字）。它们都不是技槽：不排除会被算成槽 [0]/[1]，
+        // ItemIcon / SkillLevel / SkillEnergy / SkillOrder / SkillNew / SkillSlotClick 全补挂到装饰节点上，
+        // 技能图标被画到左边文字处，真正的 icon底0 反而成空槽。
+        // 旧名 bg / bg (1) / jiban 一并保留排除（安卓端预制体同源未改名）。
+        if (n == "bg" || n == "bg (1)" || n == "jiban"
+            || n.IndexOf("jiban", System.StringComparison.OrdinalIgnoreCase) >= 0
+            || n.StartsWith("bg_", System.StringComparison.OrdinalIgnoreCase)
+            || n.StartsWith("label_", System.StringComparison.OrdinalIgnoreCase))
+            return true;
         return n == "\u81EA\u52A8"                                   // 自动
             || n.IndexOf("\u81EA\u52A8", System.StringComparison.Ordinal) >= 0;
     }
@@ -175,9 +183,18 @@ public partial class BattleUI : MonoBehaviour
         if (skillSlotRoot == null) return;
 
         // 槽位是美术手摆的 anchoredPosition，没有 LayoutGroup（见 SkillOrderChip.UseLayoutGroup）
+        // 【2026-12-16】步长取「前两个真正的技槽」的横向间距：原写法直接读 GetChild(0)/GetChild(1)，
+        // 那两位是 bg / bg(1) 背景板 → 量成 322（拖拽 SlotStep 与羁绊两槽落位都会偏）。
         float step = 0f;
-        if (skillSlotRoot.childCount >= 2)
-            step = Mathf.Abs(skillSlotRoot.GetChild(1).position.x - skillSlotRoot.GetChild(0).position.x);
+        Transform firstSlot = null;
+        for (int k = 0; k < skillSlotRoot.childCount; k++)
+        {
+            var c = skillSlotRoot.GetChild(k);
+            if (IsSkillBarExtraNode(c)) continue;
+            if (firstSlot == null) { firstSlot = c; continue; }
+            step = Mathf.Abs(c.position.x - firstSlot.position.x);
+            break;
+        }
         if (step <= 0f) step = 100f;
 
         for (int i = 0; i < skillSlotRoot.childCount; i++)
@@ -227,8 +244,8 @@ public partial class BattleUI : MonoBehaviour
             chip.OnOrderChanged = OnSkillSlotReordered;
 
             // 【2026-10-19 主人拍板「点击后弹出获得技能那个弹窗 统一一下」】
-            // 点技槽弹「获得技能」弹窗（SkillObtainPopupUI.ShowFromId，与抽中技能同一套），
-            // 与佣兵头像点弹详情（WireMercAvatarClick）同一范式。拖拽调序不受影响
+            // 点技槽弹技能详情弹窗（SkillObtainPopupUI.ShowFromId，同一预制体；2026-12-16 起标题「技能详情」——
+            // 技槽里是开局自带的技能，不是掉落获得），与佣兵头像点弹详情（WireMercAvatarClick）同一范式。拖拽调序不受影响
             // （拖动超过阈值后 Unity 不再派发 click + IsDragging 双保险）。
             // 点击仍然不施放：技能由 PlayerSkillPassive / MercSkillCaster 自动释放。
             // 【2026-12-14】用槽列表下标而非子节点下标：排除 bg/bg(1) 后两者不再相等，

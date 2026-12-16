@@ -3,6 +3,20 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
+/// 杀怪掉落的起点快照：击杀当场从怪身上取值，不等串行泵排到再读尸体（可能已被回池）。
+/// </summary>
+public struct EquipDropOrigin
+{
+    public Vector3 Center;
+    public float FootY;
+    public bool IsValid;
+
+    public static EquipDropOrigin From(UnitBase unit)
+        => unit == null ? default
+                        : new EquipDropOrigin { Center = unit.GetBodyCenterWorld(), FootY = unit.FootY, IsValid = true };
+}
+
+/// <summary>
 /// 【2026-12-12 主人拍板】战斗实时抽奖「抽中装备」的地图掉落演出。
 ///
 /// 主人原话：「战斗抽奖加一个抽中后在地图上出现抽中的装备，可以是从天上掉的，
@@ -53,6 +67,9 @@ public partial class EquipGroundDropFx : MonoBehaviour
     const float DROP_START_HEIGHT = 5.4f;
     /// <summary>自由落体时长（秒）。</summary>
     const float FALL_SEC = 0.40f;
+    /// <summary>杀怪掉落：从怪身体中心蹦出时的抛高与横向外甩（同一段时长内落到脚下）。</summary>
+    const float BURST_ARC_HEIGHT = 0.55f;
+    const float BURST_SIDE_KICK = 0.38f;
     /// <summary>下落时的纵向拉伸 / 横向收缩（速度感）。</summary>
     const float FALL_STRETCH_Y = 1.10f;
     const float FALL_STRETCH_X = 0.94f;
@@ -204,6 +221,11 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     Vector3 _land;          // 落点（装备中心贴地位置）
     Vector3 _groundPoint;   // 真正的地面点（光柱 / 光环的根）
+    /// <summary>true = 杀怪掉落：从怪身体中心蹦出（不走天降光柱）；false = 抽奖天降。</summary>
+    bool _burstFromMonster;
+    Vector3 _burstCenter;   // 怪身体中心（世界坐标，击杀当场快照）
+    float _burstFootY;      // 怪的脚底 Y（落点地面高度）
+    float _burstDir;        // 横向外甩方向（背离英雄）
     Color _rarityColor;
     float _globalAlpha = 1f;
     bool _lit;
@@ -246,10 +268,13 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// <paramref name="absorbTarget"/> = 装备栏槽位世界坐标时，停稳后直接飞向该槽位；
     /// <paramref name="gateBeforeAbsorb"/> = true 时停稳后挂起，等外部 <see cref="ReleaseAbsorb"/>
     /// 放行再飞 —— 用于「先弹替换确认窗，玩家选了要不要换，再飞进槽位」。</para>
+    /// <para><paramref name="burstFrom"/> 给了起点快照（杀怪掉落）：装备从怪身体中心蹦出、落在怪脚下，
+    /// 不走天降光柱；不给则保持抽奖天降口径。</para>
     /// </summary>
     /// <returns>本次演出实例（供外部轮询 <see cref="Rested"/> / 放行）；建失败返回 null。</returns>
     public static EquipGroundDropFx SpawnForDraftReward(
-        EquipInstance eq, Vector3? absorbTarget = null, bool gateBeforeAbsorb = false)
+        EquipInstance eq, Vector3? absorbTarget = null, bool gateBeforeAbsorb = false,
+        EquipDropOrigin? burstFrom = null)
     {
         if (eq == null)
         {
@@ -266,6 +291,9 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
         var fx = Rent();
         fx.gameObject.name = "EquipGroundDrop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId);
+        fx._burstFromMonster = burstFrom.HasValue && burstFrom.Value.IsValid;
+        fx._burstCenter = fx._burstFromMonster ? burstFrom.Value.Center : Vector3.zero;
+        fx._burstFootY = fx._burstFromMonster ? burstFrom.Value.FootY : 0f;
         fx.Apply(eq, iconSprite);
         fx.Rested = false;
         fx.Finished = false;
@@ -304,8 +332,19 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     void Apply(EquipInstance eq, Sprite iconSprite)
     {
-        _land = ResolveLandPoint();
-        _groundPoint = new Vector3(_land.x, UnitBase.GROUND_Y + (Hero.Instance != null ? Hero.Instance.LaneY : 0f), 0f);
+        if (_burstFromMonster)
+        {
+            // 杀怪掉落：落点就是怪脚下（不是英雄前方）；起点用击杀瞬间的身体中心。
+            _land = new Vector3(_burstCenter.x, _burstFootY + LAND_LIFT, 0f);
+            _groundPoint = new Vector3(_land.x, _burstFootY, 0f);
+            var hero = Hero.Instance;
+            _burstDir = hero != null && UnitBase.GetCombatX(hero) < _land.x ? 1f : -1f;
+        }
+        else
+        {
+            _land = ResolveLandPoint();
+            _groundPoint = new Vector3(_land.x, UnitBase.GROUND_Y + (Hero.Instance != null ? Hero.Instance.LaneY : 0f), 0f);
+        }
         _rarityColor = RarityPalette.Get(eq.rarity);
         _lit = HasQualityGlow(eq.rarity);
 
@@ -490,18 +529,22 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     IEnumerator CoPlay()
     {
-        // ① 加速下落（拉伸感）：只动 Item，光柱 / 光池还在地面等着
-        SetItemScale(FALL_STRETCH_X, FALL_STRETCH_Y);
-        float t = 0f;
-        while (t < FALL_SEC)
+        // ① 入场：杀怪掉落从怪身体中心蹦出（无天降光柱）；抽奖掉落保持原天降口径
+        if (_burstFromMonster) yield return CoBurstOut();
+        else
         {
-            t += Time.unscaledDeltaTime;
-            float u = Mathf.Clamp01(t / FALL_SEC);
-            SetItemOffset(Vector3.up * Mathf.Lerp(DROP_START_HEIGHT, 0f, u * u));
-            yield return null;
+            SetItemScale(FALL_STRETCH_X, FALL_STRETCH_Y);
+            float fallT = 0f;
+            while (fallT < FALL_SEC)
+            {
+                fallT += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(fallT / FALL_SEC);
+                SetItemOffset(Vector3.up * Mathf.Lerp(DROP_START_HEIGHT, 0f, u * u));
+                yield return null;
+            }
+            SetItemOffset(Vector3.zero);
+            SetItemScale(1f, 1f);
         }
-        SetItemOffset(Vector3.zero);
-        SetItemScale(1f, 1f);
 
         // ② 落地：外发光这时才亮起来（和光柱同一帧、同一时长涨满）——主人口径「掉到地上再出现外发光」。
         //    白 / 绿没有光柱，也走这一条，只是峰值很低，不会变成「凭空冒光」。
@@ -512,7 +555,8 @@ public partial class EquipGroundDropFx : MonoBehaviour
         //（白 / 绿没有这一组，_hasGroundLight 为 false）
         if (_hasGroundLight)
         {
-            StartCoroutine(CoBeamAppear());
+            // 怪身蹦出不走天降：光柱 / 光环从零缩放起，本来就不可见，这里不启动砸落演出。
+            if (!_burstFromMonster) StartCoroutine(CoBeamAppear());
             StartCoroutine(CoFlipbook());
         }
         yield return CoSquash();
@@ -526,7 +570,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         }
 
         // ④ 停稳：全体品质光呼吸 + 图标轻浮
-        t = 0f;
+        float t = 0f;
         while (t < REST_SEC)
         {
             t += Time.unscaledDeltaTime;
@@ -571,6 +615,29 @@ public partial class EquipGroundDropFx : MonoBehaviour
         // 收尾归还对象池。Recycle 里会 StopAllCoroutines（逐帧换图的 CoFlipbook 是死循环，
         // 不掐断的话下次复用会两个协程一起推帧）。这里是最后一帧，停自己无副作用。
         Recycle();
+    }
+
+    /// <summary>
+    /// 杀怪掉落入场：装备从怪身体中心出发，走一条小抛物线落到怪脚下的落点。
+    /// 与天降共用同一段时长，落地后的挤压 / 弹跳 / 停稳 / 吸收链完全不变。
+    /// </summary>
+    IEnumerator CoBurstOut()
+    {
+        Vector3 start = _burstCenter - _land;
+        float t = 0f;
+        while (t < FALL_SEC)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / FALL_SEC);
+            float ease = 1f - (1f - u) * (1f - u);       // 出膛快、落点稳
+            Vector3 p = Vector3.Lerp(start, Vector3.zero, ease);
+            float arc = Mathf.Sin(u * Mathf.PI);
+            p.y += arc * BURST_ARC_HEIGHT;
+            p.x += _burstDir * arc * BURST_SIDE_KICK;
+            SetItemOffset(p);
+            yield return null;
+        }
+        SetItemOffset(Vector3.zero);
     }
 
     IEnumerator CoSquash()

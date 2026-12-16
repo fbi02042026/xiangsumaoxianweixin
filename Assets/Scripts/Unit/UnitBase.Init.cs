@@ -174,6 +174,10 @@ public partial class UnitBase
         return new Vector3(body.center.x, y, transform.position.z);
     }
 
+    /// <summary>本单位躯干中心的世界坐标（对外唯一出口）：优先用躯干包围盒，取不到退回 transform。</summary>
+    public Vector3 GetBodyCenterWorld()
+        => TryGetBodyBounds(out var bounds) ? GetBodyCenterWorld(bounds) : transform.position;
+
     /// <summary>合并本单位躯干精灵的世界包围盒（排除影子/血条/特效）。</summary>
     protected bool TryGetBodyBounds(out Bounds bounds)
     {

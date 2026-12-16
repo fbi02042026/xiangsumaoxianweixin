@@ -18,7 +18,12 @@ public partial class BattleManager
     {
         public DraftCard Card;
         public bool ShowCard;
+        /// <summary>击杀瞬间的怪身起点快照；脚本补掉时取最近一次击杀的快照。</summary>
+        public EquipDropOrigin Origin;
     }
+
+    /// <summary>最近一次击杀的怪身快照（脚本掉落拍用，避免补掉时又走天降）。</summary>
+    EquipDropOrigin _lastKillOrigin;
 
     readonly List<PendingDrop> _pendingDrops = new List<PendingDrop>();
     bool _dropPumpRunning;
@@ -50,6 +55,7 @@ public partial class BattleManager
         _tutorialKillCount = 0;
         _tutorialDropBeatIndex = 0;
         _tutorialFirstDropTriggered = false;
+        _lastKillOrigin = default;
     }
 
     // ============================================================
@@ -64,6 +70,8 @@ public partial class BattleManager
     void TryDropEquipOnKill(Monster m)
     {
         if (m == null) return;
+        // 击杀当场取身体中心快照（怪随后会被回池，演出泵排到时不能再读尸体坐标）。
+        _lastKillOrigin = EquipDropOrigin.From(m);
         // 【2026-12-16 主人拍板「引导装备改成打第二个怪掉落」】引导局不走随机掉落：
         // 数击杀，打第 2 个怪必掉 1 件（其余击杀不掉）；后面第二/三拍仍走 CoTutorialDropBeat 照旧各掉一件。
         if (IsTutorialRun)
@@ -98,7 +106,7 @@ public partial class BattleManager
                 ConvertDropToEnhanceStone(eq);
                 continue;
             }
-            EnqueueDrop(BuildDropCard(eq), showCard);
+            EnqueueDrop(BuildDropCard(eq), showCard, _lastKillOrigin);
         }
     }
 
@@ -124,7 +132,7 @@ public partial class BattleManager
         }
         _tutorialFirstDropTriggered = true;
         Debug.Log($"[BattleManager.EquipDrop] 引导局第 {_tutorialKillCount} 个怪击杀 → 掉落 1 件装备（{card.Title}）");
-        EnqueueDrop(card, showCard: true);
+        EnqueueDrop(card, showCard: true, _lastKillOrigin);
     }
 
     // ============================================================
@@ -195,10 +203,10 @@ public partial class BattleManager
     // T4：拾取与生效链（串行泵 + 单件流程）
     // ============================================================
 
-    void EnqueueDrop(DraftCard card, bool showCard)
+    void EnqueueDrop(DraftCard card, bool showCard, EquipDropOrigin origin = default)
     {
         if (!card.IsValid) return;
-        _pendingDrops.Add(new PendingDrop { Card = card, ShowCard = showCard });
+        _pendingDrops.Add(new PendingDrop { Card = card, ShowCard = showCard, Origin = origin });
         if (!_dropPumpRunning) StartCoroutine(CoDropPump());
     }
 
@@ -213,7 +221,7 @@ public partial class BattleManager
             {
                 var p = _pendingDrops[0];
                 _pendingDrops.RemoveAt(0);
-                yield return CoDropAndApplyEquip(p.Card, p.ShowCard);
+                yield return CoDropAndApplyEquip(p.Card, p.ShowCard, p.Origin);
             }
         }
         finally
@@ -257,10 +265,28 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 单件掉落：天降演出（停稳后挂起）→ 生效（空槽自动穿 / 有旧件弹替换确认）→ 放行飞进槽位或原地收回
+    /// 单件掉落：怪身蹦出演出（停稳后挂起）→ 生效（空槽自动穿 / 有旧件弹替换确认）→ 放行飞进槽位或原地收回
     /// → 战力反馈（数字滚动 + 飘字 + 精英/Boss 开奖卡）。与 <c>CoInstantPick</c> 的装备分支同一套节拍。
     /// </summary>
-    IEnumerator CoDropAndApplyEquip(DraftCard card, bool showCard)
+    /// <summary>
+    /// 掉落链外壳：整段（怪身蹦出 → 落地 → 替换确认 → 生效吸收）玩家定身，
+    /// 替换完 / 中途收尾都在这层放行，避免漏掉任意一条 yield break 路径。
+    /// </summary>
+    IEnumerator CoDropAndApplyEquip(DraftCard card, bool showCard, EquipDropOrigin origin = default)
+    {
+        var hero = Hero.Instance;
+        if (hero != null) hero.PushEquipDropHold();
+        try
+        {
+            yield return CoDropAndApplyEquipCore(card, showCard, origin);
+        }
+        finally
+        {
+            if (hero != null) hero.PopEquipDropHold();
+        }
+    }
+
+    IEnumerator CoDropAndApplyEquipCore(DraftCard card, bool showCard, EquipDropOrigin origin)
     {
         var eq = card.Equip;
         if (eq == null || _runClosed) yield break;
@@ -274,7 +300,7 @@ public partial class BattleManager
 
         int powerBefore = RunLoadout.TotalPower();
         Vector3? slotTarget = ResolveEquipSlotWorld(eq.slotType);
-        var fx = EquipGroundDropFx.SpawnForDraftReward(eq, slotTarget, gateBeforeAbsorb: true);
+        var fx = EquipGroundDropFx.SpawnForDraftReward(eq, slotTarget, gateBeforeAbsorb: true, burstFrom: origin);
         if (fx != null)
         {
             // 等落地停稳再弹替换窗（与抽奖掉落同一口径，主人口径「掉了 1-2 秒后再出现替换弹窗」）
@@ -343,10 +369,10 @@ public partial class BattleManager
     /// 引导局脚本掉落拍（TutorialDirector 的 <c>CoMidBattleDraft</c> 在抽奖关闭后的替代）：
     /// <para>【2026-12-16 主人拍板「装备改成打第二个怪掉落 第二波照常可以再掉一个 后面跟以前引导一样」】
     /// 第一拍：装备已在打第 <see cref="EquipDropDefs.TUTORIAL_KILL_DROP_INDEX"/> 个怪时当场掉落
-    /// （<see cref="TryDropTutorialOnKill"/>），这里不重复掉，只等那件掉落链走完（天降 → 替换确认 → 生效）
+    /// （<see cref="TryDropTutorialOnKill"/>），这里不重复掉，只等那件掉落链走完（怪身蹦出 → 替换确认 → 生效）
     /// 再放行后面的引导波；若击杀没触发（波次改动等异常）才补掉一件，别让引导断档。</para>
     /// <para>第二、三拍照旧：直接按 <see cref="DraftPool.PickOne"/>（装备类）取一件（首件仍是确定性
-    /// tutorialFixed，由 DraftPool 已抽模板计数维护），走同一条「天降 → 停稳 → 替换确认 → 生效」掉落链。</para>
+    /// tutorialFixed，由 DraftPool 已抽模板计数维护），走同一条「怪身蹦出 → 停稳 → 替换确认 → 生效」掉落链。</para>
     /// </summary>
     IEnumerator CoTutorialDropBeat()
     {
@@ -380,6 +406,6 @@ public partial class BattleManager
             Debug.LogWarning($"[BattleManager.EquipDrop] {tag}掉落：装备卡取不到，本拍跳过");
             yield break;
         }
-        yield return CoDropAndApplyEquip(card, showCard: true);
+        yield return CoDropAndApplyEquip(card, showCard: true, _lastKillOrigin);
     }
 }

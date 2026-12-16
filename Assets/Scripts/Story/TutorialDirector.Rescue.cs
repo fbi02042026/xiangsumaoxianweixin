@@ -40,7 +40,7 @@ public partial class TutorialDirector
     const float RescueSlashHold = 0.15f;
 
     /// <summary>
-    /// 等「压场波开打后的一小段」再放塔克 —— 【2026-12-16 现行口径】<b>只按固定 0.8 秒</b>，场上打空则早退。
+    /// 等「压场波开打后的一小段」再放塔克 —— 【2026-12-16 现行口径】<b>只按固定 0.4 秒</b>，场上打空则早退。
     ///
     /// <para>现在由 18 只压场波（tutorial_battle.csv order=7）复用；原本服务的埋伏拍（order=3）已删除。</para>
     ///
@@ -51,7 +51,8 @@ public partial class TutorialDirector
     /// 进场站定期间挨的打不算、回血也不算，主人反馈「挨了十几下塔克却没提前」。改纯时间判定，判定可预期。
     /// 【2026-12-16 主人再拍板】2 秒 → <b>0.8 秒</b>：主人反馈「第二波到塔克还是长」，只砍这段等待，
     /// 不动「全员进场站定才出塔克」的触发点，也不动吐槽/天降台词停留。
-    /// 历史口径：50%/15s → 40%/15s → 10 下/3s → 2s → 0.8s。</para>
+    /// 【2026-12-16 主人再拍板「引导第二波剧情时间提前点」】0.8 秒 → 0.4 秒（只短停，不砍掉时机点）。
+    /// 历史口径：50%/15s → 40%/15s → 10 下/3s → 2s → 0.8s → 0.4s。</para>
     IEnumerator CoWaitAmbushPressure(BattleManager bm)
     {
         // 【2026-10-09 主人拍板】这个等待原本服务于埋伏拍（order=3），埋伏拍删掉后由压场波（order=7）接手复用：
@@ -63,7 +64,7 @@ public partial class TutorialDirector
         // ② 期间有回血/吸血则净血不降也不计数。判定不可靠且玩家看不懂，直接删掉。
         // 旧的「掉血跌破 40% / 撑满 15 秒」「挨打 10 下 / 3 秒」全部作废；
         // 仍保留「场上打空」早退（空场不硬演救场戏）。
-        const float maxWait = 0.8f;
+        const float maxWait = 0.4f;
         float t = 0f;
         while (t < maxWait)
         {

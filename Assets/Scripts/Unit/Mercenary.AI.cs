@@ -247,6 +247,17 @@ public partial class Mercenary : UnitBase
 
     protected override void AIUpdate()
     {
+        // 【2026-12-16 主人拍板】装备没带上之前佣兵也停着不要前进：
+        // 与 Hero.EquipDropHold 同一真值（BattleManager.CoDropAndApplyEquip 计数式开关），
+        // 掉落演出 / 替换确认 / 生效吸收整段定身，不索敌、不攻击、不位移；带上后自动放行。
+        var holdHero = Hero.Instance;
+        if (isAlly && holdHero != null && holdHero.EquipDropHold)
+        {
+            if (rb != null) rb.velocity = Vector2.zero;
+            if (unitAnim != null) unitAnim.SetMove(false, facingDir);
+            return;
+        }
+
         // 【2026-11-26 主人拍板】夜薇专属：被贴脸时复用怪物三段遁走演出闪开（详见 Mercenary.Bandit.cs）。
         // 非夜薇单位 TryBanditBlink 首行即 false，零开销；闪现起协程的本帧交还行动权。
         if (banditRole == BanditRole.NightWei && TryBanditBlink())

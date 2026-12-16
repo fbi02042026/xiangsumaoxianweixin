@@ -126,9 +126,8 @@ public partial class BattleEntryDraftPanel
         //   （同帧幂等再写一次 1f）。跳过 SetExpanded 是为守住 10-31「不走动画」拍板，
         //   也避免 IsLotteryOpen 在 LiveMode 就绪前被误判成旧面板展开。
         var bm = BattleManager.InstanceQuiet;
-        // 【2026-12-16 主人拍板「把下面的空隙收掉」】抽奖总开关关闭（面板没有抽奖入口）时，
-        // 面板底部原本给抽奖按钮 / 左右装饰留的空带整条收掉（见 NoDraftBottomCut）；
-        // 必须在下面 ApplyPanelState 之前定下来，否则首帧还是旧高度。
+        // 底部收带量在 ApplyPanelState 之前定下来（避免首帧旧高度）。
+        // NoDraftBottomCut 当前为 0：底框按预制体现值，不再收掉底部空带；保留该通路仅供回退。
         _noDraftBottomCut = SlotMachineDefs.RUN_DRAFT_ENABLED ? 0f : NoDraftBottomCut;
         bool defaultOpen = bm != null && SlotMachineDefs.RUN_DRAFT_ENABLED
             && !bm.IsTutorialRun && !bm.IsBondDungeon && !bm.IsEndlessRift && !bm.IsResourceDungeon;

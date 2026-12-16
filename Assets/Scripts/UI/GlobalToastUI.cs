@@ -145,10 +145,10 @@ public class GlobalToastUI : MonoBehaviour
             _queued.Enqueue(msg);
             return;
         }
-        Ensure().Play(msg);   // 直接追加为底图里的一行；已在展示就只重置停留计时
+        Ensure().Play(msg);   // 单条替换展示（不在当前 toast 上追加行）
     }
 
-    /// <summary>把攒下的队列一次性并入当前底图（共用一次淡入淡出）；时机不对则原样留着等冲刷。
+    /// <summary>把攒下的队列接播为新的一批（共用一次淡入淡出）；时机不对或当前已有 toast 展示则原样留着。
     /// ShowQueued 之外的冲刷点、CoPlay/CoFlythrough 收尾共用。</summary>
     static void PlayNextQueued()
     {
@@ -157,8 +157,12 @@ public class GlobalToastUI : MonoBehaviour
         if (BattleAmbienceBanner.IsTextBannerShowing) return;
         if (_queued.Count == 0) return;
         var inst = Ensure();
-        while (_queued.Count > 0) inst.AppendLine(_queued.Dequeue());
-        inst.RestartPlay();   // 一次协程管整批，避免逐条 Stop/Start 造成闪烁
+        // 【2026-12-16 主人拍板「toast 尽量一次出现，不要出现一次后还往上加一条字」】
+        // 已有 toast 正在展示：不往当前底图追加行，留到它收尾（CoPlay/CoFlythrough）再接播
+        if (inst._co != null && inst._root != null && inst._root.activeSelf) return;
+        var msgs = _queued.ToArray();
+        _queued.Clear();
+        inst.PlayBatch(msgs);   // 整批一次出现（替换旧内容，不叠到已展示的底图上）
     }
 
     /// <summary>攥住的 toast（Loading / 横幅期间来的），等遮罩收掉后冲刷。
@@ -414,21 +418,24 @@ public class GlobalToastUI : MonoBehaviour
         _root.SetActive(false);
     }
 
-    /// <summary>【2026-12-15】新消息追加进当前底图（已有多条则一起展示），再重启整批停留计时。</summary>
+    /// <summary>【2026-12-16 主人拍板「toast 尽量一次出现」】单条新消息替换当前底图文案并重播一次，
+    /// 不在已展示的 toast 上追加行。</summary>
     void Play(string msg)
     {
         if (_label == null || _root == null) Build();
+        _lines.Clear();
         AppendLine(msg);
         RestartPlay();
     }
 
-    /// <summary>把攒住的一批消息一次性并入同一底图（只起一次协程）。
+    /// <summary>把攒住的一批消息作为一次新 toast 展示（只起一次协程，不追加到旧内容上）。
     /// <paramref name="force"/> 沿用 Show 语义：非 force 且此刻有对话 / 气泡则整批跳过。</summary>
     void PlayBatch(string[] msgs, bool force = true)
     {
         if (msgs == null || msgs.Length == 0) return;
         if (!force && AnyBubbleShowing) return;
         if (_label == null || _root == null) Build();
+        _lines.Clear();
         for (int i = 0; i < msgs.Length; i++) AppendLine(msgs[i]);
         RestartPlay();
     }

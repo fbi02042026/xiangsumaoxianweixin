@@ -149,6 +149,9 @@ public class RunDraftDirector : MonoBehaviour
         if (!resumed) CarriedSkills.SeedIntoRun();
 
         RebuildPlayerSkills();
+        // 【2026-12-16 主人拍板「技能是一开始就带的 不是掉落出来的」】自带技能刚灌进本局构筑，立刻刷一次底部技槽：
+        // 开局（含引导局）就在槽里显示，不能等掉落 / 下一次刷新才出现。
+        BattleUI.Instance?.UpdateRunSkillSlots();
         if (!resumed && !tutorial && !arenaMemory) SeedDefaultRunMercs();
         // 【2026-12-02 · 新版战斗 B2】进本喊一次当前小队羁绊（只打日志，不做 UI；被动在伤害结算里生效）
         SquadBondRuntime.Announce();

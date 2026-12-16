@@ -25,6 +25,21 @@ public class Hero : UnitBase
     private Button _dodgeBtn;
     private Image _dodgeBtnImg;
 
+    // 装备掉落演出期间定身（2026-12-16）：杀怪掉装备 → 落地 → 替换确认 → 装备生效之前，
+    // 玩家不许继续走位（否则怪的掉落点与玩家站位错开）。计数式：多件掉落并行也不提前放行。
+    int _equipDropHoldCount;
+    public bool EquipDropHold => _equipDropHoldCount > 0;
+    public void PushEquipDropHold()
+    {
+        _equipDropHoldCount++;
+        if (rb != null) rb.velocity = Vector2.zero;
+        if (unitAnim != null) unitAnim.SetMove(false, facingDir);
+    }
+    public void PopEquipDropHold()
+    {
+        if (_equipDropHoldCount > 0) _equipDropHoldCount--;
+    }
+
     [Header("SPUM换装")]
     public HeroCostumeManager costumeManager;
 
@@ -464,6 +479,15 @@ public class Hero : UnitBase
         {
             if (rb != null) rb.velocity = Vector2.zero;
             if (unitAnim != null) unitAnim.SetMove(true, facingDir);
+            return;
+        }
+
+        // 装备掉落 / 替换期间定身：放在冲锋之后（冲锋协程独占行动权），
+        // 自动追敌与手动位移都从这里返回，替换完由 PopEquipDropHold 放行。
+        if (EquipDropHold)
+        {
+            if (rb != null) rb.velocity = Vector2.zero;
+            if (unitAnim != null) unitAnim.SetMove(false, facingDir);
             return;
         }
 

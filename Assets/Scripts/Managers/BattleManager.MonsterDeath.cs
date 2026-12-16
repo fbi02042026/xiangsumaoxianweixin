@@ -235,10 +235,10 @@ public partial class BattleManager
             if (merc == null) continue;
             string key = !string.IsNullOrEmpty(merc.hireId) ? merc.hireId : merc.mercId;
             if (string.IsNullOrEmpty(key)) continue;
-            // 【2026-11-29 主人拍板】引导局的塔克是天降替身，还没进队（RunLoadout 无条目）时不吃击杀经验：
-            // 否则一次清多怪就弹「塔克 升至 Lv2」，而转正进队后头像栏账本仍是 Lv1，两处对不上。
-            // 转正（RunDraftDirector.TryAddMerc）之后才开算；正式局无此闸。
-            if (IsTutorialRun && RunLoadout.FindMerc(key) == null) continue;
+            // 【2026-12-16 主人拍板】引导阶段塔克不要升级：引导局里塔克（含救场剧情转正后、天降替身）
+            // 一律不吃击杀经验，不出现「塔克 升至 LvN」引导期升级播报；转正进队后也不开算。
+            // 正式局无此闸（塔克正式获取后照常吃经验升级）。
+            if (IsTutorialRun && (key == StoryProgress.TutorialMercHireId || RunLoadout.FindMerc(key) == null)) continue;
 
             int gain = merc == killer ? exp : Mathf.Max(1, exp / 2);
             MercLevelSystem.AddExp(key, gain, out int levelsGained);
