@@ -33,11 +33,11 @@ public class PrivacySplashActivity extends Activity {
 
     // 《像素冒险：裂隙之刃》隐私政策 —— 原生首启弹窗展示文本（摘要）。
     //
-    // 【唯一权威全文】TapTap 隐私政策页（渠道审核以此为准）：
-    //   https://www.taptap.cn/app/959893/common-privacy
+    // 【唯一权威全文】游戏内协议弹窗（Assets/Scripts/UI/AgreementPopupUI.cs），在线副本：
+    //   https://docs.qq.com/aio/DQWxJRWRoYkJ5SWZN
+    // 当前主平台为微信小游戏，不再使用 TapTap 渠道页。
     // 本段只做首启弹窗的摘要展示：渠道机器检测要求「同意前可见政策内容」，
-    // 放链接不被识别，故必须内嵌文字。正文改动只需改 TapTap 那一份。
-    // TODO(主人)：若 TapTap 正文条款有增删，同步更新下方摘要要点。
+    // 放链接不被识别，故必须内嵌文字。正文改动只需改游戏内协议那一份。
     private static final String PRIVACY_TEXT =
             "《像素冒险：裂隙之刃》隐私政策（摘要）\n\n" +
             "运营者：谷成亮（苹果核工坊）\n" +
@@ -52,7 +52,6 @@ public class PrivacySplashActivity extends Activity {
             "网络访问权限：仅用于游戏内容与资源的正常加载。您可随时在系统设置中关闭，关闭后部分功能可能无法使用。\n\n" +
             "三、第三方 SDK\n" +
             "1. Unity3D SDK（Unity Technologies / 团结引擎）：提供游戏引擎运行时服务，引擎启动时读取设备标识（Android ID）、设备型号、操作系统版本等信息。其隐私政策：https://unity.cn/legal/china-privacy-policy\n" +
-            "2. TapSDK（易玩（上海）网络科技有限公司）：提供 TapTap 账号登录与游戏数据分析服务，读取系统版本、设备型号、设备 CPU 信息、网络类型、Android ID、设备内存信息。其隐私政策：https://developer.taptap.cn/docs/sdk/start/agreement/\n" +
             "我们会对第三方 SDK 的数据处理进行监督，其处理行为受其自身隐私政策约束。上述 SDK 均在您同意本政策之后才初始化。\n\n" +
             "四、我们如何保存与保护\n" +
             "您的数据保存在您的设备本地。我们仅在本政策目的所需及法律法规要求的最短期限内保存个人信息，期限届满后删除或匿名化。我们已采取网络隔离、数据加密、访问控制等合理措施保护您的信息安全。\n\n" +
@@ -65,7 +64,7 @@ public class PrivacySplashActivity extends Activity {
             "八、本政策的更新\n" +
             "本政策可能适时变更，更新后将在下方地址公布；如变更涉及您的实质权利，我们将以显著方式提示。\n\n" +
             "九、完整政策\n" +
-            "https://www.taptap.cn/app/959893/common-privacy\n\n" +
+            "https://docs.qq.com/aio/DQWxJRWRoYkJ5SWZN\n\n" +
             "请完整阅读并理解上述条款后，点击“已阅读并同意”进入游戏。";
 
     @Override

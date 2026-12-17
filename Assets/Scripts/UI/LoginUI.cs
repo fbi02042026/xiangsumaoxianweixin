@@ -11,12 +11,8 @@ public class LoginUI : MonoBehaviour
 {
     const string AgreeTip = "请先阅读并同意用户协议与隐私政策";
 
-    // 用户协议与隐私政策合并页。
-    // 【当前启用】TapTap 渠道强制要求：上架时必须展示渠道自己的隐私协议页。
-    const string PrivacyPolicyUrl = "https://www.taptap.cn/app/959893/common-privacy";
-    // 【备用·已注释】自有隐私政策（腾讯文档过渡链接）。
-    // 后期换成自己的正式域名后，把下面这行的常量名改回 PrivacyPolicyUrl 并注释掉上面 TapTap 那行即可。
-    // const string PrivacyPolicyUrl = "https://docs.qq.com/aio/DQWxJRWRoYkJ5SWZN";
+    // 用户协议与隐私政策（2026-12-17 主人拍板：不用 TapTap 渠道页，改用小游戏自己的协议）。
+    // 微信小游戏端 Application.OpenURL 不可用，外链点不动 → 由游戏内 AgreementPopupUI 展示协议全文。
 
     [Header("可替换贴图（预制体里拖）")]
     [Tooltip("全屏底图：预制体根节点命名为 BgStretch")]
@@ -528,9 +524,9 @@ public class LoginUI : MonoBehaviour
         if (_wired) return;
         _wired = true;
 
-        // 用户协议 / 隐私政策按钮：打开同一份合并文档（腾讯文档过渡链接，长期请替换为自有官网域名）
-        onOpenPrivacyPolicy.AddListener(() => Application.OpenURL(PrivacyPolicyUrl));
-        onOpenUserAgreement.AddListener(() => Application.OpenURL(PrivacyPolicyUrl));
+        // 用户协议 / 隐私政策按钮：打开游戏内协议弹窗（小游戏自有协议全文，全平台可用，不再依赖外链）
+        onOpenPrivacyPolicy.AddListener(OpenAgreement);
+        onOpenUserAgreement.AddListener(OpenAgreement);
 
         Bind(startButton, OnClickStart);
         Bind(settingsButton, () => SettingsPopupUI.Ensure().Open(SettingsHost.Login));
@@ -544,6 +540,12 @@ public class LoginUI : MonoBehaviour
         if (btn == null || action == null) return;
         btn.onClick.RemoveListener(action);
         btn.onClick.AddListener(action);
+    }
+
+    /// <summary>用户协议 / 隐私政策：打开游戏内协议弹窗（小游戏自有协议全文）。</summary>
+    void OpenAgreement()
+    {
+        AgreementPopupUI.Open();
     }
 
     bool EnsureAgreed()

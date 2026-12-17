@@ -356,8 +356,11 @@ public partial class BattleManager
         // 小怪只落地不弹窗（T2 口径），玩家靠地面掉落 + 战力飘字感知。
         if (showCard)
         {
-            string toastMsg = !string.IsNullOrEmpty(msg) ? msg : card.Title;
-            ShowDrawPrizeCard(card, DraftCategory.Equip, powerDelta, () => UIManager.Instance?.ShowToast(toastMsg, true));
+            // 【2026-12-17 主人拍板「去掉装备后重复的 toast」】开奖卡（装备信息框）已经完整展示
+            // 装备名/图标/品质/属性，播完再弹一条「恭喜获得 / 已自动装备」toast 是同一件装备说两遍。
+            // 这里只留开奖卡，不再回调 ShowToast；msg 仍由 CoApplyEquipCard 内部流程使用（替换口径等），
+            // 抽奖链路（DraftLive）的 toast 不受影响，别动那边。
+            ShowDrawPrizeCard(card, DraftCategory.Equip, powerDelta);
         }
     }
 
