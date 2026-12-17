@@ -8,9 +8,11 @@ GuardLocalSettings.py —— 提交前「本机设置防误提交」闸门。
     这些设置一机一值，跨机提交必然把问题原样倒给另一台机器。
 
 本脚本只检查「暂存区（即将提交的内容）」里这些字段是否被改动：
-    1. ProjectSettings/ProjectSettings.asset        -> activeSubplatform
-    2. ProjectSettings/EditorBuildSettings.asset    -> m_BuildProfiles 整段
-    3. Assets/WX-WASM-SDK-V2/Editor/MiniGameConfig.asset -> DST / relativeDST
+    1. ProjectSettings/EditorBuildSettings.asset    -> m_BuildProfiles 整段
+    2. Assets/WX-WASM-SDK-V2/Editor/MiniGameConfig.asset -> DST / relativeDST
+
+注：ProjectSettings.asset 的 activeSubplatform 原为本机禁区，2026-12-17 主人拍板改为入库
+    （微信端项目固定跑微信小游戏子平台，值=1），故从 PROTECTED 移除，不再拦截。
 
 不碰功能代码；非敏感字段（场景列表、AppID、CDN 等）照常可以提交。
 退出码：0 = 通过；1 = 命中本机设置（阻断提交）；2 = 脚本自身出错。
@@ -34,12 +36,6 @@ HOOK_MARKER = "GuardLocalSettings pre-commit hook"
 
 # (路径, 字段名, 字段类型, 表达式)
 PROTECTED = [
-    (
-        "ProjectSettings/ProjectSettings.asset",
-        "activeSubplatform",
-        "regex",
-        r"^\s*activeSubplatform:.*$",
-    ),
     (
         "ProjectSettings/EditorBuildSettings.asset",
         "m_BuildProfiles",
@@ -135,7 +131,6 @@ def print_violations(violations):
         print("  处理: git restore --staged -- \"" + path + "\"")
         print("        （本机值只留工作区，不提交；另一台机器会被带歪）")
         print()
-    print("  同类禁区还有 ProjectSettings.asset 的 activeSubplatform。")
     print("  2026-12-14 这类字段被跨机提交过，已出血一次。")
 
 

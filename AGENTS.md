@@ -118,23 +118,25 @@
 3. **不再扫 56 字符 guid、不再把它当非法**（2026-12-15 口径收口，见 §1.6 / §2.3）。
 4. **TapSDK 依赖位置（2026-11-06 起，项目仅安卓端）**：`Packages/manifest.json` 里 `com.taptap.sdk.core/login` 4.10.9 走 npmmirror 国内源（github 直连拉不动，勿改回 git URL）；EDM 是**内嵌包** `Packages/com.google.external-dependency-manager@1.2.179`（`file:` 路径相对 `Packages/` 目录解析，不是项目根——踩过一次坑）。`TAPSDK_ENABLED` 由 `CliAndroidBuild` 出包时自动加，恒开不回滚。
    **SDK 包与微信小游戏配置不入库**（2026-11-06 主人拍板：提交时排除 `LocalPackages/`、`Packages/com.google.external-dependency-manager@1.2.179/`、
-   TapTap 依赖改动（manifest / packages-lock / PackageManagerSettings）、微信小游戏配置（MiniGameConfig / activeSubplatform / WeixinMiniGame 贴图 meta）。
+   TapTap 依赖改动（manifest / packages-lock / PackageManagerSettings）、微信小游戏配置（MiniGameConfig / WeixinMiniGame 贴图 meta）。
+   （`activeSubplatform` 已于 2026-12-17 改为入库，见 §3.5。）
    同理 `minigame/`（微信构建产物，约 280MB）与 `TextToolDatas/`（约 83MB 数据）也不入库。
-5. 🔴 **`activeSubplatform` 两个 GitHub 仓库一律排除提交（2026-11-26 主人拍板，覆盖 11-06 误提交）**：
-   `ProjectSettings/ProjectSettings.asset` 里的 `activeSubplatform`（0=主平台/安卓，1=微信小游戏子平台）
-   属**各机本地状态**，**小游戏端 + 安卓端两个 GitHub 仓库都不得提交这一行的改动**。
-   提交时若该文件 diff 含此行，**只还原这一行**再提交（其余字段照常入库，不要整文件跳过）。
-   `.gitignore` 按文件生效、无法按行排除，故只能靠此纪律；历史 `64794cab`（1→0）是误提交，以后不再复现。
-   本地按需切换，切换后不必再管远程；`git pull` 遇到远程动过该文件时，保留本地该行即可。
+5. 🔴 **`activeSubplatform` 现统一入库＝1（2026-12-17 主人拍板，覆盖 11-26「两端都不提交」旧规）**：
+   项目已定死微信小游戏（`Docs/微信小游戏移植方案_2026-11-01.md`），`ProjectSettings/ProjectSettings.asset`
+   里的 `activeSubplatform` 固定为 `1`（微信小游戏子平台），**随微信端仓库正常提交/拉取**。
+   原因：不入库时每次 `git pull` 都会被远程的 `0` 覆盖，导致每次开编辑器都要重新点激活。入库后一劳永逸。
+   `Tools/GuardLocalSettings.py` 已从 PROTECTED 移除该字段，pre-commit 不再拦截此行。
+   只在微信端 `origin` 提交；若将来需要临时切安卓主平台调试，本地改 `0` 后**提交前还原为 `1`**，不要提交 `0`。
 6. 🔴 **本机设置类文件一律不入库（2026-12-14 补记，与上条同一性质）**：
    `ProjectSettings/ProjectSettings.asset` 里除 `bundleVersion` 外的**本机字段**——`weixinMiniGameTemplate`
-   （机器绝对路径 / `APPLICATION:Default`）与 `activeSubplatform`（见上条）——**都不得提交**；
+   （机器绝对路径 / `APPLICATION:Default`）——**不得提交**；
+   `activeSubplatform` 已例外入库（见 §3.5）。
    `ProjectSettings/EditorBuildSettings.asset` 的 `m_BuildProfiles` 段（本机 WeChat Build Profile 指认）、
    `ProjectSettings/GvhProjectSettings.xml`（显卡/画质本机档）、`ProjectSettings/McpUnitySettings.json`（MCP 桥接本机配置）、
    `Docs/Monstersmoban_运行尺寸.txt`（运行时只读快照，数值随分辨率变化）同样不入库。
    业务字段（`bundleVersion` 等）照常入库，不受此限。
-   **提交前先跑 `python Tools/GuardLocalSettings.py`** 体检暂存区（已装 pre-commit 钩子，自动拦 activeSubplatform /
-   m_BuildProfiles / MiniGameConfig DST）；被拦下时按行还原，不要图省事整文件跳过功能改动。
+   **提交前先跑 `python Tools/GuardLocalSettings.py`** 体检暂存区（已装 pre-commit 钩子，自动拦
+   m_BuildProfiles / MiniGameConfig DST；activeSubplatform 已放行）；被拦下时按行还原，不要图省事整文件跳过功能改动。
 
 ## 4. 工作纪律
 
