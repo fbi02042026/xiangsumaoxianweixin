@@ -116,7 +116,7 @@ public partial class TutorialDirector
         _extraHintShown = true;
         var beat = StoryDirector.Solo("赛琳",
             "仗打完了，先去会长那儿把名字登了。",
-            StoryPortraits.ReceptionistSitting)
+            StoryPortraits.Receptionist)
             .Bg(StoryBackgrounds.GuildHall);
         StoryDirector.Ensure().PlayOne(beat, null);
     }
@@ -229,18 +229,17 @@ public partial class TutorialDirector
 
         StoryAssetLoader.Warmup(StoryAssetLoader.Props, StoryProps.QuestPaper);
         StoryPortraits.Warmup(
-            StoryPortraits.GuildMasterSitting, StoryPortraits.ReceptionistSitting, StoryPortraits.Player);
+            StoryPortraits.GuildMasterSitting, StoryPortraits.Receptionist, StoryPortraits.Player);
         StoryAssetLoader.Warmup(StoryAssetLoader.Backgrounds,
             StoryBackgrounds.GuildOffice, StoryBackgrounds.GuildHall);
         DialogueUI.Instance?.PrepareForStoryBeat();
 
-        // 办公室：会长对话 → 签名起名 → 咨询台
+        // 【2026-12-17 主人拍板·倒叙】一天前 = 入会登记，只有会长戏（今天无会长）：
+        //   会长看不上新人、劝退 → 随便签个申请表 → 起名 → 送客「算你申请了，可以出去了」。
+        //   原首句「没等登记就下去了？…活着回来了」是「今天」口吻、一天前不成立，已删；
+        //   原「既然回来了，把名字签上」同步删（此时申请还没通过）。
         var beats = new List<StoryBeat>
         {
-            StoryDirector.Solo("会长",
-                "新人，没等登记就下去了？森林层那帮怪物最近闹得凶——你倒是活着回来了。",
-                StoryPortraits.GuildMasterSitting)
-                .Bg(StoryBackgrounds.GuildOffice),
             // 【2026-10-24 主人拍板「开工」】T1 动机第一句（V1.0 报告 R1：教学段 0 次提及失踪小队，
             // 前 5 分钟玩家只知道打工打怪，第 5 章反转没有情感本金就打不到人）。
             // 会长性格口径：官僚冷漠、把人当出勤表上的数字。
@@ -248,8 +247,9 @@ public partial class TutorialDirector
                 "三个月前也下去过一支小队。别打听——\n名单归档案科，你的名字只归出勤表。",
                 StoryPortraits.GuildMasterSitting)
                 .Bg(StoryBackgrounds.GuildOffice),
+            // 【2026-12-17 主人拍板】会长看不上新人、劝退：劝别自讨苦吃，随便签个申请表就能走。
             StoryDirector.Solo("会长",
-                "既然回来了，把名字签上。往后算你在册。",
+                "新人？还想往裂隙里钻？那地方不是新人该去的，我劝你别自讨苦吃。\n随便签个申请表，就算你报过名了。",
                 StoryPortraits.GuildMasterSitting)
                 .Bg(StoryBackgrounds.GuildOffice),
             // 【2026-10-16 主人拍板】旁白去重复、去拗口（原句与会长台词撞内容）
@@ -290,12 +290,14 @@ public partial class TutorialDirector
         // 由前台先用剧情问「想报备什么职业去裂隙」，玩家再选，有引导有代入感。
         // justNamed 留给赛琳段区分新号（弹选职）/ 老档（补标记不弹）。
         // 2026-09-28 主人要求：起名后会长补一句送客台词
+        // 【2026-12-17 主人拍板】此时申请还没通过，送客句改为「算你申请了，可以出去了」
+        //（原「名字入册了。往后的路，自己当心。」作废——入册＝已通过，与一天前时间线不符）。
         {
             string playerName = StoryProgress.GetPlayerName();
             var sendOff = new List<StoryBeat>
             {
                 StoryDirector.Solo("会长",
-                    $"{playerName}，名字入册了。往后的路，自己当心。",
+                    $"{playerName}，算你申请了，可以出去了。",
                     StoryPortraits.GuildMasterSitting)
                     .Bg(StoryBackgrounds.GuildOffice)
                     // 【2026-10-24 主人拍板「起完名不用再显示会长办公室」】背景没换，
@@ -307,8 +309,32 @@ public partial class TutorialDirector
             while (!done) yield return null;
         }
 
+        // ===== 今天（回城当下）· 只有站姿赛琳（Receptionist）戏，无会长 =====
+        // 【2026-12-17 主人拍板·定稿】「一天前」入会段（会长 → 起名 → 送客）结束 → 黑幕「今天」→
+        // 站姿赛琳开场（试炼遇怪 / 佣兵救场，接战内塔克救场戏）→ 报备职业 → 选职业 → 收尾句；
+        // 今天段不出现会长。黑幕用现成 BlackLine + SkipReveal，单独一次 Play 播完自动收幕。
+        {
+            bool todayDone = false;
+            StoryDirector.Ensure().PlayOne(StoryDirector.BlackLine("今天").SkipReveal(), () => todayDone = true);
+            while (!todayDone) yield return null;
+        }
+
+        // 赛琳（站姿）开场：听说试炼遇怪 + 佣兵救场 → 这事得好好查查（战内塔克救场戏的钩子）
+        // SkipReveal：紧跟黑幕「今天」，直接进对话，不再叠一道地点名黑幕。
+        done = false;
+        var todayOpen = new List<StoryBeat>
+        {
+            StoryDirector.Solo("赛琳",
+                "听说你试炼的时候遇到很多怪，还有个佣兵救了你？这事得好好查查。",
+                StoryPortraits.Receptionist)
+                .Bg(StoryBackgrounds.GuildHall)
+                .SkipReveal(),
+        };
+        StoryDirector.Ensure().Play(todayOpen, () => done = true, keepSceneArt: true);
+        while (!done) yield return null;
+
         // 【2026-11-20 主人拍板】首次定职业挪到前台赛琳段：先由赛琳用剧情问「想报备什么职业去裂隙」，
-        // 玩家再在职业界面三选一（免费、不强制剑盾），选完接着播下面的三件事提示，有引导有代入感。
+        // 玩家再在职业界面三选一（免费、不强制剑盾），选完接着播下面的收尾句，有引导有代入感。
         // 老档迁移：名字早就选过、但没 playerJobChosen 标志 → 视为已定职业，默默补标记、不插这段。
         {
             var jobData = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
@@ -325,16 +351,19 @@ public partial class TutorialDirector
                 bool askDone = false;
                 var askBeats = new List<StoryBeat>
                 {
+                    // 【2026-12-17 主人拍板】「下去」改「去」；立绘整段换站姿 Receptionist（今天段）。
+                    // SkipReveal：前面 todayOpen 已把背景落到大厅，别再叠一道开播黑幕。
                     StoryDirector.Solo("赛琳",
-                        $"{StoryProgress.GetPlayerName()}，先别急着走。\n往后下裂隙得报备职业——你想以什么身份下去？",
-                        StoryPortraits.ReceptionistSitting)
-                        .Bg(StoryBackgrounds.GuildHall),
+                        $"{StoryProgress.GetPlayerName()}，先别急着走。\n往后下裂隙得报备职业——你想以什么身份去？",
+                        StoryPortraits.Receptionist)
+                        .Bg(StoryBackgrounds.GuildHall)
+                        .SkipReveal(),
                     // 【2026-11-20 主人拍板】职业介绍挪到「选中某职业后」再弹一拍（见下方 ShowFirstPick 的第二回调），
                     // 选前不再连念三个职业（剧情框小、连着念玩家看着累）。选前只留问话 + 建议 + 日后可换三拍。
                     // 建议那拍保留：玩家还没选时给建议才有意义；口吻=前台公事公办带傲娇（人设真源 GlobalToastUI.Persona）。
                     StoryDirector.Solo("赛琳",
                         "剑盾稳当，我建议你报这个。\n当然，报备写谁是你的事，你自己定。",
-                        StoryPortraits.ReceptionistSitting)
+                        StoryPortraits.Receptionist)
                         .Bg(StoryBackgrounds.GuildHall)
                         .SkipReveal(),
                     // 【2026-11-20 主人拍板】「日后可换职业、要花钻石」改由前台小姐（赛琳）说：
@@ -342,7 +371,7 @@ public partial class TutorialDirector
                     // 不写死 500，避免调价时和 CHANGE_JOB_DIAMOND_COST 两处漂移。SkipReveal 同场景续说。
                     StoryDirector.Solo("赛琳",
                         "职业若不称心，日后也能换——\n到角色界面花点钻石，自己办。",
-                        StoryPortraits.ReceptionistSitting)
+                        StoryPortraits.Receptionist)
                         .Bg(StoryBackgrounds.GuildHall)
                         .SkipReveal(),
                 };
@@ -352,7 +381,7 @@ public partial class TutorialDirector
                 // 【2026-11-20 修「前台说完不弹选职业界面」】报备段用 keepSceneArt:true 播完只收对话框/立绘，
                 // 剧情窗仍留在 Effects 顶层(13000)且全屏 Dim + 大厅背景还在，会把 Default 层(910) 的职业弹窗整块盖住
                 // 并吃掉点击。命名界面早就这么收（PlayerNamingUI.DisableDialogueRaycasts），首次定职这步漏了。
-                // 这里 Hide 掉剧情窗；紧接着的 afterNaming 剧情开播时 PrepareCanvas 会 SetActive(true) 自动恢复，不影响后续。
+                // 这里 Hide 掉剧情窗；紧接着的 todayWrap 剧情开播时 PrepareCanvas 会 SetActive(true) 自动恢复，不影响后续。
                 DialogueUI.Instance?.Hide();
 
                 // 【2026-11-20 主人拍板】首次定职流程分两段：
@@ -385,22 +414,22 @@ public partial class TutorialDirector
             }
         }
 
-        var afterNaming = new List<StoryBeat>
-        {
-            // 【2026-10-12 主人拍板】第一句带玩家名字（与会长送别句同一口径，起名后才播这段）
-            StoryDirector.Solo("赛琳",
-                $"{StoryProgress.GetPlayerName()}，刚从裂隙回来？记住三件事：\n1. 你只管走路，打架会自动打。\n2. 裂隙很危险，尽量组队进入。\n3. 见好就收，活着才有收益。",
-                StoryPortraits.ReceptionistSitting)
-                .Bg(StoryBackgrounds.GuildHall),
-            // 【2026-10-24 主人拍板「开工」】T1 动机第二句：赛琳是慢燃线唯一的 Tier-1 投放口（V2.0 口径），
-            // 性格口径：公事公办里漏半句不该说的，说到「她」立刻收住。
-            StoryDirector.Solo("赛琳",
-                "对了……你是艾丽娅介绍来的吧？\n她——算了。下回见，祝你别用上第三条。",
-                StoryPortraits.ReceptionistSitting)
-                .Bg(StoryBackgrounds.GuildHall)
-        };
+        // 今天收尾句（原「今天」黑幕之后那段收尾对话并入今天段）：查看属性 / 酒馆招募 / 第七支小队钩子
+        // 【2026-12-17 主人拍板】立绘改站姿 Receptionist、去掉开头「回来了？」（同段对话不重复）；
+        // 原「记住三件事…」与「对了……你是艾丽娅介绍来的吧？…祝你别用上第三条」两拍已删。
         done = false;
-        StoryDirector.Ensure().Play(afterNaming, () => done = true, keepSceneArt: true);
+        var todayWrap = new List<StoryBeat>
+        {
+            StoryDirector.Solo("赛琳",
+                // 【2026-10-24 主人拍板「开工」】T1 动机第三句：
+                // 教学收尾钉下「第七支小队」＝艾丽娅那支（三个月前失踪）；玩家是接任的第八支。
+                // 性格口径：赛琳打听小队下不咋明说，「就说赛琳问的」= 她自己有牵挂。
+                "人物界面可以查看属性，酒馆能招募佣兵。\n先熟悉下公会大厅，之后再慢慢变强。\n还有——听见有人聊起『第七支小队』，回来跟我说一声。就说……赛琳问的。",
+                StoryPortraits.Receptionist)
+                .Bg(StoryBackgrounds.GuildHall)
+                .SkipReveal()
+        };
+        StoryDirector.Ensure().Play(todayWrap, () => done = true);
         while (!done) yield return null;
     }
 
@@ -482,10 +511,10 @@ public partial class TutorialDirector
         TownHubController.Instance?.OpenGuild();
 
         // 收尾对话要用的立绘/背景先读进缓存，否则开场会卡一下才出画面
+        // 【2026-12-17】塔克回城剧情删除（预热去掉 TutorialMercHireId）；今天段赛琳用站姿 Receptionist。
         StoryAssetLoader.Warmup(StoryAssetLoader.Backgrounds, StoryBackgrounds.GuildHall);
         yield return null;
-        StoryPortraits.Warmup(
-            StoryPortraits.Player, StoryProgress.TutorialMercHireId, StoryPortraits.ReceptionistSitting);
+        StoryPortraits.Warmup(StoryPortraits.Player, StoryPortraits.Receptionist);
         yield return null;
 
         // 【2026-12-12 主人拍板·顺序改版】仗打完了才接开场序幕 + 会长复盘剧情 → 起名 → 赛琳报职业。
@@ -498,72 +527,26 @@ public partial class TutorialDirector
             StoryProgress.MarkOpeningIntroPlayed();
             ClearTownBlockers();
         }
+        // 【2026-12-17 主人拍板·倒叙】会长剧情前先过一道「一天前」字黑幕：开场战斗是「今天」，
+        // 打完回城倒回「一天前」讲申请入会（会长 → 起名，只有会长戏）；黑幕「今天」与今天段
+        //（站姿赛琳）在 PlayTownIntroDialogue 末尾，此处只负责「一天前」黑幕。
+        // 用现成 BlackLine（黑底+居中字、点屏幕推进），SkipReveal 避免叠一道空地名过场；
+        // 单独一次 Play 播完自动收幕（ClearEndBlackLine），再交给会长剧情，不污染后续 keepSceneArt。
+        {
+            bool introDone = false;
+            StoryDirector.Ensure().PlayOne(StoryDirector.BlackLine("一天前").SkipReveal(), () => introDone = true);
+            while (!introDone) yield return null;
+        }
+
         yield return PlayTownIntroDialogue();
         GameBgm.Play(GameBgm.Track.Town);
         StoryProgress.MarkTutorialIntroDone();
         DialogueUI.Instance?.Hide();
         ClearTownBlockers();
 
-        // 【2026-10-14 主人拍板】「局内装备带不出裂隙」这条引导字挪到**塔克剧情之后**——
-        // 主人原话「回城后立即播放塔克剧情 不要先弹引导再弹塔克剧情」（原位置在剧情前，抢了戏）。
-
-        // 【2026-10-16 主人拍板·二次提速】「回城后直接出 不要出现主界面」——
-        // 硬等 2.2s → 1.0s → 彻底删掉：WaitNotLoading 场景就绪 + 资源预热两帧后立刻弹塔克剧情，
-        // 主界面在对话底下自己展开，不再让玩家先盯着主界面等。
-
-        bool done = false;
-        DialogueUI.Instance?.PrepareForStoryBeat();
-        // 【2026-10-07 主人拍板】引导救场那位 = 每日登录送的塔克（H003 剑盾卫士）。
-        // 立绘走花名册 hireId（H003），禁止再用 LaoDun(H001 盾兵) 顶替。
-        string rescuerId = StoryProgress.TutorialMercHireId;
-        StoryDirector.Ensure().Play(new List<StoryBeat>
-        {
-            // 只有塔克一个人说话：不要摆玩家立绘，直接让他单人居中说
-            //（约定：单人说台词一律用 Solo，别摆两个立绘站着不说话）
-            // 台词把钩子3串起来：①「成功撤离」正反馈 ②「带回奖励」获得感 ③「我等你回来」次日留钩子
-            // ④「每日签到别落下」指向紧接着弹的每日登录弹窗。
-            // 【2026-10-10 主人拍板】原来 41 字一口气一句，对话框里挤成一坨、后半句看不清（主人问
-            //「每日签到别落下那有我的 后面是什么」）—— 拆成两拍，签到钩子单独成句。
-            // 【2026-10-16 主人拍板】原句「成功撤离！带回来的奖励够你歇口气。明儿见——我等你回来。」
-            // 作废，改成塔克交代去向：他还要去找其他线索，让玩家有事去酒馆找他（指向酒馆招募佣兵入口）。
-            StoryDirector.Solo(StoryProgress.TutorialMercDisplayName,
-                "我还要去找其他线索，有事可以去酒馆找我。",
-                rescuerId)
-                .Bg(StoryBackgrounds.GuildHall)
-                .SkipReveal()
-        }, () => done = true);
-        // Loading 还盖着 → 对话已同步弹出 → 渲染一帧后放行收 Loading，露出来的直接是塔克剧情
-        yield return null;
-        BattleLoadingOverlay.KeepVisible = false;
-        BattleLoadingOverlay.Hide();
-        while (!done) yield return null;
-
-        done = false;
-        StoryDirector.Ensure().Play(new List<StoryBeat>
-        {
-            StoryDirector.Solo(StoryProgress.TutorialMercDisplayName,
-                // 【2026-10-10 主人拍板】最后一句改成「咱们后会有期」（原「每日签到别落下——那儿有我的份」作废）
-                "咱们后会有期！",
-                rescuerId)
-                .Bg(StoryBackgrounds.GuildHall)
-                .SkipReveal()
-        }, () => done = true);
-        while (!done) yield return null;
-
-        done = false;
-        StoryDirector.Ensure().Play(new List<StoryBeat>
-        {
-            StoryDirector.Solo("赛琳",
-                // 【2026-10-24 主人拍板「开工」】T1 动机第三句（句尾追加，不加新拍控制时长）：
-                // 教学收尾钉下「第七支小队」＝艾丽娅那支（三个月前失踪）；玩家是接任的第八支，
-                // 战前剧情 PlayPre1 里艾丽娅那句「你现在是第八支小队的队长了」就是前情承接。
-                // 性格口径：赛琳打听小队下不咋明说，「就说赛琳问的」= 她自己有牵挂。
-                "回来了？人物界面可以查看属性，酒馆能招募佣兵。\n先熟悉下公会大厅，之后再慢慢变强。\n还有——听见有人聊起『第七支小队』，回来跟我说一声。就说……赛琳问的。",
-                StoryPortraits.ReceptionistSitting)
-                .Bg(StoryBackgrounds.GuildHall)
-                .SkipReveal()
-        }, () => done = true);
-        while (!done) yield return null;
+        // 【2026-12-17 主人拍板·倒叙收尾】黑幕「今天」+ 站姿赛琳今天段（试炼/佣兵开场、报备职业、收尾句）
+        // 已并入 PlayTownIntroDialogue 末尾，这里不再另播；接着走天赋引导 → 每日登录 → 主界面。
+        // 原塔克回城剧情（「去酒馆找我」「后会有期」）已删；ClearTutorialMerc、每日登录等功能逻辑保留不动。
 
         // 【2026-10-17 主人拍板】「局内装备带不出裂隙」提示不再紧跟剧情弹出——
         // 此时首次引导（FirstRunGuide.Talent）正指着底栏角色按钮，提示横幅停在屏幕上方，

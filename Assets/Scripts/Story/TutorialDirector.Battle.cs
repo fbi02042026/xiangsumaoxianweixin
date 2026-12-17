@@ -87,12 +87,10 @@ public partial class TutorialDirector
         // 【2026-10-09】摇杆已于 2026-10-05 整条链路停用（BattleJoystick 永不创建，见 BattleUI.Backpack.cs:386），
         //   这里只剩「借 3.2 秒读字时间让怪走进场」，不再有教走路这一步（第一波已在上一步刷）。
         //   冻结已提到上方「启动金说明」步骤开头，此处不再重复。
-        // 【2026-10-12 主人拍板】「先打一波」这句**提到玩家一出场就播** ——
-        //   主人原话「先打一波那个引导在玩家一出来就播」。
-        //   原位置在 CoTeachControls 之后（刷怪 + 3.2 秒进场走完才弹），玩家已经在场上站了 3 秒多才看到，
-        //   现在移到刷怪之前，出场即见；怪照常在下面那 3.2 秒里走上来。
-        // 【2026-10-16 主人拍板】后半句去说明书腔（文案调性：有趣、流行、适合年轻人）
-        hint.Show("先打一波热热身。你负责逛街，打架的事交给系统——省心吧？", null, 8f);
+        // 【2026-12-17 主人拍板·定稿】开场改为「黑幕字幕 → 剧情弹窗（赛琳介绍 + 玩家回应）」：
+        //   黑幕点名场景「裂隙第一层 · 暮影森林」，黑完出弹窗，赛琳介绍训练场、玩家吐槽申请太顺利后收尾；
+        //   关窗后照旧走 CoTeachControls → 自动打第一波。文案唯一源收敛到 CoOpeningStoryLine 一处。
+        yield return CoOpeningStoryLine();
         // 第一波已在上方「启动金说明」步骤里刷（EnsureTutorialStep 不看是否已刷过，
         // 重复调用会多排一波），这里 preloadStep 传 0，只保留 3.2 秒进场空档。
         yield return CoTeachControls(bm, hint, ui, preloadStep: 0);
@@ -103,8 +101,8 @@ public partial class TutorialDirector
         // 借读字 + 3.2 秒空档走完进场，这里不再重复刷
         // （EnsureTutorialStep 不看是否已刷过，重复调用会多排一波）。
         TutorialBattleTable.EnsureLoaded();
-        // 【2026-10-08 主人拍板】第一波那句「热身」引导已于 2026-10-12 上移到 BattleRoutine 开场
-        //   （玩家一出场就播，见上方 hint.Show）。文案唯一源仍是那一处，想改措辞改那里即可。
+        // 【2026-12-17 口径收口】原「热身」气泡已下线，开场台词与铺垫的唯一源是上方 CoOpeningStoryLine，
+        //   想改措辞/顺序改那一处即可（旧注释指向已删除的 hint.Show，已失效）。
         if (bm != null) bm.UnitsCanAct = true;
         yield return WaitFieldClear();
 
@@ -584,6 +582,56 @@ public partial class TutorialDirector
         string content, float hold)
     {
         yield return TalkBlock(bm, talk, new TalkLine(speaker, content, hold));
+    }
+
+    /// <summary>
+    /// 【2026-12-17 主人拍板·定稿】引导开场：黑幕字幕（场景）→ 剧情弹窗（前台赛琳介绍 + 玩家回应），
+    /// 说完关窗再放行首波。单一职责：只负责「播这段 + 等关窗」，不碰刷怪 / 冻场（仍留在 BattleRoutine 原流程）。
+    /// 异常 / 超时一律放行，绝不能把引导卡在剧情窗里（沿用 BattleManager.StageStory.cs 的成熟兜底口径）。
+    /// </summary>
+    static IEnumerator CoOpeningStoryLine()
+    {
+        bool done = false;
+        bool playing = false;
+        // 引导战从 Boot 直进、跳过 Town，玩家 / 前台立绘未必预热过；播前预热，避免首帧同步加载卡顿。
+        StoryPortraits.Warmup(StoryPortraits.Player, StoryPortraits.Receptionist);
+        try
+        {
+            // 【2026-12-17 主人拍板·定稿】开场先过一道黑幕字幕，再进剧情弹窗（沿用项目现成 PlayIntroVeil）。
+            // 文案形态改为主持人（前台赛琳）介绍 + 玩家回应两句，替换原先那批「氛围铺垫」：
+            //   主人拍板删掉原先那两句前后不搭的氛围描述，
+            //   改为赛琳介绍训练场「简单、怪不多」→ 玩家「昨天申请今天就通过，太顺利了吧……只好上了」，
+            //   收尾点名「等着我，艾丽娅，我会找到你的」（原来不点名，本次主人定稿点名）。
+            var beats = new List<StoryBeat>
+            {
+                StoryDirector.Solo("赛琳", "这里是为新手准备的训练场。放心，很简单，不会有很多怪的。", StoryPortraits.Receptionist),
+                StoryDirector.Solo("你", "昨天刚申请今天就通过了，这也太顺利了吧。算了，只好上了。等着我，艾丽娅，我会找到你的。", StoryPortraits.Player),
+            };
+            StoryDirector.Ensure().Play(beats, () => done = true, introCaption: "裂隙第一层 · 暮影森林");
+            playing = true;
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning("[Tutorial] 开场剧情播放异常，直接放行首波: " + e.Message);
+            // 剧情可能已开播（timeScale 被压 0）：强制收干净再放行，别把引导定格在黑屏。
+            StoryDirector.Ensure().StopPlaying();
+            var dlg = DialogueUI.Instance;
+            if (dlg != null) dlg.Hide();
+        }
+        if (!playing) yield break;
+
+        float watchdog = 0f;
+        while (!done)
+        {
+            watchdog += Time.unscaledDeltaTime;
+            if (watchdog >= 60f)
+            {
+                Debug.LogWarning("[Tutorial] 开场剧情回调 60 秒未完成，强制放行首波");
+                StoryDirector.Ensure().StopPlaying();
+                break;
+            }
+            yield return null;
+        }
     }
 
     /// <summary>
