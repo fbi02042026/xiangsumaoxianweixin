@@ -21,7 +21,7 @@ using UnityEngine;
 /// - Trigger "2_Attack"/"ATTACK" → 攻击触发
 /// </summary>
 [DefaultExecutionOrder(1000)]
-public class UnitAnimation : MonoBehaviour
+public partial class UnitAnimation : MonoBehaviour
 {
     private SPUM_Prefabs _spum;
     private Animator _animator;

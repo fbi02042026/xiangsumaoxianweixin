@@ -113,8 +113,9 @@ public class ChapterSplashOverlay : MonoBehaviour
     /// 【2026-11-25 主人拍板「每关特有」】title / body / quote 全部按 (章, 章内关下标) 取，
     /// 真源 ChapterStoryBeats.StageNames / StageBodies / StageQuotes；取不到由那边 LogError 报出来，
     /// 不回落按章文案（项目口径：不兜底）。
-    /// 【2026-11-25 主人拍板「引导关就叫暮影森林」】引导关不是正式关卡：黑幕只显地图名（暮影森林），
-    /// 不带关号关名、也不带每关正文/引言（那两句是正式关的推进预告）；停留时长仍走 Tutorial 档。</summary>
+    /// 【2026-12-17 主人拍板「引导黑幕直接写暮影森林试炼场」】引导关不是正式关卡：黑幕标题固定
+    /// 「暮影森林试炼场」，不带关号关名、也不带每关正文/引言（那两句是正式关的推进预告）；
+    /// 停留时长仍走 Tutorial 档。剧情前的短线黑幕不再另播（那会与这张卡连出两次黑幕）。</summary>
     public static ChapterSplashOverlay ShowBattleChapter(int chapter, int sub0, bool isTutorial)
     {
         string title;
@@ -122,7 +123,7 @@ public class ChapterSplashOverlay : MonoBehaviour
         string quote;
         if (isTutorial)
         {
-            title = GameConfig.GetChapterMapName(chapter);
+            title = "暮影森林试炼场";
             body = null;
             quote = "";   // 空串 = 明确不要引言（Build 只对 null 走按章回落）
         }

@@ -417,7 +417,8 @@ public partial class DialogueUI
         float h = canvasRt != null ? canvasRt.rect.height : 0f;
         if (h < 64f) h = GameConfig.DESIGN_HEIGHT;
         // 【2026-10-24 主人「对话框往上点」】抬升系数 0.08→0.11（720×1600 下约多抬 48px）。要再调改这一个系数。
-        return h * 0.11f;
+        // 【2026-12-17 主人「剧情框应该再往下」】0.11→0.08：回退到 10-24 前的抬升量（1080×1920 下整体下移约 38 设计像素）。
+        return h * 0.08f;
     }
 
     void ApplyDialogueBoxLift()

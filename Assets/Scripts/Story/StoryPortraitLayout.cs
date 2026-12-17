@@ -168,6 +168,64 @@ public static class StoryPortraitLayout
     public const float PortraitFootBaselinePx = 42f;
 
     /// <summary>
+    /// 【2026-12-17 主人拍板「剧情立绘对齐脚底」】表内站立立绘统一脚底基准 = 对话框顶 + 此间隙（设计像素，应用时 ×ResolvePortraitScale）。
+    /// 仅对 PortraitContentFits 表内、非坐姿的站立立绘生效；标准屏实际会被顶部安全线
+    /// （canvasH - 24×scale - 归一化身高）钳住。要微调整体上下只改这一个数，别动 GetTargetCharHeightPx。
+    /// </summary>
+    public const float FootBaselineGapPx = 0f;
+
+    /// <summary>
+    /// 【2026-12-17 主人报 1080×1920 下「人物太往上了，头顶都快出屏了」】表内站立立绘顶部安全边距（设计像素，应用时 ×scale）。
+    /// 旧口径只有 24px，人物顶到屏幕顶；改为 112px 后脚底回落到 103 左右（≈10-15 审定过的赛琳站位），
+    /// 头顶距屏顶约 8.7%。要整体上下微调只改这一个数。
+    /// </summary>
+    public const float StandingPortraitTopMarginPx = 112f;
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 【2026-12-17 主人「立绘能不能再小点、再往下点、改成半身像那种」】
+    // 站立剧情立绘「半身构图」一组旋钮，只作用于 PortraitContentFits 表内、非坐姿的站立立绘
+    // （Presenter.ApplySlot 里 hasFit && clipFrac<0.99 的分支）。坐姿两图走原路径，不受影响。
+    // 几何口径（720×1280 设计像素，运行时 ×ResolvePortraitScale）：
+    //   裁切线（PortraitClip 底边，ExpandClipEdges 只向上扩窗、底边不动）对齐「对话框顶 + CutVsBoxTopPx」；
+    //   图片在裁切窗内的 y 由 CropBodyFrac 反解，让角色身上该比例位置落在裁切线上
+    //   （0=脚底，0.55≈腰，0.65≈胸），视觉上就是角色从对话框后面探出半身。
+    // 微调顺序建议：大小改 StandingBustScale → 裁切高低改 CropBodyFrac → 整体上下改 VerticalNudgePx。
+    // ──────────────────────────────────────────────────────────────────────────
+
+    /// <summary>半身构图总开关：false = 回到 2026-12-17 早些时候的全身脚底对齐口径（仅留档回退用）。</summary>
+    public const bool StandingBustFramingEnabled = true;
+
+    /// <summary>
+    /// 半身模式立绘额外缩放（在归一化统一身高 PortraitTargetCharHeightPx=1064.8 之上再乘一次）。
+    /// 1=不额外缩。2026-12-17 第二轮：0.85 太小，取旧全身(1.0)与半身首版(0.85)中间值 0.92。
+    /// 主人说「再小/再大一点」优先改这一个（建议步进 0.03）。
+    /// </summary>
+    public const float StandingBustScale = 0.92f;
+
+    /// <summary>
+    /// 裁切线落在角色身高的比例（从脚底量）：腰≈0.55、胸≈0.65。
+    /// 值越大＝人物越往下沉；值越小＝裁切位下移到胯、人物整体上移。
+    /// 2026-12-17 第二轮：0.55 太下，取中间值 0.42（还想上移就继续调小）。
+    /// </summary>
+    public const float StandingBustCropBodyFrac = 0.42f;
+
+    /// <summary>
+    /// 裁切线相对对话框顶的位置（设计像素，应用时 ×scale）：裁切Y = 框顶 + 此值。
+    /// 2026-12-17 第二轮：-8 太浅、mask 悬在面板上方导致立绘与面板之间露缝，
+    /// 改为 -50 把硬裁切线压进对话框不透明区域；还露缝就继续往负调（-70/-90）。
+    /// </summary>
+    public const float StandingBustCutVsBoxTopPx = -50f;
+
+    /// <summary>
+    /// 半身构图整体垂直微调（设计像素，应用时 ×scale），直接加在裁切底边 Y 上（图片随窗一起平移）。
+    /// 负值＝整体再往下（主人说「再往下点」就把这个数往负调，建议步进 -20）；正值＝上移。默认 0。
+    /// </summary>
+    public const float StandingBustVerticalNudgePx = 0f;
+
+    /// <summary>没有对话框引用时的裁切线兜底高度（占逻辑画布高比例，0.33≈标准屏的对话框顶位置）。</summary>
+    public const float StandingBustNoBoxCutScreenFrac = 0.33f;
+
+    /// <summary>
     /// 瘦屏立绘自适应放大（2026-10-19 主人：大分辨率手机立绘偏下，放大+上移试试水）。
     /// 只对逻辑高 &gt; 1280 的瘦屏生效（matchWidthOrHeight=0 按宽匹配后逻辑高被拉长）：
     /// 实际 scale = k × (1 + (k-1) × 此值)，k = 逻辑高/1280。

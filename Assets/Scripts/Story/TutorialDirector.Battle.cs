@@ -13,6 +13,11 @@ public partial class TutorialDirector
     bool _sawPlayerSkillCast;
     public static bool ManualHealTutorialOpen;
 
+    /// <summary>【2026-12-17】开场剧情是否已在玩家进场前提前播过；防止重复启动。</summary>
+    bool _openingStoryPlayed;
+    /// <summary>提前播放那次的协程句柄：BattleRoutine 用它等剧情播完，保留「播完才开打」节奏。</summary>
+    Coroutine _openingStoryCo;
+
     /// <summary>引导战重进时重置运行时状态（背包另由 StoryProgress 清）。</summary>
     public void ResetBattleTutorialRuntime()
     {
@@ -27,6 +32,8 @@ public partial class TutorialDirector
         SkillUsedThisStep = false;
         AllowBattleSkillClick = false;
         _sawPlayerSkillCast = false;
+        _openingStoryPlayed = false;
+        _openingStoryCo = null;
     }
 
     /// <summary>已废弃：引导改为打开冒险页再开战，不再从底栏直进战斗。</summary>
@@ -40,6 +47,18 @@ public partial class TutorialDirector
         if (_flow != null) StopCoroutine(_flow);
         _battleTutorialFlowStarted = true;
         _flow = StartCoroutine(BattleRoutine());
+    }
+
+    /// <summary>
+    /// 【2026-12-17 主人拍板「别等玩家走进场站定才出剧情」】由 BattleStartSequenceCoroutine
+    /// 在章节卡演完后、队伍进场前调用，把开场剧情提前播掉。只播剧情、不碰战斗流程；
+    /// 用独立协程跑（不占用 _flow，避免和引导主流程互相掐断），播一次即置位去重。
+    /// </summary>
+    public void PlayOpeningStoryEarly()
+    {
+        if (BattleManager.Instance == null || !BattleManager.Instance.IsTutorialRun) return;
+        if (_openingStoryPlayed) return;
+        _openingStoryCo = StartCoroutine(CoOpeningStoryLine());
     }
 
     public void NotifyPlayerSkillUsed()
@@ -87,10 +106,18 @@ public partial class TutorialDirector
         // 【2026-10-09】摇杆已于 2026-10-05 整条链路停用（BattleJoystick 永不创建，见 BattleUI.Backpack.cs:386），
         //   这里只剩「借 3.2 秒读字时间让怪走进场」，不再有教走路这一步（第一波已在上一步刷）。
         //   冻结已提到上方「启动金说明」步骤开头，此处不再重复。
-        // 【2026-12-17 主人拍板·定稿】开场改为「黑幕字幕 → 剧情弹窗（赛琳介绍 + 玩家回应）」：
-        //   黑幕点名场景「裂隙第一层 · 暮影森林」，黑完出弹窗，赛琳介绍训练场、玩家吐槽申请太顺利后收尾；
-        //   关窗后照旧走 CoTeachControls → 自动打第一波。文案唯一源收敛到 CoOpeningStoryLine 一处。
-        yield return CoOpeningStoryLine();
+        // 【2026-12-17 主人拍板·定稿】开场为「黑幕 → 剧情弹窗（赛琳介绍 + 玩家回应）」：
+        //   黑幕由开场章节卡承担（标题「暮影森林试炼场」，见 ChapterSplashOverlay.ShowBattleChapter）；
+        //   剧情弹窗已提前到 BattleStartSequenceCoroutine 进场之前播（主人「别等玩家走进场站定才出」），
+        //   剧情前不再叠第二道短线黑幕（CoOpeningStoryLine 首拍 SkipReveal）。
+        //   这里若发现提前那次还在播就等它播完（保留「播完才开打」节奏、且不重复播）；两处都没走到才兜底播一次。
+        if (_openingStoryCo != null)
+        {
+            yield return _openingStoryCo;
+            _openingStoryCo = null;
+        }
+        else
+            yield return CoOpeningStoryLine();
         // 第一波已在上方「启动金说明」步骤里刷（EnsureTutorialStep 不看是否已刷过，
         // 重复调用会多排一波），这里 preloadStep 传 0，只保留 3.2 秒进场空档。
         yield return CoTeachControls(bm, hint, ui, preloadStep: 0);
@@ -589,25 +616,30 @@ public partial class TutorialDirector
     /// 说完关窗再放行首波。单一职责：只负责「播这段 + 等关窗」，不碰刷怪 / 冻场（仍留在 BattleRoutine 原流程）。
     /// 异常 / 超时一律放行，绝不能把引导卡在剧情窗里（沿用 BattleManager.StageStory.cs 的成熟兜底口径）。
     /// </summary>
-    static IEnumerator CoOpeningStoryLine()
+    IEnumerator CoOpeningStoryLine()
     {
+        // 已提前播过就不再重播（进场前 BattleStartSequenceCoroutine 会先调一次 PlayOpeningStoryEarly）。
+        if (_openingStoryPlayed) yield break;
+        _openingStoryPlayed = true;
+
         bool done = false;
         bool playing = false;
         // 引导战从 Boot 直进、跳过 Town，玩家 / 前台立绘未必预热过；播前预热，避免首帧同步加载卡顿。
         StoryPortraits.Warmup(StoryPortraits.Player, StoryPortraits.Receptionist);
         try
         {
-            // 【2026-12-17 主人拍板·定稿】开场先过一道黑幕字幕，再进剧情弹窗（沿用项目现成 PlayIntroVeil）。
+            // 【2026-12-17 主人拍板·定稿】黑幕已由开场章节卡承担（标题「暮影森林试炼场」，见 ChapterSplashOverlay），
+            // 剧情前不再叠第二道短线黑幕（首拍 SkipReveal 让 PlayRoutine 跳过 PlayIntroVeil，避免连出两次黑幕）。
             // 文案形态改为主持人（前台赛琳）介绍 + 玩家回应两句，替换原先那批「氛围铺垫」：
             //   主人拍板删掉原先那两句前后不搭的氛围描述，
             //   改为赛琳介绍训练场「简单、怪不多」→ 玩家「昨天申请今天就通过，太顺利了吧……只好上了」，
             //   收尾点名「等着我，艾丽娅，我会找到你的」（原来不点名，本次主人定稿点名）。
             var beats = new List<StoryBeat>
             {
-                StoryDirector.Solo("赛琳", "这里是为新手准备的训练场。放心，很简单，不会有很多怪的。", StoryPortraits.Receptionist),
+                StoryDirector.Solo("赛琳", "这里是为新手准备的训练场。放心，很简单，不会有很多怪的。", StoryPortraits.Receptionist).SkipReveal(),
                 StoryDirector.Solo("你", "昨天刚申请今天就通过了，这也太顺利了吧。算了，只好上了。等着我，艾丽娅，我会找到你的。", StoryPortraits.Player),
             };
-            StoryDirector.Ensure().Play(beats, () => done = true, introCaption: "裂隙第一层 · 暮影森林");
+            StoryDirector.Ensure().Play(beats, () => done = true);
             playing = true;
         }
         catch (System.Exception e)

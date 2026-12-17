@@ -549,6 +549,31 @@ public partial class Pet : Mercenary
         PlayAnim(walking ? "Walk" : "Idle");
     }
 
+    /// <summary>进场走场临时切 UnscaledTime 前保存的原更新模式，配对恢复用（2026-12-17 滑步修复）。</summary>
+    AnimatorUpdateMode? _savedPartyWalkAnimatorMode;
+
+    /// <summary>
+    /// 【2026-12-17 引导入场滑步修复】与 UnitAnimation.SetAnimatorUnscaled 同口径：
+    /// 剧情把 Time.timeScale 压 0 时，宠物走场位移照常用 unscaled 推进，Animator 也必须切
+    /// UnscaledTime 才播得出 Walk；走场结束由 BattleManager 配对恢复原模式。
+    /// 宠物走路由本类 PlayAnim 直接操作 <see cref="UnitBase.anim"/>（无 Animator 参数），故单独开口。
+    /// </summary>
+    public void SetAnimatorUnscaled(bool unscaled)
+    {
+        if (anim == null) return;
+        if (unscaled)
+        {
+            if (_savedPartyWalkAnimatorMode.HasValue) return;
+            _savedPartyWalkAnimatorMode = anim.updateMode;
+            anim.updateMode = AnimatorUpdateMode.UnscaledTime;
+        }
+        else if (_savedPartyWalkAnimatorMode.HasValue)
+        {
+            anim.updateMode = _savedPartyWalkAnimatorMode.Value;
+            _savedPartyWalkAnimatorMode = null;
+        }
+    }
+
     /// <summary>按状态名直接播宠物 prefab 自带动画（controller 无参数，不能 SetTrigger）。</summary>
     void PlayAnim(string state)
     {

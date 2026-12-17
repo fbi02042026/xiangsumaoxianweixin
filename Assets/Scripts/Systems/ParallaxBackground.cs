@@ -44,7 +44,7 @@ public class ParallaxBackground : MonoBehaviour
     /// <summary>true=整层不建、源节点直接关掉；要恢复中远景改回 false 即可。</summary>
     public bool hideMidBackLayers = true;
 
-    const int TileCount = 6;
+    const int TileCount = 2;
     /// <summary>相邻片交叠像素，避免浮点误差露出竖缝。</summary>
     const float SeamOverlap = 2f;
 

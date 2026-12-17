@@ -1282,6 +1282,13 @@ public partial class BattleManager
         // 走进场在黑罩底下就走完了，揭幕瞬间直接切到已就位的画面，表现为「闪一下 + 位置被重置」。
         yield return CoWaitForLoadingOverlayGone();
 
+        // 【2026-12-17 主人拍板「别等玩家走进场站定才出剧情」】引导局把开场剧情提前到这里：
+        // Loading 已收、章节卡已演完，但队伍还没走进场。剧情走独立协程播，本协程不等待 —— 队伍在剧情窗
+        // 底下照常进场，关窗即可开打，不再「先走完场站定才弹剧情」。播一次即置位去重，BattleRoutine 里
+        // 会等这次播完再开打（不重复播）；非引导局不受影响。
+        if (IsTutorialRun)
+            TutorialDirector.Instance?.PlayOpeningStoryEarly();
+
         yield return CoPartyWalkInFromLeft(startX, z);
 
         // 【2026-11-29】裂隙一进就报「硬性保险触发」根因：FinishBattleIntro 置 _battleIntroFinished=true
@@ -1396,6 +1403,9 @@ public partial class BattleManager
             if (follow != null) follow.PauseFollowX();
         }
         SetPartyWalkAnim(true);
+        // 【2026-12-17 滑步修复】引导开场剧情已提前并行开播并把 timeScale 压 0：位移走 unscaled，
+        // 队伍 Animator 也必须临时走 unscaled，否则只有平移没有走路动作。函数末尾配对恢复。
+        SetPartyAnimatorUnscaled(true);
 
         while (elapsed < timeout)
         {
@@ -1412,6 +1422,8 @@ public partial class BattleManager
 
         PlacePartyAt(targetHeroX, z);
         SnapCameraToBattleView(targetHeroX);
+        // 走场结束立刻恢复动画器更新模式：后续剧情冻结 / 暂停仍按原口径冻住动画，不留下 Unscaled 残留。
+        SetPartyAnimatorUnscaled(false);
     }
 
     /// <summary>

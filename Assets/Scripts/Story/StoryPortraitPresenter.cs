@@ -147,7 +147,9 @@ public static class StoryPortraitPresenter
         // 这里按实测内容包围盒把角色高统一到 PortraitTargetCharHeightPx，并把脚底对齐到同一基准线。
         // 仅 ctx.NormalizeSize 开启时生效（情报对话），主线剧情一律走原逻辑。
         float footAdjustPx = 0f;
-        if (ctx.NormalizeSize && StoryPortraitLayout.TryGetContentFit(portraitId, out var fit))
+        StoryPortraitLayout.PortraitContentFit fit = default;
+        bool hasFit = ctx.NormalizeSize && StoryPortraitLayout.TryGetContentFit(portraitId, out fit);
+        if (hasFit)
         {
             float rawH = sp.rect.height;
             float k = StoryPortraitLayout.GetTargetCharHeightPx(portraitId) / Mathf.Max(1f, rawH * fit.charHeightFrac);
@@ -157,7 +159,18 @@ public static class StoryPortraitPresenter
             footAdjustPx = StoryPortraitLayout.PortraitFootBaselinePx * scale - fit.belowFrac * h;
         }
 
-        EnsureClipMask(img, StoryPortraitLayout.GetClipHeightFrac(portraitId), w, h);
+        float clipFrac = StoryPortraitLayout.GetClipHeightFrac(portraitId);
+        // 【2026-12-17 半身像】站立表内立绘的半身模式要在 EnsureClipMask 之前把 w/h 缩小：
+        // 裁切窗尺寸与后面 footFromClipBottom 都吃这个 h。坐姿 / 表外 / 关开关时 standingBust=false，尺寸原样。
+        bool standingBust = hasFit && clipFrac < 0.99f && StoryPortraitLayout.StandingBustFramingEnabled;
+        if (standingBust)
+        {
+            float bustScale = StoryPortraitLayout.StandingBustScale;
+            w *= bustScale;
+            h *= bustScale;
+            img.rectTransform.sizeDelta = new Vector2(w, h);
+        }
+        EnsureClipMask(img, clipFrac, w, h);
 
         // 【2026-11-09 主人「立绘往上，mask 不跟着往上」】只把立绘图片在遮罩里往上挪 50；
         // PortraitClip（裁切窗）的位置 / 尺寸一律不动 —— 裁切线仍贴对话框顶，脚不会被抬出来。
@@ -173,10 +186,73 @@ public static class StoryPortraitPresenter
         var hostRt = GetHostRt(img);
         hostRt.pivot = new Vector2(0.5f, 0f);
         hostRt.anchorMin = hostRt.anchorMax = new Vector2(anchorX, 0f);
-        // 【2026-10-15 主人，2026-11-07 下调 20，2026-12-12 再下调 10】引导局坐姿立绘（会长/前台小姐）额外上抬 50；其他人物不在名单、恒 0，位置照旧
-        float bottomY = ResolveBottomY(hostRt, profile, ctx, portraitId);
-        bottomY += StoryPortraitLayout.GetTutorialDeskLiftPx(portraitId);
-        bottomY += footAdjustPx;
+        float bottomY;
+        if (standingBust)
+        {
+            // 【2026-12-17 主人「再小点、再往下点、改成半身像」】半身构图定位。
+            // 裁切窗 pivot=(0.5,0)，hostRt.anchoredPosition.y 就是最终硬裁切线的画布 Y
+            // （ExpandClipEdges 只把窗顶/左右撑出屏，底边原地不动）。
+            float canvasH = ctx.CanvasRt != null ? ctx.CanvasRt.rect.height : GameConfig.DESIGN_HEIGHT;
+            if (canvasH < 64f) canvasH = GameConfig.DESIGN_HEIGHT;
+            float cutY = canvasH * StoryPortraitLayout.StandingBustNoBoxCutScreenFrac;
+            if (ctx.DialogueBox != null)
+            {
+                var boxRt = ctx.DialogueBox.rectTransform;
+                Canvas.ForceUpdateCanvases();
+                // 框顶用世界角点换算到 clip 父坐标系（再减父矩形底边 yMin）。
+                // 禁止 anchoredPosition.y + rect.height：DialogueBox 的 pivot 不一定在底边，
+                // 那样会把框顶算高 → mask 下限悬在面板上方 → 立绘和面板之间露一条缝。
+                var boxCorners = new Vector3[4];
+                boxRt.GetWorldCorners(boxCorners); // 0=左下 1=左上 2=右上 3=右下
+                var parentRt = hostRt.parent as RectTransform;
+                if (parentRt == null) parentRt = ctx.CanvasRt;
+                float boxTop = parentRt.InverseTransformPoint(boxCorners[1]).y - parentRt.rect.yMin;
+                cutY = boxTop + StoryPortraitLayout.StandingBustCutVsBoxTopPx * scale;
+            }
+            // 图片锚点/pivot 在裁切窗顶 (0.5,1)。脚底相对窗底的距离 =
+            // h*(clipFrac - 1 + belowFrac) + imgY；要求脚底在裁切线下方 cropBody*charH
+            // （即裁切线落在身高 cropBody 处）→ 反解 imgY 覆盖前面的 +50 站立上抬。
+            float charH = StoryPortraitLayout.GetTargetCharHeightPx(portraitId)
+                           * scale * StoryPortraitLayout.StandingBustScale;
+            float cropBody = Mathf.Clamp01(StoryPortraitLayout.StandingBustCropBodyFrac);
+            float bustImgY = h * (1f - clipFrac - fit.belowFrac) - cropBody * charH;
+            portraitRt.anchoredPosition = new Vector2(portraitRt.anchoredPosition.x, bustImgY);
+            // 整体微调直接挪裁切底边（图片是窗的子节点，随窗一起平移；ExpandClipEdges 保持图片屏幕位置）
+            bottomY = cutY + StoryPortraitLayout.StandingBustVerticalNudgePx * scale;
+        }
+        else if (hasFit && clipFrac < 0.99f)
+        {
+        // 【2026-12-17 主人拍板「剧情立绘对齐脚底」】表内站立立绘改按「角色脚底」统一定位：
+        // 旧口径按图片顶边封顶（maxY = top - clipH，clipH 随图高变）+ footAdjustPx 未补 (1-clipFrac)*h，
+        // 玩家/赛琳脚底错位约 100 设计像素。脚底相对 clip 底边 = h*(clipFrac - 1 + belowFrac) + standingLift
+        // （ExpandClipEdges 只撑大裁切窗、底边不动）。坐姿/表外角色仍走 ResolveBottomY 原逻辑，一行不动。
+            float canvasH = ctx.CanvasRt != null ? ctx.CanvasRt.rect.height : GameConfig.DESIGN_HEIGHT;
+            if (canvasH < 64f) canvasH = GameConfig.DESIGN_HEIGHT;
+            float footTarget = canvasH * profile.bottomScreenFrac;
+            if (ctx.DialogueBox != null)
+            {
+                var boxRt = ctx.DialogueBox.rectTransform;
+                Canvas.ForceUpdateCanvases();
+                float boxTop = boxRt.anchoredPosition.y + boxRt.rect.height;
+                // 间隙按 scale 等比：gap 是立绘相对基准，随立绘一起放大缩小（gap=0 时无影响）
+                footTarget = Mathf.Max(footTarget, boxTop + StoryPortraitLayout.FootBaselineGapPx * scale);
+            }
+            // 顶封顶统一按归一化内容高（charH 与角色无关），不用 GetTopMaxLiftPx 个体化，否则瘦屏又会错位；
+            // 顶边安全距同乘 scale，和立绘一起随分辨率放大缩小
+            float charH = StoryPortraitLayout.GetTargetCharHeightPx(portraitId) * scale;
+            float topMargin = StoryPortraitLayout.StandingPortraitTopMarginPx * scale;
+            float footY = Mathf.Min(footTarget, canvasH - topMargin - charH);
+            float footFromClipBottom = h * (clipFrac - 1f + fit.belowFrac) + standingLift;
+            bottomY = footY - footFromClipBottom;
+            bottomY += StoryPortraitLayout.GetTutorialDeskLiftPx(portraitId); // 站立恒 0，保留口径
+        }
+        else
+        {
+            // 【2026-10-15 主人，2026-11-07 下调 20，2026-12-12 再下调 10】引导局坐姿立绘（会长/前台小姐）额外上抬 50；其他人物不在名单、恒 0，位置照旧
+            bottomY = ResolveBottomY(hostRt, profile, ctx, portraitId);
+            bottomY += StoryPortraitLayout.GetTutorialDeskLiftPx(portraitId);
+            bottomY += footAdjustPx;
+        }
         hostRt.anchoredPosition = new Vector2(0f, bottomY);
         ctx.PlaceBehindDialogueBox?.Invoke(hostRt);
         ClampInsideCanvas(hostRt, ctx.CanvasRt);
