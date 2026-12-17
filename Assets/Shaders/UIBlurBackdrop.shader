@@ -46,6 +46,8 @@ Shader "PixelTown/UI/BlurBackdrop"
             };
 
             sampler2D _MainTex;
+            // _MainTex 为 [PerRendererData]（由 Image 渲染时注入），Unity 不会自动生成 TexelSize 声明，需显式声明
+            float4 _MainTex_TexelSize;
             float _Radius;
             float _Desat;
             float _Darken;

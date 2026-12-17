@@ -257,7 +257,10 @@ public partial class TutorialDirector
                 .Prop(StoryProps.QuestPaper),
         };
         bool done = false;
-        StoryDirector.Ensure().Play(beats, () => done = true, keepSceneArt: true);
+        // 【2026-12-17 主人拍板·合黑幕】「一天前」不再单独播 BlackLine，改由首拍换背景（会长办公室）
+        // 的地点揭示黑幕一并显示两行：时间「一天前」+ 地点「会长办公室」（introCaption 优先于背景 DisplayName，
+        // 见 StoryDirector.PlayRoutine）。只过一道黑幕，不再「一天前」→「会长办公室」连出两次。
+        StoryDirector.Ensure().Play(beats, () => done = true, keepSceneArt: true, introCaption: "一天前\n会长办公室");
         while (!done) yield return null;
 
         // 【2026-11-21 主人拍板】中途退出恢复：起过名但没定职业、且引导对话没走完（tutorialIntroDone=false）
@@ -527,17 +530,12 @@ public partial class TutorialDirector
             StoryProgress.MarkOpeningIntroPlayed();
             ClearTownBlockers();
         }
-        // 【2026-12-17 主人拍板·倒叙】会长剧情前先过一道「一天前」字黑幕：开场战斗是「今天」，
-        // 打完回城倒回「一天前」讲申请入会（会长 → 起名，只有会长戏）；黑幕「今天」与今天段
-        //（站姿赛琳）在 PlayTownIntroDialogue 末尾，此处只负责「一天前」黑幕。
-        // 用现成 BlackLine（黑底+居中字、点屏幕推进），SkipReveal 避免叠一道空地名过场；
-        // 单独一次 Play 播完自动收幕（ClearEndBlackLine），再交给会长剧情，不污染后续 keepSceneArt。
-        {
-            bool introDone = false;
-            StoryDirector.Ensure().PlayOne(StoryDirector.BlackLine("一天前").SkipReveal(), () => introDone = true);
-            while (!introDone) yield return null;
-        }
-
+        // 【2026-12-17 主人拍板·倒叙】开场战斗是「今天」，打完回城倒回「一天前」讲申请入会（会长 → 起名，只有会长戏）。
+        // 【2026-12-17 主人拍板·合黑幕】原「一天前」单独播一道 BlackLine 黑幕、紧接着会长戏首拍换背景
+        // 又播一道「会长办公室」地点揭示黑幕 → 连出两次黑幕。现改为不再单独播「一天前」，
+        // 由 PlayTownIntroDialogue 首拍 Play 传 introCaption（「一天前」+「会长办公室」）在
+        // 同一道地点揭示黑幕里一起显示，只过一道黑幕。黑幕「今天」与今天段（站姿赛琳）仍在
+        // PlayTownIntroDialogue 末尾。
         yield return PlayTownIntroDialogue();
         GameBgm.Play(GameBgm.Track.Town);
         StoryProgress.MarkTutorialIntroDone();

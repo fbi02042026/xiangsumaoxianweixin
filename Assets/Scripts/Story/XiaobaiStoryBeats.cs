@@ -46,9 +46,11 @@ public static class XiaobaiStoryBeats
     {
         if (!ShouldPlay()) return false;
 
+        // 【2026-12-17 主人拍板·合黑幕】首拍 SkipReveal：进本已由章节卡（ChapterSplashOverlay）出过黑幕，
+        // 战前剧情首拍不再叠第二道黑幕（否则会走 PlayIntroVeil 空黑幕）。
         var beats = new List<StoryBeat>
         {
-            StoryDirector.Narration("断木旁蹲着个白袍小子，锡杖横在膝上。见你走近，他先往林子深处瞟了一眼。"),
+            StoryDirector.Narration("断木旁蹲着个白袍小子，锡杖横在膝上。见你走近，他先往林子深处瞟了一眼。").SkipReveal(),
             StoryDirector.Solo("小白", "别急着往前——里头那批东西不对劲。我叫小白，路加，公会里都这么喊。", StoryPortraits.Xiaobai),
             StoryDirector.Solo("你", "你一个人在这儿？", StoryPortraits.Player),
             StoryDirector.Solo("小白", "原本不是。队伍散了，我落了单。既然都得往里走，算我一个，好歹我会点治疗。", StoryPortraits.Xiaobai),

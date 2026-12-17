@@ -123,7 +123,9 @@ public static class Chapter1Story
         var beats = new List<StoryBeat>
         {
             StoryDirector.Solo(tuckName, "那道剑痕……是他们的。", tuckId)
-                .Bg(StoryBackgrounds.Chapter1Stele),
+                .Bg(StoryBackgrounds.Chapter1Stele)
+                // 【2026-12-17 主人拍板·合黑幕】紧接结局三选一之后同景续话，首拍 SkipReveal 不再弹一道地点黑幕。
+                .SkipReveal(),
             StoryDirector.Solo("你", "你认得？", StoryPortraits.Player),
             StoryDirector.Solo(tuckName, "三个月前，有人托我下裂隙，找一支没回来的队。", tuckId),
             StoryDirector.Solo("你", "……三个月前那队？", StoryPortraits.Player),

@@ -57,9 +57,11 @@ public static class UiSpriteRefGuard
             {
                 foreach (var raw in File.ReadAllLines(p))
                 {
-                    string line = raw.Trim();
-                    if (line.Length == 0 || line.StartsWith("#")) continue;
-                    string[] seg = line.Split('|');
+                    // 清单格式与 CheckDanglingRefs.py 一致：「guid   # 说明」，先剥掉 # 注释再取首个字段
+                    string line = raw.Split('#')[0].Trim();
+                    if (line.Length == 0) continue;
+                    string[] seg = line.Split(new[] { ' ', '\t', '|' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (seg.Length == 0) continue;
                     string g = seg[0].Trim();
                     if (g.Length == 32) _allow.Add(g.ToLower());
                 }

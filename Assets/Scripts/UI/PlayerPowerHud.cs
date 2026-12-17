@@ -90,6 +90,8 @@ public class PlayerPowerHud : MonoBehaviour
     float _gainT;
     /// <summary>【P1】当前飘字累计增量：连抽时把新 delta 累加进同一条，不吞前一条。</summary>
     int _gainAccum;
+    /// <summary>【2026-12-17】飘字第二行：本次换装的属性净增（如「攻击+3 防御+1」）。飘字结束清零。</summary>
+    string _gainAttrText;
     int _shownPower = -1;
 
     // ===== P0：常驻数字滚动 / 弹跳的运行时状态 =====
@@ -200,7 +202,9 @@ public class PlayerPowerHud : MonoBehaviour
         rt.anchorMax = new Vector2(0.5f, 1f);
         rt.pivot = new Vector2(0.5f, 1f);
         rt.anchoredPosition = Vector2.zero;
-        rt.sizeDelta = new Vector2(280f, 52f);
+        // 【2026-12-17 主人拍板】飘字加一行「属性净增」（攻击+N 防御+N …）：框高 52→96 容两行，
+        // 仍保持 MiddleCenter，单行时位置与旧版一致，不会被顶走。
+        rt.sizeDelta = new Vector2(280f, 96f);
         _gainText.gameObject.SetActive(false);
     }
 
@@ -391,12 +395,19 @@ public class PlayerPowerHud : MonoBehaviour
     /// 称赞档位按累计值取，玩家看到的是「这一串抽奖一共让我强了多少」。
     /// delta ≤ 0 什么都不做（降战力没有发生，别乱飘）。
     /// </summary>
-    public void ShowGain(int delta)
+    public void ShowGain(int delta, string attrGain = null)
     {
         if (_gainText == null || delta <= 0) return;
         RefreshPower();
-        _gainAccum = _gainText.gameObject.activeSelf ? _gainAccum + delta : delta;
-        _gainText.text = $"战力提升 {_gainAccum}　{PraiseOf(_gainAccum)}";
+        bool continuing = _gainText.gameObject.activeSelf;
+        _gainAccum = continuing ? _gainAccum + delta : delta;
+        // 【2026-12-17 主人拍板】「盾墙换防…折成强化石」toast 取消，换新带来的属性净增
+        // 并入这条飘字第二行。连续掉落时按次数累加净增文本，和战力累计同一条对齐。
+        _gainAttrText = continuing
+            ? (_gainAttrText != null && !string.IsNullOrEmpty(attrGain) ? _gainAttrText + "　" + attrGain : _gainAttrText ?? attrGain)
+            : attrGain;
+        string line2 = string.IsNullOrEmpty(_gainAttrText) ? "" : "\n" + _gainAttrText;
+        _gainText.text = $"战力提升 {_gainAccum}　{PraiseOf(_gainAccum)}" + line2;
         // 上一条可能停在淡出末段，被新抽打断时先把透明度拉回来。
         var c = _gainText.color;
         c.a = 1f;
@@ -430,6 +441,7 @@ public class PlayerPowerHud : MonoBehaviour
         {
             _gainText.gameObject.SetActive(false);
             _gainAccum = 0;
+            _gainAttrText = null;
         }
     }
 
@@ -437,10 +449,10 @@ public class PlayerPowerHud : MonoBehaviour
     /// 对外唯一入口：战力涨了（发奖成功后算出的差值）→ 头顶飘「战力提升 N」+ 三档称赞。
     /// 没有 HUD（不在战斗里）就静默跳过，不建树、不报错。
     /// </summary>
-    public static void NotifyGain(int delta)
+    public static void NotifyGain(int delta, string attrGain = null)
     {
         if (Instance == null || delta <= 0) return;
-        Instance.ShowGain(delta);
+        Instance.ShowGain(delta, attrGain);
     }
 
     /// <summary>对外唯一入口：战力可能变了但没涨（比如换了件同级装备）→ 只刷数字，不飘字。</summary>
@@ -456,6 +468,7 @@ public class PlayerPowerHud : MonoBehaviour
         if (Instance == null) return;
         Instance._follow = null;
         Instance._gainAccum = 0;
+        Instance._gainAttrText = null;
         Instance.ResetPowerAnim();
         if (Instance._canvas != null) Instance._canvas.gameObject.SetActive(false);
         // 称号跟画布一起收（画布灭了本来也看不见，这里显式关掉，免得下次进战斗先闪一帧旧称号）

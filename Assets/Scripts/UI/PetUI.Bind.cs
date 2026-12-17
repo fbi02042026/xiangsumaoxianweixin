@@ -148,7 +148,8 @@ public partial class PetUI
         {
             var ps = _biaoqingAll[i];
             if (ps == null) continue;
-            ps.playOnAwake = false;
+            var main = ps.main;
+            main.playOnAwake = false;
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         }
     }

@@ -29,7 +29,8 @@ public partial class TalentUI
         }
         // 🔴 只 Stop 不够：playOnAwake 在每次 GameObject 重新激活时都会再播一遍（Prewarm/Hide/Show）。
         // 直接把运行实例的标志关掉，之后只有 PlayUnlockFx 能播；不写 prefab。
-        fx.playOnAwake = false;
+        var fxMain = fx.main;
+        fxMain.playOnAwake = false;
         fx.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         return fx;
     }

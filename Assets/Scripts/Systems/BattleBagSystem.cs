@@ -671,8 +671,10 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
 
         // 【2026-11-08 主人拍板】折币进「战斗中用于抽奖的资源」（GrantScrapGold 唯一出口）。
         // 返回 0 = 没发币（无限裂隙不折币），此时不弹折币提示 —— 裂隙只弹「替换成功」，装备增减照常。
-        int gold = WeaponLoadoutRules.GrantScrapGold(equip, save: false);
-        if (gold > 0) UIManager.Instance?.ShowToast(BuildScrapToast(equip, gold), true);
+        // 【2026-12-17 主人拍板】去掉「XX 折成强化石 +N」toast：强化石照发，
+        // 换新带来的属性净增并入头顶「战力提升 XX」飘字（BattleManager.EquipDrop 链）。
+        // BuildScrapToast 保留不删，便于回退。
+        WeaponLoadoutRules.GrantScrapGold(equip, save: false);
         Hero.Instance?.RecalcAttr();
     }
 
@@ -979,9 +981,9 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
 
         // 【2026-11-08 主人拍板】折币进「战斗中用于抽奖的资源」（GrantScrapGold 唯一出口）。
         // 返回 0 = 没发币（无限裂隙不折币），此时不弹折币提示 —— 裂隙只弹「替换成功」，装备增减照常。
-        int gold = WeaponLoadoutRules.GrantScrapGold(equip, save: false);
-        // 银币照发，只是注入路径静默不弹提示（见 TryEquipDirect 调用处的 11-19 拍板说明）。
-        if (!silent && gold > 0) UIManager.Instance?.ShowToast(BuildScrapToast(equip, gold), true);
+        // 【2026-12-17 主人拍板】去掉「XX 折成强化石 +N」toast：强化石照发，
+        // 换新带来的属性净增并入头顶「战力提升 XX」飘字（BattleManager.EquipDrop 链）。
+        WeaponLoadoutRules.GrantScrapGold(equip, save: false);
         OnBackpackChanged?.Invoke();
     }
 

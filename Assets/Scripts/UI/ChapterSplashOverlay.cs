@@ -123,7 +123,7 @@ public class ChapterSplashOverlay : MonoBehaviour
         string quote;
         if (isTutorial)
         {
-            title = "暮影森林试炼场";
+            title = "暮影森林\n试炼场";   // 2026-12-17 主人拍板：标题分两行（上行地名、下行"试炼场"）
             body = null;
             quote = "";   // 空串 = 明确不要引言（Build 只对 null 走按章回落）
         }

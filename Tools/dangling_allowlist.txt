@@ -30,6 +30,8 @@ e53c359d0f207e043ae6be067e7900d0   # DailyLoginFull.prefab ×1；引擎内置材
 # ===== 精灵类（2 条 · m_Sprite, fileID 21300000）=====
 7e208e861ed01e246a52a6faaf9f3111   # BattleUI.prefab ×2；已确认战斗 HUD 上无空图/粉块
 4d7a11b6dde989549a760fe47391f96e   # BattleUI.prefab ×1；已确认战斗 HUD 上无空图/粉块
+ebf8be9ef02423d4e949b7e1f785a675   # MercenaryRecruitPopup.prefab ×3 / MercDrawPoolUI.prefab ×2 Role 节点占位图；运行时由 JobIconResolver.CombatBadge 赋职业徽标（或 HideRoleIcon 隐藏），占位丢失不影响显示（2026-12-17 登记）
+3f5f2e35449d42819c212905020ed70e   # AdventureUI.prefab kuang 节点 ×1；该节点被 AdventureUI.NewStage.cs:133 显式隐藏只作布局锚点，不显示
 
 # ===== 表情贴纸类（1 条 · 主人 2026-10-19 拍板不管）=====
 e72524dade4520349b4d5956b2fc7b9b   # DialogueUI.prefab LeftPortrait ×1；指向表情贴纸的旧 guid（10-16 入库定稿时该图 guid 已变），剧情立绘运行时走佣兵资源动态替换，静态占位丢失不影响显示

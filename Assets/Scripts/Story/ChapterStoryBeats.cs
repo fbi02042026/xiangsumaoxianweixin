@@ -46,6 +46,8 @@ public static class ChapterStoryBeats
     /// （三枚铜板买面包 / 转正仪式 / 她介绍你进公会 / 第八支小队），
     /// 并讲清「这是什么地方 / 为什么出现怪 / 跟主线什么关系」。
     /// 配置方式与战后一致：静态数组 + StoryDirector；后续若出剧情配置表可一并迁表。
+    /// 【2026-12-17 主人拍板·合黑幕】各章 PlayPreN 首拍一律 .SkipReveal()：进本前章节卡（ChapterSplashOverlay）
+    /// 已经出过黑幕，首拍再换背景/无背景都不许再叠第二道黑幕（地点揭示 / PlayIntroVeil）。
     /// </summary>
     public static bool TryPlayPreBattle(int chapter, Action onDone)
     {
@@ -104,7 +106,7 @@ public static class ChapterStoryBeats
             // ①先讲清「支」=公会给下裂隙队伍的编号，再点名艾丽娅=第七支、三个月未归 + 欠铜板的人；
             // ②第八支交到玩家手上 + 地点 + 任务来路（「学者托你收样本」接第2关引言与图鉴 S011）；
             // ③玩家收尾（铜板钩子留着第7章重逢/Happy 回收）。
-            StoryDirector.Narration("公会给下裂隙的队伍按支编号。第七支是艾丽娅带的，三个月前进去就没回来——她还欠你三枚铜板。"),
+            StoryDirector.Narration("公会给下裂隙的队伍按支编号。第七支是艾丽娅带的，三个月前进去就没回来——她还欠你三枚铜板。").SkipReveal(),
             StoryDirector.Narration("现在第八支交到你手上。裂隙第一层，暮影森林，公会学者托你顺路收点植物样本，怪是从缝里渗出来的。"),
             StoryDirector.Solo("你", "三枚铜板，回来再算。走吧。", StoryPortraits.Player),
         };
@@ -117,7 +119,7 @@ public static class ChapterStoryBeats
         {
             // 【2026-11-11 背景校对】战前剧情补挂本章背景（图早已在 WarmupChapterAssets 预热，此前只给战后用）：
             // 挂图后自带地点揭示黑场（大字取 StoryBackgrounds.DisplayName）；战后 N 同 ID → 同景续话不重复黑场。
-            StoryDirector.Narration("幽冥墓园：城外的旧墓园，三年前起埋着的东西开始往外爬。").Bg(StoryBackgrounds.GraveSeven),
+            StoryDirector.Narration("幽冥墓园：城外的旧墓园，三年前起埋着的东西开始往外爬。").Bg(StoryBackgrounds.GraveSeven).SkipReveal(),
             StoryDirector.Narration("你想起艾丽娅曾说过——『这片园里埋着以前的冒险者。公会对外说是地脉波动——你信吗？』"),
             StoryDirector.Solo("你", "第八支小队之前的七支，全都进过裂缝。一个都没回来。", StoryPortraits.Player),
             StoryDirector.Narration("她那时还说——『所以我们才要走到最里面，看看他们到底碰上了什么。』"),
@@ -129,7 +131,7 @@ public static class ChapterStoryBeats
     {
         var beats = new List<StoryBeat>
         {
-            StoryDirector.Narration("你想起艾丽娅说过——『岔路这边是翡翠秘境。十一年前，有一整支小队消失在这一层。』"),
+            StoryDirector.Narration("你想起艾丽娅说过——『岔路这边是翡翠秘境。十一年前，有一整支小队消失在这一层。』").SkipReveal(),
             StoryDirector.Narration("她还说——『你转正那天，会长亲自给你别上徽章——他看我们的眼神，像在数还剩几个人。』"),
             // 【2026-11-01 主人拍板「不要回顾剧情这个模式，改成关卡里的」】c3_jungle 两句并入战前
             StoryDirector.Narration("藤蔓后头有一座塌了的石门，门上刻着不属于这个时代的字。"),
@@ -144,7 +146,7 @@ public static class ChapterStoryBeats
         var beats = new List<StoryBeat>
         {
             // 【2026-11-11 背景校对】同 Pre2：补挂本章背景（预热过但没用上）。
-            StoryDirector.Narration("晨曦草原：裂隙第二层的风车草原。叶片一圈三年，替谁数着日子。").Bg(StoryBackgrounds.Windmill),
+            StoryDirector.Narration("晨曦草原：裂隙第二层的风车草原。叶片一圈三年，替谁数着日子。").Bg(StoryBackgrounds.Windmill).SkipReveal(),
             // 【2026-11-01 主人拍板「不要回顾剧情这个模式，改成关卡里的」】c4_field 两句并入战前
             StoryDirector.Narration("草原的风里混着铁锈味，那是更远处的战火被吹了过来。"),
             StoryDirector.Narration("你在草根下捡到一块木牌，背面刻着一个名字，笔画很新。"),
@@ -159,7 +161,7 @@ public static class ChapterStoryBeats
         var beats = new List<StoryBeat>
         {
             // 【2026-11-11 背景校对】同 Pre2：补挂本章背景（黑场大字「搁浅的补给船」，与首句文案正好衔接）。
-            StoryDirector.Narration("你想起艾丽娅说过——『三条岔路在海岛遗迹汇合。那艘补给船的残骸是新的，最多三个月。』").Bg(StoryBackgrounds.WreckShip),
+            StoryDirector.Narration("你想起艾丽娅说过——『三条岔路在海岛遗迹汇合。那艘补给船的残骸是新的，最多三个月。』").Bg(StoryBackgrounds.WreckShip).SkipReveal(),
             StoryDirector.Solo("你", "三个月前……正好是我们转正的月份。", StoryPortraits.Player),
             StoryDirector.Narration("她那时还说——『怪物越来越像被赶过来的。有什么东西在深处催它们。』"),
         };
@@ -170,7 +172,7 @@ public static class ChapterStoryBeats
     {
         var beats = new List<StoryBeat>
         {
-            StoryDirector.Narration("巨岩深窟：再往下，诸神留下的东西就压在这一层底下。"),
+            StoryDirector.Narration("巨岩深窟：再往下，诸神留下的东西就压在这一层底下。").SkipReveal(),
             // 【2026-11-01 主人拍板「不要回顾剧情这个模式，改成关卡里的」】c6_cave 两句并入战前
             StoryDirector.Narration("深窟的石壁上有人用刀刻过字，一层压着一层，像很多人写过同一句话。"),
             StoryDirector.Narration("最上面那行还没写完：『如果你读到这——』"),
@@ -184,7 +186,7 @@ public static class ChapterStoryBeats
     {
         var beats = new List<StoryBeat>
         {
-            StoryDirector.Narration("赤焰炼狱：通往最深处前的最后一层。这里的热不是火——是裂缝本身在烧。"),
+            StoryDirector.Narration("赤焰炼狱：通往最深处前的最后一层。这里的热不是火——是裂缝本身在烧。").SkipReveal(),
             StoryDirector.Solo("你", "三个月前，她走进这层就再没出来。炼狱烧不穿她留下的脚印。", StoryPortraits.Player),
             StoryDirector.Solo("你", "第八支小队走到这儿的，只剩我一个。那句话的答案要找出来，三枚铜板的账要结清。", StoryPortraits.Player),
         };
@@ -195,7 +197,7 @@ public static class ChapterStoryBeats
     {
         var beats = new List<StoryBeat>
         {
-            StoryDirector.Narration("永霜雪境：裂隙最深处，雪一直下。这一趟的终点就在前面。"),
+            StoryDirector.Narration("永霜雪境：裂隙最深处，雪一直下。这一趟的终点就在前面。").SkipReveal(),
             // 【2026-11-01 主人拍板「不要回顾剧情这个模式，改成关卡里的」】c8_ice 两句并入战前
             StoryDirector.Narration("雪落到剑刃上也不化，就堆在缺口旁边，像它认得这把剑。"),
             StoryDirector.Narration("裂隙在前面收成一条白线。你想起老板娘那本抄满名字的册子，忽然明白她为什么只抄不说。"),
@@ -243,6 +245,9 @@ public static class ChapterStoryBeats
         StoryBeat echo = idx == 0
             ? StoryDirector.Narration("你想起她说过——『收好了就走吧。「别停下」——哼，说得倒轻巧。』")
             : StoryDirector.Solo("你", "开玩笑的。……不过这张纸，我先收在剑鞘边上。", StoryPortraits.Player);
+        // 【2026-12-17 主人拍板·合黑幕】选项回响是同景续话（选完选项 ui.Hide() 清过背景），
+        // 首拍 SkipReveal 跳过 PlayIntroVeil，不再弹一道地点名黑幕。
+        echo.skipLocationReveal = true;
         StoryDirector.Ensure().Play(new List<StoryBeat> { echo }, () => onDone?.Invoke());
     }
 
@@ -281,6 +286,9 @@ public static class ChapterStoryBeats
         StoryBeat echo = idx == 0
             ? StoryDirector.Narration("回去你真的写了。第八支小队的日志第一页：碑比人多一。")
             : StoryDirector.Narration("你退开半步。立着的碑，比倒着的诚实。");
+        // 【2026-12-17 主人拍板·合黑幕】选项回响是同景续话（选完选项 ui.Hide() 清过背景），
+        // 首拍 SkipReveal 跳过 PlayIntroVeil，不再弹一道地点名黑幕。
+        echo.skipLocationReveal = true;
         StoryDirector.Ensure().Play(new List<StoryBeat> { echo }, () => onDone?.Invoke());
     }
 
@@ -405,6 +413,9 @@ public static class ChapterStoryBeats
         StoryBeat echo = idx == 0
             ? StoryDirector.Solo("你", "纸会烂，账不会。这张我贴身收着。", StoryPortraits.Player)
             : StoryDirector.Narration("火苗舔到「沉座」两个字的时候，你又把它按灭了。烧不掉的。");
+        // 【2026-12-17 主人拍板·合黑幕】选项回响是同景续话（选完选项 ui.Hide() 清过背景），
+        // 首拍 SkipReveal 跳过 PlayIntroVeil，不再弹一道地点名黑幕。
+        echo.skipLocationReveal = true;
         StoryDirector.Ensure().Play(new List<StoryBeat> { echo }, () => onDone?.Invoke());
     }
 
@@ -444,6 +455,9 @@ public static class ChapterStoryBeats
         StoryBeat echo = idx == 0
             ? StoryDirector.Narration("你笑了半声，剩下半声咽了回去——洞里回音太大，笑给谁听。")
             : StoryDirector.Narration("纸条贴着心口。往下的每一步，它都比剑沉。");
+        // 【2026-12-17 主人拍板·合黑幕】选项回响是同景续话（选完选项 ui.Hide() 清过背景），
+        // 首拍 SkipReveal 跳过 PlayIntroVeil，不再弹一道地点名黑幕。
+        echo.skipLocationReveal = true;
         StoryDirector.Ensure().Play(new List<StoryBeat> { echo }, () => onDone?.Invoke());
     }
 
@@ -516,6 +530,8 @@ public static class ChapterStoryBeats
             StoryProgress.AddBond(StoryProgress.NpcXiaomei, 5);
         }
 
+        // 【2026-12-17 主人拍板·合黑幕】选项回响同景续话，首拍 SkipReveal 不再弹一道地点名黑幕。
+        echo.skipLocationReveal = true;
         StoryDirector.Ensure().Play(new List<StoryBeat> { echo }, () =>
         {
             SaveSystem.Instance?.Save();
@@ -627,6 +643,8 @@ public static class ChapterStoryBeats
             echo = StoryDirector.Narration("装备科的门没锁，里面亮着一盏灯。冒险页上，那盏灯也为你亮了起来。");
         }
 
+        // 【2026-12-17 主人拍板·合黑幕】选项回响同景续话，首拍 SkipReveal 不再弹一道地点名黑幕。
+        echo.skipLocationReveal = true;
         StoryDirector.Ensure().Play(new List<StoryBeat> { echo }, () =>
         {
             SaveSystem.Instance?.Save();

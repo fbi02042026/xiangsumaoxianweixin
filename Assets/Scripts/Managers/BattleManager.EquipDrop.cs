@@ -10,7 +10,8 @@ using UnityEngine;
 //   · 生成出口 = ConfigManager.GetRandomEquipInstances（透传 forcedRarityId）；
 //   · 表现出口 = EquipGroundDropFx.SpawnForDraftReward（复用抽奖掉落演出，不另造一套）；
 //   · 生效出口 = RunDraftDirector.CoApplyEquipCard（空槽自动穿、有旧件弹替换确认，与抽奖同一出口）；
-//   · 战力反馈 = PlayerPowerHud.NotifyGain + DraftPrizePopupUI（精英/Boss 才弹开奖卡，小怪只落地）。
+//   · 战力反馈 = PlayerPowerHud.NotifyGain（飘字第二行带属性净增）；
+//     2026-12-17 主人拍板：掉落不再自动弹开奖卡/toast，看属性改为点装备弹 EquipStatTipUI（再点关闭）。
 public partial class BattleManager
 {
     /// <summary>待处理的掉落卡（串行泵用：同一时刻只跑一件，避免 Boss 掉 2 件时替换确认窗并发冲突）。</summary>
@@ -299,6 +300,8 @@ public partial class BattleManager
         }
 
         int powerBefore = RunLoadout.TotalPower();
+        // 【2026-12-17 主人拍板】换装前快照主角关键属性，换装后算净增并入战力飘字第二行。
+        float[] attrBefore = SnapshotHeroAttrs(Hero.Instance);
         Vector3? slotTarget = ResolveEquipSlotWorld(eq.slotType);
         var fx = EquipGroundDropFx.SpawnForDraftReward(eq, slotTarget, gateBeforeAbsorb: true, burstFrom: origin);
         if (fx != null)
@@ -344,7 +347,9 @@ public partial class BattleManager
         RunLoadout.Save();
         RunDraftDirector.RefreshSkillPower();
         int powerDelta = RunLoadout.TotalPower() - powerBefore;
-        if (powerDelta > 0) PlayerPowerHud.NotifyGain(powerDelta);
+        // 【2026-12-17 主人拍板】「盾墙换防…折成强化石」toast 取消 → 属性净增并进这条飘字。
+        string attrGain = BuildAttrGainText(attrBefore, Hero.Instance);
+        if (powerDelta > 0) PlayerPowerHud.NotifyGain(powerDelta, attrGain);
         else PlayerPowerHud.NotifyPowerChanged();
         RunSkillBarUI.Refresh();
         BattleUI.Instance?.UpdateRunSkillSlots();
@@ -352,16 +357,10 @@ public partial class BattleManager
         BattleUI.Instance?.UpdateCharacterSlots();
         BattleUI.Instance?.UpdateEquipQuickSlots();
 
-        // 精英 / Boss 当场弹开奖卡（第 4 行属性来源复用 DraftLive.ShowDrawPrizeCard 唯一出口）；
-        // 小怪只落地不弹窗（T2 口径），玩家靠地面掉落 + 战力飘字感知。
-        if (showCard)
-        {
-            // 【2026-12-17 主人拍板「去掉装备后重复的 toast」】开奖卡（装备信息框）已经完整展示
-            // 装备名/图标/品质/属性，播完再弹一条「恭喜获得 / 已自动装备」toast 是同一件装备说两遍。
-            // 这里只留开奖卡，不再回调 ShowToast；msg 仍由 CoApplyEquipCard 内部流程使用（替换口径等），
-            // 抽奖链路（DraftLive）的 toast 不受影响，别动那边。
-            ShowDrawPrizeCard(card, DraftCategory.Equip, powerDelta);
-        }
+        // 【2026-12-17 主人拍板】装备信息框改为「点装备才弹、再点一下就消失」：
+        // 掉落不再自动弹开奖卡 —— EquipStatTipUI.Toggle 已在装备快捷槽/背包格接好（点开、再点同一件关闭）。
+        // 玩家靠地面掉落 + 战力飘字（含属性净增）感知；想看属性自己点装备。
+        // ShowDrawPrizeCard 方法保留，抽奖链路（DraftLive）仍在用，别删；showCard 参数保留兼容调用方。
     }
 
     // ============================================================
@@ -398,6 +397,47 @@ public partial class BattleManager
         }
 
         yield return CoSpawnTutorialDropCard($"引导第 {_tutorialDropBeatIndex} 拍");
+    }
+
+    // ============================================================
+    // 换装属性净增（2026-12-17 主人拍板：「盾墙换防…折成强化石」toast 取消，属性净增并进战力飘字）
+    // ============================================================
+
+    /// <summary>飘字第二行的属性顺序：主人点名的攻击/魔攻/防御/魔防/生命排最前，与 EquipStatTipUI 同口径。</summary>
+    static readonly AttrType[] GainAttrOrder =
+    {
+        AttrType.Attack, AttrType.MagicAttack, AttrType.Defense, AttrType.MagicDefense,
+        AttrType.MaxHp, AttrType.CritRate, AttrType.AttackSpeed,
+        AttrType.Strength, AttrType.Intelligence, AttrType.Agility, AttrType.Vitality,
+    };
+
+    /// <summary>取主角当前关键属性的快照（换装前调用）。</summary>
+    static float[] SnapshotHeroAttrs(Hero hero)
+    {
+        var vals = new float[GainAttrOrder.Length];
+        if (hero == null || hero.attr == null) return vals;
+        for (int i = 0; i < GainAttrOrder.Length; i++)
+            vals[i] = hero.attr.GetAttr(GainAttrOrder[i]);
+        return vals;
+    }
+
+    /// <summary>
+    /// 换装前后属性差 → 飘字第二行文本（如「攻击+3 防御+1」）。
+    /// 只列实际变化的属性；数值格式化走 EquipUiText.Value 唯一口径，不另写一份。
+    /// </summary>
+    static string BuildAttrGainText(float[] before, Hero hero)
+    {
+        if (before == null || hero == null || hero.attr == null) return null;
+        var parts = new List<string>();
+        for (int i = 0; i < GainAttrOrder.Length; i++)
+        {
+            var t = GainAttrOrder[i];
+            float diff = hero.attr.GetAttr(t) - before[i];
+            if (Mathf.Abs(diff) < 0.005f) continue;
+            string sign = diff > 0f ? "+" : "";
+            parts.Add(EquipUiText.Attr(t) + sign + EquipUiText.Value(t, diff, false));
+        }
+        return parts.Count > 0 ? string.Join(" ", parts.ToArray()) : null;
     }
 
     /// <summary>脚本掉落拍取一件装备并走掉落链（取不到卡只告警跳过）。</summary>

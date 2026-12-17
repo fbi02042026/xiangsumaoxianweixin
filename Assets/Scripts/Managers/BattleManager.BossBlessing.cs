@@ -293,6 +293,9 @@ public partial class BattleManager
             // 【2026-11-28 主人「把三选一给的什么 buff 加到选项的后面」】按钮文案已带上该选项会给的效果，
             // 玩家选之前就知道能拿到什么（Boss 关前没有佣兵助阵，这条战意就是唯一的外部增援）。
             BossStoryBeats.AppendIntro(beats, CurrentChapter);
+            // 【2026-12-17 主人拍板·合黑幕】首拍 SkipReveal：进本已由章节卡（ChapterSplashOverlay）出过黑幕，
+            // 且本段走 hideFullDim + 50% 常驻底，首拍不再叠 PlayIntroVeil 空黑幕。
+            if (beats.Count > 0) beats[0].skipLocationReveal = true;
             beats.Add(
                 // 与 Chapter1Story.PlayEnding 的选项 beat 同构（speaker=-1 + 左侧玩家 + choices）
                 new StoryBeat

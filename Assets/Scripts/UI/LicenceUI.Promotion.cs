@@ -128,7 +128,8 @@ public static class LicencePromotionUI
         for (int i = 0; i < systems.Length; i++)
         {
             var ps = systems[i];
-            ps.loop = false;
+            var main = ps.main;
+            main.loop = false;
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             ps.Play();
             duration = Mathf.Max(duration, ps.main.duration + ps.main.startLifetime.constant);
