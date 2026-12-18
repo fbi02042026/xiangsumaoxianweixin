@@ -107,7 +107,10 @@ public class PlayerNamingUI : MonoBehaviour
             return;
         }
 
-        DialogueUI.Instance?.Hide();
+        // 【2026-12-18 修「起名背景变主界面」】不再 Hide() 剧情窗：Hide 会 SetSceneBackground(null)
+        // 清掉会长办公室背景，弹窗底下直接露出主界面。只禁对话层射线输入，背景照常渲染，
+        // 再把起名弹窗抬到剧情窗之上（同层 Effects + order 更高，见下方 sortingLayerName），
+        // 背景从暗幕底下透出（提升放在 EnsureCanvasShell 之后，否则会被 ApplyPopup 重置回 StoryNaming=560）。
         DisableDialogueRaycasts();
         _input.text = PlayerNameGen.Roll();
         LockInput();
@@ -116,6 +119,16 @@ public class PlayerNamingUI : MonoBehaviour
         EnsureCanvasShell();
         transform.SetAsLastSibling();
         Canvas.ForceUpdateCanvases();
+        var namingCanvas = GetComponent<Canvas>();
+        if (namingCanvas != null)
+        {
+            // 【2026-12-18 修「起名弹窗没出来」】剧情窗画布在最高排序层 Effects（StoryDirector.PrepareCanvas），
+            // 起名弹窗在 Default 层——排序层之间不看 sortingOrder，光把 order 抬到 13010 压不过 Effects 层，
+            // 剧情层里那张全屏的会长办公室背景图把弹窗整个盖住（开着但看不见，按钮还能点）。
+            // 必须同层（Effects）+ order 更高（13010 > 13000）才压得住。
+            namingCanvas.sortingLayerName = GameConfig.UiSort.TopLayer;
+            namingCanvas.sortingOrder = GameConfig.UiSort.StoryDialogue + 10;
+        }
         GameFonts.ApplyToHierarchy(transform);
         if (UnityEngine.EventSystems.EventSystem.current != null)
             UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
@@ -125,9 +138,8 @@ public class PlayerNamingUI : MonoBehaviour
     {
         var dlg = DialogueUI.Instance;
         if (dlg == null) return;
-        dlg.Hide();
-        var canvas = dlg.GetComponent<Canvas>();
-        if (canvas != null) canvas.enabled = false;
+        // 【2026-12-18 修】不再 dlg.Hide()（Hide 会 SetSceneBackground(null) 清掉剧情背景），
+        // 也不再关 Canvas（关了整个剧情层就不渲染、背景一起消失）——只禁射线输入。
         var raycaster = dlg.GetComponent<UnityEngine.UI.GraphicRaycaster>();
         if (raycaster != null) raycaster.enabled = false;
     }
@@ -384,6 +396,14 @@ public class PlayerNamingUI : MonoBehaviour
     {
         if (contentRoot != null) contentRoot.SetActive(false);
         RestoreDialogueCanvas();
+        // 【2026-12-18 修】起名弹窗层级还原（Open 里临时抬到 Effects 层剧情窗之上），
+        // 否则残留高 order + 全屏 Dim 会盖住后续所有低层级弹窗。
+        var namingCanvas = GetComponent<Canvas>();
+        if (namingCanvas != null)
+        {
+            namingCanvas.sortingLayerName = GameConfig.UiSort.DefaultLayer;
+            namingCanvas.sortingOrder = GameConfig.UiSort.StoryNaming;
+        }
         var cb = _onDone;
         _onDone = null;
         cb?.Invoke();

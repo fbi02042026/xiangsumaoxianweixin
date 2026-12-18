@@ -286,6 +286,10 @@ public partial class BattleManager
         _stageQuestObjective = stageQuest.objective;
         BattleUI.Instance?.UpdateQuest(_stageQuestObjective, 0, monsterGoal, StageQuestClearGold);
 
+        // 【悬赏狂潮】每关 setup 后复位悬赏状态机并按坑位/模式/教学门控布防；
+        // 非悬赏关直接进 Off，不刷怪、不创建 HUD（BattleBountyHud 首帧不可见即不建物体）。
+        BountyStageStarted();
+
         if (isInBattle)
         {
             if (Rules.DirectorOwnsWaves)
@@ -2105,7 +2109,11 @@ public partial class BattleManager
 
         int n = 0;
         for (int i = 0; i < monsters.Count; i++)
+        {
+            // 【悬赏狂潮】悬赏客串怪是额外奖励目标，不计入清波计数（纯奖励钟，到点自己撤，不卡通关/开门）。
+            if (monsters[i] is Monster bountyMb && bountyMb.IsBountyExtra) continue;
             if (monsters[i] != null && !monsters[i].isDead) n++;
+        }
         _aliveMonsterCache = n;
         _aliveMonsterCacheFrame = frame;
         return n;
@@ -2219,6 +2227,11 @@ public partial class BattleManager
 
         if (UnitsCanAct)
             RunStats.BattleTimeSec += Time.deltaTime;
+
+        // 【悬赏狂潮】悬赏钟只在可行动且 timeScale 正常时吃缩放 dt：
+        // 暂停 / 剧情演出 / 升级三选一(timeScale=0) / 顿帧期间倒计时不走，切后台回来也不偷跑。
+        if (UnitsCanAct && Time.timeScale > 0.01f)
+            BountyTick(Time.deltaTime);
 
         PlayerSkillPassive.TickAutoCast();
         // 【2026-11-09】点击地点 → 我方全体集结（吃点击 + 推进 2 秒驻留）

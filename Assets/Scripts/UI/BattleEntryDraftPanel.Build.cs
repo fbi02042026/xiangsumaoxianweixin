@@ -114,6 +114,10 @@ public partial class BattleEntryDraftPanel
             // 背包是纯图标按钮，不加文字
             _backpackBtn = EnsureClickable(bp);
             if (_backpackBtn != null) _backpackBtn.onClick.AddListener(OnBackpackClicked);
+            // 【2026-12-18 主人拍板】引导期间隐藏背包按钮，等正式关再显示
+            var bmForBag = BattleManager.InstanceQuiet;
+            if (bmForBag != null && bmForBag.IsTutorialRun)
+                _backpackBtn.gameObject.SetActive(false);
         }
 
         // 【2026-11-13 主人拍板「抽奖面板默认是打开的」】初始化态不再无条件拍回收起态。

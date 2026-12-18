@@ -53,8 +53,9 @@ public class ChapterSplashOverlay : MonoBehaviour
     // =========================================================================
 
     /// <summary>单段文字「出现」所用的时长（秒）。整段一起淡入，不是逐字。
-    /// 2026-09-27 主人要求「出现的时间再延长一倍」：0.35 → 0.70（只用这一个数调快慢）。</summary>
-    public const float LineRevealSeconds = 0.7f;
+    /// 2026-09-27 主人要求「出现的时间再延长一倍」：0.35 → 0.70（只用这一个数调快慢）。
+    /// 【2026-12-18 主人拍板】一行约 1 秒出来：0.70 → 1.00（原「一秒出来一行」太快）。</summary>
+    public const float LineRevealSeconds = 1.0f;
     /// <summary>
     /// 接力比例：下一段在**上一段出现进度走到本比例**时开始出现。主人要 80% → 0.8。
     /// 相邻两段的起始间隔 = LineRevealSeconds × LineStaggerRatio。
@@ -82,6 +83,9 @@ public class ChapterSplashOverlay : MonoBehaviour
     string _quoteOverride;
     /// <summary>需要逐字显现的三段（标题/描述/引用），按显现顺序登记。</summary>
     readonly List<RevealItem> _revealItems = new List<RevealItem>();
+    /// <summary>【2026-12-18 主人拍板】多行标题行间空隙总量（占标题区高度比例，在行间均分）；
+    /// 12:14 主人拍板「两行之间的间隔减少 30%」：0.22 → 0.154。</summary>
+    const float TitleLineGap = 0.154f;
     /// <summary>文字是否已全部显现（点击跳过也视为已显现）；外部用它判断「卡片字演完了」。</summary>
     public bool IsRevealed { get; private set; }
 
@@ -184,28 +188,75 @@ public class ChapterSplashOverlay : MonoBehaviour
         contentRt.offsetMin = Vector2.zero;
         contentRt.offsetMax = Vector2.zero;
 
-        var textGo = new GameObject("Title");
-        textGo.transform.SetParent(contentRt, false);
-        var text = textGo.AddComponent<Text>();
-        text.alignment = TextAnchor.MiddleCenter;
-        text.horizontalOverflow = HorizontalWrapMode.Overflow;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.fontSize = 72;
-        text.fontStyle = FontStyle.Bold;
-        text.color = new Color(1f, 1f, 1f, 1f); // 纯白不透明
-        text.raycastTarget = false;
-        text.font = GameFonts.GetChinese(); // 章节中文：fusion-pixel
-        _revealItems.Add(new RevealItem { text = text, target = title ?? "", alpha = text.color.a });
+        // 【2026-12-18 主人拍板】两行标题（进引导黑幕「暮影森林\n试炼场」、章节卡两行标题）要分开、
+        // 一行一行先后出、不一起出：逐行建独立 Text 登记进 _revealItems，走既有整段接力淡入
+        //（上一行渐变到 80% 下一行才起淡入，两行都保留在卡上）；行间按 TitleLineGap 留空隙。
+        // 单行标题仍走原单 Text 路径，行为不变。
+        string[] titleLines = (title ?? "").Replace("\r", "").Split('\n');
+        int titleLineCount = 0;
+        for (int i = 0; i < titleLines.Length; i++)
+            if (!string.IsNullOrWhiteSpace(titleLines[i])) titleLineCount++;
 
-        var outline = textGo.AddComponent<Outline>();
-        outline.effectColor = new Color(0f, 0f, 0f, 1f);
-        outline.effectDistance = new Vector2(4f, -4f);
+        if (titleLineCount > 1)
+        {
+            var titleHost = new GameObject("Title", typeof(RectTransform));
+            titleHost.transform.SetParent(contentRt, false);
+            var hostRt = titleHost.GetComponent<RectTransform>();
+            hostRt.anchorMin = new Vector2(0.05f, string.IsNullOrEmpty(body) ? 0.35f : 0.48f);
+            hostRt.anchorMax = new Vector2(0.95f, string.IsNullOrEmpty(body) ? 0.65f : 0.72f);
+            hostRt.offsetMin = Vector2.zero;
+            hostRt.offsetMax = Vector2.zero;
 
-        var trt = text.rectTransform;
-        trt.anchorMin = new Vector2(0.05f, string.IsNullOrEmpty(body) ? 0.35f : 0.48f);
-        trt.anchorMax = new Vector2(0.95f, string.IsNullOrEmpty(body) ? 0.65f : 0.72f);
-        trt.offsetMin = Vector2.zero;
-        trt.offsetMax = Vector2.zero;
+            int titleLineIdx = 0;
+            for (int i = 0; i < titleLines.Length; i++)
+            {
+                string line = titleLines[i].Trim();
+                if (line.Length == 0) continue;
+                var lineGo = new GameObject("TitleLine" + titleLineIdx);
+                lineGo.transform.SetParent(titleHost.transform, false);
+                var lineText = AddTitleText(lineGo, line);
+                // 各行在标题区内竖向分布，行间留空隙（TitleLineGap 总量在行之间均分）：
+                // 第 0 行贴顶，最后一行贴底，中间空出来 —— 两行不会挤在一起。
+                var lrt = lineText.rectTransform;
+                float gapBetween = titleLineCount > 1 ? TitleLineGap / (titleLineCount - 1) : 0f;
+                float lineSpan = (1f - TitleLineGap) / titleLineCount;
+                float bottom = 1f - (titleLineIdx + 1f) * lineSpan - titleLineIdx * gapBetween;
+                float top = 1f - titleLineIdx * lineSpan - titleLineIdx * gapBetween;
+                lrt.anchorMin = new Vector2(0f, bottom);
+                lrt.anchorMax = new Vector2(1f, top);
+                lrt.offsetMin = Vector2.zero;
+                lrt.offsetMax = Vector2.zero;
+                titleLineIdx++;
+            }
+        }
+        else
+        {
+            var textGo = new GameObject("Title");
+            textGo.transform.SetParent(contentRt, false);
+            var text = textGo.AddComponent<Text>();
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.fontSize = 65;   // 2026-12-18 主人拍板「黑幕的字小10%」：72 → 65
+            text.fontStyle = FontStyle.Bold;
+            text.color = new Color(1f, 1f, 1f, 1f); // 纯白不透明
+            text.raycastTarget = false;
+            text.font = GameFonts.GetChinese(); // 章节中文：fusion-pixel
+            // 【2026-12-18 主人拍板「暮影森林和试炼场中间有点间隔」】标题两行也套统一行距下限
+            // （单行标题不受影响）；与 body 同一出口 GameFonts.MinLineSpacing，不另立数值。
+            text.lineSpacing = GameFonts.MinLineSpacing;
+            _revealItems.Add(new RevealItem { text = text, target = title ?? "", alpha = text.color.a });
+
+            var outline = textGo.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 1f);
+            outline.effectDistance = new Vector2(4f, -4f);
+
+            var trt = text.rectTransform;
+            trt.anchorMin = new Vector2(0.05f, string.IsNullOrEmpty(body) ? 0.35f : 0.48f);
+            trt.anchorMax = new Vector2(0.95f, string.IsNullOrEmpty(body) ? 0.65f : 0.72f);
+            trt.offsetMin = Vector2.zero;
+            trt.offsetMax = Vector2.zero;
+        }
 
         if (!string.IsNullOrEmpty(body))
         {
@@ -264,6 +315,27 @@ public class ChapterSplashOverlay : MonoBehaviour
 
         ApplyRevealState();
         IsFinished = false;
+    }
+
+    /// <summary>多行标题的单行 Text（样式同单行标题：65 号粗体白字 + 4px 黑描边），并登记进 _revealItems。</summary>
+    Text AddTitleText(GameObject host, string content)
+    {
+        var text = host.AddComponent<Text>();
+        text.alignment = TextAnchor.MiddleCenter;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.fontSize = 65;
+        text.fontStyle = FontStyle.Bold;
+        text.color = new Color(1f, 1f, 1f, 1f);
+        text.raycastTarget = false;
+        text.font = GameFonts.GetChinese();
+        text.lineSpacing = GameFonts.MinLineSpacing;
+        text.text = content;
+        var outline = host.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, 1f);
+        outline.effectDistance = new Vector2(4f, -4f);
+        _revealItems.Add(new RevealItem { text = text, target = content, alpha = text.color.a });
+        return text;
     }
 
     /// <summary>

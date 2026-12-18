@@ -362,6 +362,14 @@ public partial class Monster : UnitBase
             MoveRoot.localScale = _enrageBaseScale;
             _enrageScaleApplied = false;
         }
+        // 【2026-12-18】回池清狂暴染红（与上面放大同一复位口）：统一回白，
+        // 与词缀 ClearAffixTint 同终点，无论谁先执行都不会让下一只复用怪残留红皮
+        if (_enrageTintApplied)
+        {
+            if (sr != null) sr.color = Color.white;
+            if (unitAnim != null) unitAnim.SetProcBaseColor(Color.white);
+            _enrageTintApplied = false;
+        }
         _forcedTarget = null;
         HideHealthBarForReuse();
         _worldHpBar = null;
@@ -369,6 +377,8 @@ public partial class Monster : UnitBase
         HideAffixHeadLabel();   // 【2026-11-05】回池同步藏头顶词条（旧词缀不带到下一只）
         // 【2026-10-16】回池关掉精英光环：下一只从池里复用的可能是普通怪（显隐唯一出口见 ApplyEliteRingVisible）
         ApplyEliteRingVisible(false);
+        // 【2026-12-18 悬赏狂潮】清客串悬赏身份/金币皮/赏金，防池化复用串到下一只普通怪
+        ClearBountyRuntimeFields();
     }
 
     /// <summary>

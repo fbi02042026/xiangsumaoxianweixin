@@ -14,6 +14,22 @@ public partial class BattleUI : MonoBehaviour
         if (grid == null) return;
         if (gridLayout == null) gridLayout = grid.GetComponent<GridLayoutGroup>();
 
+        // 【2026-12-18 主人报「背包层级被头像框挡住」】确保 GridContainer 排在 zhuangshi（角色栏/头像框）之后，
+        // 否则头像框会盖住背包格子。预制体里 zhuangshi 是第一个子节点、GridContainer 是第二个，
+        // 正常情况下已满足；这里只做运行时守卫，防止别处代码挪动兄弟顺序后头像框跑到格子上面。
+        if (grid.parent != null)
+        {
+            Transform zhuangshi = null;
+            for (int i = 0; i < grid.parent.childCount; i++)
+            {
+                if (grid.parent.GetChild(i) == grid) break;
+                if (grid.parent.GetChild(i).name.Equals("zhuangshi", System.StringComparison.OrdinalIgnoreCase))
+                    zhuangshi = grid.parent.GetChild(i);
+            }
+            if (zhuangshi != null && grid.GetSiblingIndex() < zhuangshi.GetSiblingIndex())
+                grid.SetSiblingIndex(zhuangshi.GetSiblingIndex() + 1);
+        }
+
         // 用户已在 GridContainer 下放了底行锁图案 LockedOverlay，不要再造黑色遮罩
         if (_backpackRowLock == null)
         {

@@ -94,8 +94,10 @@ public class LoadingUI : MonoBehaviour
     public string CurrentTip => tipText != null ? tipText.text : "";
 
     // =========================================================================
-    // Loading 背景图（2026-11-20 主人拍板：目前所有章统一用 loading01 这一张）
-    // 早先按章拼 beijing0N，但第三章等章节图一直没有 → 主人改为「先都用 loading01」。
+    // Loading 背景图（2026-12-18 主人拍板：统一换成 loading02 这一张）
+    // 2026-11-20 起曾统一用 loading01；更早按章拼 beijing0N，但第三章等章节图一直没有。
+    // loading02.jpg 原本只在安卓端仓库（格子地图进图 loading 专用），微信端缺这张，
+    // 2026-12-18 从 fbi02042026/-game 原样取回（.jpg + .meta 一起，guid 保持引擎原生不动）。
     // 以后美术补齐各章图，只需在此恢复按章取名，别的地方不用动。
     // =========================================================================
 
@@ -104,18 +106,18 @@ public class LoadingUI : MonoBehaviour
 
     /// <summary>
     /// Loading 背景图资源名（唯一出口，别的文件别自己拼这个串）。
-    /// 2026-11-20 主人拍板：<b>目前所有章统一用 loading01</b>（第三章等章节图没有）。
+    /// 2026-12-18 主人拍板：<b>目前所有章统一用 loading02</b>（2026-11-20～12-18 曾统一 loading01）。
     /// </summary>
-    public static string ChapterBackdropName(int chapter) => "loading01";
+    public static string ChapterBackdropName(int chapter) => "loading02";
 
     /// <summary>
     /// 占位章号：无专属章节的玩法（副本/终章/裂隙等）由 GameSceneManager 传这个值。
-    /// 2026-11-20 起所有章的 Loading 图统一 loading01，此常量只作流程占位，不再决定用哪张图。
+    /// 2026-11-20 起所有章的 Loading 图统一一张，此常量只作流程占位，不再决定用哪张图。
     /// </summary>
     public const int FallbackChapter = 1;
 
     /// <summary>
-    /// 换 Loading 背景图。2026-11-20 主人拍板：目前所有章统一用 loading01 这一张
+    /// 换 Loading 背景图。2026-12-18 起统一用 loading02 这一张
     ///（chapter 参数只留给接口，不参与取名）。
     /// 取不到图 → <b>LogError 报错、沿用预制体默认图</b>（不静默兜底，铁律）。
     /// <para>换图后必须重跑 <see cref="UiLayoutStretch.ApplyBgStretch"/>：Envelope 是按
@@ -131,7 +133,7 @@ public class LoadingUI : MonoBehaviour
         var sp = Resources.Load<Sprite>(path);
         if (sp == null)
         {
-            Debug.LogError($"[LoadingUI] 缺少 Loading 背景图 Resources/{path}（统一用 loading01.jpg，" +
+            Debug.LogError($"[LoadingUI] 缺少 Loading 背景图 Resources/{path}（当前统一为 loading02.jpg，" +
                            "须为 Sprite 导入）—— 沿用预制体默认图");
             return;
         }
@@ -162,7 +164,7 @@ public class LoadingUI : MonoBehaviour
         var bg = CreateImg(transform, "Bg", Color.white);
         Stretch(bg.rectTransform);
         bg.preserveAspect = false;
-        Sprite sp = Resources.Load<Sprite>("UI/loading/loading01");
+        Sprite sp = Resources.Load<Sprite>(ChapterBackdropDir + ChapterBackdropName(FallbackChapter));
         if (sp != null) bg.sprite = sp;
         else bg.color = new Color(0.05f, 0.05f, 0.12f, 1f);
 

@@ -11,6 +11,7 @@ public partial class Monster
     bool _enraged;
     Vector3 _enrageBaseScale;       // 【2026-11-24】狂暴体型放大前的原始 MoveRoot 缩放
     bool _enrageScaleApplied;       // 是否已施加狂暴放大（恢复判空用）
+    bool _enrageTintApplied;        // 【2026-12-18】是否已施加狂暴染红（回池恢复判空用）
 
     public int GetBossPhase()
     {
@@ -125,10 +126,32 @@ public partial class Monster
             MoveRoot.localScale = _enrageBaseScale * 1.3f;
             _enrageScaleApplied = true;
         }
+        // 【2026-12-18 主人拍板「狂暴后变红变大」】变大沿用上面 1.3 倍；变红走词缀染色同款通道（见 ApplyEnrageTint）
+        ApplyEnrageTint();
         UIManager.Instance?.ShowToast("Boss 进入狂暴！");
         // 视觉反馈：直接复用现有「受击」特效（PlayVictimHit），不新造特效系统
         if (BattleVFXSystem.Instance != null)
             BattleVFXSystem.Instance.PlayVictimHit(GetHitPosition(), false, GetVfxFacingDir());
+        // 【2026-12-18】狂暴瞬间氛围全套：全屏红闪 + 强震屏 + 极短顿帧（THREAT_FX_ENABLED=0 可整体关）
+        BattleThreatJuice.OnBossEnraged();
+    }
+
+    /// <summary>
+    /// 【2026-12-18 主人拍板「狂暴后变红变大」】狂暴后本体持续染红（变大 2026-11-24 已有）。
+    /// 走 <see cref="Monster.ApplyAffixTint"/> 同款基准色机制：同步 unitAnim 的闪白还原色，
+    /// 否则第一次受击闪白结束就把红色洗回白（机制详见 Monster.cs ApplyAffixTint 注释）。
+    /// 回池统一在 ResetForReuse 回白色，不在这里记原色 —— 回池语义是全清，下一只 Init 会重挂词缀染色。
+    /// </summary>
+    void ApplyEnrageTint()
+    {
+        if (sr == null || _enrageTintApplied) return;
+        float mix = Mathf.Clamp01(CombatTuningTable.Get("THREAT_ENRAGE_TINT_MIX", 0.72f));
+        // 目标深红：高红、压低绿蓝；按 mix 与当前色混合，保留精灵明暗层次而不是糊成纯红块
+        Color target = new Color(1f, 0.10f, 0.06f, 1f);
+        Color c = Color.Lerp(sr.color, target, mix);
+        sr.color = c;
+        if (unitAnim != null) unitAnim.SetProcBaseColor(c);
+        _enrageTintApplied = true;
     }
 
     /// <summary>

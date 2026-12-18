@@ -111,13 +111,16 @@ public partial class Monster
     /// </summary>
     /// <param name="scaleMultiplier">????????.0 / ??1.5 / Boss2.0</param>
     /// <param name="spriteIndexOverride">???????1-12?????????????????spriteIndex</param>
-    public void Init(MonsterConfig template, int waveNum, int chapter = 1, float scaleMultiplier = 1f, int spriteIndexOverride = 0)
+    public void Init(MonsterConfig template, int waveNum, int chapter = 1, float scaleMultiplier = 1f, int spriteIndexOverride = 0, string bountySkin = null)
     {
         _chapter = chapter;
         config = template;
         gameObject.name = "Visual";
 
         ResetForReuse();
+        // 【2026-12-18 悬赏狂潮】ResetForReuse 会清掉悬赏皮肤字段，必须在 Reset 之后、LoadSprite 之前
+        // 把本次客串皮肤（金币小怪/金币精英/金币boss）灌进去；普通刷怪该参数为 null，行为不变。
+        BountySkinOverride = bountySkin;
         EnsureBodyRoot();
         MoveRoot.name = template.id;
 
@@ -710,10 +713,18 @@ public partial class Monster
         int monsterChapter = GameConfig.GetMonsterChapter(chapter);
         Sprite monsterSprite = null;
 
+        // 【2026-12-18 悬赏狂潮】主线悬赏客串怪优先用指定金币皮肤（与金币副本共用同一批图，但来源是
+        // 主线额外刷出的悬赏目标，不是金币副本）。加载失败打 Error 后继续走下面的章节图回落，不静默。
+        if (!string.IsNullOrEmpty(BountySkinOverride))
+        {
+            monsterSprite = Resources.Load<Sprite>($"Config/MonsterSpriteRegistry/金币/{BountySkinOverride}");
+            if (monsterSprite == null)
+                Debug.LogError($"[Monster] 悬赏客串精灵加载失败：{BountySkinOverride}（已回落章节图，请检查 Resources/Config/MonsterSpriteRegistry/金币/）");
+        }
         // 【2026-10-23 主人拍板】金币副本三种怪统一用「金币」文件夹专属图：小怪/精英/Boss。
         // 按路径 Resources.Load（不走 guid 引用，meta 的 56 字符标识不影响加载）；
         // 加载失败打 Error 回落章节图 —— 不静默吞，主人能在 Console 看见。
-        if (BattleManager.Instance != null && BattleManager.Instance.IsGoldDungeon)
+        else if (BattleManager.Instance != null && BattleManager.Instance.IsGoldDungeon)
         {
             string goldName = bossUnit ? "金币boss" : eliteWave ? "金币精英" : "金币小怪";
             monsterSprite = Resources.Load<Sprite>($"Config/MonsterSpriteRegistry/金币/{goldName}");

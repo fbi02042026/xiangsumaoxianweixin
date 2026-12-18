@@ -144,6 +144,11 @@ public class FirstRunGuide : MonoBehaviour
     // —— 2026-10-14 修复：塔克收尾剧情开播时遮罩必须让位 ——
     /// <summary>CoPoint 等待期间因剧情/对话开播而隐藏过遮罩；剧情播完后要重新弹回。</summary>
     bool _hiddenByStory;
+    // 【2026-12-17 主人拍板「引导完回到主界面不要先显示主界面再出现引导」】
+    // ReshowNow 要在剧情收幕、DialogueUI.Hide() 的**同一帧**同步弹回当前步气泡，
+    // Show 的文案/开关得留一份在实例上（协程局部变量外部拿不到）。Show 每次调用顺带刷新。
+    string _lastText;
+    bool _lastTapAdv, _lastBubbleAbove, _lastInstantClose;
 
     // —— 2026-10-20 修复：点中目标后气泡立刻收场，不等防抖确认 ——
     /// <summary>玩家已通过引导洞成功触发了目标按钮：本步骤立刻收起遮罩气泡、只等完成条件确认，
@@ -1153,6 +1158,10 @@ public class FirstRunGuide : MonoBehaviour
         _tapDone = false;
         _tapAdv = tapToAdvance;
         _bubbleAboveOnce = bubbleAbove;
+        _lastText = text;
+        _lastTapAdv = tapToAdvance;
+        _lastBubbleAbove = bubbleAbove;
+        _lastInstantClose = instantClose;
         _visible = true;
         _shownAt = Time.unscaledTime;   // 【2026-10-22 加】挂屏看门狗计时起点
 
@@ -1216,6 +1225,21 @@ public class FirstRunGuide : MonoBehaviour
     {
         if (_drive == null || IsFinished) return;
         _hiddenByStory = true;
+    }
+
+    /// <summary>
+    /// 【2026-12-17 主人拍板「引导完回到主界面不要先显示主界面再出现引导」】
+    /// 剧情收幕、DialogueUI.Hide() 收掉对话窗露出主界面的**同一帧**调用：
+    /// 把当前步骤气泡立刻弹回，让主界面与引导同帧出现，不再「主界面先露一帧、引导才叠上来」。
+    /// 仅在 CoPoint 正因剧情让位（_hiddenByStory）时生效；目标缺失就交给 CoPoint 下帧自行重解。
+    /// CoPoint 下帧醒来见 _visible 已 true，不会重复弹。
+    /// </summary>
+    public void ReshowNow()
+    {
+        if (_drive == null || IsFinished) return;
+        if (!_hiddenByStory || _target == null || string.IsNullOrEmpty(_lastText)) return;
+        _hiddenByStory = false;
+        Show(_target, _lastText, _lastTapAdv, _lastBubbleAbove, _lastInstantClose);
     }
 
     bool _outroPlayed;

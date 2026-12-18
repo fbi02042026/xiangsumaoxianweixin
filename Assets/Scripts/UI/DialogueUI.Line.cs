@@ -39,13 +39,16 @@ public partial class DialogueUI
         bool soloCentered = false,
         string initiatorPortraitId = null,
         string otherPortraitId = null,
-        bool normalizePortraitSize = true)   // 【2026-11-04 主人拍板「剧情立绘统一 968」】默认改 true：主线剧情与情报对话同样归一化；显式传参者（情报对话=true）行为不变
+        bool normalizePortraitSize = true,   // 【2026-11-04 主人拍板「剧情立绘统一 968」】默认改 true：主线剧情与情报对话同样归一化；显式传参者（情报对话=true）行为不变
+        bool animateEntrance = false)   // 【2026-12-18 主人拍板】剧情开播首拍出入场动画
     {
         _initiatorName = initiatorName ?? "";
         _otherName = otherName ?? "";
         _onAdvance = onAdvance;
         _onSkip = onSkip;
         _onChoice = null;
+
+        bool boxWasInactive = dialogueBoxImage != null && !dialogueBoxImage.gameObject.activeSelf;
 
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
@@ -83,7 +86,22 @@ public partial class DialogueUI
         _portraitProfile = StoryPortraitLayout.Unified;
 
         bool newPortraits = initiatorPortrait != null || otherPortrait != null || soloCentered;
-        if (propSprite == null && (newPortraits || soloCentered))
+        Sprite leftSp = initiatorPortrait;
+        Sprite rightSp = otherPortrait;
+        bool leftChanged = leftSp != null && leftSp != _lastLeftSprite;
+        bool rightChanged = rightSp != null && rightSp != _lastRightSprite;
+        bool wantEntrance = propSprite == null && (animateEntrance || leftChanged || rightChanged)
+            && (leftSp != null || rightSp != null || soloCentered);
+
+        if (wantEntrance)
+        {
+            _soloMode = soloCentered;
+            if (_entranceCo != null) StopCoroutine(_entranceCo);
+            _entranceCo = StartCoroutine(CoPortraitEntrance(
+                leftSp, rightSp, leftChanged, rightChanged, soloCentered,
+                initiatorPortraitId, otherPortraitId, normalizePortraitSize));
+        }
+        else if (propSprite == null && (newPortraits || soloCentered))
         {
             var ctx = BuildPortraitContext();
             ctx.NormalizeSize = normalizePortraitSize;
@@ -105,6 +123,8 @@ public partial class DialogueUI
                         rightPortraitImage.sprite = null;
                         rightPortraitImage.gameObject.SetActive(false);
                     }
+                    _lastLeftSprite = null;
+                    _lastRightSprite = null;
                 }
                 else
                 {
@@ -113,6 +133,7 @@ public partial class DialogueUI
                         rightPortraitImage, leftPortraitImage, sp,
                         _rightPortraitLayout, _leftPortraitLayout,
                         _portraitProfile, ctx, soloPortraitId);
+                    _lastLeftSprite = sp;
                 }
                 ApplySoloNamePlate(sp != null);
             }
@@ -126,10 +147,15 @@ public partial class DialogueUI
                     initiatorPortrait, otherPortrait,
                     _leftPortraitLayout, _rightPortraitLayout,
                     _portraitProfile, ctx, initiatorPortraitId, otherPortraitId);
+                _lastLeftSprite = initiatorPortrait;
+                _lastRightSprite = otherPortrait;
                 SetNamePlateIconVisible(leftNameIcon, false);
                 SetNamePlateIconVisible(rightNameIcon, false);
             }
         }
+
+        if (animateEntrance && boxWasInactive)
+            StartCoroutine(CoBoxEntrance());
 
         // #region agent log
         if (newPortraits)

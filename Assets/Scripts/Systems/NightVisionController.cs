@@ -88,7 +88,9 @@ public class NightVisionController : MonoBehaviour
         }
     }
 
-    /// <summary>把 alpha 写到怪身体 / 头顶标签；血条子树排除，保持常显。SpriteRenderer 与 TextMesh 改 alpha，其余 Renderer 用 enabled。</summary>
+    /// <summary>把 alpha 写到怪身体 / 头顶标签；血条子树排除，保持常显；脚下 shadow 排除（2026-12-18：
+    /// 阴影 alpha 必须听预制体，被这里写成 1 后怪死亡即冻结成全黑不透明，与 AutoGameInitializer / UnitAnimation 同口径）。
+    /// SpriteRenderer 与 TextMesh 改 alpha，其余 Renderer 用 enabled。</summary>
     void ApplyAlpha(Monster m, float a)
     {
         var renderers = m.GetComponentsInChildren<Renderer>(true);
@@ -96,6 +98,8 @@ public class NightVisionController : MonoBehaviour
         {
             var r = renderers[i];
             if (r == null || IsBloodBar(r.transform, m.transform)) continue;
+            // 脚下阴影不参与昼夜显隐：保留预制体基准 alpha（Monstersmoban 为 0.784），禁止归一化到 1。
+            if (UnitShadowAlpha.IsShadowNode(r.transform)) continue;
             var sr = r as SpriteRenderer;
             if (sr != null)
             {

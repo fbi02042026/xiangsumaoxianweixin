@@ -151,6 +151,9 @@ public partial class BattleEntryDraftPanel
     /// 【2026-10-09 主人拍板】背包按钮不再走 600↔750 两态 —— 那一套 SetExpanded 只留给抽奖展开用。</summary>
     void OnBackpackClicked()
     {
+        // 【2026-12-18 主人拍板】引导期间不点开背包
+        var bm = BattleManager.InstanceQuiet;
+        if (bm != null && bm.IsTutorialRun) return;
         // 【2026-10-09 主人拍板，先注释不删】原实现：SetExpanded(!_expanded);
         BattleUI.Instance?.ToggleBagDrawer();
     }

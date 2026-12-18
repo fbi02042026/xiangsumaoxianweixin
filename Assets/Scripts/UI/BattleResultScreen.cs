@@ -207,8 +207,9 @@ public class BattleResultScreenUI : MonoBehaviour
     const float VictoryPopUpFrac = 0.6f;
     /// <summary>【2026-10-25 主人拍板】奖励 Panel 淡入时长（秒）。</summary>
     const float RewardInDur = 0.3f;
-    /// <summary>奖励格横向间距（运行时克隆格用，先例 = BattleSettlementUI 网格 spacing 10）。</summary>
-    const float RewardCellGap = 10f;
+    /// <summary>奖励格横向间距（运行时克隆格用）。【2026-12-18 主人拍板「奖励图标下的字重叠了」】10 → 40：
+    /// 标签框 130 宽（比格子 109 宽）＋字号 ×1.3 后「强化材料×2」约 145px，中心距 149px 才不叠字。</summary>
+    const float RewardCellGap = 40f;
 
     // —— 2026-10-26 加宽常量保留；v3 分享钮布局常量（SharePairOffsetX / ShareTipLocalY /
     //    ShareTipSize / ShareBtnArt）随 2026-10-29 v4「预制体手摆版」整段废弃删除 ——

@@ -10,8 +10,8 @@ using UnityEngine;
 //   · 生成出口 = ConfigManager.GetRandomEquipInstances（透传 forcedRarityId）；
 //   · 表现出口 = EquipGroundDropFx.SpawnForDraftReward（复用抽奖掉落演出，不另造一套）；
 //   · 生效出口 = RunDraftDirector.CoApplyEquipCard（空槽自动穿、有旧件弹替换确认，与抽奖同一出口）；
-//   · 战力反馈 = PlayerPowerHud.NotifyGain（飘字第二行带属性净增）；
-//     2026-12-17 主人拍板：掉落不再自动弹开奖卡/toast，看属性改为点装备弹 EquipStatTipUI（再点关闭）。
+//   · 战力反馈 = PlayerPowerHud.NotifyGain（头顶飘字，仅战力数字+称赞）；属性净增另走 GlobalToastUI.Show(force:true)；
+//     2026-12-18 主人拍板：掉落不再自动弹开奖卡，看详细属性改为点装备弹 EquipStatTipUI（再点关闭）。
 public partial class BattleManager
 {
     /// <summary>待处理的掉落卡（串行泵用：同一时刻只跑一件，避免 Boss 掉 2 件时替换确认窗并发冲突）。</summary>
@@ -304,6 +304,7 @@ public partial class BattleManager
         float[] attrBefore = SnapshotHeroAttrs(Hero.Instance);
         Vector3? slotTarget = ResolveEquipSlotWorld(eq.slotType);
         var fx = EquipGroundDropFx.SpawnForDraftReward(eq, slotTarget, gateBeforeAbsorb: true, burstFrom: origin);
+        Debug.Log($"[BattleManager.EquipDrop诊断] 掉落装备={eq.templateId} fx={(fx != null ? "有" : "null")} originValid={origin.IsValid}");
         if (fx != null)
         {
             // 等落地停稳再弹替换窗（与抽奖掉落同一口径，主人口径「掉了 1-2 秒后再出现替换弹窗」）
@@ -315,6 +316,23 @@ public partial class BattleManager
             }
         }
         // 局在演出途中收尾（死亡 / 撤离 / 换关）：当场收掉残影退场，绝不再弹替换窗（防盖在结算 / 带回城）。
+        if (_runClosed)
+        {
+            if (fx != null) fx.Dismiss();
+            yield break;
+        }
+
+        // 【2026-12-18 主人报「打精英时出现换装」】fx 播完、弹替换窗之前，先等波清完
+        // （CountAliveMonsters == 0）——场上还有怪时不弹替换窗，避免玩家被冻在弹窗里打不了。
+        // 超时 120s 兜底（防卡死）；_runClosed / _stageCleared 也放行。
+        {
+            float waveClearGuard = 0f;
+            while (CountAliveMonsters() > 0 && !_runClosed && !_stageCleared && waveClearGuard < 120f)
+            {
+                waveClearGuard += Time.unscaledDeltaTime;
+                yield return null;
+            }
+        }
         if (_runClosed)
         {
             if (fx != null) fx.Dismiss();
@@ -347,10 +365,15 @@ public partial class BattleManager
         RunLoadout.Save();
         RunDraftDirector.RefreshSkillPower();
         int powerDelta = RunLoadout.TotalPower() - powerBefore;
-        // 【2026-12-17 主人拍板】「盾墙换防…折成强化石」toast 取消 → 属性净增并进这条飘字。
+        // 【2026-12-18 主人拍板】属性净增改走屏幕中间 toast（物品变动 force=true）；战力滚动/三档称赞仍留 PlayerPowerHud。
         string attrGain = BuildAttrGainText(attrBefore, Hero.Instance);
-        if (powerDelta > 0) PlayerPowerHud.NotifyGain(powerDelta, attrGain);
+        if (powerDelta > 0) PlayerPowerHud.NotifyGain(powerDelta);
         else PlayerPowerHud.NotifyPowerChanged();
+        if (!string.IsNullOrEmpty(attrGain))
+        {
+            string gainToast = "获得 " + EquipUiText.RarityName(eq.rarity) + "·" + card.Title + "\u3000" + attrGain;
+            GlobalToastUI.Show(gainToast, true);
+        }
         RunSkillBarUI.Refresh();
         BattleUI.Instance?.UpdateRunSkillSlots();
         BattleUI.Instance?.UpdateMercSkillSlots();
@@ -359,7 +382,7 @@ public partial class BattleManager
 
         // 【2026-12-17 主人拍板】装备信息框改为「点装备才弹、再点一下就消失」：
         // 掉落不再自动弹开奖卡 —— EquipStatTipUI.Toggle 已在装备快捷槽/背包格接好（点开、再点同一件关闭）。
-        // 玩家靠地面掉落 + 战力飘字（含属性净增）感知；想看属性自己点装备。
+        // 玩家靠地面掉落 + 战力飘字 + 属性净增 toast 感知；想看详细属性自己点装备。
         // ShowDrawPrizeCard 方法保留，抽奖链路（DraftLive）仍在用，别删；showCard 参数保留兼容调用方。
     }
 
@@ -385,15 +408,18 @@ public partial class BattleManager
         {
             if (_tutorialFirstDropTriggered)
             {
-                // 正常路径：打第 2 个怪时已触发掉落 → 等掉落链收尾再继续引导（不重复掉）
+                // 【2026-12-18 主人拍板「精英死了只掉 1 件」】引导精英段只剩这一次调用：
+                // 等击杀掉落链收尾后**不 break**，直接落到下方当场补掉这一件（否则这一拍干等完空跑、一件不掉）。
                 yield return CoWaitDropPumpIdle(70f);
+            }
+            else
+            {
+                // 兜底：第 2 个怪的击杀没触发掉落（例如波次被改）→ 这一拍补掉一件
+                _tutorialFirstDropTriggered = true;
+                Debug.LogWarning("[BattleManager.EquipDrop] 引导第一拍：打第 2 个怪没触发掉落，改由脚本拍补掉一件");
+                yield return CoSpawnTutorialDropCard("引导第一拍");
                 yield break;
             }
-            // 兜底：第 2 个怪的击杀没触发掉落（例如波次被改）→ 这一拍补掉一件
-            _tutorialFirstDropTriggered = true;
-            Debug.LogWarning("[BattleManager.EquipDrop] 引导第一拍：打第 2 个怪没触发掉落，改由脚本拍补掉一件");
-            yield return CoSpawnTutorialDropCard("引导第一拍");
-            yield break;
         }
 
         yield return CoSpawnTutorialDropCard($"引导第 {_tutorialDropBeatIndex} 拍");
@@ -403,7 +429,7 @@ public partial class BattleManager
     // 换装属性净增（2026-12-17 主人拍板：「盾墙换防…折成强化石」toast 取消，属性净增并进战力飘字）
     // ============================================================
 
-    /// <summary>飘字第二行的属性顺序：主人点名的攻击/魔攻/防御/魔防/生命排最前，与 EquipStatTipUI 同口径。</summary>
+    /// <summary>属性净增 toast 的属性顺序：主人点名的攻击/魔攻/防御/魔防/生命排最前，与 EquipStatTipUI 同口径。</summary>
     static readonly AttrType[] GainAttrOrder =
     {
         AttrType.Attack, AttrType.MagicAttack, AttrType.Defense, AttrType.MagicDefense,
@@ -422,7 +448,7 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 换装前后属性差 → 飘字第二行文本（如「攻击+3 防御+1」）。
+    /// 换装前后属性差 → 屏幕中间 toast 文本（如「攻击+3 防御+1」）。
     /// 只列实际变化的属性；数值格式化走 EquipUiText.Value 唯一口径，不另写一份。
     /// </summary>
     static string BuildAttrGainText(float[] before, Hero hero)

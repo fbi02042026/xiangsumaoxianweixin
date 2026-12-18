@@ -26,7 +26,7 @@ CHAPTER1_DROP_WEAPON_MAIN_CAP,10,第一章关卡掉落武器主属性(攻/魔攻
 CHAPTER1_DROP_WEAPON_FIRE_CAP,7,第一章关卡掉落武器火伤词条上限（里程暮火随机火伤词条8点，留一档余量）
 # ---- 波次节奏（WavePlanner；只调波数与每波人数，不改敌人数值） ----
 AFFIX_SECOND_FROM_CHAPTER,4,精英/Boss 词缀：第几章开始有几率出 2 个词缀
-AFFIX_SECOND_CHANCE,0.3,精英/Boss 词缀：出第 2 个词缀的概率
+AFFIX_SECOND_CHANCE,0.45,精英/Boss 词缀：出第 2 个词缀的概率（2026-12-18 主人拍板 0.30→0.45 增强战斗紧张感）
 PRESSURE_ENABLED,1,压力阀总开关（1=开 0=关；关掉后波数完全由模式表决定）
 PRESSURE_STREAK_THRESHOLD,2,连续 N 关「无死亡且血量>PRESSURE_HP_RATIO」后下一关波数 +1
 PRESSURE_WAVE_CAP,2,加压上限：最多额外加几波
@@ -42,7 +42,7 @@ ELITE_TTK_HP_MUL,1.15,精英额外 TTK 血量倍率（叠在章节系数上）
 BOSS_TTK_HP_MUL,1.35,Boss 额外 TTK 血量倍率
 BOSS_TTK_ATK_MUL,1.35,Boss 额外 TTK 攻击倍率（剧情 Boss 想更狠请改 monster_stats.baseAtk，不要堆这里）
 ELITE_HP_FROM_CHAPTER_AVG,2.6,精英血量 = 本章普通怪平均 baseHp × 本值
-ELITE_ATK_FROM_CHAPTER_AVG,1.6,精英攻击 = 本章普通怪平均 baseAttack × 本值
+ELITE_ATK_FROM_CHAPTER_AVG,1.92,精英攻击 = 本章普通怪平均 baseAttack × 本值（2026-12-18 主人拍板 +20%：1.6→1.92）
 # ---- Boss / 精英 预警与震屏 ----
 BOSS_PHASE1_TELEGRAPH,2.4,Boss 一阶段技能预警时长（未消费；实际真源 = GameConfig.TELEGRAPH_BOSS_SEC = 2.4）
 BOSS_PHASE_SHIFT_TELEGRAPH,2.5,Boss 阶段切换预警时长
@@ -53,8 +53,8 @@ ELITE_SKILL_RELEASE_SHAKE_DUR,0.20,精英技能释放震屏时长
 # ---- Boss 狂暴 ----
 BOSS_ENRAGE_ENABLED,1,Boss 狂暴总开关（1=开 0=关）
 BOSS_ENRAGE_MIN_CHAPTER,5,狂暴起始章节（含；已废弃，章节门槛取消）
-BOSS_ENRAGE_HP_RATIO,0.40,触发狂暴的血量阈值（当前/最大 ≤ 此值）
-BOSS_ENRAGE_ATK_SPEED_MUL,1.8,狂暴攻速倍率（>1 更快，攻击间隔 ÷本值）
+BOSS_ENRAGE_HP_RATIO,0.55,触发狂暴的血量阈值（当前/最大 ≤ 此值；2026-12-18 主人拍板 0.40→0.55 让狂暴更早到来）
+BOSS_ENRAGE_ATK_SPEED_MUL,2.0,狂暴攻速倍率（>1 更快，攻击间隔 ÷本值；2026-12-18 主人拍板 1.8→2.0）
 BOSS_ENRAGE_CRIT_RATE,0.30,狂暴后 Boss 暴击率（绝对值；基础 0.05 → 本值，攻击力不变）
 # ---- 怪物技能 ----
 MONSTER_NORMAL_SKILL_DAMAGE_MUL,0.55,普通远程小怪技能伤害折扣
@@ -69,3 +69,36 @@ TUTORIAL_ELITE_SPRITE_ID,7,引导关精英固定精灵编号（Forest-07 树精�
 BOSS_CHARGE_LENGTH,9,前期肉盾 Boss 直线冲撞长条长度
 BOSS_CHARGE_HALF_HEIGHT,0.75,冲撞走廊半高
 BOSS_CHARGE_SPEED_MUL,4.5,冲撞速度 = 臑身速度 × 本倍率
+# ---- 威胁时刻氛围反馈（2026-12-18 新增；纯视觉不碰数值；THREAT_FX_ENABLED=0 一键全关） ----
+THREAT_FX_ENABLED,1,Boss 狂暴/登场氛围反馈总开关（1 开 0 关；只影响红闪/震屏/顿帧，不影响狂暴机制与战斗数值）
+THREAT_ENRAGE_FLASH_ALPHA,0.40,Boss 狂暴瞬间全屏红闪峰值浓度（0~1；颜色 alpha 直出，不再二次乘 CanvasGroup）
+THREAT_ENRAGE_FLASH_HOLD,0.16,狂暴红闪停留秒数（unscaled 真实时间，顿帧 0.01 期间照常走）
+THREAT_ENRAGE_FLASH_FADE,0.42,狂暴红闪淡出秒数
+THREAT_ENRAGE_SHAKE_AMP,0.22,狂暴震屏幅度（略强于 Boss 技能释放 0.18）
+THREAT_ENRAGE_SHAKE_DUR,0.32,狂暴震屏时长（秒）
+THREAT_ENRAGE_HIT_STOP,0.06,狂暴瞬间极短顿帧秒数（觉得一卡就调 0；仍受 COMBAT_JUICE_HIT_STOP 总开关约束）
+THREAT_ENRAGE_TINT_MIX,0.72,狂暴后本体染红浓度（0=保持原色 1=全深红；走词缀染色同款基准色通道，受击闪白不会洗掉）
+THREAT_INTRO_BOSS_SHAKE_AMP,0.14,Boss 登场震屏幅度
+THREAT_INTRO_BOSS_SHAKE_DUR,0.28,Boss 登场震屏时长（秒）
+THREAT_INTRO_BOSS_HIT_STOP,0.05,Boss 登场极短顿帧秒数（觉得卡就调 0）
+THREAT_INTRO_ELITE_SHAKE_AMP,0.07,精英登场轻震幅度（精英每波可能多只，故不做顿帧）
+THREAT_INTRO_ELITE_SHAKE_DUR,0.16,精英登场轻震时长（秒）
+# ---- 主线悬赏狂潮（2026-12-18 新增；每章仅第4/9关；额外客串金币怪限时击杀；纯奖励钟到点不判负） ----
+BOUNTY_ENABLED,1,悬赏系统总开关（1 开 0 关；0=完全关闭回到现状）
+BOUNTY_REQUIRE_TUTORIAL_DONE,1,教学局/引导期禁用悬赏（1=IsTutorialRun 不出）
+BOUNTY_SLOT_A,3,每章悬赏坑 A（章内 sub0 从 0 起；默认 3=第4关；取值 0..9）
+BOUNTY_SLOT_B,8,每章悬赏坑 B（默认 8=第9关；-1 停用）
+BOUNTY_SLOT_C,-1,每章悬赏坑 C（想每章 3 个可改成 1 等；-1 停用；重复坑位自动去重）
+BOUNTY_ENTRY_DELAY_SEC,1.5,开战可操作后到悬赏怪闯入的延迟（缩放秒；剧情暂停不计）
+BOUNTY_TIME_SWARM,75,金币鼠群限时秒
+BOUNTY_SWARM_COUNT,3,金币鼠群只数
+BOUNTY_SWARM_HP_MUL,0.60,金币鼠群血量倍率（相对本关普通怪模板）
+BOUNTY_SWARM_ATK_MUL,0.70,金币鼠群攻击倍率（相对本关普通怪模板）
+BOUNTY_SWARM_GOLD_EACH,15,金币鼠群每只悬赏金（击杀即时发放）
+BOUNTY_FAST_RATIO,0.55,全灭时剩余时间比例≥此值判定神速
+BOUNTY_FAST_BONUS_MUL,0.50,神速额外补发=基础赏金总额×此值（总收益约 1.5 倍）
+BOUNTY_NEAR_MISS_SEC,5,压线完成判定秒数（剩余≤此值给惊险文案）
+BOUNTY_HUD_LAST_PULSE_SEC,10,倒计时最后 N 秒红色脉冲
+BOUNTY_WEIGHT_SWARM,1,轮换权重：金币鼠群（M1 唯一生效模板）
+BOUNTY_WEIGHT_ELITE,1,轮换权重：通缉精英（M2 生效；当前版本不抽取）
+BOUNTY_WEIGHT_COLOSSUS,1,轮换权重：金币巨像（M2 生效；当前版本不抽取）

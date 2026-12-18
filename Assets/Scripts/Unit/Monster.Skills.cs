@@ -893,6 +893,9 @@ public partial class Monster
         float rise = Mathf.Max(0.05f, GameConfig.ELITE_LEAP_RISE_SEC);
         float fall = Mathf.Max(0.05f, GameConfig.ELITE_LEAP_FALL_SEC);
         float frozenReal = 0f;   // 【保险】连续冻场真实时间累计
+        // 【2026-12-18】顶点前移到落点前方 40% 处（peakX），下落段继续前冲到落点，
+        // 消除「到顶点水平速度瞬间归零再垂直砸」的折角，轨迹成平滑抛物线弧。
+        float peakX = from.x + (toX - from.x) * 0.6f;
 
         // ① 上升：EaseOut（起步猛、到顶收住），顶点高 = 落点上方 ELITE_LEAP_HEIGHT。
         // 冻场感知与预警同口径：UnitsCanAct=false 期间原地悬停不前移，解冻才继续跳。
@@ -907,7 +910,7 @@ public partial class Monster
                 frozenReal = 0f;
                 float k = Mathf.Clamp01(t / rise);
                 float e = 1f - (1f - k) * (1f - k);
-                float x = Mathf.Lerp(from.x, toX, k);
+                float x = Mathf.Lerp(from.x, peakX, k);
                 float y = Mathf.Lerp(from.y, toY, k) + Mathf.Sin(e * Mathf.PI * 0.5f) * GameConfig.ELITE_LEAP_HEIGHT;
                 GameConfig.SetWorldPosition(body, new Vector3(x, y, z));
             }
@@ -935,7 +938,8 @@ public partial class Monster
                 frozenReal = 0f;
                 float k = Mathf.Clamp01(t / fall);
                 float y = Mathf.Lerp(topY, toY, k * k);
-                GameConfig.SetWorldPosition(body, new Vector3(toX, y, z));
+                // 【2026-12-18】下落段从顶点 peakX 继续前冲 Lerp 到落点，轨迹无折角
+                GameConfig.SetWorldPosition(body, new Vector3(Mathf.Lerp(peakX, toX, k), y, z));
             }
             else if ((frozenReal += Time.unscaledDeltaTime) >= SkillFrozenBailoutSec)
             {

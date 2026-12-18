@@ -234,22 +234,23 @@ public partial class TutorialDirector
             StoryBackgrounds.GuildOffice, StoryBackgrounds.GuildHall);
         DialogueUI.Instance?.PrepareForStoryBeat();
 
-        // 【2026-12-17 主人拍板·倒叙】一天前 = 入会登记，只有会长戏（今天无会长）：
-        //   会长看不上新人、劝退 → 随便签个申请表 → 起名 → 送客「算你申请了，可以出去了」。
-        //   原首句「没等登记就下去了？…活着回来了」是「今天」口吻、一天前不成立，已删；
+        // 【2026-12-17 主人拍板·倒叙】一天前 = 入会登记，只有会长戏（今天无会长）。
+        // 【2026-12-18 主人拍板】会长只交代近况（最近忙 / 裂隙不稳 / 多支小队去了没消息 / 公会缺人）
+        //   → 审批会比较长，制造悬念、不承诺「明天就批」——玩家开场那句「昨天刚申请今天就通过了，
+        //   这也太顺利了吧」才有落差；送客句由「算你申请了，可以出去了」改「填完了？回去等着就行」
+        //   （申请还没通过）。原首句「没等登记就下去了？…活着回来了」是「今天」口吻、一天前不成立，已删；
         //   原「既然回来了，把名字签上」同步删（此时申请还没通过）。
         var beats = new List<StoryBeat>
         {
-            // 【2026-10-24 主人拍板「开工」】T1 动机第一句（V1.0 报告 R1：教学段 0 次提及失踪小队，
-            // 前 5 分钟玩家只知道打工打怪，第 5 章反转没有情感本金就打不到人）。
-            // 会长性格口径：官僚冷漠、把人当出勤表上的数字。
+            // 【2026-12-18 主人拍板】审批说慢 = 留悬念；不提第七支小队，只泛说「很多小队去了没消息」。
+            // 【2026-12-18 主人拍板·语气口语化】原「审批流程会比较长」太书面、像念通知，改口语说法。
             StoryDirector.Solo("会长",
-                "三个月前也下去过一支小队。别打听——\n名单归档案科，你的名字只归出勤表。",
+                "入会申请？……最近事多，顾不过来。\n裂隙那边不太平，好几支小队下去都没消息，公会又缺人手。\n你这申请，批下来怕是得等上一阵。",
                 StoryPortraits.GuildMasterSitting)
                 .Bg(StoryBackgrounds.GuildOffice),
-            // 【2026-12-17 主人拍板】会长看不上新人、劝退：劝别自讨苦吃，随便签个申请表就能走。
+            // 【2026-12-18 主人拍板】原「随便签个申请表，就算你报过名了」删——此时申请还没通过。
             StoryDirector.Solo("会长",
-                "新人？还想往裂隙里钻？那地方不是新人该去的，我劝你别自讨苦吃。\n随便签个申请表，就算你报过名了。",
+                "表在桌上。填完先回去等着，有消息再叫你。",
                 StoryPortraits.GuildMasterSitting)
                 .Bg(StoryBackgrounds.GuildOffice),
             // 【2026-10-16 主人拍板】旁白去重复、去拗口（原句与会长台词撞内容）
@@ -260,6 +261,9 @@ public partial class TutorialDirector
         // 【2026-12-17 主人拍板·合黑幕】「一天前」不再单独播 BlackLine，改由首拍换背景（会长办公室）
         // 的地点揭示黑幕一并显示两行：时间「一天前」+ 地点「会长办公室」（introCaption 优先于背景 DisplayName，
         // 见 StoryDirector.PlayRoutine）。只过一道黑幕，不再「一天前」→「会长办公室」连出两次。
+        // 【2026-12-18 主人拍板】这两行不要一起出：两行都留在黑幕里，先出「一天前」，
+        // 停留后再出「会长办公室」（第一行保留、两行同屏），最后一起淡出
+        //（见 DialogueUI.Reveal.cs PlayCaptionLines 多行分支）。
         StoryDirector.Ensure().Play(beats, () => done = true, keepSceneArt: true, introCaption: "一天前\n会长办公室");
         while (!done) yield return null;
 
@@ -293,14 +297,15 @@ public partial class TutorialDirector
         // 由前台先用剧情问「想报备什么职业去裂隙」，玩家再选，有引导有代入感。
         // justNamed 留给赛琳段区分新号（弹选职）/ 老档（补标记不弹）。
         // 2026-09-28 主人要求：起名后会长补一句送客台词
-        // 【2026-12-17 主人拍板】此时申请还没通过，送客句改为「算你申请了，可以出去了」
-        //（原「名字入册了。往后的路，自己当心。」作废——入册＝已通过，与一天前时间线不符）。
+        // 【2026-12-18 主人拍板】送客句几经改版：原「算你申请了，可以出去了」→「填完了？回去等着就行」
+        // → 现定稿「{名字}……这个名字是……你先回去等着吧。」（会长看到名字顿了一下 = 留悬念）。
+        //（原「名字入册了。往后的路，自己当心。」2026-12-17 已作废——入册＝已通过，一天前时间线不符）。
         {
             string playerName = StoryProgress.GetPlayerName();
             var sendOff = new List<StoryBeat>
             {
                 StoryDirector.Solo("会长",
-                    $"{playerName}，算你申请了，可以出去了。",
+                    $"{playerName}……这个名字是……你先回去等着吧。",
                     StoryPortraits.GuildMasterSitting)
                     .Bg(StoryBackgrounds.GuildOffice)
                     // 【2026-10-24 主人拍板「起完名不用再显示会长办公室」】背景没换，
@@ -365,7 +370,7 @@ public partial class TutorialDirector
                     // 选前不再连念三个职业（剧情框小、连着念玩家看着累）。选前只留问话 + 建议 + 日后可换三拍。
                     // 建议那拍保留：玩家还没选时给建议才有意义；口吻=前台公事公办带傲娇（人设真源 GlobalToastUI.Persona）。
                     StoryDirector.Solo("赛琳",
-                        "剑盾稳当，我建议你报这个。\n当然，报备写谁是你的事，你自己定。",
+                        "剑盾稳当，我建议你报这个。\n当然，选哪个职业由你定，你自己选。",
                         StoryPortraits.Receptionist)
                         .Bg(StoryBackgrounds.GuildHall)
                         .SkipReveal(),
@@ -540,6 +545,10 @@ public partial class TutorialDirector
         GameBgm.Play(GameBgm.Track.Town);
         StoryProgress.MarkTutorialIntroDone();
         DialogueUI.Instance?.Hide();
+        // 【2026-12-17 主人拍板「引导完回到主界面不要先显示主界面再出现引导」】
+        // 对话窗收掉露出主界面的同一帧，把首次引导当前步气泡立刻弹回（FirstRunGuide 内部
+        // 自行判断此刻是否正让位剧情，不是让位态就什么都不做）→ 主界面与引导同帧出现。
+        FirstRunGuide.Instance?.ReshowNow();
         ClearTownBlockers();
 
         // 【2026-12-17 主人拍板·倒叙收尾】黑幕「今天」+ 站姿赛琳今天段（试炼/佣兵开场、报备职业、收尾句）

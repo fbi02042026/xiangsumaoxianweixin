@@ -357,7 +357,8 @@ public class StoryDirector : Singleton<StoryDirector>
                 },
                 soloCentered: b.soloCentered,
                 initiatorPortraitId: b.leftPortraitId,
-                otherPortraitId: b.rightPortraitId);
+                otherPortraitId: b.rightPortraitId,
+                animateEntrance: i == 0);
             if (b.speaker == 0)
                 ui.SetSpeakerHighlight(0);
 

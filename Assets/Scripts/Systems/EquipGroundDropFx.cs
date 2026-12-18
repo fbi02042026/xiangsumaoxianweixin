@@ -283,6 +283,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         }
 
         Sprite iconSprite = ResolveIcon(eq);
+        Debug.Log($"[EquipGroundDropFx诊断] ResolveIcon({eq.templateId}) => {(iconSprite != null ? iconSprite.name : "null")}");
         if (iconSprite == null)
         {
             Debug.LogError($"[EquipGroundDrop] 找不到装备图标（templateId={eq.templateId}），掉落演出跳过（不兜底造图）");

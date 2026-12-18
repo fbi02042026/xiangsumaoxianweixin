@@ -197,8 +197,10 @@ public partial class TutorialDirector
             bm.UnitsCanAct = false;
             HaltUnit(Hero.Instance);
         }
-        // 第 4 步：吐槽一句（搞笑档：下面这两句是唯一文案源，想改措辞改这里即可）
+        // 第 4 步：吐槽一句（搞笑档：下面这三句是唯一文案源，想改措辞改这里即可）
+        // 【2026-12-18 主人拍板】最前面加一句「不是说没有那么多怪吗？」（吐槽压场波才几只）。
         yield return TalkBlock(bm, headTalk, restoreAct: false,
+            new TalkLine(Hero.Instance, "不是说没有那么多怪吗？", 2.4f),
             new TalkLine(Hero.Instance, "我才刚握上新装备……这就结束了？", 2.4f),
             // 第 5 步：躺尸 —— Hero 没有倒地 / 躺下动画（只有死亡动画，不能用），
             // 所以这一步只用「冻结 + 自暴自弃的台词 + 停顿」表达放弃挣扎，不变动画、不碰 transform。
@@ -321,14 +323,9 @@ public partial class TutorialDirector
         }
         bm.ClearMonsterForcedTargets();
 
-        // —— 3b+)【2026-12-12 新增·第 2 次装备抽】普通波清完趁热再挑一件 ——
-        // 位置刻意放在塔克救场之后：压场波与被围戏不能被抽奖面板切断（14 步节拍的爽点）。
-        hint.Show("打出感觉了吧？再挑一件趁手的。", null, 3f);
-        if (bm != null)
-        {
-            yield return bm.CoMidBattleDraft(TutorialDrawBeatText);
-            bm.UnitsCanAct = true;
-        }
+        // —— 3b+)【2026-12-18 主人拍板】原「普通波清完再送一件」整块已删除：
+        // 第二件装备改到精英波对白说完、放手开打时掉落（见下方精英段末尾）。
+        // 原来的引导句「打出感觉了吧？再送一件趁手的。」与 2.5s 等 toast 一并删掉。
         ui?.UpdateCharacterSlots();
 
         AllowBattleSkillClick = false;

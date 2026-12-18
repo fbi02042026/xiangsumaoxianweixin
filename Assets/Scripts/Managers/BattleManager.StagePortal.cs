@@ -208,6 +208,10 @@ public partial class BattleManager
 
         if (hero != null && hero.rb != null) hero.rb.velocity = Vector2.zero;
 
+        // 【悬赏狂潮】通关收敛：悬赏钟若仍在跑则静默结束，残余客串怪撤走、已得赏金落结算格。
+        // 必须在 PersistBattleGold 之前：AddActivityReward 的金额要先于钱包快照落账。
+        BountyNotifyStageFinishing();
+
         // 【2026-11-25 主人拍板「抽奖币要清空，下回进的时候重新发」】每关通关即清空抽奖币池：
         // 本关打完 = 本关资源到此为止，下一关（或回城后再进）由 GrantRunStarterGold 重新发启动金。
         // ⚠【2026-11-25 主人拍板「无限关卡不要清空」】唯一例外 = 无限裂隙：整次进本算一局，
@@ -715,6 +719,8 @@ public partial class BattleManager
     public void EndRunAndReturnToTown()
     {
         _runClosed = true;   // 记录点「撤离结算」也收尾（与 TriggerEvacuation 同口径）
+        // 【悬赏狂潮】回城 / 死亡结算出口：撤走残余客串怪并关 HUD（赏金已在击杀时即时入账，不清钱）
+        BountyClearOnRunEnd();
         // 【2026-11-25 主人拍板「抽奖币要清空，下回进的时候重新发」】回城收尾再清一次局内抽奖币池。
         // 本关通关那一刻 PersistBattleGold 已清 0（见 FinishStageAfterPortalReached），这里是
         // 死亡 / 撤离 / 各玩法直接回城的幂等兜底 —— 同一口径，别再开第三条清零路径。

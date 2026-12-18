@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -8,6 +9,8 @@ using UnityEngine.UI;
 // 职责：换场与黑幕（场景背景挂载、地名大字揭示、黑幕/压暗层、 chrome 显隐）
 public partial class DialogueUI
 {
+    /// <summary>双行黑幕字幕的第二行 Text（样式同主字幕，见 PlayCaptionLines；单行字幕不用它）。</summary>
+    Text _captionSecondLine;
 
     /// <summary>
     /// 全屏剧情背景（会长办公室 / 公会大厅）。sprite 为空则隐藏，露出城镇或战场。
@@ -116,18 +119,9 @@ public partial class DialogueUI
                 yield return null;
             }
             SetRevealBlack(1f);
-            RaiseLocationCaption();
-            SetLocationCaption(title, 1f);
-            float holdDur = LocHoldDur * textTimeScale;
-            yield return WaitUnscaled(holdDur);
-            float textFadeDur = LocTextFadeDur * textTimeScale;
-            float fadeT = 0f;
-            while (fadeT < textFadeDur && !_skipReveal)
-            {
-                fadeT += Time.unscaledDeltaTime;
-                SetLocationCaption(title, 1f - Mathf.Clamp01(fadeT / textFadeDur));
-                yield return null;
-            }
+            // 【2026-12-18 主人拍板】多行字幕（如「一天前\n会长办公室」）逐行先后出、不一起出；
+            // 单行走原节奏不变（见 PlayCaptionLines）。
+            yield return PlayCaptionLines(title, LocHoldDur * textTimeScale, LocTextFadeDur * textTimeScale);
         }
         SetLocationCaption(title, 0f);
         // 背景先在黑幕后面开满，再单独淡出黑幕；不做交叉淡入，
@@ -202,16 +196,8 @@ public partial class DialogueUI
         // 字幕短留
         if (!string.IsNullOrEmpty(caption))
         {
-            RaiseLocationCaption();
-            SetLocationCaption(caption, 1f);
-            yield return WaitUnscaled(IntroHoldDur);
-            float fadeT = 0f;
-            while (fadeT < IntroTextFadeDur && !_skipReveal)
-            {
-                fadeT += Time.unscaledDeltaTime;
-                SetLocationCaption(caption, 1f - Mathf.Clamp01(fadeT / IntroTextFadeDur));
-                yield return null;
-            }
+            // 【2026-12-18 主人拍板】多行字幕逐行先后出（同 PlayLocationReveal），单行走原节奏。
+            yield return PlayCaptionLines(caption, IntroHoldDur, IntroTextFadeDur);
         }
         SetLocationCaption("", 0f);
         // 揭开
@@ -227,6 +213,143 @@ public partial class DialogueUI
         SetBgDim(0.42f);
         _revealing = false;
         _skipReveal = false;
+    }
+
+    /// <summary>
+    /// 【2026-12-18 主人拍板·口径修正】地点/时间字幕多行时（如「一天前\n会长办公室」）要分开、先后出：
+    /// 两行都留在同一个黑幕里——第一行先出（渐变淡入约 1s），第一行出到 80% 时第二行开始出
+    ///（各自渐变淡入、重叠交叉），出完停留 perHold，最后两行一起淡出（总停留不变）。
+    /// 第二行走独立 Text（_captionSecondLine，与主字幕同款式），行间留空隙（中心距 0.10，比原 0.14 少 30%）。
+    /// 单行走原节奏不变；点击跳过沿用 _skipReveal：跳过即断，已出的行随收尾淡出。
+    /// </summary>
+    IEnumerator PlayCaptionLines(string title, float holdDur, float fadeDur)
+    {
+        if (string.IsNullOrEmpty(title)) yield break;
+        string[] lines = title.Replace("\r", "").Split('\n');
+        var realLines = new List<string>();
+        for (int i = 0; i < lines.Length; i++)
+            if (!string.IsNullOrWhiteSpace(lines[i])) realLines.Add(lines[i].Trim());
+        if (realLines.Count == 0) yield break;
+
+        if (realLines.Count == 1)
+        {
+            // 单行：原节奏不变
+            RaiseLocationCaption();
+            SetLocationCaption(realLines[0], 1f);
+            yield return WaitUnscaled(holdDur);
+            float fadeT = 0f;
+            while (fadeT < fadeDur && !_skipReveal)
+            {
+                fadeT += Time.unscaledDeltaTime;
+                SetLocationCaption(realLines[0], 1f - Mathf.Clamp01(fadeT / fadeDur));
+                yield return null;
+            }
+            yield break;
+        }
+
+        // 多行：两行都在黑幕里——第一行先出（渐变淡入约 1s），第一行出到 80% 时第二行开始出
+        //（各自渐变淡入、重叠交叉，两行都保留在黑幕上），出完停留 perHold，最后一起淡出。
+        const float lineFade = 1f;   // 【2026-12-18 主人拍板】一行约 1 秒出来（原 0.35s 太快）
+        RaiseLocationCaption();
+        PositionCaptionForPair();   // 主字幕挪到上半区，第二行占下半区，行间留空隙
+        SetLocationCaption(realLines[0], 0f);
+        _locationCaption.gameObject.SetActive(true);   // 0f 会把节点收掉（alpha≤0.02 → SetActive(false)），淡入前先打开
+        EnsureSecondCaptionLine();
+        bool secondOn = false;
+        float t = 0f, t2 = -1f;
+        while (t < lineFade && !_skipReveal)
+        {
+            t += Time.unscaledDeltaTime;
+            SetCaptionAlpha(_locationCaption, Mathf.Clamp01(t / lineFade));
+            if (!secondOn && t / lineFade >= 0.8f)
+            {
+                secondOn = true;
+                t2 = t;
+                _captionSecondLine.text = WrapTextToWidth(realLines[1], _captionSecondLine);
+                _captionSecondLine.gameObject.SetActive(true);
+                RaiseLocationCaption();
+            }
+            if (secondOn) SetCaptionAlpha(_captionSecondLine, Mathf.Clamp01((t - t2) / lineFade));
+            yield return null;
+        }
+        SetCaptionAlpha(_locationCaption, 1f);
+        if (secondOn) SetCaptionAlpha(_captionSecondLine, Mathf.Clamp01((t - t2) / lineFade));
+        float perHold = holdDur / realLines.Count;
+        yield return WaitUnscaled(perHold);
+        yield return CoFadeCaptionOut(fadeDur);
+    }
+
+    /// <summary>双行字幕布局：主字幕挪到上半区（0.48–0.60），第二行 Text 占下半区（0.38–0.50），
+    /// 两行中心距 0.10（2026-12-18 主人拍板「两行之间的间隔减少 30%」：原 0.14 → 0.10），行间留空隙。</summary>
+    void PositionCaptionForPair()
+    {
+        if (_locationCaption == null) return;
+        var rt = _locationCaption.rectTransform;
+        rt.anchorMin = new Vector2(0.15f, 0.48f);
+        rt.anchorMax = new Vector2(0.85f, 0.60f);
+    }
+
+    /// <summary>单行字幕布局还原（0.44–0.56），双行演完必须调，别让主字幕停在双行位置。</summary>
+    void RestoreCaptionSingle()
+    {
+        if (_locationCaption == null) return;
+        var rt = _locationCaption.rectTransform;
+        rt.anchorMin = new Vector2(0.15f, 0.44f);
+        rt.anchorMax = new Vector2(0.85f, 0.56f);
+    }
+
+    /// <summary>第二行字幕 Text（与主字幕同款：52 号粗体暖白 + 阴影），创建后保持隐藏。</summary>
+    void EnsureSecondCaptionLine()
+    {
+        if (_captionSecondLine != null) return;
+        var go = new GameObject("LocationCaptionLine2", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(Shadow));
+        go.transform.SetParent(transform, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.15f, 0.38f);
+        rt.anchorMax = new Vector2(0.85f, 0.50f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero;
+        rt.sizeDelta = Vector2.zero;
+        _captionSecondLine = go.GetComponent<Text>();
+        _captionSecondLine.alignment = TextAnchor.MiddleCenter;
+        _captionSecondLine.fontSize = 52;
+        _captionSecondLine.fontStyle = FontStyle.Bold;
+        _captionSecondLine.color = new Color(1f, 0.95f, 0.82f, 1f);
+        _captionSecondLine.raycastTarget = false;
+        _captionSecondLine.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _captionSecondLine.verticalOverflow = VerticalWrapMode.Overflow;
+        var font = GameFonts.GetChinese();
+        if (font != null) _captionSecondLine.font = font;
+        var shadow = go.GetComponent<Shadow>();
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.92f);
+        shadow.effectDistance = new Vector2(4f, -4f);
+        go.SetActive(false);   // SetActive 是 GameObject 的方法，Transform 上没有
+    }
+
+    /// <summary>双行字幕一起渐变淡出（1→0），收尾收掉主字幕（内部同步收第二行）并还原单行布局。</summary>
+    IEnumerator CoFadeCaptionOut(float dur)
+    {
+        var pair = new List<Text>();
+        if (_locationCaption != null) pair.Add(_locationCaption);
+        if (_captionSecondLine != null && _captionSecondLine.gameObject.activeInHierarchy) pair.Add(_captionSecondLine);
+        float t = 0f;
+        while (t < dur && !_skipReveal)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = 1f - Mathf.Clamp01(t / dur);
+            for (int i = 0; i < pair.Count; i++) SetCaptionAlpha(pair[i], k);
+            yield return null;
+        }
+        SetLocationCaption("", 0f);
+        RestoreCaptionSingle();
+    }
+
+    static void SetCaptionAlpha(Text line, float a)
+    {
+        if (line == null) return;
+        var c = line.color;
+        c.a = Mathf.Clamp01(a);
+        line.color = c;
     }
 
     public void SetDialogueChromeVisible(bool on)
@@ -379,6 +502,12 @@ public partial class DialogueUI
         bool show = alpha > 0.02f && !string.IsNullOrEmpty(title);
         _locationCaption.gameObject.SetActive(show);
         if (show) RaiseLocationCaption();
+        // 双行字幕的第二行随主字幕一起收（见 PlayCaptionLines / CoFadeCaptionOut）
+        if (!show && _captionSecondLine != null)
+        {
+            _captionSecondLine.text = "";
+            _captionSecondLine.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>地点名压在黑幕 / 残留道具之上。</summary>
@@ -388,6 +517,9 @@ public partial class DialogueUI
         if (_revealBlack != null)
             _locationCaption.transform.SetSiblingIndex(_revealBlack.transform.GetSiblingIndex() + 1);
         _locationCaption.transform.SetAsLastSibling();
+        // 第二行压在主字幕之上（双行字幕用）
+        if (_captionSecondLine != null)
+            _captionSecondLine.transform.SetSiblingIndex(_locationCaption.transform.GetSiblingIndex() + 1);
     }
 
     void ClearStoryPropForReveal()

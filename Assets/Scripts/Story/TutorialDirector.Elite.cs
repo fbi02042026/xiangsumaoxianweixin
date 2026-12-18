@@ -49,28 +49,11 @@ public partial class TutorialDirector
         }
 
         // 【2026-10-14 主人报「精英还没出来就先出现对话框了」】波次是异步进场的，对象刷出 ≠ 人到了。
-        // 找到精英后必须等他进场走一段再回调弹宿敌对白，否则对白弹在半路上、精英还堵在屏外。
-        // 上限 15s 防卡死（超时放行，不拖死流程）。
-        // 【2026-10-28 主人又报「精英还没出来又先出现对话了」】当时改为等「走到停步位站定」
-        //（EnterAtPauseStop），但停步位在真屏幕边内 1.3 个世界单位、入场速度只有移速×2（≈0.69/s），
-        // 从露面到站定要 2~3 秒 → 2026-10-29 主人报「精英出来几秒后才出现对话」。
-        // 【2026-10-29 主人拍板方案 A】人一进屏就开口，不等站定（边走边说，气泡跟头走）。
-        // 防穿帮边界：pad 取 0.55（中心点须进到真屏幕边以内 0.55 个世界单位）——放大精英
-        // 半宽 0.5~0.8，此时大半身子已可见，不会「屏外先闻声、不知谁在说」。
-        if (elite != null)
-        {
-            float enterWait = 0f;
-            while (enterWait < 15f && !elite.isDead)
-            {
-                BattleManager.GetBattleVisibleX(out float vMin, out float vMax, 0.55f);
-                // Visual 与 MonsterBody 同 X（Init 里 localPosition 归零），直接读 transform 即可
-                float ex = elite.transform.position.x;
-                if (ex >= vMin && ex <= vMax) break;
-                enterWait += Time.unscaledDeltaTime;
-                yield return null;
-            }
-        }
-
+        // 历史口径：找到精英后等它进场走一段再回调（对话先行的年代，防对白弹在半路上）。
+        // 【2026-12-13 起】精英入场改为「先砸地技能、砸完再弹对话」，砸地本身就是入场演出；
+        // 【2026-12-18 主人报「精英不是跳进来的 还是走到屏幕里才开始跳」】再修：不再等进屏——
+        // 一找到精英就回调，红圈读秒时它还在屏外（_skillTelegraphing 期间原地冻结、不走回来），
+        // 蓄力压扁后从屏外抛物线跳进屏幕砸向玩家 = 真·「跳进来」。对白在砸完之后弹，人已在屏内。
         onFound?.Invoke(elite);
     }
 
@@ -97,7 +80,7 @@ public partial class TutorialDirector
     {
         if (bm == null || elite == null || elite.isDead) yield break;
 
-        // 先让一步：CoFindWaveElite 返回的那一帧人刚进屏，等一帧站稳再起跳，避免在入场插值里抢位移
+        // 先让一步：精英刚刷出（还在屏外），等一帧再起跳，避免在入场插值里抢位移
         yield return null;
 
         bm.UnitsCanAct = true;                     // 临时解冻：预警 / 蓄力压扁 / 高跳 才能推进

@@ -11,6 +11,16 @@ public partial class BattleManager
     {
         InvalidateAliveMonsterCache();
 
+        // ===== 【悬赏狂潮】客串悬赏怪死亡：只发赏金 + 通知导演，然后直接 return =====
+        // 必须在 KillCount / 精英 Boss 播报 / CountKill / 天赋石 / 掉装 / 金币本掉金 /
+        // 图鉴成就 / 佣兵经验 / 连杀 / 任务 UpdateQuest / NotifyWaveClearAfterKill 之前分流：
+        // 它不占波次、不计击败数、不掉装备、不触发清波推进（CountAliveMonsters 也已排除它）。
+        if (monster is Monster bountyMonster && bountyMonster.IsBountyExtra)
+        {
+            BountyNotifyExtraKilled(bountyMonster);
+            return;
+        }
+
         // ===== 修点②（2026-11-20 二次拍板⑤）：机器人死亡奖励分支 =====
         // Mercenary 不走下面的 Monster 分支（m==null 直接 return，只有缓存清理生效）：
         // 友方机器人（救场/入场救援生成）零奖励零计数，只走上面的缓存清理；
@@ -338,7 +348,7 @@ public partial class BattleManager
         if (BattleLootMode.Active) return false;           // 领奖模式
         if (CareerSkillExecutor.IsCharging) return false;  // 冲锋期间行动权归冲锋协程
 
-        return SkillCast.TryUsePlayerSkillSlot(slot);
+        return SkillCast.TryUsePlayerSkillSlot(slot, true);
     }
 
     /// <summary>释放佣兵技能（槽位 index 0/1）— 手动模式</summary>

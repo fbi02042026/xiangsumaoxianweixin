@@ -46,6 +46,11 @@ public partial class DialogueUI
             _skipReveal = true;
             return;
         }
+        if (_entranceCo != null)
+        {
+            _entranceSkip = true;
+            return;
+        }
         if (_typing)
         {
             CompleteTyping();
