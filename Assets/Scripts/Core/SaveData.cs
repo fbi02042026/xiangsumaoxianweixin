@@ -3040,6 +3040,23 @@ public class SaveData
     public List<AdaptiveRubberEntry> adaptiveRubber = new List<AdaptiveRubberEntry>();
     /// <summary>强武器送暖剩余局数（进本消耗 1）。</summary>
     public int adaptiveWeaponEaseRuns = 0;
+
+    // === 挂机宝箱系统（2026-12-19 主人拍板，小游戏端）===
+    // 旧档缺字段时 JsonUtility 反序列化留默认 0，不报错（口径同安卓端 idleChest*）。
+    /// <summary>挂机宝箱进度 0~100（满 15 分钟可领，唯一标尺见 IdleConfig.ChestProgressMax）。</summary>
+    public float idleChestProgress = 0f;
+    /// <summary>挂机宝箱经验池（按挂机时间累积，领取时按人头平分，不直接发角色）。</summary>
+    public int idleChestExp = 0;
+    /// <summary>挂机宝箱待领取钻石（按挂机时间概率累积，领取时发放）。</summary>
+    public int idleChestPendingDiamond = 0;
+    /// <summary>挂机宝箱待领取装备（EquipInstance 实例，领取时走 ItemGrantSystem.GrantEquipInstance 入仓）。</summary>
+    public List<EquipInstance> idleChestPendingEquips = new List<EquipInstance>();
+    /// <summary>挂机宝箱待领取徽记（id=badge:职业:档位，领取时入 MercGrowInventory）。</summary>
+    public List<StringIntEntry> idleChestPendingBadges = new List<StringIntEntry>();
+    /// <summary>上次装备掉落时间（Unix 秒，装备产能窗口约束用）。</summary>
+    public long idleChestLastEquipTick = 0;
+    /// <summary>上次挂机 tick 时间（Unix 秒，离线补算兜底真源）。</summary>
+    public long idleChestLastTickUtc = 0;
 }
 
 [Serializable]

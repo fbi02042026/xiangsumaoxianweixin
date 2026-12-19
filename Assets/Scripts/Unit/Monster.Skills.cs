@@ -460,6 +460,18 @@ public partial class Monster
         _chargeRt.position = new Vector3(body.position.x, topY + 0.12f, body.position.z);
 
         float e = SkillEnergy01;
+        // 【2026-12-19 主人报「开始剧情了精英不要再显示读条」】对白/遗言冻场（TalkBlock→UnitsCanAct=false）
+        // 期间，攒槽停在半途 _skillEnergy>0，头顶条会一直挂着。这里按「冻场就收条」处理：
+        // 不清零能量，解冻后能量还在则自然续显。
+        // 只查 UnitsCanAct、不复用 ShouldHoldSkillCharge——后者含 IsEnteringMap / AllowMonsterMapEnter，
+        // 而精英入场砸地那一段是临时解冻 + 仍在入场走位（UnitsCanAct=true），误用会把砸地蓄力条藏掉、
+        // 破坏 12-15「红圈读秒→跳过来」演出。
+        var bmCharge = BattleManager.Instance;
+        if ((_eliteWave || _isBossUnit) && bmCharge != null && !bmCharge.UnitsCanAct)
+        {
+            if (!_chargeHidden) SetSkillChargeVisual(false);
+            return;
+        }
         // 【2026-11-16 主人「不要先走一遍进度条再走红圈」】近战精英/Boss：槽一开始涨就把地面红圈铺出去，
         // 进度圈由 AdvanceHpSkillCharge 按同一个 _skillEnergy 驱动 —— 条涨完＝圈涨满＝当帧砸，只走一遍。
         // 挂在这里而不是血量触发处：攒槽有两个来源（血量触发 / 按时间），这里两条都能覆盖。

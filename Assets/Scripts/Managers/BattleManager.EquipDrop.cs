@@ -408,9 +408,12 @@ public partial class BattleManager
         {
             if (_tutorialFirstDropTriggered)
             {
-                // 【2026-12-18 主人拍板「精英死了只掉 1 件」】引导精英段只剩这一次调用：
-                // 等击杀掉落链收尾后**不 break**，直接落到下方当场补掉这一件（否则这一拍干等完空跑、一件不掉）。
+                // 打第 2 个怪已当场掉落首件（斧子）：这一拍只等该掉落链收尾，不重复补掉。
+                // 2026-12-18 曾删掉这里的 break 想让精英段那拍掉落，但第一拍 = 第一波清场后，
+                // 穿透到下方会多掉一件（主人 12-19 报「装备斧子后又掉一件」）；现恢复只等不掉。
+                // 精英后那拍是 index==2，不进本分支，仍走下方照常掉 1 件。
                 yield return CoWaitDropPumpIdle(70f);
+                yield break;
             }
             else
             {

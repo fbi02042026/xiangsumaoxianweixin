@@ -15,6 +15,10 @@ public class PlayerJobSelectUI : MonoBehaviour
     const string HintText = "请选择职业，踏入裂隙";
     const int HintFontSize = 30;
 
+    /// <summary>卡片小字统一字号（预制体烤死 18，运行时改这里一处即可同时覆盖预制体与白模两条路径）。
+    /// 属性行（血量/攻击/操控）与职业描述（Desc）共用，避免同语义两出口。</summary>
+    const int CardTextFontSize = 22;
+
     public static PlayerJobSelectUI Instance { get; private set; }
 
     /// <summary>选职界面当前是否开着（FirstRunGuide 复弹气泡的闸门：弹窗开着时不许把气泡弹回屏上）。</summary>
@@ -726,17 +730,19 @@ public class PlayerJobSelectUI : MonoBehaviour
             {
                 // 旧白模：单块 Stats
                 c.HpStat.text = $"血量 {def.HpLabel}\n攻击 {def.AtkLabel}\n操控 {def.DiffLabel}";
+                c.HpStat.fontSize = CardTextFontSize;
             }
             else
             {
-                if (c.HpStat != null) c.HpStat.text = $"血量 {def.HpLabel}";
-                if (c.AtkStat != null) c.AtkStat.text = $"攻击 {def.AtkLabel}";
-                if (c.ControlStat != null) c.ControlStat.text = $"操控 {def.DiffLabel}";
+                if (c.HpStat != null) { c.HpStat.text = $"血量 {def.HpLabel}"; c.HpStat.fontSize = CardTextFontSize; }
+                if (c.AtkStat != null) { c.AtkStat.text = $"攻击 {def.AtkLabel}"; c.AtkStat.fontSize = CardTextFontSize; }
+                if (c.ControlStat != null) { c.ControlStat.text = $"操控 {def.DiffLabel}"; c.ControlStat.fontSize = CardTextFontSize; }
             }
             if (c.Desc != null)
             {
                 string body = string.IsNullOrEmpty(def.LongDesc) ? def.Blurb : def.LongDesc;
                 c.Desc.text = body;
+                c.Desc.fontSize = CardTextFontSize;
             }
             ApplyRecommendStars(c.RatingRoot, def.RecommendStars);
             // 推荐角标：预制体每张卡有一颗 tuijian（三颗星左边），默认常开 —— 这里按「星数是否并列最高」控制显隐。

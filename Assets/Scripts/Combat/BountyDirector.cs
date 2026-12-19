@@ -15,6 +15,9 @@ public struct BountyHudSnapshot
     public int RemainingSeconds;
     public int GoldEach;
     public int GoldEarned;
+    public int ConfiguredTimeLimitSec;   // 弹窗展示用配置值（秒）
+    public int ConfiguredCount;         // 弹窗展示用目标只数
+    public int ConfiguredGoldEach;      // 弹窗展示用每只赏金
     public bool Fast;
     public float LastPulseSeconds;
 }
@@ -67,6 +70,7 @@ public class BountyDirector
     bool _fast;
 
     bool _rewardCellAdded;
+    bool _briefingConfirmed;    // 入场弹窗点「确定」前：入场延迟与钟都不走
     string _summary;
 
     MonsterConfig _template;
@@ -80,6 +84,12 @@ public class BountyDirector
     public BountyPhase Phase => _phase;
     public bool IsActive => _phase == BountyPhase.Active;
     public string Summary => _summary;
+
+    /// <summary>入场弹窗点「确定」：Armed 阶段解锁入场延迟与钟（active 侧重开弹窗不需要此调用）。</summary>
+    public void ConfirmBriefing()
+    {
+        _briefingConfirmed = true;
+    }
 
     // ---------------------------------------------------------------- 关卡生命周期
 
@@ -117,6 +127,7 @@ public class BountyDirector
         _goldEach = Mathf.Max(0, CombatTuningTable.GetInt("BOUNTY_SWARM_GOLD_EACH", 15));
 
         _phase = BountyPhase.Armed;
+        _briefingConfirmed = false;
         Debug.Log($"[BountyDirector] 悬赏关就位：第{chapter}章 sub0={sub0}，模板={_template.id}，鼠群×{_totalTargets}，时限{_timeLimit:0}s，每只{_goldEach}金，{_entryDelay:0.##}s 后闯入。");
     }
 
@@ -124,6 +135,9 @@ public class BountyDirector
     public void Tick(float dt)
     {
         if (dt <= 0f) return;
+
+        // 入场弹窗未点「确定」前：入场延迟与钟都不走（弹窗期间不刷怪、不计时）
+        if (_phase == BountyPhase.Armed && !_briefingConfirmed) return;
 
         if (_phase == BountyPhase.Armed)
         {
@@ -217,8 +231,11 @@ public class BountyDirector
         switch (_phase)
         {
             case BountyPhase.Armed:
-                // 开场延迟期不显示悬赏条，1.5s 后怪与条同帧出现（验收口径）
-                snap.Visible = false;
+                // 弹窗「确定」后进入 Active 才刷怪；Armed 期间可见，供弹窗重开读数
+                snap.Visible = true;
+                snap.ConfiguredTimeLimitSec = Mathf.CeilToInt(_timeLimit);
+                snap.ConfiguredCount = _totalTargets;
+                snap.ConfiguredGoldEach = _goldEach;
                 break;
 
             case BountyPhase.Active:
@@ -229,6 +246,9 @@ public class BountyDirector
                 snap.RemainingSeconds = Mathf.CeilToInt(Mathf.Max(0f, _timeLimit - _elapsed));
                 snap.GoldEach = _goldEach;
                 snap.GoldEarned = _goldGranted;
+                snap.ConfiguredTimeLimitSec = Mathf.CeilToInt(_timeLimit);
+                snap.ConfiguredCount = _totalTargets;
+                snap.ConfiguredGoldEach = _goldEach;
                 break;
 
             case BountyPhase.Completed:
@@ -240,6 +260,9 @@ public class BountyDirector
                 snap.GoldEach = _goldEach;
                 snap.GoldEarned = _goldGranted;
                 snap.Fast = _fast;
+                snap.ConfiguredTimeLimitSec = Mathf.CeilToInt(_timeLimit);
+                snap.ConfiguredCount = _totalTargets;
+                snap.ConfiguredGoldEach = _goldEach;
                 break;
 
             case BountyPhase.Expired:
@@ -250,6 +273,9 @@ public class BountyDirector
                 snap.RemainingSeconds = 0;
                 snap.GoldEach = _goldEach;
                 snap.GoldEarned = _goldGranted;
+                snap.ConfiguredTimeLimitSec = Mathf.CeilToInt(_timeLimit);
+                snap.ConfiguredCount = _totalTargets;
+                snap.ConfiguredGoldEach = _goldEach;
                 break;
 
             default:
@@ -468,6 +494,7 @@ public class BountyDirector
         _fastBonus = 0;
         _fast = false;
         _rewardCellAdded = false;
+        _briefingConfirmed = false;
         _summary = null;
         _template = null;
         _extras.Clear();

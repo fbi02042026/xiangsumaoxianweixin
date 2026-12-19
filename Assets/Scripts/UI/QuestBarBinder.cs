@@ -11,6 +11,9 @@ using UnityEngine.UI;
 ///     完成那一刻整栏点亮 + 补播逐行弹入；老号进场景时引导已完成，不受影响；
 ///   · 没有支线 → 隐藏支线行、日常行【真位移】补位到支线原位 + 黑底缩一截（2026-10-29 主人需求
 ///     「日常任务没有补位」；三行绝对定位，SetSiblingIndex 挪不动）；支线回来 → 还原位置与高度；
+///   · 【2026-12-19 主人拍板两行制】支线行不再单列：Bind 时整体挪到主线行正下方（支线岛也算
+///     主线任务里，追加显示），点主线段跳主线、点支线段跳支线岛（两段点击路由各自照旧）；
+///     日常行补位/黑底逻辑不变——支线行隐藏时日常仍上移到支线原位。
 ///   · 行点击走 QuestJumpRouter（绝不让点击没反应；跳转失败回退展开 QuestPanelUI）；
 ///   · 折叠按钮（2026-10-26 主人提醒）：点一下把整栏收起来，再点展开还原；折叠态纯会话内，不写存档；
 ///     支线显隐联动与折叠态互不干扰；
@@ -62,7 +65,6 @@ public class QuestBarBinder : MonoBehaviour
     /// 扩展区若压到任务行，行在 panl 里晚于折叠节点（层级更高），行点击不受影响。
     /// </summary>
     const float FoldHitPad = 30f;
-    int _dailyBaseSibling = -1;      // 日常行原始次序（支线行回来时还原）
     bool _collapsed;                 // 折叠态（会话内，不写存档）
     bool _appliedCollapsed, _appliedSideVisible = true;   // 上次实际套到 UI 的状态（变了才动 UI）
     bool _lastSideVisible = true;    // 最近一次刷新算出的支线可见性（折叠按钮切换时用）
@@ -137,6 +139,10 @@ public class QuestBarBinder : MonoBehaviour
         if (_rowSide != null) _sideText = ContentText(_rowSide, RowSide);
         _dailyText = ContentText(_rowDaily, RowDaily);
 
+        // 【2026-12-19 主人拍板两行制】主线行标签「主线」→「任务」（只改 Name 子节点文字，节点名不动）。
+        // 必须在 ContentText 之后：正文兜底判法按「text == 行名」跳过标签，改字前先抓好正文引用。
+        SetRowLabel(_rowMain, RowMain, "任务");
+
         // 【2026-10-27 主人反馈「任务栏正文字太小、第一行字看不清」】
         // prefab 三行 Info 都是 fontSize 15，小到难辨认。这里抬高基础字号并统一框高
         //（铁律 20：字体可改；纵向高度属必要介入）：Info 框纵向 40→52，x 与位置一律不动。
@@ -149,6 +155,19 @@ public class QuestBarBinder : MonoBehaviour
         // 这里先记预制体基准 y（必须在任何 ApplyLayout 动位置之前量）。
         if (_rowSide != null) _sideBaseY = ((RectTransform)_rowSide).anchoredPosition.y;
         if (_rowDaily != null) _dailyBaseY = ((RectTransform)_rowDaily).anchoredPosition.y;
+
+        // 【2026-12-19 主人拍板两行制】支线行并进主线行下方：支线岛也算主线任务里，追加显示。
+        // 节点名/预制体结构不动，只换父级与位置——支线段点击路由（OnClickSide）与美术照旧。
+        // 顺序硬约束：必须在上面捕获 _sideBaseY 之后（那是 panl 空间坐标，日常补位还要用它）。
+        if (_rowSide != null && _rowMain != null)
+        {
+            var sideRt = (RectTransform)_rowSide;
+            var mainRt = (RectTransform)_rowMain;
+            _rowSide.SetParent(_rowMain);
+            // 支线段中心 = 主线行底边再留 6px 间隙（两行同尺寸 100、pivot 居中，按尺寸算不写死）
+            sideRt.anchoredPosition = new Vector2(0f,
+                -(mainRt.sizeDelta.y + sideRt.sizeDelta.y) * 0.5f - 6f);
+        }
 
         // 【2026-10-29 主人拍板「等引导完了后再出现任务栏」】引导未完成首帧就把整栏藏了，
         // 别等 Update——不然进镇第一帧会闪一下 prefab 默认的三行占位。
@@ -375,22 +394,12 @@ public class QuestBarBinder : MonoBehaviour
 
         _rowMain.gameObject.SetActive(!_collapsed);
         if (_rowDaily != null) _rowDaily.gameObject.SetActive(!_collapsed);
+        // 【2026-12-19 两行制】支线行已挂在主线行下（Bind 时挪的），显隐仍按支线岛数据；
+        // 它不再是日常的 panl 同级，日序/层级联动整段移除（日常永远排在主线之后，无需挪）。
         if (_rowSide != null) _rowSide.gameObject.SetActive(!_collapsed && sideVisible);
 
-        // 行序只在展开态摆：支线隐藏时日常上移顶位；支线回来还原原始次序（折叠态全藏了，不用管）
-        if (_rowDaily != null && _rowSide != null && !_collapsed)
-        {
-            if (!sideVisible)
-            {
-                if (_dailyBaseSibling < 0) _dailyBaseSibling = _rowDaily.GetSiblingIndex();
-                if (_rowDaily.GetSiblingIndex() > _rowSide.GetSiblingIndex())
-                    _rowDaily.SetSiblingIndex(_rowSide.GetSiblingIndex());
-            }
-            else if (_dailyBaseSibling >= 0)
-            {
-                _rowDaily.SetSiblingIndex(_dailyBaseSibling);
-            }
-        }
+        // 【2026-12-19 两行制】原「支线隐藏时日常 SetSiblingIndex 上移」整段移除：支线行已不是
+        // 日常的 panl 同级（挪到主线行下了），日常 z 序本就排在主线之后，绝对定位不受影响。
 
         // 【2026-10-29 二轮主人拍板】折叠语义 = 整个任务栏视觉上移出屏幕，只剩折叠按钮：
         //   三行全收（上面）+ 黑底整个藏掉（不再「缩到只剩按钮那截」，黑条残留就是主人报的问题）+
@@ -668,6 +677,26 @@ public class QuestBarBinder : MonoBehaviour
     // ============================================================
     // 绑定工具
     // ============================================================
+
+    /// <summary>
+    /// 改行名标签显示文字【2026-12-19 主人拍板两行制】：主线行标签「主线」→「任务」。
+    /// 只改 Name 子节点 Text 的字，节点名不动（FindDeep 按名查，改名即断链）。
+    /// Name 节点缺失时退回「text == 旧标签」的第一个 Text（兜美术改版），都找不到才告警。
+    /// </summary>
+    static void SetRowLabel(Transform row, string oldText, string newText)
+    {
+        Text label = null;
+        var nameNode = row.Find("Name");
+        if (nameNode != null) label = nameNode.GetComponent<Text>();
+        if (label == null)
+        {
+            var texts = row.GetComponentsInChildren<Text>(true);
+            for (int i = 0; i < texts.Length; i++)
+                if (texts[i] != null && texts[i].text == oldText) { label = texts[i]; break; }
+        }
+        if (label != null) label.text = newText;
+        else Debug.LogWarning($"[QuestBarBinder] 「{row.name}」行没找到行名 Text（{oldText}），标签没改成「{newText}」");
+    }
 
     /// <summary>
     /// 行内正文 Text：【2026-10-26 主人发的层级图定稿】每行结构 = Icon / Name（行名标签）/ Info（正文）/ 前往。

@@ -43,6 +43,8 @@ public partial class MercObtainPopupUI
     Image[] _bondIcons;
     /// <summary>羁绊页两个队友名字（Row_0/Row_1 的 name）。</summary>
     Text[] _bondNames;
+    /// <summary>未拥有队友头像上的「未获得」标记（2026-12-19 主人要求；运行时补建，不碰预制体）。</summary>
+    Text[] _bondNotOwnedLabels;
 
     /// <summary>Bind 时调一次：绑页签与羁绊页节点，页签补 Button 并接切换。</summary>
     void BindTabs()
@@ -110,6 +112,7 @@ public partial class MercObtainPopupUI
         // 头像：Row_x/mask/Icon + Row_x/name
         _bondIcons = new Image[2];
         _bondNames = new Text[2];
+        _bondNotOwnedLabels = new Text[2];
         for (int i = 0; i < 2; i++)
         {
             string row = i == 0 ? "Row_0" : "Row_1";
@@ -119,6 +122,7 @@ public partial class MercObtainPopupUI
                 Debug.LogError("[MercObtainPopup] 缺少节点 Panel/you/羁绊/" + row + "/mask/Icon（羁绊头像不显示）");
             if (_bondNames[i] == null)
                 Debug.LogError("[MercObtainPopup] 缺少节点 Panel/you/羁绊/" + row + "/name（队友名字不显示）");
+            _bondNotOwnedLabels[i] = EnsureNotOwnedLabel(_bondIcons[i], row);
         }
 
         if (_bondNameText == null)
@@ -167,6 +171,12 @@ public partial class MercObtainPopupUI
         SetText(_bondNameText, "Panel/you/羁绊/羁绊Name", has ? bond.Name : "无羁绊队伍");
         if (!has) return;
 
+        // 复用弹窗：先把两个「未获得」标记都收起，再按本次队友的 owned 点亮，
+        // 避免上次残留的显示状态串到本次（如队友数变化 / 换看另一个佣兵）。
+        if (_bondNotOwnedLabels != null)
+            for (int k = 0; k < _bondNotOwnedLabels.Length; k++)
+                if (_bondNotOwnedLabels[k] != null) _bondNotOwnedLabels[k].gameObject.SetActive(false);
+
         // 两个队友头像 + 名字（顺序照 squad.Members，跳过主角本人）
         var data = SaveSystem.Instance?.Data;
         int idx = 0;
@@ -188,6 +198,9 @@ public partial class MercObtainPopupUI
                     // 主人口径：已拥有=亮，未拥有=灰
                     bool owned = data != null && data.IsMercUnlocked(mateId);
                     icon.color = owned ? Color.white : BondIconDim;
+                    // 2026-12-19 主人要求：未拥有队友头像上标「未获得」；与置灰同一 owned 真源
+                    if (_bondNotOwnedLabels != null && idx < _bondNotOwnedLabels.Length && _bondNotOwnedLabels[idx] != null)
+                        _bondNotOwnedLabels[idx].gameObject.SetActive(!owned);
                 }
 
                 if (_bondNames[idx] != null && MercRosterDefs.TryGetByHireId(mateId, out var mateDef))
@@ -208,6 +221,42 @@ public partial class MercObtainPopupUI
         // 图标：按 SquadBondDefs 的 ActiveIcon/PassiveIcon 路径加载（复用佣兵技能图标库，取不到报错不兜底）
         ApplyBondIcon(_bondSkill1Icon, "Panel/you/羁绊/Skill1/SkillIcon", bond.ActiveIcon);
         ApplyBondIcon(_bondSkill2Icon, "Panel/you/羁绊/Skill2/SkillIcon", bond.PassiveIcon);
+    }
+
+    /// <summary>
+    /// 在队友头像上补一个「未获得」文字层（挂头像 mask 下、铺满，运行时建不碰预制体）。
+    /// 幂等：已有同名节点直接复用。头像节点缺失时返回 null，显隐处跳过即可，不影响羁绊页其它内容。
+    /// </summary>
+    static Text EnsureNotOwnedLabel(Image icon, string row)
+    {
+        if (icon == null) return null;
+        Transform parent = icon.transform.parent != null ? icon.transform.parent : icon.transform;
+        string nodeName = "NotOwnedLabel_" + row;
+        var existing = parent.Find(nodeName);
+        if (existing != null)
+        {
+            var t = existing.GetComponent<Text>();
+            if (t != null) return t;
+        }
+
+        var go = new GameObject(nodeName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        go.transform.SetParent(parent, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        var txt = go.GetComponent<Text>();
+        txt.text = "未获得";
+        txt.fontSize = 22;
+        txt.alignment = TextAnchor.MiddleCenter;
+        txt.color = new Color(1f, 0.36f, 0.36f, 1f);
+        txt.raycastTarget = false;
+        txt.fontStyle = FontStyle.Bold;
+        var font = GameFonts.GetChinese();
+        if (font != null) txt.font = font;
+        txt.gameObject.SetActive(false);   // 默认隐藏，由 ApplyBondPage 按 owned 显隐
+        return txt;
     }
 
     /// <summary>羁绊技图标：按 Resources 路径加载；取不到清图 + LogError（项目口径：不兜底，出错要看得见）。</summary>

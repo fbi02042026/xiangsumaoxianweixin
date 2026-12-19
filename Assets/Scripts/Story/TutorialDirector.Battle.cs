@@ -542,7 +542,14 @@ public partial class TutorialDirector
             {
                 var slot = ui.runSkillSlots[idx];
                 if (slot != null && slot.root != null && slot.root.activeInHierarchy)
-                    return slot.root.GetComponent<RectTransform>();
+                {
+                    // 【2026-12-19 主人报「引导点技能没反应」】硬遮罩挖洞点击由 TutorialHintUI.OnHoleClicked
+                    // 转发：它只在 highlight 自身/父链找 Button。技槽 Button 挂在子节点 SkillSlotClick 上，
+                    // 旧代码返回 slot.root（自身/父链都无 Button）→ 转发落空 → 点了没反应。
+                    // 改指到真正挂 Button 的 SkillSlotClick；找不到再回退 root（不破坏兜底）。
+                    var clickRt = slot.root.transform.Find("SkillSlotClick");
+                    return (clickRt != null ? clickRt : slot.root.transform) as RectTransform;
+                }
             }
         }
 

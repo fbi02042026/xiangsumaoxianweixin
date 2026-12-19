@@ -502,6 +502,9 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
         // 已迁移到本界面自身（ApplyAdventureFit），标准 9:16 屏或开关关闭时该方法内部直接回退、不改任何东西。
         ApplyAdventureFit();
 
+        // 【2026-12-19 挂机宝箱】接线 box 点击 + 启动挂机 tick（幂等；缺节点只 LogError 不崩）
+        WireIdleChest();
+
         // 【2026-10-23 主人要求】进页左侧标签逐颗弹入（见 AdventureUI.Anim.cs）
         PlayLeftTabsPopIn();
 
@@ -601,6 +604,8 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
         HideTip();
         HideFloatToast();
         ExitEntryMode();   // 【2026-12-09】按入口进入态：离开页必复位左标签/返回按钮，防底栏切走残留
+        // 【2026-12-19 挂机宝箱】停 tick + 存档（幂等；离线补算靠 idleChestLastTickUtc 兜底）
+        IdleDriver.Shutdown();
         if (!gameObject.activeSelf) return;
         // 【2026-10-28】离开冒险页还原主界面四格（金币/天赋石恢复）——进冒险页时收成钻石+体力两格。
         // 放在 activeSelf 判断之后：本页已隐藏时不再回写模式，避免盖掉别的页当前的资源条模式。

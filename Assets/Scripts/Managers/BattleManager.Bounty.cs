@@ -30,7 +30,11 @@ public partial class BattleManager
             : (ChapterManager.Instance != null ? ChapterManager.Instance.currentStageIndex : 0);
 
         Bounty.OnStageStarted(CurrentChapter, sub0);
-        BattleBountyHud.Push(Bounty.BuildSnapshot());
+        var snap = Bounty.BuildSnapshot();
+        BattleBountyHud.Push(snap);
+        // 入场告知弹窗：仅 Armed 以 readOnly=false 拉起（点「确定」才解锁入场延迟与钟）
+        if (snap.Phase == BountyPhase.Armed)
+            BattleBountyBriefPanel.Show(snap, false);
     }
 
     /// <summary>战斗 tick 门控内每帧调用（缩放 dt；暂停/剧情/顿帧/切后台不走）。</summary>
@@ -63,6 +67,13 @@ public partial class BattleManager
         if (_bounty != null)
             _bounty.ClearOnRunEnd();
         BattleBountyHud.Dismiss();
+    }
+
+    /// <summary>入场弹窗「确定」按钮转发（BattleBountyBriefPanel 调用）：解锁 Armed 入场延迟与钟。</summary>
+    internal void BountyConfirmBriefing()
+    {
+        if (_bounty != null)
+            _bounty.ConfirmBriefing();
     }
 
     // ---------------------------------------------------------------- 客串怪 spawn / 回收（唯一操作面）

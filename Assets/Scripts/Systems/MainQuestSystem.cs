@@ -416,6 +416,10 @@ public static class MainQuestSystem
 
             case MainQuestType.GuideLogReached:
                 return d.guideStep >= (int)FirstRunGuide.GuideStep.LogReward ? 1 : 0;
+
+            case MainQuestType.IdleChest:
+                // 【2026-12-19】领取挂机宝箱计数（mainQuestCnt 真源，NotifyIdleChestClaim 递增）
+                return GetCnt(def.id);
         }
         return 0;
     }
@@ -457,6 +461,12 @@ public static class MainQuestSystem
     public static void RefreshGuideTask()
     {
         BumpCount(def => def.type == MainQuestType.GuideLogReached);
+    }
+
+    /// <summary>领取挂机宝箱一次（IdleChestSystem.Claim 成功处调；mainQuestCnt 计数 +1 并结算）。</summary>
+    public static void NotifyIdleChestClaim()
+    {
+        BumpCount(def => def.type == MainQuestType.IdleChest);
     }
 
     // NotifyStory（WatchStory 完成回调）已删（2026-11-01 主人拍板「不要回顾剧情这个模式」）：

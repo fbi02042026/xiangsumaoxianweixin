@@ -3,9 +3,10 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 主线「悬赏狂潮」战斗 HUD（2026-12-18，M1）。
-/// 运行时在现有 BattleUI 下代码构建：右上悬赏条（标题 / k/N / 倒计时 / 赏金行，末段红色脉冲）
+/// 主线「悬赏狂潮」战斗 HUD（2026-12-19，未完成①：左侧悬赏 icon + 倒计时 + 头顶金币 marker）。
+/// 运行时在现有 BattleUI 下代码构建：左侧悬赏 icon（可点击重开入场弹窗，只读）+ 剩余秒数（末段红色脉冲）
 /// + 客串悬赏怪头顶金币标记（世界坐标跟随）。
+/// 入场告知弹窗由 <see cref="BattleBountyBriefPanel"/> 独立承担（Armed 时拉起）。
 /// 铁律：不新建独立 Canvas 体系（作为 BattleUI 子节点随其摄像机模式适配）、不改任何 prefab/现有节点位置、
 /// 不依赖 Inspector 拖引用；非悬赏关 Instance 不会被创建（Push 不可见快照直接返回）。
 /// </summary>
@@ -14,10 +15,12 @@ public class BattleBountyHud : MonoBehaviour
     public static BattleBountyHud Instance { get; private set; }
 
     const int MarkerPoolSize = 4;
-    // 悬赏条相对画布右上角的位置（720×1280 设计口径；位于右上「下一波」条 y=-160 下方，不移动旧节点）
-    const float PanelRightInset = 24f;
-    const float PanelTopOffset = -238f;
-    static readonly Vector2 PanelSize = new Vector2(330f, 128f);
+    // 左侧悬赏 icon 位置（720×1280 设计口径；占位：左上任务条下方，Play 对照左上任务条/血条微调，禁止重叠）
+    const float IconPosX = 70f;
+    const float IconPosY = -300f;
+    const float IconSize = 96f;
+    const float IconTimerPosX = 48f;
+    const float IconTimerPosY = -408f;
     // 金币标记相对怪原点（脚底）的头顶高度（世界单位；Play 后若有偏差只调这一个常量）
     const float MarkerHeadHeight = 1.85f;
     const float TerminalHoldSeconds = 1.4f;
@@ -26,19 +29,20 @@ public class BattleBountyHud : MonoBehaviour
     static readonly Color GoldGreenColor = new Color(0.62f, 0.92f, 0.42f, 1f);
     static readonly Color DimColor = new Color(0.72f, 0.74f, 0.8f, 1f);
     static readonly Color DangerColor = new Color(1f, 0.30f, 0.24f, 1f);
-    static readonly Color PanelBgColor = new Color(0.08f, 0.10f, 0.16f, 0.82f);
-
-    RectTransform _panel;
-    Text _titleText;
-    Text _countText;
-    Text _timerText;
-    Text _goldText;
 
     RectTransform _markerLayer;
     readonly List<RectTransform> _markers = new List<RectTransform>(MarkerPoolSize);
     Sprite _goldIcon;
     bool _iconMissingLogged;
 
+    // 左侧 icon 子树（icon Button + 秒数 Text 同一父节点，便于整树显隐）
+    RectTransform _iconRoot;
+    Button _iconBtn;
+    Text _iconTimerText;
+    static Sprite _bountyIcon;   // 悬赏icon.png（LoadSprite 兜底，static 缓存）
+    static bool _bountyIconMissingLogged;
+
+    BountyHudSnapshot _lastSnap;   // icon 点击重开弹窗用（只读回顾）
     BountyPhase _phase = BountyPhase.Off;
     int _remainSeconds;
     float _pulseSeconds = 10f;
@@ -118,64 +122,21 @@ public class BattleBountyHud : MonoBehaviour
         root.offsetMin = Vector2.zero;
         root.offsetMax = Vector2.zero;
 
-        BuildPanel(root);
         BuildMarkerLayer(root);
+        BuildLeftIcon(root);
 
         // 与 BattleSideHud 同 sorting 层、略高 2 档：盖在战斗 HUD 之上，仍低于抽奖/结算弹窗
         var canvas = gameObject.AddComponent<Canvas>();
         canvas.overrideSorting = true;
         canvas.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
         canvas.sortingOrder = GameConfig.UiSort.BattleSideHudOrder + 2;
-        // 不挂 GraphicRaycaster、所有 Graphic raycastTarget=false：悬赏 HUD 纯展示，绝不挡战斗输入。
+        // icon Button 的 Image raycastTarget=true（点击重开弹窗），其余 Graphic 全部 false：
+        // 纯展示不挡战斗输入，仅左侧 icon 一处吃点击。
+        if (GetComponent<GraphicRaycaster>() == null)
+            gameObject.AddComponent<GraphicRaycaster>();
 
-        GameFonts.ApplyToHierarchy(gameObject);
+        GameFonts.ApplyToHierarchy(gameObject.transform);
         HideImmediate();
-    }
-
-    void BuildPanel(RectTransform root)
-    {
-        var panelGo = new GameObject("BountyPanel", typeof(RectTransform), typeof(Image));
-        panelGo.transform.SetParent(root, false);
-        _panel = panelGo.GetComponent<RectTransform>();
-        _panel.anchorMin = new Vector2(1f, 1f);
-        _panel.anchorMax = new Vector2(1f, 1f);
-        _panel.pivot = new Vector2(1f, 1f);
-        _panel.anchoredPosition = new Vector2(-PanelRightInset, PanelTopOffset);
-        _panel.sizeDelta = PanelSize;
-
-        var bg = panelGo.GetComponent<Image>();
-        bg.color = PanelBgColor;
-        bg.raycastTarget = false;
-
-        // 顶部金色细线（纯代码 Image，不依赖额外贴图）
-        var lineGo = new GameObject("GoldLine", typeof(RectTransform), typeof(Image));
-        lineGo.transform.SetParent(_panel, false);
-        var lineRt = (RectTransform)lineGo.transform;
-        lineRt.anchorMin = new Vector2(0f, 1f);
-        lineRt.anchorMax = new Vector2(1f, 1f);
-        lineRt.pivot = new Vector2(0.5f, 1f);
-        lineRt.anchoredPosition = new Vector2(0f, -8f);
-        lineRt.sizeDelta = new Vector2(-28f, 3f);
-        var lineImg = lineGo.GetComponent<Image>();
-        lineImg.color = GoldColor;
-        lineImg.raycastTarget = false;
-
-        _titleText = CreateText(_panel, "BountyTitle", "悬赏", 24, TextAnchor.MiddleCenter,
-            new Vector2(0f, -24f), new Vector2(310f, 28f));
-        _titleText.color = GoldColor;
-        _titleText.fontStyle = FontStyle.Bold;
-
-        _countText = CreateText(_panel, "BountyCount", "0/3", 36, TextAnchor.MiddleLeft,
-            new Vector2(-145f, -66f), new Vector2(120f, 46f));
-        _countText.color = Color.white;
-
-        _timerText = CreateText(_panel, "BountyTimer", "75s", 36, TextAnchor.MiddleRight,
-            new Vector2(140f, -66f), new Vector2(150f, 46f));
-        _timerText.color = Color.white;
-
-        _goldText = CreateText(_panel, "BountyGold", "", 22, TextAnchor.MiddleCenter,
-            new Vector2(0f, -112f), new Vector2(312f, 26f));
-        _goldText.color = GoldColor;
     }
 
     void BuildMarkerLayer(RectTransform root)
@@ -190,7 +151,7 @@ public class BattleBountyHud : MonoBehaviour
 
         _goldIcon = CommonIconSprites.Load("icon_gold");
         if (_goldIcon == null)
-            Debug.LogWarning("[BattleBountyHud] icon_gold 加载失败，悬赏怪头顶标记不显示（悬赏条与功能不受影响）。");
+            Debug.LogWarning("[BattleBountyHud] icon_gold 加载失败，悬赏怪头顶标记不显示（悬赏 icon 与功能不受影响）。");
 
         for (int i = 0; i < MarkerPoolSize; i++)
         {
@@ -205,6 +166,62 @@ public class BattleBountyHud : MonoBehaviour
             markerGo.SetActive(false);
             _markers.Add(rt);
         }
+    }
+
+    void BuildLeftIcon(RectTransform root)
+    {
+        var iconRootGo = new GameObject("BountyIconRoot", typeof(RectTransform));
+        iconRootGo.transform.SetParent(root, false);
+        _iconRoot = (RectTransform)iconRootGo.transform;
+        _iconRoot.anchorMin = new Vector2(0f, 1f);
+        _iconRoot.anchorMax = new Vector2(0f, 1f);
+        _iconRoot.pivot = new Vector2(0f, 1f);
+        _iconRoot.anchoredPosition = new Vector2(IconPosX, IconPosY);
+
+        // icon Button：悬赏icon.png（LoadSprite 兜底，static 缓存）；点击以只读口径重开入场弹窗
+        var btnGo = new GameObject("BountyIconBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+        btnGo.transform.SetParent(_iconRoot, false);
+        var btnRt = (RectTransform)btnGo.transform;
+        btnRt.anchorMin = new Vector2(0f, 0f);
+        btnRt.anchorMax = new Vector2(0f, 0f);
+        btnRt.pivot = new Vector2(0f, 0f);
+        btnRt.anchoredPosition = Vector2.zero;
+        btnRt.sizeDelta = new Vector2(IconSize, IconSize);
+
+        var img = btnGo.GetComponent<Image>();
+        img.sprite = LoadBountyIcon();
+        img.preserveAspect = true;
+        img.raycastTarget = true;
+
+        _iconBtn = btnGo.GetComponent<Button>();
+        _iconBtn.onClick.AddListener(() =>
+        {
+            // Active 期间重开只读回顾：倒计时不受影响（BattleBountyBriefPanel.Show readOnly=true）
+            BattleBountyBriefPanel.Show(_lastSnap, true);
+        });
+
+        // icon 下方秒数 Text（白色 26，显示剩余整数秒；末 _pulseSeconds 秒内红色脉冲）
+        _iconTimerText = CreateText(_iconRoot, "BountyIconTimer", "", 26, TextAnchor.MiddleLeft,
+            new Vector2(IconTimerPosX - IconPosX, IconTimerPosY - IconPosY), new Vector2(140f, 36f));
+        _iconTimerText.color = Color.white;
+    }
+
+    static Sprite LoadBountyIcon()
+    {
+        if (_bountyIcon != null) return _bountyIcon;
+        _bountyIcon = Resources.Load<Sprite>("UI/Battle/Bounty/悬赏icon");
+        if (_bountyIcon == null)
+        {
+            var tex = Resources.Load<Texture2D>("UI/Battle/Bounty/悬赏icon");
+            if (tex != null)
+                _bountyIcon = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        }
+        if (_bountyIcon == null && !_bountyIconMissingLogged)
+        {
+            _bountyIconMissingLogged = true;
+            Debug.LogWarning("[BattleBountyHud] 悬赏icon.png 加载失败，左侧悬赏 icon 不显示（头顶标记与功能不受影响）。");
+        }
+        return _bountyIcon;
     }
 
     static Text CreateText(Transform parent, string name, string content, int size,
@@ -238,63 +255,44 @@ public class BattleBountyHud : MonoBehaviour
     {
         if (!_built) Build();
 
+        _lastSnap = snap;
+
         if (!snap.Visible)
         {
             HideImmediate();
             return;
         }
 
-        // 终态自动隐藏后，director 每帧仍推同一终态快照：不要把已隐藏的条重新点亮
+        // 终态自动隐藏后，director 每帧仍推同一终态快照：不要把已隐藏的 icon 重新点亮
         if (IsTerminal(snap.Phase) && _terminalHidden)
             return;
 
         gameObject.SetActive(true);
-        _panel.gameObject.SetActive(true);
         _phase = snap.Phase;
         _remainSeconds = snap.RemainingSeconds;
         _pulseSeconds = snap.LastPulseSeconds > 0f ? snap.LastPulseSeconds : 10f;
 
         switch (snap.Phase)
         {
+            case BountyPhase.Armed:
+                // 入场弹窗自显；左侧 icon 先收起（点「确定」进入 Active 才亮）
+                _terminalHidden = false;
+                _terminalHideAt = -1f;
+                if (_iconRoot != null) _iconRoot.gameObject.SetActive(false);
+                break;
+
             case BountyPhase.Active:
                 _terminalHidden = false;
                 _terminalHideAt = -1f;
-                _titleText.text = snap.Title;
-                _titleText.color = GoldColor;
-                _countText.text = snap.Total > 1 ? $"{snap.Killed}/{snap.Total}" : "悬赏目标";
-                _countText.color = Color.white;
-                _timerText.text = $"{Mathf.Max(0, snap.RemainingSeconds)}s";
-                _timerText.color = Color.white;
-                _timerText.rectTransform.localScale = Vector3.one;
-                _goldText.text = snap.GoldEach > 0
-                    ? $"每只 {snap.GoldEach} 金 · 已得 {snap.GoldEarned}"
-                    : $"已得 {snap.GoldEarned} 金";
-                _goldText.color = GoldColor;
+                if (_iconRoot != null) _iconRoot.gameObject.SetActive(true);
+                if (_iconTimerText != null)
+                    _iconTimerText.text = $"{Mathf.Max(0, snap.RemainingSeconds)}s";
                 break;
 
             case BountyPhase.Completed:
-                _titleText.text = snap.Title;
-                _titleText.color = snap.Fast ? GoldGreenColor : GoldColor;
-                _countText.text = $"{snap.Killed}/{snap.Total}";
-                _countText.color = GoldGreenColor;
-                _timerText.text = "完成";
-                _timerText.color = GoldGreenColor;
-                _timerText.rectTransform.localScale = Vector3.one;
-                _goldText.text = $"悬赏赏金 +{snap.GoldEarned}";
-                _goldText.color = GoldGreenColor;
-                ScheduleTerminalHide();
-                break;
-
             case BountyPhase.Expired:
-                _titleText.text = snap.Title;
-                _titleText.color = DimColor;
-                _countText.text = $"{snap.Killed}/{snap.Total}";
-                _countText.color = DimColor;
-                _timerText.text = "结束";
-                _timerText.color = DimColor;
-                _timerText.rectTransform.localScale = Vector3.one;
-                _goldText.text = snap.GoldEarned > 0 ? $"已得 {snap.GoldEarned} 金" : "猎物逃走了";
-                _goldText.color = DimColor;
+                // 终态 Toast 不动；icon 停留 1.4s 后自动收起
+                if (_iconRoot != null) _iconRoot.gameObject.SetActive(true);
                 ScheduleTerminalHide();
                 break;
         }
@@ -317,11 +315,13 @@ public class BattleBountyHud : MonoBehaviour
         _terminalHideAt = -1f;
         _terminalHidden = false;
         _phase = BountyPhase.Off;
-        if (_panel != null) _panel.gameObject.SetActive(false);
+        if (_iconRoot != null) _iconRoot.gameObject.SetActive(false);
         for (int i = 0; i < _markers.Count; i++)
         {
             if (_markers[i] != null) _markers[i].gameObject.SetActive(false);
         }
+        // 收起可能还开着的入场/回顾弹窗
+        BattleBountyBriefPanel.Hide();
     }
 
     void Update()
@@ -331,7 +331,7 @@ public class BattleBountyHud : MonoBehaviour
         {
             _terminalHideAt = -1f;
             _terminalHidden = true;
-            if (_panel != null) _panel.gameObject.SetActive(false);
+            if (_iconRoot != null) _iconRoot.gameObject.SetActive(false);
             for (int i = 0; i < _markers.Count; i++)
             {
                 if (_markers[i] != null) _markers[i].gameObject.SetActive(false);
@@ -340,19 +340,19 @@ public class BattleBountyHud : MonoBehaviour
         }
 
         // 末段倒计时红色脉冲（仅 Active；用 unscaled 时间做动画，暂停时脉冲停在当前相位也无妨）
-        if (_phase == BountyPhase.Active && _timerText != null)
+        if (_phase == BountyPhase.Active && _iconTimerText != null)
         {
             bool danger = _remainSeconds <= _pulseSeconds && _remainSeconds > 0;
             if (danger)
             {
                 float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 12f);
-                _timerText.color = Color.Lerp(Color.white, DangerColor, 0.35f + 0.65f * pulse);
-                _timerText.rectTransform.localScale = Vector3.one * (1f + 0.12f * pulse);
+                _iconTimerText.color = Color.Lerp(Color.white, DangerColor, 0.35f + 0.65f * pulse);
+                _iconTimerText.rectTransform.localScale = Vector3.one * (1f + 0.12f * pulse);
             }
             else
             {
-                _timerText.color = Color.white;
-                _timerText.rectTransform.localScale = Vector3.one;
+                _iconTimerText.color = Color.white;
+                _iconTimerText.rectTransform.localScale = Vector3.one;
             }
         }
     }
@@ -363,7 +363,7 @@ public class BattleBountyHud : MonoBehaviour
     {
         if (_markerLayer == null) return;
 
-        // 金币图标加载失败时不激活 marker（Image 无 sprite 会渲染成白块），悬赏条本身不受影响
+        // 金币图标加载失败时不激活 marker（Image 无 sprite 会渲染成白块），悬赏 icon 本身不受影响
         if (_goldIcon == null)
         {
             for (int i = 0; i < _markers.Count; i++)
@@ -374,8 +374,8 @@ public class BattleBountyHud : MonoBehaviour
             return;
         }
 
-        // 只在 Active 悬赏条可见时显示标记；终态/隐藏态全部收起
-        bool show = _phase == BountyPhase.Active && _panel != null && _panel.gameObject.activeSelf;
+        // 只在 Active 时显示标记；终态/隐藏态全部收起
+        bool show = _phase == BountyPhase.Active;
         if (!show)
         {
             for (int i = 0; i < _markers.Count; i++)

@@ -2435,6 +2435,23 @@ public partial class BattleManager
         _stageSettleStuckSec += dt;
         if (_stageSettleStuckSec < STAGE_SETTLE_STUCK_SEC) return;
         _stageSettleStuckSec = 0f;
+
+        // 【身份异常兜底】Mode / currentStage 是本局身份的两根支柱：Mode 只在 StartNewRunInternal
+        // 赋值、currentStage 只在 LoadStage 赋值，二者任一为空 = 本局没走正常开局（编辑器热重载丢
+        // 实例状态 / 异常入口绕过开局）。清场奖励链处处依赖它们（BeginRewardSequence 读 currentStage、
+        // FinishStageAfterPortalReached 读 Mode），强行进去只会在置位 _rewardSequenceStarted /
+        // _stageCleared 后中途 return —— 结算没发生、看门狗又被这两个闸位挡在门外，玩家永久卡死
+        //（实测 2440 → 301 → 271 三连报错）。这类残局统一走安全回城收尾：EndRunAndReturnToTown
+        // 不依赖 Mode/currentStage 且幂等，保证「任何时候都不卡关」。
+        if (Mode == null || currentStage == null)
+        {
+            string modeTag = Mode == null ? "空" : Mode.Id.ToString();
+            string stageTag = currentStage == null ? "空" : "有";
+            Debug.LogError($"[BattleManager] 关卡看门狗：本局身份异常（Mode={modeTag} currentStage={stageTag}，累计刷怪 {_totalMonstersSpawnedThisStage} 只），清场链无法完成，强制安全回城");
+            EndRunAndReturnToTown();
+            return;
+        }
+
         _allWavesSpawned = true;
         StopWaveCountdown();
         Debug.LogError($"[BattleManager] 关卡看门狗：场清波尽 {STAGE_SETTLE_STUCK_SEC:0}s 仍未进结算（本关累计刷怪 {_totalMonstersSpawnedThisStage} 只，模式={StageModeName}），强制进清场奖励链");

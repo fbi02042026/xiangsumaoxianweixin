@@ -24,6 +24,8 @@ public enum MainQuestType
     /// 进度基线 = 首次评估时本章已通关数，见 MainQuestSystem.ProgressOf。</summary>
     ClearStages = 5,
     GuideLogReached = 6,
+    /// <summary>【2026-12-19】领取挂机宝箱 targetCount 次（进度真源 = mainQuestCnt 计数，IdleChestSystem.Claim 成功处 NotifyIdleChestClaim 递增）。</summary>
+    IdleChest = 7,
 }
 
 /// <summary>
@@ -161,6 +163,7 @@ public static class MainQuestDefs
             case "recruit_merc": return MainQuestType.RecruitMerc;
             case "upgrade_talent": return MainQuestType.UpgradeTalent;
             case "guide_log": return MainQuestType.GuideLogReached;
+            case "idle_chest": return MainQuestType.IdleChest;
             default:
                 Debug.LogError("[MainQuest] quest.csv 未知 target_type: " + s + "（按 ClearStage 处理）");
                 return MainQuestType.ClearStage;
@@ -209,6 +212,8 @@ public static class MainQuestDefs
                 return "点 " + Math.Max(1, def.targetCount) + " 次天赋";
             case MainQuestType.GuideLogReached:
                 return "到冒险日志看看";
+            case MainQuestType.IdleChest:
+                return "领取挂机宝箱 " + Math.Max(1, def.targetCount) + " 次";
             default:
                 return "";
         }
