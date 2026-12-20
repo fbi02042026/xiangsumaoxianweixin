@@ -98,5 +98,95 @@ public static class TextureAstcMenu
         }
         return result;
     }
+
+    // ===== 2026-12-20 包体瘦身：UI 界面/背景分批 8x8（6x6 → 8x8，纹理数据约 -43.75%）=====
+    // 口径：只覆写微信小游戏平台「WeixinMiniGame」；小图标/立绘/VFX/像素精灵不在此批（8x8 会糊边）。
+    const string MenuBatch8x8Preview = "微信小游戏/包体优化/贴图ASTC 8x8(UI界面背景·预览)";
+    const string MenuBatch8x8Apply = "微信小游戏/包体优化/贴图ASTC 8x8(UI界面背景·应用)";
+    const TextureImporterFormat Batch8x8Fmt = TextureImporterFormat.ASTC_8x8;
+    static readonly string[] Batch8x8Roots = { "Assets/Resources/UI" };
+    static readonly string[] Batch8x8ExcludeDirs = { "/Icons/", "/EquipIcons/", "/NavCharacter/", "/MercStand/", "/佣兵立绘/", "/VFX/", "/PixelFx/", "/Skills/", "/Talent/", "/立绘/" };
+    static readonly string[] Batch8x8ExcludeNameKeys = { "portrait" };
+    const int Batch8x8MinSide = 128;
+    const int Batch8x8MinLongSide = 256;
+
+    static List<string> CollectBatch8x8()
+    {
+        var result = new List<string>();
+        var ext = new HashSet<string> { ".png", ".jpg", ".jpeg", ".tga", ".psd", ".bmp", ".tiff", ".webp" };
+        foreach (var root in Batch8x8Roots)
+        {
+            if (!Directory.Exists(root)) continue;
+            foreach (var f in Directory.GetFiles(root, "*.*", SearchOption.AllDirectories))
+            {
+                var p = f.Replace('\\', '/');
+                var lower = p.ToLower();
+                if (!ext.Contains(Path.GetExtension(lower))) continue;
+                var rel = "/" + p.Substring(root.Length + 1);
+                bool skip = false;
+                foreach (var k in Batch8x8ExcludeDirs) if (rel.Contains(k)) { skip = true; break; }
+                if (!skip)
+                {
+                    var name = Path.GetFileName(lower);
+                    foreach (var k in Batch8x8ExcludeNameKeys) if (name.Contains(k)) { skip = true; break; }
+                }
+                if (!skip) result.Add(p);
+            }
+        }
+        return result;
+    }
+
+    static long AstcBytes(int w, int h, int block)
+    {
+        long bw = (w + block - 1) / block;
+        long bh = (h + block - 1) / block;
+        return bw * bh * 16;
+    }
+
+    [MenuItem(MenuBatch8x8Preview)]
+    static void Batch8x8Preview()
+    {
+        var all = CollectBatch8x8();
+        int hit = 0, already = 0;
+        long cur = 0, next = 0;
+        foreach (var p in all)
+        {
+            var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+            if (ti == null) continue;
+            ti.GetSourceTextureWidthAndHeight(out int w, out int h);
+            if (w <= 0 || h <= 0) continue;
+            if (Mathf.Min(w, h) < Batch8x8MinSide || Mathf.Max(w, h) < Batch8x8MinLongSide) continue;
+            var ps = ti.GetPlatformTextureSettings("WeixinMiniGame");
+            if (ps.overridden && ps.format == Batch8x8Fmt) { already++; continue; }
+            int max = ps.maxTextureSize > 0 ? ps.maxTextureSize : 2048;
+            int ww = Mathf.Min(w, max), hh = Mathf.Min(h, max);
+            hit++;
+            cur += AstcBytes(ww, hh, 6);
+            next += AstcBytes(ww, hh, 8);
+        }
+        Debug.Log($"[ASTC8x8预览] 命中 {hit} 张（已 8x8 跳过 {already}）；纹理数据预计 {cur / 1048576.0:F1}MB → {next / 1048576.0:F1}MB，省 {(cur - next) / 1048576.0:F1}MB。");
+    }
+
+    [MenuItem(MenuBatch8x8Apply)]
+    static void Batch8x8Apply()
+    {
+        foreach (var p in CollectBatch8x8())
+        {
+            var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+            if (ti == null) continue;
+            ti.GetSourceTextureWidthAndHeight(out int w, out int h);
+            if (w <= 0 || h <= 0) continue;
+            if (Mathf.Min(w, h) < Batch8x8MinSide || Mathf.Max(w, h) < Batch8x8MinLongSide) continue;
+            var ps = ti.GetPlatformTextureSettings("WeixinMiniGame");
+            if (ps.overridden && ps.format == Batch8x8Fmt) continue;
+            ps.overridden = true;
+            ps.format = Batch8x8Fmt;
+            if (ps.maxTextureSize <= 0) ps.maxTextureSize = 2048;
+            ti.SetPlatformTextureSettings(ps);
+            ti.SaveAndReimport();
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log("[ASTC8x8应用] 已把 UI 界面/背景批次的 WeixinMiniGame 平台格式设为 ASTC_8x8。请重新构建/转换小游戏核对数据包体积。");
+    }
 }
 #endif
