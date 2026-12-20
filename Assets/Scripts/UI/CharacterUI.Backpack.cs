@@ -69,12 +69,13 @@ public partial class CharacterUI
     }
 
     /// <summary>
-    /// B：角色页背包网格的显示规格覆盖 —— 每行 8 格、共 4 行、下 2 行上锁。
+    /// B：角色页背包网格的显示规格 —— 从预制体 GridLayoutGroup 读实际列数，从绑定后的格子数算行数。
     /// 只写本组件上的角色页专属网格（HeroVaultGrid）的字段，
     /// 不碰 GameConfig、物品放置逻辑与存档格式，也不碰共用组件 TownBackpackGrid。
-    /// 2026-09-25：主人已经在预制体 Content/BackpackPanel/GridContainer 里手摆好 32 格
-    /// （Cell_{显示行}_{显示列}，行 0..3、列 0..7）并调好了 GridLayoutGroup（82×82 / 8 列），
-    /// 所以这里**不再重建** —— 只绑定；只有预制体里确实没有 GridContainer 时才兜底重建。
+    /// 2026-09-25：主人已经在预制体 Content/BackpackPanel/GridContainer 里手摆好格子
+    /// （Cell_{显示行}_{显示列}）并调好了 GridLayoutGroup，所以这里**不再重建** —— 只绑定；
+    /// 只有预制体里确实没有 GridContainer 时才兜底重建。
+    /// 2026-12-20：不再硬编码列数/行数，改为从预制体实际布局读取，主人改预制体即生效。
     /// </summary>
     void ApplyWideBackpackGrid()
     {
@@ -85,8 +86,22 @@ public partial class CharacterUI
         {
             if (useWideBackpackGrid)
             {
-                bag.columns = WideBackpackColumns;
-                bag.unlockedDisplayRows = WideBackpackUnlockedRows;
+                // 先从预制体 GridLayoutGroup 读实际列数（必须在 BindFromHierarchy 之前，
+                // 否则 EnsureLayoutConstraints 会用旧的 bag.columns 覆盖预制体手调的 constraintCount）
+                var gridContainer = FindDeep(transform, "GridContainer");
+                if (gridContainer != null)
+                {
+                    var gl = gridContainer.GetComponent<GridLayoutGroup>();
+                    if (gl != null && gl.constraintCount > 0)
+                        bag.columns = gl.constraintCount;
+                }
+                if (bag.columns <= 0) bag.columns = WideBackpackColumns; // 兜底
+
+                // 绑定后从实际格子数算行数（全部解锁，不硬编码）
+                backpackGrid.BindFromHierarchy(transform);
+                if (bag.columns > 0 && backpackGrid.cells.Count > 0)
+                    bag.unlockedDisplayRows = Mathf.CeilToInt((float)backpackGrid.cells.Count / bag.columns);
+                if (bag.unlockedDisplayRows <= 0) bag.unlockedDisplayRows = WideBackpackUnlockedRows; // 兜底
             }
             else
             {
@@ -98,8 +113,6 @@ public partial class CharacterUI
         }
         _bagPage = 0;
 
-        // 主人的 32 格是手摆的：先绑定，绝不销毁重建（重建会把手摆格子和手调参数全清掉）
-        backpackGrid.BindFromHierarchy(transform);
         // 只有预制体里真的没有 GridContainer（绑定没拿到）时才兜底重建
         if (backpackGrid.gridContainer == null)
             backpackGrid.BuildGrid(bagPanelRoot != null ? bagPanelRoot : backpackGrid.transform);
