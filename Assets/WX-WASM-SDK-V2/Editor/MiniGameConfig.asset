@@ -41,6 +41,18 @@ MonoBehaviour:
     needCheckUpdate: 0
     disableHighPerformanceFallback: 0
     IOSDevicePixelRatio: 0
+    ahpUseCustomEnv: 0
+    ahpCustomJdkPath: 
+    ahpCustomSdkPath: 
+    ahpCustomGradlePath: 
+    ahpExpectedMainActivityClassName: com.unity3d.player.UnityPlayerActivity
+    ahpEnableExport: 0
+    ahpCacheAndroidProject: 1
+    ahpExportMode: 0
+    ahpBuildOutput: 0
+    ahpUseExistingAndroidProject: 0
+    ahpExistingAndroidProjectPath: 
+    ahpSkipPreExportWarning: 0
   SDKOptions:
     UseFriendRelation: 0
     UseCompressedTexture: 0
@@ -64,6 +76,7 @@ MonoBehaviour:
     enableProfileStats: 0
     enableRenderAnalysis: 0
     enablePerfAnalysis: 0
+    enableGameDataReporter: 0
     iOSAutoGCInterval: 10000
     enableIOSPerformancePlus: 0
     enableiOSMetal: 0
@@ -71,6 +84,20 @@ MonoBehaviour:
     brotliMT: 1
     enableWasm2023: 0
     enableRenderThread: 0
+    enableAudioWorker: 0
+    enableNetworkWorker: 0
+    enableTCPWorker: 0
+    enableUDPWorker: 0
+    enableWebSocketWorker: 0
+    tcpSabMaxIdle: 3
+    tcpSendRingKB: 1024
+    tcpRecvRingKB: 1024
+    udpSabMaxIdle: 3
+    udpSendRingKB: 256
+    udpRecvRingKB: 256
+    wsSabMaxIdle: 3
+    wsSendRingKB: 512
+    wsRecvRingKB: 512
   CompressTexture:
     halfSize: 0
     useDXT5: 0

@@ -1,0 +1,141 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1795359250, guid: 1cf430f187a0b40eda7f668318d8be23, type: 3}
+  m_Name: MiniGameConfig
+  m_EditorClassIdentifier: 
+  ProjectConf:
+    projectName: "\u50CF\u7D20\u5192\u9669\u88C2\u9699\u4E4B\u5203 "
+    Appid: wx37eb4c2fee0fecf8
+    CDN: https://xiangsumaoxian-1256138835.cos.ap-guangzhou.myqcloud.com
+    assetLoadType: 0
+    compressDataPackage: 1
+    VideoUrl: 
+    relativeDST: "E:/xiangsumaoxian\u2014weixin/Builds"
+    DST: "E:/xiangsumaoxian\u2014weixin/Builds"
+    StreamCDN: 
+    bundleHashLength: 32
+    bundlePathIdentifier: StreamingAssets;
+    bundleExcludeExtensions: json;
+    AssetsUrl: 
+    MemorySize: 256
+    HideAfterCallMain: 1
+    preloadFiles: 
+    Orientation: 0
+    bgImageSrc: Assets/Art/AppIcon/icon_source_amethyst.jpg
+    dataFileSubPrefix: 
+    maxStorage: 200
+    defaultReleaseSize: 31457280
+    texturesHashLength: 8
+    texturesPath: Assets/Textures
+    needCacheTextures: 1
+    loadingBarWidth: 240
+    needCheckUpdate: 0
+    disableHighPerformanceFallback: 0
+    IOSDevicePixelRatio: 0
+    ahpUseCustomEnv: 0
+    ahpCustomJdkPath: 
+    ahpCustomSdkPath: 
+    ahpCustomGradlePath: 
+    ahpExpectedMainActivityClassName: com.unity3d.player.UnityPlayerActivity
+    ahpEnableExport: 0
+    ahpCacheAndroidProject: 1
+    ahpExportMode: 0
+    ahpBuildOutput: 0
+    ahpUseExistingAndroidProject: 0
+    ahpExistingAndroidProjectPath: 
+    ahpSkipPreExportWarning: 0
+  SDKOptions:
+    UseFriendRelation: 0
+    UseCompressedTexture: 0
+    UseMiniGameChat: 0
+    PreloadWXFont: 0
+    disableMultiTouch: 0
+  CompileOptions:
+    DevelopBuild: 0
+    AutoProfile: 0
+    ScriptOnly: 0
+    Il2CppOptimizeSize: 1
+    profilingFuncs: 1
+    Webgl2: 1
+    fbslim: 0
+    DeleteStreamingAssets: 1
+    ProfilingMemory: 0
+    CleanBuild: 0
+    CustomNodePath: 
+    autoAdaptScreen: 0
+    showMonitorSuggestModal: 1
+    enableProfileStats: 0
+    enableRenderAnalysis: 0
+    enablePerfAnalysis: 0
+    enableGameDataReporter: 0
+    iOSAutoGCInterval: 10000
+    enableIOSPerformancePlus: 0
+    enableiOSMetal: 0
+    enableEmscriptenGLX: 0
+    brotliMT: 1
+    enableWasm2023: 0
+    enableRenderThread: 0
+    enableAudioWorker: 0
+    enableNetworkWorker: 0
+    enableTCPWorker: 0
+    enableUDPWorker: 0
+    enableWebSocketWorker: 0
+    tcpSabMaxIdle: 3
+    tcpSendRingKB: 1024
+    tcpRecvRingKB: 1024
+    udpSabMaxIdle: 3
+    udpSendRingKB: 256
+    udpRecvRingKB: 256
+    wsSabMaxIdle: 3
+    wsSendRingKB: 512
+    wsRecvRingKB: 512
+  CompressTexture:
+    halfSize: 0
+    useDXT5: 0
+    bundleSuffix: bundle
+    parallelWithBundle: 0
+    bundleDir: 
+    dstMinDir: 
+    debugMode: 0
+    force: 0
+  PlayerPrefsKeys: []
+  FontOptions:
+    CJK_Unified_Ideographs: 1
+    C0_Controls_and_Basic_Latin: 1
+    CJK_Symbols_and_Punctuation: 1
+    General_Punctuation: 1
+    Enclosed_CJK_Letters_and_Months: 1
+    Vertical_Forms: 1
+    CJK_Compatibility_Forms: 1
+    Miscellaneous_Symbols: 1
+    CJK_Compatibility: 1
+    Halfwidth_and_Fullwidth_Forms: 1
+    Dingbats: 1
+    Letterlike_Symbols: 1
+    Enclosed_Alphanumerics: 1
+    Number_Forms: 1
+    Currency_Symbols: 1
+    Arrows: 1
+    Geometric_Shapes: 1
+    Mathematical_Operators: 1
+    CustomUnicode: 
+  MultiPackageMerge:
+    outputPath: 
+    devPluginId: 
+    packageConditions:
+    - condition: config.features?.preferThreads === true && canUseThread
+      packageSuffix: mt
+      packagePath: 
+    defaultPackagePath: 
+    commonDirectories: 
+    commonFiles: 
+    framework: unity

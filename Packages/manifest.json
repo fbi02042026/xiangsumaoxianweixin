@@ -10,7 +10,7 @@
   ],
   "dependencies": {
     "com.google.external-dependency-manager": "file:com.google.external-dependency-manager@1.2.179",
-    "com.qq.weixin.minigame": "https://gitee.com/wechat-minigame/minigame-tuanjie-transform-sdk.git#v0.1.34",
+    "com.qq.weixin.minigame": "https://gitee.com/wechat-minigame/minigame-tuanjie-transform-sdk.git",
     "com.taptap.sdk.core": "4.10.9",
     "com.taptap.sdk.login": "4.10.9",
     "com.unity.feature.2d": "2.0.1",
