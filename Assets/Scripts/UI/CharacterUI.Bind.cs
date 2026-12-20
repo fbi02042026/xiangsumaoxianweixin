@@ -58,9 +58,8 @@ public partial class CharacterUI
         bagExpandButton = transform.Find("Content/BackpackPanel/CapacityPlus")?.GetComponent<Button>()
                           ?? transform.Find("Content/BagPanel/CapacityPlus")?.GetComponent<Button>();
         // 角色页只用自己的专属网格；预制体上自带的通用 TownBackpackGrid 会被运行时停用
-        var bag = ResolveBagGrid();
-        backpackGrid.BindFromHierarchy(transform);
-        // 拿到网格后从预制体读取实际布局（不硬编码，让主人改预制体即生效）
+        ResolveBagGrid();
+        // 绑定统一在 ApplyWideBackpackGrid 里做（必须先读预制体列数再绑定，否则默认 8 列会盖掉预制体手调的列数）
         ApplyWideBackpackGrid();
 
         // 2026-10-24 主人拍板：角色页背包改名「随身仓库」，与战斗内「作战背包」区分，避免两个背包混为一谈。

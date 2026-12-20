@@ -102,3 +102,15 @@ BOUNTY_HUD_LAST_PULSE_SEC,10,倒计时最后 N 秒红色脉冲
 BOUNTY_WEIGHT_SWARM,1,轮换权重：金币鼠群（M1 唯一生效模板）
 BOUNTY_WEIGHT_ELITE,1,轮换权重：通缉精英（M2 生效；当前版本不抽取）
 BOUNTY_WEIGHT_COLOSSUS,1,轮换权重：金币巨像（M2 生效；当前版本不抽取）
+# ---- 主线关卡入口「推荐战力」（2026-12-20；冒险面板 DetailPanel 冒险入口行右侧；当前城镇战力 < 推荐×POWER_REC_WARN_RATIO → 红字「战力不足」） ----
+# 锚点 = LicenceDefs 执照考核战力门槛（城镇口径 TownPlayerPower）：E级400(通1章)/D级800(通2章)/C级1300(通3章)/B级2000(通4章)/A级2800(通5章)/S级3800(通6章)；
+#   CH1 = 初始剑盾+初始武器城镇战力≈263；CH2..CH7 取上一章通关后的门槛值；CH8 按 +37% 外推。初版估值，以实际通关数据回头校准，改数值只动本表。
+POWER_REC_CH1,260,第1章推荐战力
+POWER_REC_CH2,400,第2章推荐战力
+POWER_REC_CH3,800,第3章推荐战力
+POWER_REC_CH4,1300,第4章推荐战力
+POWER_REC_CH5,2000,第5章推荐战力
+POWER_REC_CH6,2800,第6章推荐战力
+POWER_REC_CH7,3800,第7章推荐战力
+POWER_REC_CH8,5200,第8章推荐战力
+POWER_REC_WARN_RATIO,0.9,战力不足告警阈值（当前战力 < 推荐×此值 → 红字「战力不足」；0.9 = 差 10% 以上判不足）

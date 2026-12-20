@@ -268,8 +268,8 @@ public partial class CharacterUI
         int used = CountOccupiedBagCells();
         if (bagCapacityText != null)
             bagCapacityText.text = used + "/" + unlocked;
-        // 2026-10-31：格子快满 → 播一次「可以左右滑」的引导箭头（纯装饰，不拦点击）
-        TryPlayBagSwipeHint(used, unlocked);
+        // 2026-12-20：背包占满 → 常驻显示「背包已满」提示；不满即隐藏（不再播无效的滑动箭头）
+        UpdateBagFullHint(used, unlocked);
         // 2026-10-24 主人拍板：角色页背包标题「随身仓库」每刷一次都兜底重写，防止被别处重置。
         if (bagTitleText != null) bagTitleText.text = "仓库";
         RefreshStaminaPotionRow();

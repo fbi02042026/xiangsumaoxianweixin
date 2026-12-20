@@ -9,6 +9,7 @@ using UnityEngine;
 public class TownDrawSession
 {
     public bool IsTen;
+    public bool IsFree;
     public int Cost;
     public readonly List<TownDrawDefs.SlimeColor> Slimes = new List<TownDrawDefs.SlimeColor>();
     /// <summary>每只史莱姆是否已被压扁（自动压扁 / 玩家手动点扁都记这里，不重复计）。</summary>
@@ -155,6 +156,32 @@ public static class TownDrawSystem
     }
 
     /// <summary>
+    /// 【2026-12-20 史莱姆农场诱饵经营】农场免费单抽：不扣金币、不推进保底，
+    /// 走精简池（装备 / 道具 / 技能，**无金币钻石档**——防免费抽通胀）。
+    /// <para>baitId 非空时按该诱饵的品质概率掷出这只史莱姆的颜色（紫 / 金概率见 FarmBaitDefs）；null = 纯普通。</para>
+    /// </summary>
+    public static bool TryBeginFree(string baitId, out TownDrawSession session)
+    {
+        session = new TownDrawSession { IsTen = false, IsFree = true, Cost = 0 };
+        session.Slimes.Add(RollFreeSlimeColor(baitId));
+        session.Squashed.Add(false);
+        session.HasChest.Add(false);
+        Debug.Log("[TownDraw] 农场免费单抽（精简池，不扣金币）");
+        return true;
+    }
+
+    /// <summary>按诱饵品质概率掷免费单抽的史莱姆颜色（普通 / 紫 / 金）。</summary>
+    static TownDrawDefs.SlimeColor RollFreeSlimeColor(string baitId)
+    {
+        var bait = string.IsNullOrEmpty(baitId) ? null : FarmBaitDefs.Find(baitId);
+        if (bait == null) return TownDrawDefs.SlimeColor.Normal;
+        float r = Random.value;
+        if (r < bait.Value.legendRate) return TownDrawDefs.SlimeColor.Legend;
+        if (r < bait.Value.legendRate + bait.Value.rareRate) return TownDrawDefs.SlimeColor.Rare;
+        return TownDrawDefs.SlimeColor.Normal;
+    }
+
+    /// <summary>
     /// 十连生成史莱姆：
     /// ① 固定 12 只普通（>10，保证普通足够凑满 10 个宝箱）；
     /// ② 保底 1 只特殊：第 10 次十连（pity + 1 >= 10）为史诗，否则稀有；
@@ -241,8 +268,8 @@ public static class TownDrawSystem
 
         if (!s.IsTen)
         {
-            prizes.Add(RollNormal());
-            Debug.Log("[TownDraw] 结算：单抽 1 只普通史莱姆 → " + prizes.Count + " 件奖励");
+            prizes.Add(s.IsFree ? RollFreePrize() : RollNormal());
+            Debug.Log("[TownDraw] 结算：" + (s.IsFree ? "农场免费单抽" : "单抽") + " 1 只普通史莱姆 → " + prizes.Count + " 件奖励");
             return prizes;
         }
 
@@ -311,6 +338,44 @@ public static class TownDrawSystem
     // ============================================================
     // 掷奖内部
     // ============================================================
+
+    /// <summary>
+    /// 【2026-12-20 农场免费单抽】精简池：装备 55 / 技能 25 / 消耗道具 20。
+    /// **无金币钻石档**（防免费抽通胀——金币钻石只走付费抽与局内产出）。
+    /// </summary>
+    static TownDrawPrize RollFreePrize()
+    {
+        int r = Random.Range(0, 100);
+        if (r < 55) return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
+        if (r < 80) return MakeSkillPrize(TownDrawDefs.RollSkillRarity(false, false));
+        return RollFreeItemPrize();
+    }
+
+    /// <summary>免费池道具：附魔石 2~4 / 分解材料 3~6 / 遗忘药水 1（消耗品，局内反复烧，不溢出）。</summary>
+    static TownDrawPrize RollFreeItemPrize()
+    {
+        string[] ids = { "item_enchant_stone", "item_mat_decompose", "item_forget_potion" };
+        int[] min = { 2, 3, 1 };
+        int[] max = { 4, 6, 1 };
+        int i = Random.Range(0, ids.Length);
+        var def = ItemDefs.Get(ids[i]);
+        if (def == null)
+        {
+            Debug.LogError("[TownDraw] 免费池道具表缺行：" + ids[i] + "（转装备兜底）");
+            return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
+        }
+        return new TownDrawPrize
+        {
+            Kind = TownDrawDefs.PrizeKind.Item,
+            ItemId = ids[i],
+            ItemName = def.name,
+            Amount = Random.Range(min[i], max[i] + 1),
+            Tier = 0,
+            RarityLabel = "普通",
+            Detail = def.desc,
+            Note = "已放入随身仓库",
+        };
+    }
 
     /// <summary>普通史莱姆（蓝）：装备 / 技能 / 金币 / 钻石。</summary>
     static TownDrawPrize RollNormal()

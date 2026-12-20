@@ -81,6 +81,9 @@ public partial class SlimeFarmDrawUI
         // 「抽奖完成」金色庆典横幅层（全部压扁后先弹它、再出获得弹窗；建在最后 → 天然盖在农场之上）
         BuildCompleteBanner();
 
+        // 【2026-12-20 诱饵经营】农场底部两个图标按钮（农田升级 / 放置诱饵）
+        BuildFarmButtons();
+
         _root.SetActive(false);
     }
 

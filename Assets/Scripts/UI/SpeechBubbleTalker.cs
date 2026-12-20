@@ -27,6 +27,13 @@ public class SpeechBubbleTalker : MonoBehaviour
     public float idleMinSeconds = 25f;
     public float idleMaxSeconds = 45f;
 
+    /// <summary>
+    /// 【2026-12-19 主人报「主界面人物的气泡框被邮件按钮挡住了」】主界面气泡宽度锁死在基准值，
+    /// 长句只往「高」长（多折几行），绝不横向放大 —— 右上有邮件/设置按钮，气泡再宽就会钻到按钮底下。
+    /// 其它场景（酒馆等）不设 = 旧行为一字不变。
+    /// </summary>
+    public bool growHeightOnly = false;
+
     Vector2 _baseBubbleSize = new Vector2(180f, 107f);
     bool _baseSizeCaptured;
 
@@ -608,7 +615,8 @@ public class SpeechBubbleTalker : MonoBehaviour
         _busy = true;
         CaptureBaseSize();
         RectTransform bubbleRt = bubbleRoot != null ? bubbleRoot.transform as RectTransform : null;
-        string display = SpeechBubbleFit.Apply(bubbleRt, bubbleText, line, _baseBubbleSize);
+        string display = SpeechBubbleFit.Apply(bubbleRt, bubbleText, line, _baseBubbleSize,
+            growHeightOnly: growHeightOnly);
         if (bubbleRoot != null) bubbleRoot.SetActive(true);
         if (bubbleText != null) bubbleText.text = "";
 

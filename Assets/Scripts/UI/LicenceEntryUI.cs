@@ -39,6 +39,8 @@ public static class LicenceEntryUI
     /// <summary>在主界面左列补「执照考核」入口。可重复调用（已有则只重排位置 / 重新接线，不重建）。</summary>
     public static void EnsureInGuildHall(Button dailyLoginButton)
     {
+        // 【2026-12-20 主人拍板】广告位未配置前执照功能隐藏（等流量主开通填 adUnitId 后自动恢复，见 LicenceSystem.FeatureOpen）。
+        if (!LicenceSystem.FeatureOpen) return;
         if (dailyLoginButton == null)
         {
             Debug.LogError("[LicenceEntry] 每日登录按钮为空，取不到入口模板，执照入口未生成");

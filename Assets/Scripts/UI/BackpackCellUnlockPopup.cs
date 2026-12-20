@@ -20,17 +20,9 @@ public static class BackpackCellUnlockPopup
     /// </summary>
     public static void Show(int gridX, int gridY, int logicalColumns, Action onUnlocked)
     {
-        // 【2026-11-25 主人拍板「双通道 · 先广告后钻石」】广告能播 → 免费解锁；播不了 → 原 5 钻确认框。
-        // 两条通道共用同一个确认弹窗皮（硬规则：不新建弹窗），只换文案与确认键文字。
-        if (AdGateway.Ready)
-        {
-            StaminaConfirmPopup.Show("解锁背包格子",
-                "看一段广告，免费解锁当前格子？",
-                "看广告解锁",
-                () => WatchAdThenUnlock(gridX, gridY, logicalColumns, onUnlocked));
-            return;
-        }
-
+        // 【2026-12-20 主人拍板】解锁格子先统一改成钻石，去掉「看广告免费解锁」分支。
+        // 只保留钻石确认框（硬规则：复用同一个确认弹窗皮，不新建弹窗）。
+        // 广告通道 WatchAdThenUnlock 保留但暂时无调用方，恢复时把下面这段换回 AdGateway.Ready 分支即可。
         string body = $"是否花费 {GameConfig.BACKPACK_CELL_UNLOCK_DIAMOND} 钻石解锁当前格子？";
         StaminaConfirmPopup.Show("解锁背包格子", body, "确认解锁",
             () => ConfirmUnlock(gridX, gridY, logicalColumns, onUnlocked));

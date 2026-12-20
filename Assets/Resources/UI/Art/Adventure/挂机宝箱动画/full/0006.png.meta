@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: e61a104f5a0ccd7f5c0e6bd525eafe9e
+guid: Wnwe5CutVy1aobD4N946WSpKtcRL/zTfcbsr4h0UHtjt8pnSAABM4GA=
 labels:
 - TuanjieAI
 TextureImporter:
@@ -130,15 +130,15 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   - serializedVersion: 3
     buildTarget: WeixinMiniGame
-    maxTextureSize: 2048
+    maxTextureSize: 256
     maxPlaceholderSize: 32
     resizeAlgorithm: 0
-    textureFormat: -1
+    textureFormat: 50
     textureCompression: 1
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
-    overridden: 0
+    overridden: 1
     ignorePlatformSupport: 0
     androidETC2FallbackOverride: 0
     forceMaximumCompressionQuality_BC6H_BC7: 0

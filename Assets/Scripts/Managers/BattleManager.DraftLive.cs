@@ -193,15 +193,16 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 🔴【2026-10-29 主人拍板·实时抽改版】正式关/金币本进关阶段：
-    /// 不再弹进关抽奖大面板 —— 常显按钮（展开态布局、无动画）+「开始战斗」，玩家抽够了手动开打；
-    /// 开打后按钮<b>保持常显</b>（战斗中实时抽），波清 5 秒倒计时自动出下一波（见 Waves 分流）。
-    /// <b>非阻塞</b>：首波由「开始战斗」回调（<see cref="OnLiveStartFight"/>）触发；
-    /// 本方法调用后 <c>_preBattleStoryPlaying</c> 保持 true，压住 CoFirstWaveHardFallback 直到玩家点继续。
+    /// 正式关/金币本/竞技场/支线岛进关阶段：面板按展开态常驻（无动画），但不再显示「开始战斗」按钮。
+    /// 进关演出（章节卡 / 战前剧情 / Boss 三选一）结束后由 BattleStartSequenceCoroutine 自动调
+    /// <see cref="OnLiveStartFight"/> 开打（见 Waves.cs 的 _liveStartAdvancePending 分支）。
+    /// <c>_preBattleStoryPlaying</c> 保持 true 压住硬刷兜底，直到自动开打时 DoStartFight 解除。
+    /// 【2026-12-20】去掉「开始战斗」按钮、进关直接开打。
     /// </summary>
     void EnterLiveStartPhase()
     {
-        BattleEntryDraftPanel.EnterLiveStart(OnLiveStartFight);
+        // 传 null = BeginLive 隐藏「继续/开始战斗」按钮（Flow.cs:315）；开打改由 Waves.cs 进关演出后自动触发。
+        BattleEntryDraftPanel.EnterLiveStart(null);
     }
 
     /// <summary>玩家点了「开始战斗」：竞技场先播「对战」开场动画，等动画播完并藏回后才开打。

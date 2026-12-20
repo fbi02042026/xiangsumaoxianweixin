@@ -7,7 +7,7 @@ using UnityEngine.UI;
 /// 照 <see cref="MiniGameHubEntryUI"/> 套路：运行时克隆 DailyLoginButton 落到左列 LeftBar，不改预制体（铁律 3）。
 /// 点击出口 = 已在冒险日志页就直接弹商店；不在则切页并挂 RequestShopOnNextShow，
 /// 由日志页 ShowPage 末尾**同帧**弹商店（2026-11-29 主人报「先闪日志页」后改，原 2 帧协程已删）。
-/// 【图】冒险日志侧栏 Emblem 同款徽记图，按路径加载，取不到直接 LogError，不兜底。
+/// 【图】主界面专用商店图标（Main/商店图标），按路径加载；冒险日志侧栏 Emblem 仍走预制体，互不影响。
 /// </summary>
 public static class MileageShopEntryUI
 {
@@ -15,10 +15,11 @@ public static class MileageShopEntryUI
     public const string NodeName = "MileageShopButton";
 
     /// <summary>
-    /// 入口图标（2026-11-29 主人拍板「用冒险日志里那个」）：里程商店徽记图，冒险日志侧栏 Emblem 同款。
-    /// 按路径加载。原 icon_mileage 的 meta 是 textureType:0（Default 非 Sprite），Resources.Load&lt;Sprite&gt; 必失败。
+    /// 入口图标（2026-12-20 主人拍板「主界面商店换图标，冒险日志里那个不变」）：
+    /// 用 Main/商店图标.png 替换原里程商店徽记图；冒险日志侧栏 Emblem 仍走预制体，不受此影响。
+    /// 按路径加载，preserveAspect 保持比例不拉伸。
     /// </summary>
-    const string IconPath = "UI/Art/冒险日志/商店/里程商店";
+    const string IconPath = "UI/Art/Main/商店图标";
 
     /// <summary>入口文字。</summary>
     const string LabelText = "里程商店";
@@ -32,12 +33,12 @@ public static class MileageShopEntryUI
     /// 这里镜像过来贴屏幕左缘，图标+文字居中在条上（与右列同比例）。
     /// 右列实测：bg 尺寸 130×400、pivot(1,0)、scale.y=-1、color.a=0.5058824、按钮 x=-60（条内居中）。
     /// 竖向范围：图标顶(+30) 到文字底(-65)，上下各留 8。
-    /// ⚠️ 根节点只有 100×60，装不下图标+文字 → 竖条绝不能按根矩形拉伸（上一版就是这么被图标盖死的）。
+    /// ⚠️ 根节点 100×100，图标+文字仍需竖条单独算高 → 竖条绝不能按根矩形拉伸。
     /// </summary>
     const float StripWidth = 130f;          // = RightBar/bg 的 m_SizeDelta.x
     const float StripTopPad = 8f;
     const float StripBottomPad = 8f;
-    const float IconTopEdge = 30f;          // 100×60 图标图铺满根矩形 → 顶边 +30
+    const float IconTopEdge = 50f;          // 100×100 图标铺满根矩形 → 顶边 +50
     const float LabelBottomEdge = -65f;     // Label 锚根节点底边再 -23、高 24 → 底边 -65
     const float StripHeight = IconTopEdge - LabelBottomEdge + StripTopPad + StripBottomPad;
     const float StripCenterY = (IconTopEdge + StripTopPad + LabelBottomEdge - StripBottomPad) * 0.5f;
@@ -49,8 +50,8 @@ public static class MileageShopEntryUI
     const float EntryX = 15f;
 
     /// <summary>
-    /// 入口视觉体从中心到**顶边**的距离：竖条顶 = 中心 + StripCenterY + StripHeight/2 = +38（图标顶只有 +30）。
-    /// 排位时必须按这个算，不能按图标半高 30 —— 否则竖条上探的那 8 会把 12 的呼吸位吃掉，看着像压着任务条。
+    /// 入口视觉体从中心到**顶边**的距离：竖条顶 = 中心 + StripCenterY + StripHeight/2 = +58（图标顶 +50）。
+    /// 排位时必须按这个算，不能按图标半高 50 —— 否则竖条上探的那 8 会把 12 的呼吸位吃掉，看着像压着任务条。
     /// </summary>
     const float EntryTopExtent = StripCenterY + StripHeight * 0.5f;
     /// <summary>与任务栏黑底（panl/Dim）底边的呼吸间距。</summary>
@@ -100,7 +101,7 @@ public static class MileageShopEntryUI
                 Object.Destroy(child.gameObject);
         }
 
-        // 几何：徽记图是 100×60 横图，按原比例给 100×60 槽位，不拉伸。
+        // 几何：商店图标 200×200 方图，preserveAspect 下在 100×100 槽位里铺满 → 根节点给 100×100（与右列同尺寸）。
         // 【2026-11-29 主人反馈「任务条和里程商店重叠」】不再落 LeftBar 中心（那正是日常行的位置），
         // 改为贴任务栏黑底（panl/Dim）底边下方；黑底折叠时退回 prefab 基准位。
         // 【2026-11-29 二次】x 从 0 挪到 EntryX：让图标在左缘那条 130 宽的半透竖条上居中（与右列同比例）。
@@ -109,7 +110,7 @@ public static class MileageShopEntryUI
         {
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(100f, 60f);
+            rt.sizeDelta = new Vector2(100f, 100f);
             rt.anchoredPosition = new Vector2(EntryX, EntryYBelowQuestBar(leftBar));
         }
 
@@ -201,7 +202,7 @@ public static class MileageShopEntryUI
             go.transform.SetAsFirstSibling();
             t = go.transform;
         }
-        // 几何每次重算：不读根节点矩形（根节点只有 100×60，装不下图标 + 文字）
+        // 几何每次重算：不读根节点矩形（根节点 100×100，装不下图标 + 文字）
         var bgRt = (RectTransform)t;
         bgRt.anchorMin = bgRt.anchorMax = new Vector2(0.5f, 0.5f);
         bgRt.pivot = new Vector2(0.5f, 0.5f);

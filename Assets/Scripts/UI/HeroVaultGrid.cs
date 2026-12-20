@@ -58,10 +58,10 @@ public class HeroVaultGrid : TownBackpackGrid
         return HeroVaultSystem.Collect(unlockedRowsDisplay > 0 ? unlockedRowsDisplay : HeroVaultSystem.DefaultUnlockedRows);
     }
 
-    /// <summary>已解锁格数走角色页自己的容量算法：行数 × 8 格。</summary>
+    /// <summary>已解锁格数 = 整行解锁格 + 底部锁行里单格钻石解锁的格子（行数 × 7 不够，见 HeroVaultSystem.UnlockedCellCount）。</summary>
     public override int UnlockedSlotCount()
     {
         int rows = unlockedDisplayRows > 0 ? unlockedDisplayRows : HeroVaultSystem.DefaultUnlockedRows;
-        return HeroVaultSystem.Capacity(rows);
+        return HeroVaultSystem.UnlockedCellCount(rows);
     }
 }

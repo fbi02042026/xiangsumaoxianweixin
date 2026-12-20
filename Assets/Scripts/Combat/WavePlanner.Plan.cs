@@ -267,16 +267,41 @@ public partial class WavePlanner
             int waveMax = GameConfig.FormalWaveMaxOf(CurrentChapter);
             if (waveCount > 0)
             {
-                float weightSum = 0f;
-                for (int k = 0; k < waveCount; k++) weightSum += 1f + k * GameConfig.FORMAL_WAVE_WEIGHT_STEP;
-                int allocated = 0;
-                for (int k = 0; k < waveCount; k++)
+                if (CurrentChapter <= 1 && waveCount >= 2)
                 {
-                    int v = (k == waveCount - 1)
-                        ? Mathf.Max(1, wantTotal - allocated)     // 末波吃余数，Σ 恰等于 wantTotal
-                        : Mathf.Max(1, Mathf.RoundToInt(wantTotal * (1f + k * GameConfig.FORMAL_WAVE_WEIGHT_STEP) / weightSum));
-                    allocated += v;
-                    perWave[k] = v;
+                    // 【2026-12-20】第一章尖峰节奏：末波权重 FORMAL_WAVE_PEAK_WEIGHT、其余波权重 1，Σ 守恒；
+                    // 归一化后末波 ≈ 普通波 2.2 倍；末波超 waveMax(32) 时削峰填谷给前 waveCount-1 波。
+                    float ch1WeightSum = (waveCount - 1) + GameConfig.FORMAL_WAVE_PEAK_WEIGHT;
+                    int ch1Base = Mathf.Max(1, Mathf.RoundToInt(wantTotal / ch1WeightSum));
+                    int ch1Peak = Mathf.Max(1, wantTotal - ch1Base * (waveCount - 1));
+                    if (ch1Peak > waveMax)
+                    {
+                        ch1Peak = waveMax;
+                        int ch1Rest = wantTotal - ch1Peak;
+                        int ch1Each = Mathf.Max(1, ch1Rest / (waveCount - 1));
+                        int ch1Remain = ch1Rest - ch1Each * (waveCount - 1);
+                        for (int k = 0; k < waveCount - 1; k++)
+                            perWave[k] = ch1Each + (k == waveCount - 2 ? ch1Remain : 0);
+                    }
+                    else
+                    {
+                        for (int k = 0; k < waveCount - 1; k++) perWave[k] = ch1Base;
+                    }
+                    perWave[waveCount - 1] = ch1Peak;
+                }
+                else
+                {
+                    float weightSum = 0f;
+                    for (int k = 0; k < waveCount; k++) weightSum += 1f + k * GameConfig.FORMAL_WAVE_WEIGHT_STEP;
+                    int allocated = 0;
+                    for (int k = 0; k < waveCount; k++)
+                    {
+                        int v = (k == waveCount - 1)
+                            ? Mathf.Max(1, wantTotal - allocated)     // 末波吃余数，Σ 恰等于 wantTotal
+                            : Mathf.Max(1, Mathf.RoundToInt(wantTotal * (1f + k * GameConfig.FORMAL_WAVE_WEIGHT_STEP) / weightSum));
+                        allocated += v;
+                        perWave[k] = v;
+                    }
                 }
                 // 峰值封顶守卫：全波均摊后峰值已 ≤ waveMax，本段自然不触发，保留不删（下线≠删除）
                 int peak = waveMax;
@@ -568,6 +593,10 @@ public partial class WavePlanner
     /// · 怪物考官（KindBoss）：isBossWave=true 走该章 Boss 段（章节池取模板，同羁绊本 Boss）；
     /// · 人形考官（KindMerc）：monsterCount=0，波不刷常规怪，考官由首波口 LicenceExamSpawner 生成佣兵实体；
     ///   该波仍占位以走清关链，人形考官死亡后 bm.monsters 清空即通关。判据 IsLicenceExam，别的模式一行不碰。
+    /// 【2026-12-20 主人拍板】D 档（秘境花王 Mechanic=3 限时回血）拆 2 波：波1 藤蔓杂兵（提前触发，
+    /// 走普通杂兵波/章节杂兵池，玩家先清场）→ 波2 Boss（后移到终点才开 Boss 战，限时回血随 Boss 出生启动），
+    /// 避免 Boss+杂兵同场挤压。波1 杂兵不再由 Boss 战内召唤（见 Monster.Boss.StartTimedHeal）。
+    /// 其余档（F/E/C/B/A/S）单波口径不变。
     /// 注：小游戏端无精英竞技场表（arena_elite_boss）/ GridArena，怪物考官走章节 Boss 池，不去依赖那套系统。
     /// </summary>
     void BuildLicenceExamWaves(float startX, List<Transform> usable)
@@ -579,22 +608,65 @@ public partial class WavePlanner
         float triggerX = anchor != null ? anchor.position.x : startX + 3.5f;
         if (endPoint != null) triggerX = endPoint.position.x - 3f;
 
-        var wave = new WaveData
+        // 【2026-12-20】D 档拆波：波1 杂兵提前刷（triggerX 不后移到终点），波2 Boss 后移。
+        if (exam.Mechanic == 3)
         {
-            triggerX = triggerX,
-            spawnAnchor = anchor,
-            monsterCount = human ? 0 : GameConfig.GetBossStageMonsterTotal(),
-            isBossWave = true,
-            isRoundEnd = false,
-            spawned = false,
-            aliveCount = 0,
-            eliteBonus = 0,
-            bossCountInWave = 0
-        };
-        _waves.Add(wave);
+            // 波1：藤蔓杂兵（普通杂兵波，章节杂兵池；triggerX 提前，玩家先清场）
+            Transform minionAnchor = usable.Count > 0 ? usable[0] : null;
+            float minionX = minionAnchor != null ? minionAnchor.position.x : startX + 3.5f;
+            var minionWave = new WaveData
+            {
+                triggerX = minionX,
+                spawnAnchor = minionAnchor,
+                monsterCount = Random.Range(3, 5),   // 3~4 只藤蔓杂兵
+                isBossWave = false,
+                isRoundEnd = false,
+                spawned = false,
+                aliveCount = 0,
+                eliteBonus = 0,
+                bossCountInWave = 0
+            };
+            minionWave.compositionStyle = RollWaveComposition();
+            _waves.Add(minionWave);
+
+            // 波2：Boss 波（triggerX 后移到终点，限时回血机制随 Boss 出生启动）
+            Transform bossAnchor = usable.Count > 1 ? usable[1] : anchor;
+            float bossX = endPoint != null ? endPoint.position.x - 3f
+                : (bossAnchor != null ? bossAnchor.position.x : startX + 3.5f + GameConfig.VIRTUAL_WAVE_SPACING);
+            var wave = new WaveData
+            {
+                triggerX = bossX,
+                spawnAnchor = bossAnchor,
+                monsterCount = human ? 0 : GameConfig.GetBossStageMonsterTotal(),
+                isBossWave = true,
+                isRoundEnd = false,
+                spawned = false,
+                aliveCount = 0,
+                eliteBonus = 0,
+                bossCountInWave = 0
+            };
+            _waves.Add(wave);
+        }
+        else
+        {
+            var wave = new WaveData
+            {
+                triggerX = triggerX,
+                spawnAnchor = anchor,
+                monsterCount = human ? 0 : GameConfig.GetBossStageMonsterTotal(),
+                isBossWave = true,
+                isRoundEnd = false,
+                spawned = false,
+                aliveCount = 0,
+                eliteBonus = 0,
+                bossCountInWave = 0
+            };
+            _waves.Add(wave);
+        }
         PlanStageEvents();
         _totalWaves = _waves.Count;
-        GamePerf.Log("[BattleManager] 执照考核定死波次：1 波" + (human ? "人形考官（首波口生成）" : "怪物考官（章节 Boss 池）")
+        GamePerf.Log("[BattleManager] 执照考核定死波次：" + (exam.Mechanic == 3 ? "D档 2 波（波1 藤蔓杂兵 + 波2 Boss）" : "1 波")
+            + (human ? "人形考官（首波口生成）" : "怪物考官（章节 Boss 池）")
             + " · " + exam.Examiner);
     }
 

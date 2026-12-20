@@ -73,8 +73,14 @@ public partial class WavePlanner
         string ev = (we != null && !string.IsNullOrEmpty(we.stageEventTelegraph)) ? we.stageEventTelegraph : "";
         string bv = (we != null && !string.IsNullOrEmpty(we.bossVariantTelegraph)) ? we.bossVariantTelegraph : "";
 
+        // 【2026-12-20】第一章尖峰波播报：与 WavePlanner.Plan 第一章尖峰分配配套（ch1 末波 ≈ 普通波 2.2 倍）。
+        // 复用现有波次预告条，只加一句提示，不新增 UI / 资产 / 数值。命中条件与 Plan 分配分支一致：
+        // 第 1 章、本关 ≥2 波、末波且非 Boss 波。不命中时本节下面两处输出与改前逐字节一致。
+        bool peak = CurrentChapter <= 1 && _waves.Count >= 2 && waveIndex == _waves.Count - 1
+                    && !(_waves[waveIndex] != null && _waves[waveIndex].isBossWave);
         var a = GetWaveArchetype(waveIndex);
-        if (a == null && string.IsNullOrEmpty(ev) && string.IsNullOrEmpty(bv)) return boss ? head : "";
+        if (a == null && string.IsNullOrEmpty(ev) && string.IsNullOrEmpty(bv))
+            return peak ? head + " · 怪潮压境" : (boss ? head : "");
 
         string line = head;
         if (a != null)
@@ -87,6 +93,7 @@ public partial class WavePlanner
         if (!string.IsNullOrEmpty(ev)) line += "  ◆ " + ev;
         // Boss 关变体预告：进 Boss 波前告诉玩家这关的首领「多了点什么」
         if (!string.IsNullOrEmpty(bv)) line += "  ◆ " + bv;
+        if (peak) line += "  ◆ 怪潮压境：怪物数量翻倍，集中火力清场";
         return line;
     }
 

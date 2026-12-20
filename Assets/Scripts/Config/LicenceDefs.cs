@@ -45,13 +45,15 @@ public static class LicenceDefs
         public int ChapterRequired;   // 需真通关的章节（SaveData.HasTrulyClearedChapter）
         public int CostKind;          // CostNone / CostDiamondSpent / CostAdsWatched / CostMercOwned
         public int CostAmount;        // 门槛量（CostKind=0 时忽略）
+        public int Mechanic;          // 机制类型：0无/1格挡反弹/2标记加深/3限时回血/4潮汐节拍/5反击窗口/6三阶段
+        public string MechanicHint;   // 视觉提示字（玩家能看懂的机制名，如"反伤""标记""限时回血"）
     }
 
     /// <summary>
     /// 7 档真源（顺序即档位高低，下标 0 最低）。
     /// 人形 / 怪物交替出现：F 佣兵 → E 佣兵 → D Boss → C 佣兵 → B Boss → A 佣兵 → S Boss。
-    /// 考官名 2026-12-15 拍板：名牌=立绘=战斗模型三者同源。F=马库斯(H001)、E=格罗姆(H002)、
-    /// D=花王、C=快弓薇拉(H015)、B=深潮之主、A=凯恩(H010)、S=冰霜守望者；立绘/卡色存 CardSprite/CardColor。
+    /// 考官名 2026-12-15 拍板：名牌=立绘=战斗模型三者同源。F=马库斯(H001)、E=洛恩(H002)、
+    /// D=花王、C=快弓艾拉(H015)、B=深潮之主、A=凯恩(H010)、S=冰霜守望者；立绘/卡色存 CardSprite/CardColor。
     /// 通过奖励 = 2026-12-11 定稿表（钻石合计 1650；一次性首通，打不过免费重打不掉资源）。
     /// </summary>
     static readonly Exam[] Table =
@@ -59,31 +61,31 @@ public static class LicenceDefs
         new Exam { Id="F", Name="F级", Full="F 级冒险者", Desc="刚在公会登记，只能接别人不要的委托",
                    Examiner="见习 · 马库斯", Kind=KindMerc, AvatarHireId="H001", Chapter=1, Point="基础剑术，教学局", CardSprite="H001", CardColor="#503838",
                    Diamond=50, Gold=2000, ScrollCommon=0, ScrollLegendary=0, RewardKind=0,
-                   PowerRequired=0, ChapterRequired=0, CostKind=CostNone, CostAmount=0 },
+                   PowerRequired=0, ChapterRequired=0, CostKind=CostNone, CostAmount=0, Mechanic=0, MechanicHint="" },
         new Exam { Id="E", Name="E级", Full="E 级冒险者", Desc="能独立接活，公会开始记得你的名字",
-                   Examiner="老兵 · 格罗姆", Kind=KindMerc, AvatarHireId="H002", Chapter=2, Point="会格挡，考别硬顶", CardSprite="H002", CardColor="#683820",
+                   Examiner="老兵 · 洛恩", Kind=KindMerc, AvatarHireId="H002", Chapter=2, Point="会格挡，考别硬顶", CardSprite="H002", CardColor="#683820",
                    Diamond=100, Gold=0, ScrollCommon=3, ScrollLegendary=0, RewardKind=0,
-                   PowerRequired=400, ChapterRequired=1, CostKind=CostNone, CostAmount=0 },
+                   PowerRequired=400, ChapterRequired=1, CostKind=CostNone, CostAmount=0, Mechanic=1, MechanicHint="反伤" },
         new Exam { Id="D", Name="D级", Full="D 级冒险者", Desc="有队伍愿意跟你走",
                    Examiner="秘境花王", Kind=KindBoss, AvatarHireId="", Chapter=3, Point="血厚，考输出够不够", CardSprite="jungle_312", CardColor="#506838",
                    Diamond=250, Gold=0, ScrollCommon=0, ScrollLegendary=0, RewardKind=0,
-                   PowerRequired=800, ChapterRequired=2, CostKind=CostDiamondSpent, CostAmount=100 },
+                   PowerRequired=800, ChapterRequired=2, CostKind=CostDiamondSpent, CostAmount=100, Mechanic=3, MechanicHint="限时回血" },
         new Exam { Id="C", Name="C级", Full="C 级冒险者", Desc="现在是委托挑你，不是你挑委托",
-                   Examiner="快弓 · 薇拉", Kind=KindMerc, AvatarHireId="H015", Chapter=4, Point="攻速高，考能不能站住", CardSprite="H015", CardColor="#500820",
+                   Examiner="快弓 · 艾拉", Kind=KindMerc, AvatarHireId="H015", Chapter=4, Point="攻速高，考能不能站住", CardSprite="H015", CardColor="#500820",
                    Diamond=200, Gold=0, ScrollCommon=0, ScrollLegendary=2, RewardKind=0,
-                   PowerRequired=1300, ChapterRequired=3, CostKind=CostMercOwned, CostAmount=3 },
+                   PowerRequired=1300, ChapterRequired=3, CostKind=CostMercOwned, CostAmount=3, Mechanic=2, MechanicHint="标记加深" },
         new Exam { Id="B", Name="B级", Full="B 级冒险者", Desc="周边村子出事，第一个想到的是你",
                    Examiner="深潮之主", Kind=KindBoss, AvatarHireId="", Chapter=5, Point="范围技，考减伤与站位", CardSprite="sea_512", CardColor="#386850",
                    Diamond=250, Gold=0, ScrollCommon=0, ScrollLegendary=0, RewardKind=1,
-                   PowerRequired=2000, ChapterRequired=4, CostKind=CostAdsWatched, CostAmount=3 },
+                   PowerRequired=2000, ChapterRequired=4, CostKind=CostAdsWatched, CostAmount=3, Mechanic=4, MechanicHint="潮汐节拍" },
         new Exam { Id="A", Name="A级", Full="A 级冒险者", Desc="王城发来的委托，指名要你",
                    Examiner="狂牙 · 凯恩", Kind=KindMerc, AvatarHireId="H010", Chapter=7, Point="高闪避＋反击，考配装", CardSprite="H010", CardColor="#683820",
                    Diamond=300, Gold=0, ScrollCommon=0, ScrollLegendary=0, RewardKind=2,
-                   PowerRequired=2800, ChapterRequired=5, CostKind=CostMercOwned, CostAmount=8 },
+                   PowerRequired=2800, ChapterRequired=5, CostKind=CostMercOwned, CostAmount=8, Mechanic=5, MechanicHint="反击窗口" },
         new Exam { Id="S", Name="S级", Full="S 级冒险者", Desc="公会评级上限，全大陆不超过十人",
                    Examiner="冰霜守望者", Kind=KindBoss, AvatarHireId="", Chapter=8, Point="终局考核，多阶段", CardSprite="ice_812", CardColor="#3898C8",
                    Diamond=500, Gold=20000, ScrollCommon=0, ScrollLegendary=0, RewardKind=0,
-                   PowerRequired=3800, ChapterRequired=6, CostKind=CostAdsWatched, CostAmount=8 },
+                   PowerRequired=3800, ChapterRequired=6, CostKind=CostAdsWatched, CostAmount=8, Mechanic=6, MechanicHint="三阶段" },
     };
 
     /// <summary>档位数（= 考核场数）。改 Table 行数即自动生效。</summary>
@@ -101,7 +103,7 @@ public static class LicenceDefs
     /// <summary>该档说明（通过弹窗/图鉴）。</summary>
     public static string DescOf(int idx) => Of(idx).Desc;
 
-    /// <summary>该档考核的完整标题，如「E级考核 · 老兵 · 格罗姆」。</summary>
+    /// <summary>该档考核的完整标题，如「E级考核 · 老兵 · 洛恩」。</summary>
     public static string ExamTitleOf(int idx)
     {
         var e = Of(idx);

@@ -1346,18 +1346,12 @@ public partial class BattleManager
         {
             _liveStartFollow = follow;
             _liveStartAdvancePending = true;
-            // 【2026-11-14 修「1-5 点开始战斗无反应」】玩家若在协程走到这里之前就点过「开始战斗」
-            //（Boss 关三选一 / 战前剧情那一段，按钮早已亮出），DoStartFight 当时消费不到 pending，
-            // 不补这一步队伍会永久停在开战位。补消费后 pending 立即清零，正常流程零影响。
-            // 同时解除 _preBattleStoryPlaying：玩家已明确要开打，剧情只是插播，
-            // 不解除的话若他点得更早（首波还没刷出），硬刷兜底会一直等这个位。
-            if (_liveStartRequested)
-            {
-                _liveStartAdvancePending = false;
-                _preBattleStoryPlaying = false;
-                ScheduleFirstWaveSpawn();   // 幂等：首波已刷过就直接返回
-                StartPartyAdvance(_liveStartFollow);
-            }
+            // 【2026-12-20】去掉「开始战斗」按钮：进关演出（章节卡 / 战前剧情 / Boss 三选一）到此已全部结束，
+            // 自动开打，不再等玩家点击。竞技场分支 OnLiveStartFight 会先播「对战」动画、播完回调 DoStartFight；
+            // DoStartFight 内部解除 _preBattleStoryPlaying 压制、刷首波并消费 pending 让队伍出发，故此处不直接出发。
+            // 幂等：_liveStartRequested 已置位（DoStartFight 开头）说明这一场已开打，不重复触发。
+            if (!_liveStartRequested)
+                OnLiveStartFight();
         }
         else
             StartPartyAdvance(follow);
@@ -1376,11 +1370,11 @@ public partial class BattleManager
             float mx = UnitBase.GetCombatX(m0);
             Debug.Log($"[BattleManager] 开战完成 monsters={monsters.Count} heroX={hx:F2} mon0={m0?.name} monX={mx:F2} dist={Mathf.Abs(hx - mx):F2} monHp={m0?.currentHp:F0} scale={m0?.transform.localScale}");
         }
-        // 【2026-11-07】实时抽改版（2026-10-29）后，正式关/金币本在开战序列结束时首波**故意还没刷**：
-        // EnterLiveStartPhase 非阻塞，要等玩家点「开始战斗」(OnLiveStartFight → ScheduleFirstWaveSpawn)。
+        // 【2026-12-20】去掉「开始战斗」按钮后改为自动开打：OnLiveStartFight 由本协程在演出结束后直接触发，
+        // 竞技场分支要等「对战」动画播完才回调 DoStartFight，走到这里时首波可能还没刷，属正常时序。
         // 旧判定把「此时无怪」当故障报 LogError，属误报；这里按阶段分流，不改刷怪逻辑、不新增入口。
         else if (_liveStartAdvancePending)
-            Debug.Log("[BattleManager] 开战完成，首波待玩家点「开始战斗」后触发");
+            Debug.Log("[BattleManager] 开战完成，首波待自动开打回调（OnLiveStartFight）触发");
         else if (!Rules.DirectorOwnsWaves)
             Debug.LogError($"[BattleManager] 开战完成仍无怪 monsters={monsters.Count} waves={_waves?.Count ?? 0}");
         else

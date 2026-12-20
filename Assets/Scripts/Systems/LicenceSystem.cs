@@ -15,6 +15,18 @@ public static class LicenceSystem
     /// </summary>
     public static event System.Action<int, int> Passed;
 
+    /// <summary>
+    /// 【2026-12-20 主人拍板「先把执照功能隐藏，等能看了再开放」】
+    /// 执照功能总门：微信激励视频广告位 ID 配置好（流量主开通后填 WeChatMiniGameConfig.RewardedAdUnitId）才开放。
+    /// 原因：B 档 / S 档考核报名条件要求「累计观看广告 ≥3 / ≥8 条」，广告位未配置时正式包广告通道恒断，
+    /// 玩家战力/章节再够也会被 Toast 拦死且无替代通道 —— 入口先隐藏，避免「看得见却报不了名」。
+    /// 填上真实 adUnitId 后本属性自动翻 true，两端入口（主界面左列 / 角色页右列）自动恢复，无需再改代码。
+    /// </summary>
+    public static bool FeatureOpen
+    {
+        get { return !string.IsNullOrEmpty(WeChatMiniGameConfig.RewardedAdUnitId); }
+    }
+
     /// <summary>当前执照下标（0=F … 6=S）。读存档，无存档回落 0。</summary>
     public static int Current
     {

@@ -30,6 +30,13 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
     bool _shopAfterShow;
     int _shopAfterShowFrame;   // 请求时的帧号：超过若干帧还没 ShowPage 就作废，防切页被取消后「下次开日志莫名弹商店」
 
+    /// <summary>
+    /// 【2026-12-19 主人拍板「商店关闭回到来源界面」】本次商店是不是从主界面左列入口「借道」本页打开的：
+    /// true = 关闭商店后连本页一起收掉、回到主界面；false（日志页侧栏 Emblem 直开 / 引导路径已在日志页）= 关了商店留在日志页。
+    /// 只在 RequestShopOnNextShow → ShowPage 消费待办时置 true；HidePage 一并清掉防残留。
+    /// </summary>
+    public bool ShopReturnToMain { get; internal set; }
+
     /// <summary>请求：本页下次 ShowPage 末尾直接把里程商店弹出来（城镇商店入口用）。</summary>
     public void RequestShopOnNextShow()
     {
@@ -160,7 +167,12 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             // 只在「刚请求的这一次显示」生效：切页被取消/延迟太久时作废，免得下次开日志莫名弹商店。
             bool fresh = Time.frameCount - _shopAfterShowFrame <= ShopAfterShowFrameLimit;
             _shopAfterShow = false;
-            if (fresh) OpenMileageShop();
+            if (fresh)
+            {
+                // 【2026-12-19】这次是从主界面借道进来的：关商店要连本页收掉回主界面
+                ShopReturnToMain = true;
+                OpenMileageShop();
+            }
         }
     }
 
@@ -188,6 +200,7 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
     public void HidePage()
     {
         _shopAfterShow = false;   // 页面收起：作废「下次显示直接弹商店」，防跑到别的页再回来莫名弹商店
+        ShopReturnToMain = false; // 回源标记随页一起清，防残留误回主界面
         AchievementMilestoneUI.Hide();
         if (_root != null) _root.SetActive(false);
         gameObject.SetActive(false);

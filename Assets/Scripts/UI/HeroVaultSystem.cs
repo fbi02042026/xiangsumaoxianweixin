@@ -16,17 +16,56 @@ using UnityEngine;
 /// </summary>
 public static class HeroVaultSystem
 {
-    /// <summary>角色页自己的网格列数：8 列。</summary>
-    public const int Columns = 8;
-    /// <summary>角色页自己的网格行数上限：4 行（8 × 4 = 32 格显示容量）。</summary>
-    public const int RowsMax = 4;
-    /// <summary>默认解锁行数：2 行 = 16 格（下 2 行上锁）。</summary>
+    /// <summary>角色页网格的默认列数（兜底；实际值由 <see cref="ConfigureLayout"/> 按预制体 GridContainer 读入）。</summary>
+    public const int DefaultColumns = 8;
+    /// <summary>角色页网格的默认行数上限（兜底；实际值由 <see cref="ConfigureLayout"/> 按预制体格子数算入）。</summary>
+    public const int DefaultRowsMax = 4;
+    /// <summary>默认解锁行数：2 行（底部余下显示行上锁）。</summary>
     public const int DefaultUnlockedRows = 2;
+    /// <summary>2026-12-20：当前显示列数 / 行数上限（真源 = 预制体 Content/BackpackPanel/GridContainer 实际摆的格子）。</summary>
+    public static int Columns { get; private set; } = DefaultColumns;
+    public static int RowsMax { get; private set; } = DefaultRowsMax;
 
-    /// <summary>已解锁显示行数 → 可用格数（1 行 = 8 格，行数会被钳到 [1, RowsMax]）。</summary>
+    /// <summary>
+    /// 2026-12-20：角色页网格布局按预制体实际摆法配置（列数 = GridLayoutGroup.constraintCount，
+    /// 行数上限 = 格子数 ÷ 列数）。铺格坐标 / 钻石解锁索引口径都跟着走，不再写死 8 列 × 4 行。
+    /// </summary>
+    public static void ConfigureLayout(int columns, int rowsMax)
+    {
+        Columns = columns > 0 ? columns : DefaultColumns;
+        RowsMax = rowsMax > 0 ? rowsMax : DefaultRowsMax;
+    }
+
+    /// <summary>已解锁显示行数 → 可用格数（1 行 = Columns 格，行数会被钳到 [1, RowsMax]）。</summary>
     public static int Capacity(int unlockedRows)
     {
         return Mathf.Clamp(unlockedRows, 1, RowsMax) * Columns;
+    }
+
+    /// <summary>
+    /// 2026-12-20：角色页真实可用格数 = 整行解锁格数 + 底部锁行里用钻石/广告单格解锁过的格子
+    /// （判定唯一出口 <see cref="GameConfig.IsBackpackCellUnlocked"/>，索引 gridY*Columns+gridX）。
+    /// </summary>
+    public static int UnlockedCellCount(int unlockedRows)
+    {
+        int rows = Mathf.Clamp(unlockedRows <= 0 ? DefaultUnlockedRows : unlockedRows, 1, RowsMax);
+        var data = SaveSystem.Instance?.Data;
+        int n = 0;
+        for (int y = 0; y < RowsMax; y++)
+            for (int x = 0; x < Columns; x++)
+                if (y < rows || GameConfig.IsBackpackCellUnlocked(data, x, y, rows, Columns))
+                    n++;
+        return n;
+    }
+
+    /// <summary>可放格掩码：行解锁 OR 单格钻石解锁；false 的格子在 Collect 里预先占住，不可放展示位。</summary>
+    static bool[,] BuildUnlockedMask(SaveData data, int rows)
+    {
+        var mask = new bool[Columns, RowsMax];
+        for (int y = 0; y < RowsMax; y++)
+            for (int x = 0; x < Columns; x++)
+                mask[x, y] = y < rows || GameConfig.IsBackpackCellUnlocked(data, x, y, rows, Columns);
+        return mask;
     }
 
     /// <summary>
@@ -67,6 +106,12 @@ public static class HeroVaultSystem
                 equips = sorted;
             }
             var occupied = new bool[Columns, RowsMax];
+            // 2026-12-20：未解锁格（含底部锁行里未单格解锁的）先标成已占，找空位时天然跳过；
+            // 单格钻石解锁过的格子视同已解锁，可放展示位、计入容量。
+            bool[,] unlockedMask = BuildUnlockedMask(SaveSystem.Instance?.Data, rows);
+            for (int y = 0; y < RowsMax; y++)
+                for (int x = 0; x < Columns; x++)
+                    if (!unlockedMask[x, y]) occupied[x, y] = true;
             // 【2026-10-24 主人拍板·修「随身仓库空白」】装备池为空**不再提前 return** ——
             // 原来这里 equips.Count==0 直接返回，把下面的城镇道具/日志碎片/天赋石/徽记/卷轴
             // 展示位全部跳过（存档 legacyEquipPool=0 时整个仓库永远空白，且无任何告警）。
@@ -79,9 +124,9 @@ public static class HeroVaultSystem
                     if (eq == null) continue;
                     int w = eq.gridWidth > 0 ? eq.gridWidth : 1;
                     int h = eq.gridHeight > 0 ? eq.gridHeight : 1;
-                    if (w > Columns || h > rows) continue;      // 本身比整行还宽 / 比解锁区还高 → 跳过
+                    if (w > Columns || h > RowsMax) continue;      // 本身比整行还宽 / 比网格还高 → 跳过
                     int px, py;
-                    if (!TryFindSlot(occupied, rows, w, h, out px, out py)) continue;  // 放不下 → 跳过
+                    if (!TryFindSlot(occupied, w, h, out px, out py)) continue;  // 放不下 → 跳过
                     MarkOccupied(occupied, px, py, w, h, true);
                     bool equipped = false;
                     try { var sys = BattleBagSystem.Instance; if (sys != null) equipped = sys.IsEquipped(eq); }
@@ -96,7 +141,7 @@ public static class HeroVaultSystem
             // 2026-10-21 主人需求：出战斗后在角色页也要能看到「战斗里获得的」东西——
             // 城镇道具（局内道具结算时转入 SaveData.townBagItems）+ 日志碎片（存档总持有）+ 天赋石（钱包总持有）。
             // 全为纯展示位：图标 + 数量角标，点击弹告知框，不可使用/丢弃/拖拽。
-            AppendTownDisplays(result, occupied, rows);
+            AppendTownDisplays(result, occupied);
 
             // 2026-10-31：把「真实占用的格子数」记下来（装备按占格算，展示位按 1 格算）。
             // 角色页容量文案与「格子快满」引导都用它 —— 原来只数"有装备的格子"，
@@ -104,7 +149,7 @@ public static class HeroVaultSystem
             int occupiedCells = 0;
             for (int y = 0; y < occupied.GetLength(1); y++)
                 for (int x = 0; x < occupied.GetLength(0); x++)
-                    if (occupied[x, y]) occupiedCells++;
+                    if (occupied[x, y] && unlockedMask[x, y]) occupiedCells++;   // 预占的锁格不算占用
             LastOccupiedCells = occupiedCells;
         }
         catch (Exception e)
@@ -143,7 +188,7 @@ public static class HeroVaultSystem
     /// SortByRarity=true（点「整理」）时改为**同类型聚拢、组内稀有度高的在前**，无稀有度保持原顺序。
     /// 容量 = rows × Columns，放不下整条放弃并 LogWarning（不静默吞，也不超框）。
     /// </summary>
-    static void AppendTownDisplays(List<BackpackGridVisual.ItemPlacement> result, bool[,] occupied, int rows)
+    static void AppendTownDisplays(List<BackpackGridVisual.ItemPlacement> result, bool[,] occupied)
     {
         var data = SaveSystem.Instance?.Data;
         if (data == null) return;
@@ -305,7 +350,7 @@ public static class HeroVaultSystem
         foreach (var e in entries)
         {
             var kind = (BackpackGridVisual.DisplayIconKind)(e.category + 1);
-            TryAddDisplay(result, occupied, rows, e.name, e.info, e.icon, e.count, e.fragHireId, kind);
+            TryAddDisplay(result, occupied, e.name, e.info, e.icon, e.count, e.fragHireId, kind);
         }
     }
 
@@ -330,7 +375,7 @@ public static class HeroVaultSystem
     /// 没有整段（装备留了散洞）才退回逐格找洞，按扫描顺序尽量靠前。
     /// fragHireId 非空 = 本命碎片展示位，铺格时实例化主人的碎片预制体叠佣兵头像。
     /// </summary>
-    static bool TryAddDisplay(List<BackpackGridVisual.ItemPlacement> result, bool[,] occupied, int rows,
+    static bool TryAddDisplay(List<BackpackGridVisual.ItemPlacement> result, bool[,] occupied,
         string name, string info, Sprite icon, int count, string fragHireId = null,
         BackpackGridVisual.DisplayIconKind iconKind = BackpackGridVisual.DisplayIconKind.None)
     {
@@ -339,7 +384,7 @@ public static class HeroVaultSystem
         int chunks = (remaining + PerCellCap - 1) / PerCellCap;
 
         int freeCells = 0;
-        for (int y = 0; y < rows; y++)
+        for (int y = 0; y < RowsMax; y++)
             for (int x = 0; x < Columns; x++)
                 if (!occupied[x, y]) freeCells++;
         if (freeCells < chunks)
@@ -350,7 +395,7 @@ public static class HeroVaultSystem
         }
 
         // 优先：同一行连续空段整段落下，分格绝不被别的类型插开
-        if (chunks > 1 && TryFindRun(occupied, rows, chunks, out int rx, out int ry))
+        if (chunks > 1 && TryFindRun(occupied, chunks, out int rx, out int ry))
         {
             for (int c = 0; c < chunks; c++)
             {
@@ -372,7 +417,7 @@ public static class HeroVaultSystem
         for (int c = 0; c < chunks; c++)
         {
             int px = 0, py = 0;
-            if (!TryFindSlot(occupied, rows, 1, 1, out px, out py))
+            if (!TryFindSlot(occupied, 1, 1, out px, out py))
             {
                 Debug.LogWarning("[HeroVaultSystem] 角色页背包已满，「" + name + "」没有空格可展示");
                 return false;
@@ -395,12 +440,12 @@ public static class HeroVaultSystem
     /// 找「同一行里 runLen 个连续空格」的整段位置（行优先扫描，取最靠前的）。
     /// 分格展示位用它保证同道具的格子横向连排；找不到返回 false。
     /// </summary>
-    static bool TryFindRun(bool[,] occupied, int rows, int runLen, out int px, out int py)
+    static bool TryFindRun(bool[,] occupied, int runLen, out int px, out int py)
     {
         px = 0;
         py = 0;
-        if (runLen <= 1) return TryFindSlot(occupied, rows, 1, 1, out px, out py);
-        for (int y = 0; y < rows; y++)
+        if (runLen <= 1) return TryFindSlot(occupied, 1, 1, out px, out py);
+        for (int y = 0; y < RowsMax; y++)
         {
             int run = 0;
             for (int x = 0; x < Columns; x++)
@@ -448,14 +493,15 @@ public static class HeroVaultSystem
         return list;
     }
 
-    /// <summary>行优先找第一个能放下 w × h 的空位。</summary>
-    static bool TryFindSlot(bool[,] occupied, int rows, int w, int h, out int px, out int py)
+    /// <summary>行优先找第一个能放下 w × h 的空位（occupied 里已预占未解锁格，故只会在可放格里找）。</summary>
+    static bool TryFindSlot(bool[,] occupied, int w, int h, out int px, out int py)
     {
         px = 0;
         py = 0;
-        for (int y = 0; y + h <= rows; y++)
+        int maxY = occupied.GetLength(1), maxX = occupied.GetLength(0);
+        for (int y = 0; y + h <= maxY; y++)
         {
-            for (int x = 0; x + w <= Columns; x++)
+            for (int x = 0; x + w <= maxX; x++)
             {
                 if (!IsFree(occupied, x, y, w, h)) continue;
                 px = x;

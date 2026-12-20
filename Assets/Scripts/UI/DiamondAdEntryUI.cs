@@ -80,7 +80,7 @@ public static class DiamondAdEntryUI
         for (int i = go.transform.childCount - 1; i >= 0; i--)
         {
             var child = go.transform.GetChild(i);
-            if (child.name != "Icon" && child.name != "Label")
+            if (child.name != "Icon" && child.name != "Name")
                 Object.Destroy(child.gameObject);
         }
 
@@ -180,16 +180,16 @@ public static class DiamondAdEntryUI
     /// <summary>写文字并按实际宽度自适应缩字号（克隆来的 Label 是按 2~4 字排的，5 字会溢出）。</summary>
     static void ApplyLabel(Transform root)
     {
-        var labelNode = root.Find("Label");
+        var labelNode = root.Find("Name");
         if (labelNode == null)
         {
-            Debug.LogError("[DiamondAdEntry] 克隆体里没有 Label 节点，入口文字没处放");
+            Debug.LogError("[DiamondAdEntry] 克隆体里没有 Name 节点，入口文字没处放");
             return;
         }
         var txt = labelNode.GetComponent<Text>();
         if (txt == null)
         {
-            Debug.LogError("[DiamondAdEntry] Label 节点上没有 Text，入口文字没处放");
+            Debug.LogError("[DiamondAdEntry] Name 节点上没有 Text，入口文字没处放");
             return;
         }
         txt.text = LabelText;

@@ -27,6 +27,37 @@ public static class PowerCalc
     /// <summary>战力底盘（纯常数，无等级）。与 RunLoadout.TotalPower 共用同一份字面量。</summary>
     public const float POWER_BASE = 130.50f;
 
+    // ============================================================
+    // 【2026-12-20】主线关卡入口「推荐战力」（冒险页 DetailPanel 一行）
+    // ============================================================
+    /// <summary>
+    /// 战力不足告警阈值：当前城镇战力 &lt; 推荐 × 此值 → 提示「战力不足」（2026-12-20 先定 0.9 = 差 10% 以上）。
+    /// 真源 = combat_tuning 的 POWER_REC_WARN_RATIO；本常量是缺表时的回退值（与表内值同源）。
+    /// </summary>
+    public const float POWER_REC_WARN_RATIO = 0.9f;
+
+    /// <summary>
+    /// 8 章推荐战力缺表回退值（与 combat_tuning 的 POWER_REC_CH1..8 同源；改数值改表，不动这里）。
+    /// 锚点 = LicenceDefs 考核战力门槛（城镇口径 TownPlayerPower）：E 400(通1章)/D 800/C 1300/B 2000/A 2800/S 3800(通6章)；
+    /// CH1 = 初始剑盾 + 初始武器（攻 5+12、HP 220、双防 10.5）城镇战力 ≈263；CH7/CH8 按 +37% 外推。
+    /// </summary>
+    static readonly float[] DefaultChapterRecommendedPower = { 260f, 400f, 800f, 1300f, 2000f, 2800f, 3800f, 5200f };
+
+    /// <summary>
+    /// 第 chapter 章（1~8）推荐战力：真源 = combat_tuning 的 POWER_REC_CH{n}，缺表/缺 key 回退
+    /// <see cref="DefaultChapterRecommendedPower"/>（与表内值同源）；越界返回 0（调用方据此隐藏）。
+    /// 对比口径 = <see cref="TownPlayerPower"/>（城镇战力，与主界面战力同源）。
+    /// </summary>
+    public static int ChapterRecommendedPower(int chapter)
+    {
+        if (chapter < 1 || chapter > DefaultChapterRecommendedPower.Length) return 0;
+        return Mathf.RoundToInt(CombatTuningTable.Get("POWER_REC_CH" + chapter, DefaultChapterRecommendedPower[chapter - 1]));
+    }
+
+    /// <summary>战力不足告警阈值（combat_tuning 的 POWER_REC_WARN_RATIO，缺表回退 <see cref="POWER_REC_WARN_RATIO"/>）。</summary>
+    public static float RecommendedPowerWarnRatio()
+        => CombatTuningTable.Get("POWER_REC_WARN_RATIO", POWER_REC_WARN_RATIO);
+
     /// <summary>
     /// 吸血折等效生命用的「一场战斗秒数」假设（2026-10-26 加进战力口径时定）。
     /// 依据：主线单场战斗 30~60 秒，取中位 45。吸血每秒回 DPS×ratio，T 秒累计 = 等效生命。

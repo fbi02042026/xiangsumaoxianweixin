@@ -79,10 +79,12 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
 
     [Header("动画 — 弹出(小→冲大→回弹) / 滑出 / 停 / 上飘")]
     // 【2026-11-29 主人要求「飘字从小瞬间变大带点震动，不要一开始大再变小」】
-    // 起始只有基准的 0.32 倍（先出现小字），前 25% 时间冲到过冲峰值，后 75% 阻尼回弹到基准。
-    // 0.05s 太短看不出回弹，放到 0.18s 仍是「瞬间」，但能看清那一下震动。
+    // 起始只有基准的 0.32 倍（先出现小字），前 45ms 瞬间冲到过冲峰值并横向压扁（挤压拉伸），
+    // 之后阻尼回弹 + 轻微转体——读起来是「砸」而不是「长出来」。
     const float PopStartScaleMul = 0.32f;
-    const float PopPeakTime = 0.25f;
+    // 【2026-12-20 主人报「飘字没有冲击力」】punch 段时长：0.18s 里前 45ms 完成「瞬间冲到峰值」，
+    // 参考 GameFeel punch / Combat Juice squash。总时长仍由 popDuration 控制，可调。
+    const float PopPunchTime = 0.045f;
     public float popDuration = 0.18f;
     public float popOvershootNormal = 1.42f;
     public float popOvershootCrit = 1.68f;
@@ -95,17 +97,14 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     public float slideDistanceCrit = 1.02f;
     public float slideDistanceDodge = 0.42f;
 
-    [Header("散开范围（多段伤害）")]
-    // 【2026-11-30 主人报「受击多的时候飘字会叠到一起看不清」】原来 ±0.22 × 0~0.15 世界单位的散开
-    // 比一个字号还小，密集连击时新字几乎正好压在上一条上。横/纵各放大到肉眼能分开的量级，
-    // 仍贴着受害者，不做满屏乱飘。
-    public float spreadRadiusX = 0.45f;
-    public float spreadRadiusY = 0.30f;
-    // 同点连击阶梯：附近已有 N 条飘字没消失 → 本条再抬高 N 档（封顶 PileMax 档），
-    // 保证同时受击的那几条至少错开一个字高。PileStepY 设 0 即退回纯随机散开。
-    const float PileStepY = 0.32f;
-    const int PileMax = 3;
-    const float PileRadius = 0.65f;
+    [Header("弹出位置（固定槽位 + 抖动）")]
+    // 【2026-12-20 主人报「弹出的范围比较零散」】纯随机散开读起来是满屏乱飘。
+    // 改参考 Mytheria（cobomakesgames/blog/damage-numbers）的固定槽位法：
+    // 13 个固定槽位（正上优先 → 两侧 → 下方 → 外圈），新字占「附近没有活字」的最近空槽，
+    // 连击读起来是贴着受害者的一簇；13 个全满才退回小随机抖动兜底。
+    public float spreadRadiusX = 0.08f;   // 槽位落定后的水平抖动幅度（世界单位）
+    public float spreadRadiusY = 0.05f;   // 槽位落定后的垂直抖动幅度（世界单位）
+    const float PileRadius = 0.65f;       // 槽位占用半径：槽点附近有活字即视为占用
     public float worldTextScale = 1.188f;
 
     [Header("通用")]
@@ -113,6 +112,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
 
     Queue<DamageTextInstance> _pool = new Queue<DamageTextInstance>();
     List<DamageTextInstance> _active = new List<DamageTextInstance>();
+    int _spawnSeq;   // 新字 sortingOrder 递增圈号（0~7 循环），见 SpawnDirectional
     static float _nextTextScaleMul = 1f;
     // 【2026-11-26 主人拍板「连杀 10 档飘字换色，做质变不做量变」】下一跳飘字的颜色覆盖（用后即清）。
     // null = 不覆盖，走原 GetStyle 颜色；只在 CombatJuice 连杀 10 档设置，不改变平时伤害字。
@@ -142,6 +142,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         public float popPeakMul;   // 过冲峰值倍率（相对 baseScale），弹出后阻尼回弹到 1
         public float slideDistance;
         public float slideDir;
+        public float rotZ;         // 弹出回弹段的转体微震角度（度），出 Pop 阶段即归零
         public Vector3 origin;
         public Vector3 anchor;
         public Color baseColor;
@@ -304,21 +305,23 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         }
 
         DamageTextInstance inst = GetOrCreateInstance();
-        float ox = Random.Range(-spreadRadiusX, spreadRadiusX);
-        float oy = Random.Range(0f, spreadRadiusY);
-        if (IsCritDamage(kind))
+        // 【2026-12-20 主人报「弹出的范围比较零散」】固定槽位排布：正上优先 → 两侧 → 下方 → 外圈，
+        // 占「附近没有活字」的第一个空槽；全满才退回小随机抖动兜底。连击是一簇，不是乱飘。
+        Vector2 slot;
+        bool hasSlot = ResolveFreeSlot(pos, out slot);
+        float ox, oy;
+        if (hasSlot)
         {
-            ox *= 1.25f;
-            oy *= 1.15f;
+            float jx = spreadRadiusX * (kind == TextKind.Dodge ? 0.55f : 1f);
+            float jy = spreadRadiusY * (kind == TextKind.Dodge ? 0.65f : 1f);
+            ox = slot.x + Random.Range(-jx, jx);
+            oy = slot.y + Random.Range(-jy, jy);
         }
-        else if (kind == TextKind.Dodge)
+        else
         {
-            ox *= 0.55f;
-            oy *= 0.65f;
+            ox = Random.Range(-spreadRadiusX, spreadRadiusX);
+            oy = Random.Range(0f, spreadRadiusY);
         }
-        // 同一受害者短时间内连续受击：附近还活着几条就再抬高几档，避免新字正好盖住上一条
-        oy += Mathf.Min(CountPiledNear(pos), PileMax) * PileStepY;
-
         inst.origin = pos + new Vector3(ox, oy, 0f);
         inst.anchor = inst.origin;
         inst.go.transform.position = inst.origin;
@@ -369,11 +372,16 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         inst.go.transform.localScale = Vector3.one * (inst.baseScale * PopStartScaleMul);
         inst.textMesh.color = inst.flashColor;
 
+        // 【2026-12-20】叠字闪烁修复（Seaside Studios 手法）：同深度多条飘字绘制顺序随机会闪，
+        // 每条新字 order 递增一圈（0~7 循环），新字永远压在旧字上面；币图跟自己的文字保持 +1。
+        int order = GameConfig.SORT_VFX + 5 + (_spawnSeq++ & 7);
         if (inst.meshRenderer != null)
         {
             inst.meshRenderer.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
-            inst.meshRenderer.sortingOrder = GameConfig.SORT_VFX + 5;
+            inst.meshRenderer.sortingOrder = order;
         }
+        if (inst.goldIcon != null)
+            inst.goldIcon.sortingOrder = order + 1;
 
         inst.go.SetActive(true);
         _active.Add(inst);
@@ -472,7 +480,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     }
 
     /// <summary>
-    /// 数这个受击点附近还活着几条飘字（四个阶段全算）。只服务于连击阶梯上抬；
+    /// 数这个点附近还活着几条飘字（四个阶段全算）。槽位排布用它判「槽点是否被占用」；
     /// 半径取得比怪与怪的间距小，免得把旁边另一只怪的飘字也算进来。
     /// </summary>
     int CountPiledNear(Vector3 pos)
@@ -486,6 +494,40 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         }
         return n;
     }
+
+    /// <summary>
+    /// 固定槽位排布（2026-12-20 主人报「弹出的范围比较零散」）：
+    /// 参考 Mytheria（cobomakesgames/blog/damage-numbers）「每个新数字取目标周围 13 个固定位置里
+    /// 最近的一个空位：正上优先，然后两侧、下方、外圈」。按 SpawnSlots 顺序找第一个
+    /// 「附近没有活字」的空槽；13 个全满返回 false，调用方退回小随机抖动兜底。
+    /// </summary>
+    bool ResolveFreeSlot(Vector3 pos, out Vector2 slot)
+    {
+        for (int i = 0; i < SpawnSlots.Length; i++)
+        {
+            Vector3 slotPos = pos + new Vector3(SpawnSlots[i].x, SpawnSlots[i].y, 0f);
+            if (CountPiledNear(slotPos) == 0)
+            {
+                slot = SpawnSlots[i];
+                return true;
+            }
+        }
+        slot = default;
+        return false;
+    }
+
+    /// <summary>固定槽位：正上（首选）→ 两侧 → 下方 → 外圈（世界单位，贴着受害者）。</summary>
+    static readonly Vector2[] SpawnSlots = new Vector2[]
+    {
+        new Vector2(0f, 0.55f),                       // 正上（首选）
+        new Vector2(-0.42f, 0.30f), new Vector2(0.42f, 0.30f),
+        new Vector2(-0.58f, -0.10f), new Vector2(0.58f, -0.10f),
+        new Vector2(-0.30f, -0.40f), new Vector2(0.30f, -0.40f),
+        new Vector2(0f, -0.62f),
+        new Vector2(-0.88f, 0.52f), new Vector2(0.88f, 0.52f),   // 外圈
+        new Vector2(-0.88f, -0.22f), new Vector2(0.88f, -0.22f),
+        new Vector2(0f, 0.85f),
+    };
 
     void GetStyle(TextKind kind, out Color color, out int fontSize, out float scale)
     {
@@ -582,24 +624,33 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
             Vector3 pos = inst.anchor;
             float alpha = 1f;
             float scale = inst.baseScale;
+            float squashX = 1f, squashY = 1f;
 
             switch (inst.phase)
             {
                 case MotionPhase.Pop:
                 {
                     float u = popDuration <= 0.0001f ? 1f : Mathf.Clamp01(inst.phaseTime / popDuration);
-                    // 前段：小字瞬间冲到过冲峰值；后段：阻尼回弹一次（大→略小→回正），形成「震动」而非「由大缩回」。
-                    if (u < PopPeakTime)
+                    // 【2026-12-20 主人报「飘字没有冲击力」】参考 GameFeel punch / Combat Juice squash：
+                    // 前 PopPunchTime 内「啪」地瞬间冲到过冲峰值并横向压扁（挤压拉伸），
+                    // 之后阻尼回弹 + 轻微转体——读起来是「砸」而不是「长出来」。
+                    if (inst.phaseTime < PopPunchTime)
                     {
-                        float t = u / PopPeakTime;
-                        float popEase = 1f - (1f - t) * (1f - t) * (1f - t);
-                        scale = Mathf.Lerp(inst.baseScale * PopStartScaleMul, inst.baseScale * inst.popPeakMul, popEase);
+                        float punchT = Mathf.Clamp01(inst.phaseTime / PopPunchTime);
+                        scale = inst.baseScale * inst.popPeakMul;
+                        squashX = 1f + 0.06f * (1f - punchT);   // 横向先压后松
+                        squashY = 1f - 0.06f * (1f - punchT);   // 纵向先拉后松
+                        inst.rotZ = 0f;
                     }
                     else
                     {
-                        float t = (u - PopPeakTime) / (1f - PopPeakTime);
-                        float wobble = Mathf.Exp(-4f * t) * Mathf.Cos(t * Mathf.PI * 2f);
+                        float t = Mathf.Clamp01((inst.phaseTime - PopPunchTime) / Mathf.Max(popDuration - PopPunchTime, 0.0001f));
+                        float wobble = Mathf.Exp(-4.5f * t) * Mathf.Cos(t * Mathf.PI * 2f);
                         scale = inst.baseScale * (1f + (inst.popPeakMul - 1f) * wobble);
+                        // 转体微震：过冲回弹段 ±3°（暴击 ±4.5°），出 Pop 即归零
+                        inst.rotZ = wobble * (IsCritDamage(inst.kind) ? 4.5f : 3f);
+                        squashX = 1f;
+                        squashY = 1f;
                     }
                     float ease = 1f - (1f - u) * (1f - u);
                     inst.textMesh.color = Color.Lerp(inst.flashColor, inst.baseColor, ease);
@@ -649,7 +700,9 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
             }
 
             inst.go.transform.position = pos;
-            inst.go.transform.localScale = Vector3.one * scale;
+            inst.go.transform.localScale = new Vector3(scale * squashX, scale * squashY, scale);
+            if (inst.phase != MotionPhase.Pop) inst.rotZ = 0f;
+            inst.go.transform.rotation = Quaternion.Euler(0f, 0f, inst.rotZ);
 
             Color c = inst.textMesh.color;
             c.a = Mathf.Clamp01(alpha) * inst.baseColor.a;

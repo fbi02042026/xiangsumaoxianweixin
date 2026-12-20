@@ -82,32 +82,42 @@ public partial class CharacterUI
         if (backpackGrid == null) return;
 
         var bag = backpackGrid as HeroVaultGrid;
+
+        // 2026-12-20：列数必须在任何 BindFromHierarchy 之前读。BindFromHierarchy → EnsureLayoutConstraints
+        // 会拿 bag.columns 回写 GridLayoutGroup.constraintCount；之前 Bind 里先绑了一次，默认 8 列
+        // 把主人预制体手调的 7 列盖成了 8（21 格排成 8/8/5）。
+        if (bag != null && useWideBackpackGrid)
+        {
+            var gridContainer = FindDeep(transform, "GridContainer");
+            var gl = gridContainer != null ? gridContainer.GetComponent<GridLayoutGroup>() : null;
+            if (gl != null && gl.constraintCount > 0)
+                bag.columns = gl.constraintCount;
+            if (bag.columns <= 0) bag.columns = WideBackpackColumns; // 兜底
+        }
+
+        // 绑定预制体里摆好的格子（全工程只此一处 BindFromHierarchy）
+        backpackGrid.BindFromHierarchy(transform);
+
         if (bag != null)
         {
             if (useWideBackpackGrid)
             {
-                // 先从预制体 GridLayoutGroup 读实际列数（必须在 BindFromHierarchy 之前，
-                // 否则 EnsureLayoutConstraints 会用旧的 bag.columns 覆盖预制体手调的 constraintCount）
-                var gridContainer = FindDeep(transform, "GridContainer");
-                if (gridContainer != null)
-                {
-                    var gl = gridContainer.GetComponent<GridLayoutGroup>();
-                    if (gl != null && gl.constraintCount > 0)
-                        bag.columns = gl.constraintCount;
-                }
-                if (bag.columns <= 0) bag.columns = WideBackpackColumns; // 兜底
-
-                // 绑定后从实际格子数算行数（全部解锁，不硬编码）
-                backpackGrid.BindFromHierarchy(transform);
-                if (bag.columns > 0 && backpackGrid.cells.Count > 0)
-                    bag.unlockedDisplayRows = Mathf.CeilToInt((float)backpackGrid.cells.Count / bag.columns);
-                if (bag.unlockedDisplayRows <= 0) bag.unlockedDisplayRows = WideBackpackUnlockedRows; // 兜底
+                int cols = bag.columns > 0 ? bag.columns : WideBackpackColumns;
+                int totalRows = backpackGrid.cells.Count > 0
+                    ? Mathf.Max(1, Mathf.CeilToInt((float)backpackGrid.cells.Count / cols))
+                    : WideBackpackUnlockedRows;
+                // 铺格坐标 / 容量跟着预制体实际行列走（7 列 × 3 行 = 21 格），不再写死 8 列 × 4 行
+                HeroVaultSystem.ConfigureLayout(cols, totalRows);
+                // 未解锁 = 底部余下的显示行（沿用「整行上锁」规则）：3 行 → 上 2 行解锁、底 1 行锁
+                bag.unlockedDisplayRows = Mathf.Min(WideBackpackUnlockedRows, totalRows);
+                if (bag.unlockedDisplayRows <= 0) bag.unlockedDisplayRows = 1;
             }
             else
             {
                 // 关掉宽规格：两个值置 0，子类会回退基类默认（4 列 / 存档真值）
                 bag.columns = 0;
                 bag.unlockedDisplayRows = 0;
+                HeroVaultSystem.ConfigureLayout(HeroVaultSystem.DefaultColumns, HeroVaultSystem.DefaultRowsMax);
             }
             bag.page = 0;
         }

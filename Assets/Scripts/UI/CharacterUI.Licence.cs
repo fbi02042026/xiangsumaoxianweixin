@@ -14,6 +14,8 @@ public partial class CharacterUI
     /// <summary>由 CharacterUI.Clicks.cs 的 WireClicks() 调一行；幂等，重复调用不建第二个。</summary>
     internal void EnsureLicenceEntry()
     {
+        // 【2026-12-20 主人拍板】广告位未配置前执照功能隐藏（等流量主开通填 adUnitId 后自动恢复，见 LicenceSystem.FeatureOpen）。
+        if (!LicenceSystem.FeatureOpen) return;
         if (licenceButton != null) return;
         var talent = talentButton;
         if (talent == null)

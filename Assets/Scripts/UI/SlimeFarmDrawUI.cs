@@ -30,6 +30,8 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         public Button Btn;
         public SlimeFrameAnimator Anim;
         public bool Squashed;
+        /// <summary>【2026-12-20】农场攒着的史莱姆（放诱饵出土）：可点 → 免费抽奖；常驻氛围史莱姆恒 false。</summary>
+        public bool FarmOwned;
         // 走动
         public Vector2 Pos;
         public Vector2 Dir;
@@ -123,6 +125,11 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         SetButtonsEnabled(true);
         UpdateHint();
 
+        // 【2026-12-20 诱饵经营】背包满暂存的诱饵先补入；同步农场攒着的史莱姆
+        FarmBaitDrop.TryGrantPending();
+        SyncFarmSlimes();
+        RefreshFarmCount();
+
         // 【2026-10-24 主人拍板】城镇弹窗顶条资源条统一借全局唯一 ResourceStrip（开窗借、关窗归还）
         if (_root != null)
             ResourceStrip.Show(_root.transform, ResourceStrip.Mode.GoldDia);
@@ -133,6 +140,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     {
         // 中途关闭不能吞已付款的奖励：把当前场次静默结算发放掉
         if (_session != null) SettleAbandoned();
+        OnPanelClosed();   // 【2026-12-20】停掉出怪窗口协程（关掉农场不算浪费已用诱饵——史莱姆已入账）
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
         _busy = false;
         _tenRunning = false;
@@ -264,10 +272,11 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         UpdateHint();
     }
 
-    /// <summary>十连期间玩家点中一只史莱姆：立刻手动压扁。</summary>
+    /// <summary>玩家点中一只史莱姆：农场攒的 → 免费抽奖；十连期间 → 手动压扁。</summary>
     void OnSlimeClicked(SlimeView v)
     {
         if (_root == null || !_root.activeSelf) return;
+        if (v != null && v.FarmOwned) { DoFreeDraw(v); return; }
         if (!_tenRunning || _session == null) return;
         SquashSlime(v);
     }

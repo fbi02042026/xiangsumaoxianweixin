@@ -265,6 +265,16 @@ public partial class TutorialDirector
         // 停留后再出「会长办公室」（第一行保留、两行同屏），最后一起淡出
         //（见 DialogueUI.Reveal.cs PlayCaptionLines 多行分支）。
         StoryDirector.Ensure().Play(beats, () => done = true, keepSceneArt: true, introCaption: "一天前\n会长办公室");
+        // 【2026-12-19 修「会长引导先闪主界面」】回城黑幕（上一处重新盖的）要等剧情自带
+        // 地点揭示黑幕压满（LocBlackInDur=0.55s，unscaled）再拆，否则主界面会从黑幕缝隙露出。
+        // 与黑幕动画同用钳制时钟累加，卡顿帧两边同幅拉伸，不会提前拆。
+        float veilWait = 0f;
+        while (veilWait < 0.7f)
+        {
+            veilWait += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            yield return null;
+        }
+        TownIntroVeil.ForceDestroy();
         while (!done) yield return null;
 
         // 【2026-11-21 主人拍板】中途退出恢复：起过名但没定职业、且引导对话没走完（tutorialIntroDone=false）
@@ -322,8 +332,10 @@ public partial class TutorialDirector
         // 站姿赛琳开场（试炼遇怪 / 佣兵救场，接战内塔克救场戏）→ 报备职业 → 选职业 → 收尾句；
         // 今天段不出现会长。黑幕用现成 BlackLine + SkipReveal，单独一次 Play 播完自动收幕。
         {
+            // 【2026-12-19 主人报「今天的黑幕不会自动消失了」】传 2.5s 自动收幕：
+            // BlackLine 默认只能点击或等 30s 看门狗，玩家会卡在纯黑屏；转场黑幕播满即放行。
             bool todayDone = false;
-            StoryDirector.Ensure().PlayOne(StoryDirector.BlackLine("今天").SkipReveal(), () => todayDone = true);
+            StoryDirector.Ensure().PlayOne(StoryDirector.BlackLine("今天", 2.5f).SkipReveal(), () => todayDone = true);
             while (!todayDone) yield return null;
         }
 
@@ -524,9 +536,21 @@ public partial class TutorialDirector
         yield return null;
         StoryPortraits.Warmup(StoryPortraits.Player, StoryPortraits.Receptionist);
         yield return null;
+        // 【2026-12-19 修「有了 loading 还是卡」】会长戏三张图（道具/坐姿立绘/办公室背景）
+        // 原在 PlayTownIntroDialogue 开头、loading 收掉后才同步加载 → 主线程卡顿露在黑幕上。
+        // 趁 loading 还按住时先读进缓存；PlayTownIntroDialogue 里同款 Warmup 命中缓存即 no-op。
+        StoryAssetLoader.Warmup(StoryAssetLoader.Props, StoryProps.QuestPaper);
+        StoryPortraits.Warmup(StoryPortraits.GuildMasterSitting);
+        StoryAssetLoader.Warmup(StoryAssetLoader.Backgrounds, StoryBackgrounds.GuildOffice);
+        yield return null;
 
         // 【2026-12-12 主人拍板·顺序改版】仗打完了才接开场序幕 + 会长复盘剧情 → 起名 → 赛琳报职业。
         // 原「首次进城播这段」的调用点已挪走（TownFirstEntryRoutine 现在直接开打）。
+        // 【2026-12-19 修「会长引导先闪主界面」】回城时 intro 未完，主界面不该先于剧情黑幕露出：
+        // 场景加载时 Awake 盖的黑幕被上面 ClearTownBlockers 拆了，loading 收掉前重新盖上
+        //（老档 intro 已完成 → ShouldHideTownForIntro=false → 不盖，零影响）。
+        if (GuildHallUI.ShouldHideTownForIntro)
+            TownIntroVeil.EnsureShown();
         BattleLoadingOverlay.KeepVisible = false;
         BattleLoadingOverlay.Hide();
         if (!StoryProgress.OpeningIntroPlayed)

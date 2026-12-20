@@ -114,7 +114,7 @@ public partial class DialogueUI
             float blackInT = 0f;
             while (blackInT < LocBlackInDur && !_skipReveal)
             {
-                blackInT += Time.unscaledDeltaTime;
+                blackInT += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
                 SetRevealBlack(Mathf.Clamp01(blackInT / LocBlackInDur));
                 yield return null;
             }
@@ -131,7 +131,7 @@ public partial class DialogueUI
         float bgFadeT = 0f;
         while (bgFadeT < LocBgFadeDur && !_skipReveal)
         {
-            bgFadeT += Time.unscaledDeltaTime;
+            bgFadeT += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             float p = Mathf.Clamp01(bgFadeT / LocBgFadeDur);
             SetRevealBlack(1f - p);
             yield return null;
@@ -143,7 +143,7 @@ public partial class DialogueUI
         const float dimTarget = 0.42f;
         while (dimT < LocDimDur && !_skipReveal)
         {
-            dimT += Time.unscaledDeltaTime;
+            dimT += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             SetBgDim(Mathf.Lerp(0f, dimTarget, Mathf.Clamp01(dimT / LocDimDur)));
             yield return null;
         }
@@ -157,7 +157,7 @@ public partial class DialogueUI
         float t = 0f;
         while (t < seconds && !_skipReveal)
         {
-            t += Time.unscaledDeltaTime;
+            t += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             yield return null;
         }
     }
@@ -188,7 +188,7 @@ public partial class DialogueUI
         float inT = 0f;
         while (inT < IntroBlackInDur && !_skipReveal)
         {
-            inT += Time.unscaledDeltaTime;
+            inT += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             SetRevealBlack(Mathf.Clamp01(inT / IntroBlackInDur));
             yield return null;
         }
@@ -205,7 +205,7 @@ public partial class DialogueUI
         float bgFadeT = 0f;
         while (bgFadeT < IntroBgFadeDur && !_skipReveal)
         {
-            bgFadeT += Time.unscaledDeltaTime;
+            bgFadeT += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             SetRevealBlack(1f - Mathf.Clamp01(bgFadeT / IntroBgFadeDur));
             yield return null;
         }
@@ -240,7 +240,7 @@ public partial class DialogueUI
             float fadeT = 0f;
             while (fadeT < fadeDur && !_skipReveal)
             {
-                fadeT += Time.unscaledDeltaTime;
+                fadeT += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
                 SetLocationCaption(realLines[0], 1f - Mathf.Clamp01(fadeT / fadeDur));
                 yield return null;
             }
@@ -259,7 +259,7 @@ public partial class DialogueUI
         float t = 0f, t2 = -1f;
         while (t < lineFade && !_skipReveal)
         {
-            t += Time.unscaledDeltaTime;
+            t += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             SetCaptionAlpha(_locationCaption, Mathf.Clamp01(t / lineFade));
             if (!secondOn && t / lineFade >= 0.8f)
             {
@@ -335,7 +335,7 @@ public partial class DialogueUI
         float t = 0f;
         while (t < dur && !_skipReveal)
         {
-            t += Time.unscaledDeltaTime;
+            t += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             float k = 1f - Mathf.Clamp01(t / dur);
             for (int i = 0; i < pair.Count; i++) SetCaptionAlpha(pair[i], k);
             yield return null;

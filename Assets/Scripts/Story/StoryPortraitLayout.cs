@@ -222,6 +222,26 @@ public static class StoryPortraitLayout
     /// </summary>
     public const float StandingBustVerticalNudgePx = 0f;
 
+    /// <summary>
+    /// 【2026-12-20 用户反馈「高分辨率下人物有点低、有点小」】瘦屏额外放大：
+    /// 在 StandingBustScale 之上按 (k-1) 线性叠加，k = canvasH / DESIGN_HEIGHT（逻辑画布高/设计高）。
+    /// 标准屏 k=1 恒乘 1，效果完全不变；20:9 屏（k≈1.25）额外放大约 15%。
+    /// 想再大调大此数（建议步进 0.2），想小调小；只作用于半身构图分支。
+    /// 【2026-12-20 主人「剧情人物立绘在瘦屏显得过小，按中间值定」】0.6 → 0.9（0.6 与 1.2 的中点）：
+    /// k≈1.16 的瘦屏放大约 14.4%（原 0.6 只有 9.7% 看不出，1.2 的 19% 又偏大），折中到看得清又不夸张。
+    /// </summary>
+    public const float TallScreenBustScaleBoost = 0.9f;
+
+    /// <summary>
+    /// 【2026-12-20 同上】瘦屏半身裁切位下移量，按 (k-1) 线性：cropBody -= (k-1) × 此值。
+    /// 裁切位越靠脚＝露出越多＝头顶越高（视觉上「上移」），且不挪裁切线、不露脚、不与对话框露缝。
+    /// 标准屏 k=1 恒 0；20:9 屏（k≈1.25）把 cropBody 从 0.42 降到约 0.32。
+    /// 想再往上（露更多）调大此数，想收回调小。
+    /// 【2026-12-20 主人「按中间值定」】0.4 → 0.55（0.4 与 0.7 的中点）：配合放大让头顶适度抬一截，
+    /// k≈1.16 的瘦屏头顶约上移 55px（0.7 的 70px 偏高），折中更稳。
+    /// </summary>
+    public const float TallScreenBustCropReduce = 0.55f;
+
     /// <summary>没有对话框引用时的裁切线兜底高度（占逻辑画布高比例，0.33≈标准屏的对话框顶位置）。</summary>
     public const float StandingBustNoBoxCutScreenFrac = 0.33f;
 

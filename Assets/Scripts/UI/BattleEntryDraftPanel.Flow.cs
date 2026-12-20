@@ -235,10 +235,11 @@ public partial class BattleEntryDraftPanel
     // ============================================================
 
     /// <summary>
-    /// 实时抽进关阶段：DraftRoot 用展开态布局<b>常驻</b>（无展开动画）+「开始战斗」按钮。
-    /// 正式关/金币本进关后调（裂隙与引导局走旧面板，不进这里）。
-    /// <paramref name="onFight"/> = 玩家点「开始战斗」（DoContinue 的 LiveMode 分支）→ 回调 BattleManager 刷首波。
-    /// 拿不到面板直接回调开打（与 Show 的防卡死口径一致，绝不把玩家卡在进关阶段）。
+    /// LiveMode 进关阶段：DraftRoot 用展开态布局<b>常驻</b>（无展开动画）。
+    /// 正式关/金币本/竞技场/支线岛进关后调（裂隙与引导局走旧面板，不进这里）。
+    /// 【2026-12-20】去掉「开始战斗」按钮：调用方传 <c>null</c> → BeginLive 隐藏 continueBtn，
+    /// 开打改由 BattleManager 在进关演出结束后自动触发（OnLiveStartFight），不再等玩家点击。
+    /// 拿到非 null 的 onFight 时仍按旧路径亮按钮（保留回退能力，不改 DoContinue 语义）。
     /// </summary>
     public static void EnterLiveStart(Action onFight)
     {

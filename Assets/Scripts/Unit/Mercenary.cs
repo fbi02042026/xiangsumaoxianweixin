@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections;
 
 /// <summary>
 /// 佣兵 AI：索敌交战，但拴在玩家附近——过远或偏远打太久会收队回玩家再战。
@@ -170,6 +171,28 @@ public partial class Mercenary : UnitBase
         if (PassiveRunner != null)
             damage = PassiveRunner.ModifyIncomingDamage(damage);
 
+        // —— E 档反伤：洛恩考官正面受击 → 反弹 ×1.5 打回攻击者，考官不受伤 ——
+        if (IsExaminerReflectExaminer() && source != null && source.isAlly && !source.isDead && damage > 0f)
+        {
+            Vector2 mercFacing = new Vector2(facingDir, 0f);
+            Vector2 atkFacing = new Vector2(source.facingDir, 0f);
+            if (Vector2.Dot(mercFacing, atkFacing) < 0f)   // 面对面 = 正面受击
+            {
+                float reflected = damage * ExaminerReflectMul;
+                damage = 0f;
+                source.TakeDamage(reflected, false, true, true, 0, null);
+                SpawnCounterLabel("反伤");
+            }
+        }
+
+        // —— A 档反击窗口：考官前摇中我方命中 → 大伤 ×2.5 + 金色「反击」飘字，窗口随即关闭 ——
+        if (IsCounterWindow && source != null && source.isAlly && !source.isDead && damage > 0f)
+        {
+            damage *= CounterDmgMul;
+            EndCounterWindow();
+            SpawnCounterLabel("反击");
+        }
+
         float before = currentHp;
         base.TakeDamage(damage, isCrit, ignoreDefense, showHitVfx, hitVfxFacing, source, suppressDamageText, knockbackDistanceOverride);
         if (PassiveRunner != null && !Mathf.Approximately(before, currentHp))
@@ -241,6 +264,10 @@ public partial class Mercenary : UnitBase
         _healWaitAbandoned = false;
         HealCastBar.Cancel(this);   // 切关/对象池复用：上一局没读完的奶条不许留到新关
         ResetBanditState();         // 【2026-11-26】强盗打标/闪现互斥/命中计数随复用归零（详见 Mercenary.Bandit.cs）
+        // 【2026-12-20 A 档】反击窗口随复用归零：关窗收掉金色闪光，防上一局残留到新关
+        EndCounterWindow();
+        _lastHintTime = -10f;
+        _lastSkillCd = -1f;
     }
 
     public void SetHireId(string id)
@@ -340,6 +367,216 @@ public partial class Mercenary : UnitBase
     string _cachedJob;
     MercRosterDefs.MercRarity _cachedRarity = MercRosterDefs.MercRarity.Common;
     bool _aiPolicyReady;
+
+    // —— A 档反击窗口（凯恩考官，2026-12-20 主人拍板「高闪避＋反击，考配装」）——
+    // 考官（敌方 H010，执照考核 A 档 Mechanic=5）出招前摇时开反击窗口：
+    /// <summary>考官出招前摇中：我方（玩家/佣兵）命中 → 大伤 ×2.5 并飘金色「反击」。</summary>
+    public bool IsCounterWindow { get; private set; }
+    /// <summary>当前反击窗口剩余时间（秒）；≤0 即关窗。</summary>
+    float _counterWindowTimer;
+    /// <summary>「反击窗口」提示字节流：距上次飘出不足 1.2s 不重复飘（前摇连开时防刷屏）。</summary>
+    float _lastHintTime = -10f;
+    /// <summary>头顶金色闪光圆（代码生成，无新增美术）。</summary>
+    GameObject _counterFlashGo;
+    SpriteRenderer _counterFlashSr;
+    /// <summary>技能施法检测：上一帧冷却值（初值 -1；>0 → ≤0 → 再 >0 的跳变 = 刚施放）。</summary>
+    float _lastSkillCd = -1f;
+    /// <summary>反击窗口时长（前摇）：普攻 0.55s / 技能 0.75s。</summary>
+    const float CounterWindowSec = 0.55f;
+    const float CounterSkillWindowSec = 0.75f;
+    /// <summary>反击伤害倍率（命中窗口内）。</summary>
+    const float CounterDmgMul = 2.5f;
+    /// <summary>考官硬刚反杀倍率（窗口超时未被反击 → 考官反击一击）。</summary>
+    const float ExaminerCounterMul = 1.5f;
+
+    /// <summary>
+    /// 是否本场反击窗口机制的考官：敌方 H010 + 执照考核 A 档（Mechanic=5 反击窗口）。
+    /// 判据用 mercId 不用 hireId：SpawnEnemyMercenary 故意不调 SetHireId（防局外加成），
+    /// 敌方考官的 hireId 为空、真实 id 落在 mercId（LicenceExamSpawner 传 exam.AvatarHireId）。
+    /// 我方 H010（isAlly=true）与其它敌方佣兵零开销早退。
+    /// </summary>
+    bool IsCounterWindowExaminer()
+    {
+        if (isAlly || string.IsNullOrEmpty(mercId) || mercId != "H010") return false;
+        var bm = BattleManager.Instance;
+        return bm != null && LicenceDefs.Of(bm.LicenceExamIdx).Mechanic == 5;
+    }
+
+    // —— E 档反伤（洛恩考官，2026-12-20 主人拍板「格挡与反伤按佣兵分开」）——
+    // 洛恩（H002）正面受击 → 反弹 ×1.5 打回攻击者，考官不受伤；绕背正常受伤。
+    // 我方 H002（isAlly=true）零开销早退，不影响 H002 作为我方佣兵的格挡（SK006）。
+    const float ExaminerReflectMul = 1.5f;
+
+    /// <summary>是否本场反伤机制的考官：敌方 H002 + 执照考核 E 档（Mechanic=1 反伤）。</summary>
+    bool IsExaminerReflectExaminer()
+    {
+        if (isAlly || string.IsNullOrEmpty(mercId) || mercId != "H002") return false;
+        var bm = BattleManager.Instance;
+        return bm != null && LicenceDefs.Of(bm.LicenceExamIdx).Mechanic == 1;
+    }
+
+    /// <summary>考官出招：开反击窗口（前摇），随后走原有普攻链路（伤害系统一字不动）。</summary>
+    protected override void Attack(UnitBase target)
+    {
+        if (IsCounterWindowExaminer() && target != null && !target.isDead)
+            BeginCounterWindow(CounterWindowSec);
+        base.Attack(target);
+    }
+
+    /// <summary>开反击窗口：金色闪光亮 + 头顶飘金色「反击窗口」提示字（1.2s 节流防刷屏）。</summary>
+    void BeginCounterWindow(float seconds)
+    {
+        IsCounterWindow = true;
+        _counterWindowTimer = seconds;
+        if (Time.time - _lastHintTime >= 1.2f)
+        {
+            _lastHintTime = Time.time;
+            SpawnCounterLabel("反击窗口");
+        }
+        EnsureCounterFlash();
+        if (_counterFlashGo != null) _counterFlashGo.SetActive(true);
+    }
+
+    /// <summary>关窗（被反击 / 前摇结束 / 死亡复用统一走这里）。</summary>
+    void EndCounterWindow()
+    {
+        IsCounterWindow = false;
+        _counterWindowTimer = 0f;
+        if (_counterFlashGo != null) _counterFlashGo.SetActive(false);
+    }
+
+    protected override void Update()
+    {
+        base.Update();
+        TickCounterWindow();
+    }
+
+    /// <summary>
+    /// 反击窗口每帧驱动：① 考官技能施法检测（冷却 >0 → ≤0 的跳变 = 刚施放，开技能前摇窗）；
+    /// ② 窗口倒计时（金色闪光呼吸）→ 超时未被反击 = 硬刚，考官反击一击 ×1.5（被反杀）。
+    /// 非考官单位首行早退，零开销。
+    /// </summary>
+    void TickCounterWindow()
+    {
+        if (!IsCounterWindowExaminer()) return;
+
+        // 技能施法开窗：TryCast 成功即把冷却灌回正值（普攻不走这里，普攻在 Attack 覆写里开窗）。
+        // _lastSkillCd 初值 -1：开场 CD 首次灌值那帧不算子（须先见过冷却走完一轮）。
+        if (SkillCaster != null && SkillCaster.HasActiveSkill)
+        {
+            float cd = SkillCaster.CooldownRemain;
+            if (_lastSkillCd >= 0f && _lastSkillCd <= 0.01f && cd > 0.01f)
+                BeginCounterWindow(CounterSkillWindowSec);
+            _lastSkillCd = cd;
+        }
+
+        if (!IsCounterWindow) return;
+
+        _counterWindowTimer -= Time.deltaTime;
+        // 金色闪光呼吸：缩放/透明度脉动，玩家一眼看到「现在打他」
+        if (_counterFlashGo != null)
+        {
+            float pulse = 0.9f + 0.25f * Mathf.Sin(Time.time * 12f);
+            _counterFlashGo.transform.localScale = Vector3.one * pulse;
+            if (_counterFlashSr != null)
+                _counterFlashSr.color = new Color(1f, 0.85f, 0.29f, 0.55f + 0.35f * (0.5f + 0.5f * Mathf.Sin(Time.time * 12f)));
+        }
+
+        if (_counterWindowTimer <= 0f)
+        {
+            EndCounterWindow();
+            // 硬刚（不反击）→ 被反杀：考官反击一击 ×1.5，走现有伤害系统（TakeDamage）
+            ExaminerCounterStrike();
+        }
+    }
+
+    /// <summary>考官硬刚反击：窗口超时未被反击 → 对当前目标打一发 ×1.5 的反击（复用 BuildAttackRaw + TakeDamage）。</summary>
+    void ExaminerCounterStrike()
+    {
+        var t = target;
+        if (t == null || t.isDead || attr == null) return;
+        if (!IsInBasicAttackRange(t)) return;
+        float raw = DamageFormula.BuildAttackRaw(attr, out bool isCrit, GetLowHpCritRateBonus(), IsMagicDamageDealer());
+        t.TakeDamage(raw * ExaminerCounterMul, isCrit, false, true, GetVfxFacingDir(), this);
+    }
+
+    /// <summary>头顶金色闪光圆：代码生成径向渐变纹理（不新增美术资产），挂头顶随本体移动。</summary>
+    void EnsureCounterFlash()
+    {
+        if (_counterFlashGo != null) return;
+        _counterFlashGo = new GameObject("CounterFlash");
+        _counterFlashGo.transform.SetParent(transform, false);
+        _counterFlashGo.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+        _counterFlashSr = _counterFlashGo.AddComponent<SpriteRenderer>();
+        _counterFlashSr.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
+        _counterFlashSr.sortingOrder = GameConfig.SORT_VFX + 3;
+        _counterFlashSr.sprite = BuildGoldCircleSprite();
+        _counterFlashSr.color = new Color(1f, 0.85f, 0.29f, 0.8f);
+        _counterFlashGo.transform.localScale = Vector3.one * 0.85f;
+        _counterFlashGo.SetActive(false);
+    }
+
+    /// <summary>32×32 径向渐变金色圆（Sprite.Create 生成，无美术资产依赖）。</summary>
+    Sprite BuildGoldCircleSprite()
+    {
+        const int size = 32;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        var cx = size * 0.5f;
+        var px = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cx)) / cx;
+                float a = Mathf.Clamp01(1f - d);
+                px[y * size + x] = new Color(1f, 0.85f, 0.29f, a * a);
+            }
+        tex.SetPixels(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size * 2f);
+    }
+
+    /// <summary>金色提示飘字（「反击窗口」/「反击」）：代码生成 TextMesh，上飘淡出（与伤害飘字同层）。</summary>
+    void SpawnCounterLabel(string text)
+    {
+        var go = new GameObject("CounterLabel");
+        go.transform.position = transform.position + Vector3.up * 1.45f;
+        var tm = go.AddComponent<TextMesh>();
+        tm.text = text;
+        tm.fontSize = 46;
+        tm.characterSize = 0.14f;
+        tm.color = new Color(1f, 0.85f, 0.29f, 1f);
+        tm.anchor = TextAnchor.MiddleCenter;
+        tm.alignment = TextAlignment.Center;
+        var font = GameFonts.GetChinese();
+        var mr = go.GetComponent<MeshRenderer>();
+        if (font != null)
+        {
+            tm.font = font;
+            if (mr != null && font.material != null) mr.sharedMaterial = font.material;
+        }
+        if (mr != null)
+        {
+            mr.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
+            mr.sortingOrder = GameConfig.SORT_VFX + 4;
+        }
+        StartCoroutine(FloatCounterLabel(go));
+    }
+
+    /// <summary>提示字上飘淡出协程（0.8s unscaled，战斗收尾不卡）。</summary>
+    System.Collections.IEnumerator FloatCounterLabel(GameObject go)
+    {
+        float t = 0f;
+        Vector3 start = go.transform.position;
+        while (t < 0.8f)
+        {
+            t += Time.unscaledDeltaTime;
+            go.transform.position = start + Vector3.up * (1.6f * t / 0.8f);
+            var tm = go.GetComponent<TextMesh>();
+            if (tm != null) tm.color = new Color(1f, 0.85f, 0.29f, Mathf.Clamp01(1f - t / 0.8f));
+            yield return null;
+        }
+        Destroy(go);
+    }
 
     void EnsureAiPolicy()
     {

@@ -28,6 +28,16 @@ public class TavernLandladyTease : MonoBehaviour,
     public const float BurstLockSeconds = 5f;
     const string BanUntilUtcKey = "tavern_landlady_ban_until_utc";
 
+    // ———— 气泡框（2026-12-20「老板娘台词走气泡框，和主界面前台小姐一样」）————
+    // 参数逐项对齐 GuildHallUI.prefab 的 SpeechBubble/BubbleText：底图 speech_bubble、字号22、
+    // 深棕色 (0.34,0.265,0.19)、MiddleCenter；打字机 18 字/秒、说完停 2.8 秒（SpeechBubbleTalker 同款）。
+    // 程序化构建，不改预制体 YAML / 不引入 GUID；台词不再走屏幕中间的 Toast。
+    const float BubbleCharsPerSec = 18f;
+    const float BubbleHoldAfter = 2.8f;
+    static readonly Vector2 BubbleBaseSize = new Vector2(220f, 120f);
+    static readonly Color BubbleTextColor = new Color(0.3396f, 0.2651f, 0.1906f, 1f);
+    static readonly Vector2 BubbleOffset = new Vector2(135f, 400f);   // 立绘头部右侧，实测可调
+
     // —— 表情立绘（2026-10-18 主人补图，Resources 路径加载，同 MercPortraitSprites 通道）——
     const string ShyFacePath = "UI/Art/Tavern/酒吧老板娘害羞";
     const string AngryFacePath = "UI/Art/Tavern/酒吧老板娘生气";
@@ -86,6 +96,11 @@ public class TavernLandladyTease : MonoBehaviour,
     Sprite _angryFace;
     Coroutine _faceCo;
     bool _faceCaptured;
+    // 气泡框节点（挂立绘下，复刻前台 SpeechBubble 样式）
+    RectTransform _bubbleRt;
+    Text _bubbleText;
+    CanvasGroup _bubbleCg;
+    Coroutine _bubbleCo;
 
     public static bool IsBanned
     {
@@ -162,6 +177,8 @@ public class TavernLandladyTease : MonoBehaviour,
         // （动作队列的句柄现在由 PortraitMotion 自己清，本类只清自己的）
         _pressCo = null;
         _faceCo = null;
+        _bubbleCo = null;
+        if (_bubbleRt != null) _bubbleRt.gameObject.SetActive(false);
     }
 
     void Setup()
@@ -249,6 +266,91 @@ public class TavernLandladyTease : MonoBehaviour,
         go.SetActive(true);
     }
 
+    // ———— 气泡框（复刻主界面前台小姐 SpeechBubble，台词不走上屏 Toast）————
+
+    /// <summary>确保气泡节点存在：结构与样式逐项对齐 GuildHallUI 的 SpeechBubble(BubbleBg+BubbleText)。</summary>
+    void EnsureBubble()
+    {
+        if (_bubbleRt != null) return;
+        // 根节点 SpeechBubble 只有 RectTransform + CanvasGroup（对齐前台：底图在子节点 BubbleBg）
+        var go = new GameObject("SpeechBubble", typeof(RectTransform), typeof(CanvasGroup));
+        go.transform.SetParent(_rt, false);
+        _bubbleRt = go.GetComponent<RectTransform>();
+        _bubbleRt.anchorMin = _bubbleRt.anchorMax = new Vector2(0.5f, 0.5f);
+        _bubbleRt.pivot = new Vector2(0.5f, 0.5f);
+        _bubbleRt.anchoredPosition = BubbleOffset;
+        _bubbleRt.sizeDelta = BubbleBaseSize;
+
+        // BubbleBg：与前台同款 speech_bubble 底图，铺满根节点
+        var bgGo = new GameObject("BubbleBg", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        bgGo.transform.SetParent(_bubbleRt, false);
+        var bgRt = bgGo.GetComponent<RectTransform>();
+        bgRt.anchorMin = Vector2.zero;
+        bgRt.anchorMax = Vector2.one;
+        bgRt.offsetMin = Vector2.zero;
+        bgRt.offsetMax = Vector2.zero;
+        var bg = bgGo.GetComponent<Image>();
+        bg.sprite = StoryProps.Get(StoryProps.SpeechBubble);
+        bg.type = Image.Type.Simple;
+        bg.preserveAspect = false;
+        bg.color = Color.white;
+        bg.raycastTarget = false;
+
+        // BubbleText：字号22、深棕色、居中、行距下限（对齐前台 BubbleText）
+        var textGo = new GameObject("BubbleText", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        textGo.transform.SetParent(_bubbleRt, false);
+        var trt = textGo.GetComponent<RectTransform>();
+        trt.anchorMin = Vector2.zero;
+        trt.anchorMax = Vector2.one;
+        trt.offsetMin = new Vector2(6f, 10f);
+        trt.offsetMax = new Vector2(-6f, -10f);
+        _bubbleText = textGo.GetComponent<Text>();
+        _bubbleText.font = GameFonts.GetChinese();
+        _bubbleText.fontSize = 22;
+        _bubbleText.color = BubbleTextColor;
+        _bubbleText.alignment = TextAnchor.MiddleCenter;
+        _bubbleText.lineSpacing = GameFonts.MinLineSpacing;
+        _bubbleText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _bubbleText.verticalOverflow = VerticalWrapMode.Overflow;
+        _bubbleText.raycastTarget = false;
+
+        _bubbleCg = go.GetComponent<CanvasGroup>();
+        _bubbleCg.blocksRaycasts = false;
+        _bubbleCg.interactable = false;
+        go.SetActive(false);
+    }
+
+    /// <summary>老板娘说话：气泡打字机（打断上一段），说完停留一会儿自动收起。外部（进店问候）也走这里。</summary>
+    public void SayBubble(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return;
+        EnsureBubble();
+        if (_bubbleRt == null) return;
+        if (_bubbleCo != null) StopCoroutine(_bubbleCo);
+        _bubbleCo = StartCoroutine(CoSayBubble(line));
+    }
+
+    IEnumerator CoSayBubble(string line, float hold = -1f)
+    {
+        string display = SpeechBubbleFit.Apply(_bubbleRt, _bubbleText, line, BubbleBaseSize, growHeightOnly: true);
+        _bubbleCg.alpha = 1f;
+        _bubbleRt.gameObject.SetActive(true);
+        _bubbleRt.SetAsLastSibling();
+        _bubbleText.text = "";
+
+        float delay = 1f / Mathf.Max(1f, BubbleCharsPerSec);
+        for (int i = 1; i <= display.Length; i++)
+        {
+            _bubbleText.text = display.Substring(0, i);
+            yield return new WaitForSecondsRealtime(delay);
+        }
+        _bubbleText.text = display;
+        yield return new WaitForSecondsRealtime(hold < 0f ? BubbleHoldAfter : hold);
+        _bubbleRt.gameObject.SetActive(false);
+        SpeechBubbleFit.ResetSize(_bubbleRt, BubbleBaseSize);
+        _bubbleCo = null;
+    }
+
     // ———— 点击分流（2026-10-18 彩蛋批次） ————
 
     public void OnPointerClick(PointerEventData ev)
@@ -298,9 +400,10 @@ public class TavernLandladyTease : MonoBehaviour,
         string line = granted
             ? TavernEggState.HeadPatLine(TavernEggState.FavorStageIndex)
             : TavernEggState.HeadPatOverflowText;
-        UIManager.Instance?.ShowToast(line, force: true);
+        // 【2026-12-20】升级提示并进同一条气泡（气泡会打断上一条，分两次会只看到后一句）
         if (leveledUp)
-            UIManager.Instance?.ShowToast($"老板娘越来越稀罕你啦！信赖提升至：{TavernEggState.FavorStageName}", force: true);
+            line += $"\n老板娘越来越稀罕你啦！信赖提升至：{TavernEggState.FavorStageName}";
+        SayBubble(line);
     }
 
     /// <summary>禁闭期点击/摸头统一提示；15% 概率换成额外吐槽变体。</summary>
@@ -309,7 +412,7 @@ public class TavernLandladyTease : MonoBehaviour,
         string msg = UnityEngine.Random.value < 0.15f
             ? TavernEggState.BannedTeaseLine(BanRemainingSeconds)
             : BanToastMessage();
-        UIManager.Instance?.ShowToast(msg, true);
+        SayBubble(msg);
     }
 
     void OnClicked()
@@ -323,10 +426,9 @@ public class TavernLandladyTease : MonoBehaviour,
         if (_clicks >= DimFromClick)
             ShowFace(_angryFace);
 
-        // 【2026-10-18 修·主人报「点老板娘不弹对话了」】警示语是玩家主动交互的直接反馈，
-        // 改走 force=true：不再被酒馆/看板娘气泡压制吞掉（现象就是「点了没反应」）。
         // 【2026-10-22 主人拍板】台词按隐藏怒气值分档从轻到重（PickWarnLine）。
-        UIManager.Instance?.ShowToast(PickWarnLine(), force: true);
+        // 【2026-12-20】改走气泡框（同前台小姐），气泡天然盖在立绘旁，不再被 Toast 压制吞掉。
+        SayBubble(PickWarnLine());
 
         if (_clicks >= DimFromClick)
         {
@@ -345,7 +447,9 @@ public class TavernLandladyTease : MonoBehaviour,
         ApplyDim(0.55f);
         ShowFace(_angryFace, 10f);   // 被赶出去：生气脸保持到页面关闭（OnEnable 会还原默认脸）
         yield return new WaitForSecondsRealtime(0.35f);
-        UIManager.Instance?.ShowToast("好——滚出去醒醒酒！一分钟后老娘照旧欢迎你。");
+        // 【2026-12-20】气泡挂在立绘下，离场后会随立绘隐藏 → 先让老板娘把话说完再切场景。
+        EnsureBubble();
+        yield return CoSayBubble("好——滚出去醒醒酒！一分钟后老娘照旧欢迎你。", 1.2f);
 
         var tavern = GetComponentInParent<TavernUI>();
         tavern?.HidePage();
@@ -388,7 +492,7 @@ public class TavernLandladyTease : MonoBehaviour,
         _pressCo = null;
         _suppressClick = true;   // 松手后的 click 事件吞掉，避免长按后又算一次点击
         var lines = TavernEggState.LongPressLines;
-        UIManager.Instance?.ShowToast(lines[UnityEngine.Random.Range(0, lines.Length)], force: true);
+        SayBubble(lines[UnityEngine.Random.Range(0, lines.Length)]);
         ShowFace(_angryFace);
         _portraitMotion?.RequestBigShake();
     }
@@ -419,7 +523,7 @@ public class TavernLandladyTease : MonoBehaviour,
         if (_idleTimer < IdleLineSeconds) return;
         _idleTimer = 0f;
         var lines = TavernEggState.IdleLines;
-        UIManager.Instance?.ShowToast(lines[UnityEngine.Random.Range(0, lines.Length)], force: true);
+        SayBubble(lines[UnityEngine.Random.Range(0, lines.Length)]);
         _portraitMotion?.RequestPat();
     }
 
@@ -436,7 +540,7 @@ public class TavernLandladyTease : MonoBehaviour,
         EnsureDim();
         if (_dim != null) _dim.alpha = 0.2f;
         _portraitMotion?.RequestShake();
-        UIManager.Instance?.ShowToast("酒醒了？进来进来！这次可给我老实点。");
+        SayBubble("酒醒了？进来进来！这次可给我老实点。");
         float t = 0f;
         while (t < 0.6f)
         {

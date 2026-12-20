@@ -151,6 +151,18 @@ public class SaveData
     public int townDrawNoSkill = 0;
     /// <summary>【2026-12-16 局外史莱姆农场】连续未出史诗史莱姆的十连次数（满 10 次下一次十连必出史诗，出史诗清零）。</summary>
     public int townDrawTenPity = 0;
+    /// <summary>【2026-12-20 史莱姆农场诱饵经营】农场当前攒着的史莱姆数（点史莱姆抽奖消耗；上限见 FarmBaitDefs.FarmCap）。</summary>
+    public int farmSlimeCount = 0;
+    /// <summary>【2026-12-20】下次可放诱饵的时刻（Unix 秒；0 = 随时可放）。冷却真源 = FarmBaitDefs.CooldownMin。</summary>
+    public long farmCooldownUnix = 0;
+    /// <summary>【2026-12-20】鸡腿冷却升级等级（0~5，最快 1h）。</summary>
+    public int farmUpCooldown = 0;
+    /// <summary>【2026-12-20】出现概率升级等级（0~7，50%→90%）。</summary>
+    public int farmUpChance = 0;
+    /// <summary>【2026-12-20】农场扩容升级等级（0~9，10→30 只）。</summary>
+    public int farmUpCap = 0;
+    /// <summary>【2026-12-20】背包满时暂存的诱饵（defId 列表；背包有空位时由 FarmBaitDrop.TryGrantPending 补入，绝不吞）。</summary>
+    public List<string> farmBaitPending = new List<string>();
     /// <summary>
     /// 抽奖币（2026-09-29 新增）：只用于进关抽奖，与 totalGold 完全分开。
     /// 战斗通关产出，抽奖消耗；城镇升级 / 商店 / 天赋仍旧只花 totalGold。

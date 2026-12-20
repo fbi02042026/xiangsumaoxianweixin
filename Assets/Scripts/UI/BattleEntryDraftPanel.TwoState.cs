@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -12,9 +12,10 @@ public partial class BattleEntryDraftPanel
     void SetDraftVisible(bool on)
     {
         if (_draftRoot != null) _draftRoot.gameObject.SetActive(on);
-        // 【2026-12-15 主人拍板】抽奖出货期间（_liveDrawInFlight &gt; 0）强制压住「开始战斗」，
-        // 任何 SetDraftVisible(true) 都不许在装备还没装上时把它重新点亮（与 BeginLiveDraw/EndLiveDraw 同一出口）。
-        if (_continueBtn != null) _continueBtn.gameObject.SetActive(on && _liveDrawInFlight <= 0);
+        // 【2026-12-20】去掉「开始战斗」按钮：LiveMode 下 continueBtn 恒隐藏，任何 SetDraftVisible(true)
+        // 都不再把它点亮；开打由 BattleManager 在进关演出结束后自动触发，不再等玩家点击。
+        // 旧面板模式（裂隙/资源副本）仍按 on 显示「继续」，不受影响。
+        if (_continueBtn != null) _continueBtn.gameObject.SetActive(on && !_liveMode && _liveDrawInFlight <= 0);
     }
 
     /// <summary>

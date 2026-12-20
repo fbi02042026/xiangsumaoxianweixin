@@ -6,7 +6,7 @@ using UnityEngine.UI;
 ///
 /// 【2026-10-31 主人手摆】主人已在预制体 RightBar 手摆入口（节点名「广告佣兵」，图标/文案/排版
 /// 均由主人手工调整，RightBar 位置参数与黑底高度也由主人手调）——运行时【不再克隆】【不再动
-/// Icon/Label/几何/黑底】，只做两件事：Wire 按钮点击 + 挂红点（ArenaEntryUI.HandPlacedName 同款）。
+/// Icon/Name/几何/黑底】，只做两件事：Wire 按钮点击 + 挂红点（ArenaEntryUI.HandPlacedName 同款）。
 /// 【折叠】GameConfig.ADS_ENABLED=false（广告未接入过渡期）整个活动折叠 → 入口隐藏（与面板同口径）。
 /// 【红点】入口右上角挂 RedDot.AdMercEvent 键（有可领里程碑时亮，AdMercEventSystem 统一 Set）。
 /// </summary>
@@ -50,7 +50,7 @@ public static class AdMercEventEntryUI
             return;
         }
 
-        // 主人手摆节点：只接线 + 挂红点，Icon/Label/几何/黑底一律不碰（主人已手调好）
+        // 主人手摆节点：只接线 + 挂红点，Icon/Name/几何/黑底一律不碰（主人已手调好）
         var hand = parent.Find(HandPlacedName);
         if (hand != null)
         {

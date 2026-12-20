@@ -744,6 +744,15 @@ public class AdventureLogPhase3Panel : MonoBehaviour
         if (_panel != null) _panel.SetActive(false);
         if (_dim != null) _dim.SetActive(false);
         if (_renwu != null) _renwu.SetActive(false);
+        // 【2026-12-19 主人拍板「商店关闭回到来源界面」】从主界面借道进来的：连日志页一起收掉、回主界面；
+        // 日志页侧栏 Emblem 直开 / 引导路径（已在日志页）直开的：只关商店，留在日志页（冒险界面）。
+        var log = AdventureLogUI.Instance;
+        if (log != null && log.ShopReturnToMain)
+        {
+            log.ShopReturnToMain = false;
+            log.HidePage();
+            TownHubController.Instance?.OpenGuild();
+        }
     }
 
     void RefreshPanel(bool resetScroll = true)
@@ -823,7 +832,8 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 }
             }
 
-            // 2026-11-29 三分区：里程页 = 原有全部商品逻辑；金币/钻石页暂无商品数据 → 空态提示。
+            // 2026-11-29 三分区：里程页 = 原有全部商品逻辑；金币/钻石页填 AdventureLogCurrencyShop 商品（见下方 else 分支）。
+            // 【2026-12-20 勘误】本条旧注释曾写「金币/钻石页暂无商品数据 → 空态提示」，实际 11-29 已同步安卓版上架，注释过时。
             if (_shopTab == ShopTab.Mile)
             {
                 if (_emptyHint != null) _emptyHint.SetActive(false);   // 切回里程页收起空态
@@ -831,11 +841,15 @@ public class AdventureLogPhase3Panel : MonoBehaviour
                 var normal = new List<ShopEntry>();
                 var sunk = new List<ShopEntry>();
                 var staff = new ShopEntry { IsStaff = true };
-                (SpecialWeapons.GetStaffTier() >= SpecialWeapons.StaffTierMax ? sunk : normal).Add(staff);
+                // 【2026-12-19 主人拍板】只上架当前职业的武器（杖=法师 / 盾=剑盾 / 弓=游侠），
+                // 切换职业后商店随之切换；非当前职业整行不上架（不再「显示但置灰」）。
+                if (AdventureLogMileage.IsCurrentJobWeapon(SpecialWeapons.GrantKey))
+                    (SpecialWeapons.GetStaffTier() >= SpecialWeapons.StaffTierMax ? sunk : normal).Add(staff);
                 for (int m = 0; m < AdventureLogMileage.WeaponMilestones.Length; m++)
                 {
                     var e = new ShopEntry { IsWeapon = true, WeaponIndex = m };
                     var mile = AdventureLogMileage.WeaponMilestones[m];
+                    if (!AdventureLogMileage.IsCurrentJobWeapon(mile.GrantKey)) continue;   // 非当前职业武器不上架
                     bool maxed = AdventureLogMileage.GetMilestoneTier(mile.GrantKey) >= SpecialWeapons.StaffTierMax;
                     (maxed ? sunk : normal).Add(e);
                 }

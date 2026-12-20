@@ -126,7 +126,9 @@ public partial class AdventureUI
         var stage = transform.Find("RightContent/" + NewStageNodeName);
         if (stage != null)
         {
-            stage.gameObject.SetActive(IsMainMode(_selectedMode));
+            // 【2026-12-20 主人拍板「关卡要换成岛屿的」】Newstage 章节横幅退役：主线模式改回旧「关卡」岛屿列
+            //（口径A：只还原视觉，进本仍走「开始冒险」按钮）。节点不删，随时可再启用。
+            stage.gameObject.SetActive(false);
             // 【2026-12-04 主人「把我做的那个框去掉吧」】只藏 kuang 大框的显示；
             // 节点保留：视口宽 / 整块缩放 / 焦点卡定位都拿它当布局锚点，藏了不影响排版。
             var kuangGo = stage.Find("kuang");
@@ -135,19 +137,19 @@ public partial class AdventureUI
             // 节点保留 —— FitNewStageRowsToFrame / EnsureNewStageScroll 仍拿它的 RectTransform 当布局锚点。
             var titleBar = stage.Find("TitleBar");
             if (titleBar != null && titleBar.gameObject.activeSelf) titleBar.gameObject.SetActive(false);
-            // 【2026-12-03】只留 Newstage 一套：旧「主线」下的三块全藏（节点不删，随时可恢复）——
-            // 旧「关卡」列表（新流程走格子地图）、旧「TitleBar」（Newstage 自带章节标题）、
-            // WorldMapBtn（主人要求先去掉的世界地图按钮）。
+            // 【2026-12-20 主人拍板「关卡要换成岛屿的」】旧「主线」下三块恢复显示（仅主线模式；
+            // 无限/活动副本照旧隐藏）。节点一直都在，只是被 12-13 起藏了。
             // 刷新顺序：RefreshAll → RefreshChapterChrome(RefreshMapLayers 会开旧「主线」) → 本方法，故这里最后落位。
             var oldMain = transform.Find("RightContent/" + MainNodeName);
             if (oldMain != null)
             {
+                bool oldMainMode = IsMainMode(_selectedMode);
                 var oldStages = oldMain.Find("关卡");
-                if (oldStages != null) oldStages.gameObject.SetActive(false);
+                if (oldStages != null) oldStages.gameObject.SetActive(oldMainMode);
                 var oldTitle = oldMain.Find("TitleBar");
-                if (oldTitle != null) oldTitle.gameObject.SetActive(false);
+                if (oldTitle != null) oldTitle.gameObject.SetActive(oldMainMode);
                 var worldMap = oldMain.Find("WorldMapBtn");
-                if (worldMap != null) worldMap.gameObject.SetActive(false);
+                if (worldMap != null) worldMap.gameObject.SetActive(oldMainMode);
             }
 
             // 【2026-12-03】底部 DetailPanel：zuo=关卡名/掉落、you=体力/剩余次数 —— 主人「为什么都没字了」，

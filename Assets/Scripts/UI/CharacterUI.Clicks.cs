@@ -201,16 +201,14 @@ public partial class CharacterUI
         }
 
         if (!bagPanelRoot.gameObject.activeSelf)
-        {
             bagPanelRoot.gameObject.SetActive(true);
-            // 只在「这次真的打开」时重置：每次进页允许再播一次「格子快满 → 可左右滑」的引导
-            ResetBagSwipeHint();
-        }
+        // 2026-12-20：每次进页先收掉满格提示，再由 RefreshBag 按当前 used/unlocked 决定是否重新亮起。
+        ResetBagFullHint();
         if (_bagTapLayer != null)
             SetBagTapLayerActive(false);   // 常显口径下点击层永远不亮（残留即关）
         // 互斥：仓库摊开时不留技能面板
         HideSkillSelect();
-        RefreshBag();                // 里面会按 used/unlocked 判定是否播「格子快满」引导箭头
+        RefreshBag();                // 里面会按 used/unlocked 判定是否显示「背包已满」提示
         ApplyBackpackPanelFit();     // 瘦屏防溢出 / 防裁切
     }
 

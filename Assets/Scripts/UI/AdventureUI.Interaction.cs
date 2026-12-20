@@ -740,6 +740,16 @@ public partial class AdventureUI
             return;
         }
 
+        // 【2026-12-20 主人「点击冒险弹个提示战力不足是否继续挑战」】主线模式 + 战力低于本章推荐 → 先弹确认
+        //（复用体力确认框双按钮：继续挑战 / 取消，取消只关窗不进本；确认才走 TryEnterBattle）。
+        if (IsPowerBelowRecommended())
+        {
+            int rec = PowerCalc.ChapterRecommendedPower(_selectedChapter);
+            StaminaConfirmPopup.Show("战力不足",
+                $"当前战力 {PowerCalc.TownPlayerPower()}，低于本章推荐战力 {rec}\n是否继续挑战？",
+                "继续挑战", TryEnterBattle);
+            return;
+        }
         TryEnterBattle();
     }
 

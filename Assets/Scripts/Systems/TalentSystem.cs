@@ -39,13 +39,15 @@ public static class TalentSystem
     public const long CHANGE_JOB_DIAMOND_COST = 500;
 
     /// <summary>
-    /// 【2026-11-20 立；11-27 定稿改全局关号】换职业的关卡门槛：通关全局第 18 关后才允许换（账号级深度，跨章最末）。
-    /// 判定走主线进度真源 <c>SaveData.HasStageCleared(chapter, stageIndex0)</c>；第 18 关 = 第 2 章节下标 7。
+    /// 【2026-11-20 立；11-27 定稿改全局关号；2026-12-20 主人拍板「功能提前」】换职业的关卡门槛：通关全局第 20 关后才允许换（账号级深度，第二章末）。
+    /// 判定走主线进度真源 <c>SaveData.HasStageCleared(chapter, stageIndex0)</c>；第 20 关 = 第 2 章节下标 9。
+    /// 【2026-12-20】曾按 D7 方案后移到 50 关，主人拍板小游戏端功能要提前、收回第 20 关；
+    /// 与 FeatureUnlock.DEEP_CHAPTER/DEEP_SUB0 同值，文案与判定同源。
     /// 🔴 主人要求「可以改，到时看测试进度」——测试期要调门槛只改这两个数，不动判定代码。
     /// 🔴 只判进度、不清进度：换职业全程不碰 clearedStages，关卡记录天然保留。
     /// </summary>
     public const int CHANGE_JOB_UNLOCK_CHAPTER = 2;
-    public const int CHANGE_JOB_UNLOCK_STAGE_INDEX0 = 7;
+    public const int CHANGE_JOB_UNLOCK_STAGE_INDEX0 = 9;
     /// <summary>提示用全局关号（= (chapter-1)*10 + stageIndex0 + 1）；跨章后不能再用 stageIndex0+1。</summary>
     public const int CHANGE_JOB_UNLOCK_GLOBAL_STAGE = (CHANGE_JOB_UNLOCK_CHAPTER - 1) * 10 + CHANGE_JOB_UNLOCK_STAGE_INDEX0 + 1;
 

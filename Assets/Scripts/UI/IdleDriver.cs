@@ -30,12 +30,14 @@ public class IdleDriver : MonoBehaviour
         _active.StartDriver();
     }
 
-    /// <summary>停止并存档（页面隐藏/销毁、进程退出时调用）。</summary>
+    /// <summary>停止并存档（页面隐藏/销毁、进程退出时调用）。销毁 GameObject，下次 EnsureStarted 才新建并走离线补算。</summary>
     public static void Shutdown()
     {
         if (_active == null) return;
-        _active.SaveAndStop();
+        var driver = _active;
         _active = null;
+        driver.SaveAndStop();
+        if (driver != null) Object.Destroy(driver.gameObject);
     }
 
     void StartDriver()
@@ -73,7 +75,7 @@ public class IdleDriver : MonoBehaviour
 
     void OnApplicationPause(bool pause)
     {
-        if (pause) SaveAndStop();
+        if (pause) Shutdown();
     }
 
     void OnApplicationQuit()

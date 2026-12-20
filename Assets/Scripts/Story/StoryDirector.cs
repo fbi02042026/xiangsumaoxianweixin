@@ -25,6 +25,12 @@ public class StoryBeat
     /// <summary>结局终幕：全屏黑屏 + 一句字幕（无立绘 / 无对话框）。见 <see cref="StoryDirector.BlackLine"/>。</summary>
     public bool blackScreen;
     /// <summary>
+    /// 黑屏自动放行秒数（0 = 旧行为：只能点击或等 30s 看门狗）。
+    /// 【2026-12-19 主人报「今天的黑幕不会自动消失了」】转场黑幕（如「今天」）传一个秒数，
+    /// 播满自动收幕，不用玩家干等或点屏幕；结局终幕（ChapterStoryBeats/IntruderStoryBeats）不传，沿旧行为。
+    /// </summary>
+    public float blackAutoHoldSec;
+    /// <summary>
     /// 【2026-11-11 主人拍板「震惊时可以颤一下镜头」】本句播放时整窗震一下（衰减式短抖，unscaled）。
     /// 用于惊变/冲击拍：沉座搏动、黑雾崩散、碎成八瓣等。见 DialogueUI.PlayShake。
     /// </summary>
@@ -326,6 +332,9 @@ public class StoryDirector : Singleton<StoryDirector>
                         blackAutoT += dt;
                         if (blackAutoT >= AutoBlackHoldSec) break;
                     }
+                    // 【2026-12-19 主人报「今天的黑幕不会自动消失了」】转场黑幕（blackAutoHoldSec > 0）：
+                    // 播满即自动放行，不等点击；结局终幕不传该值，行为一字不变。
+                    if (b.blackAutoHoldSec > 0f && blackT >= b.blackAutoHoldSec) break;
                     if (blackT >= LineWatchdogSec)
                     {
                         Debug.LogWarning("[StoryDirector] 黑屏字幕 30 秒无进展，强制放行（点击可能被异常吞掉）");
@@ -333,6 +342,7 @@ public class StoryDirector : Singleton<StoryDirector>
                     }
                     yield return null;
                 }
+                if (b.blackAutoHoldSec > 0f) ui.ClearEndBlackLine();   // 自动放行即收幕，下一拍直接进对话
                 continue;
             }
 
@@ -542,8 +552,9 @@ public class StoryDirector : Singleton<StoryDirector>
     /// <summary>
     /// 结局终幕：全屏黑屏 + 居中一句（无背景、无立绘、无对话框），点屏幕继续。
     /// 放在整段剧情最后一句用；播放收尾时黑屏会被自动收掉。
+    /// autoHoldSec &gt; 0：播满该秒数自动收幕放行（转场黑幕用，如「今天」）；0 = 只能点击或等 30s 看门狗（结局终幕旧行为）。
     /// </summary>
-    public static StoryBeat BlackLine(string text)
+    public static StoryBeat BlackLine(string text, float autoHoldSec = 0f)
     {
         return new StoryBeat
         {
@@ -551,7 +562,8 @@ public class StoryDirector : Singleton<StoryDirector>
             rightName = "",
             text = text,
             speaker = 0,
-            blackScreen = true
+            blackScreen = true,
+            blackAutoHoldSec = autoHoldSec
         };
     }
 }

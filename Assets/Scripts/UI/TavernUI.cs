@@ -148,9 +148,14 @@ public class TavernUI : MonoBehaviour, ITownPage
         else
         {
             // 【2026-10-18 彩蛋批次】今日首次进酒馆：老板娘打招呼（深夜 0~5 点走专属台词）
+            // 【2026-12-20】改走老板娘气泡框（同前台小姐），不再用屏幕中间的 Toast
             string greet = TavernEggState.ConsumeDailyGreeting();
             if (!string.IsNullOrEmpty(greet))
-                UIManager.Instance?.ShowToast(greet, true);
+            {
+                var tease = portraitRoot != null ? portraitRoot.GetComponent<TavernLandladyTease>() : null;
+                if (tease != null) tease.SayBubble(greet);
+                else UIManager.Instance?.ShowToast(greet, true);
+            }
         }
     }
 

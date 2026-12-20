@@ -116,6 +116,130 @@ public partial class AdventureUI
         RefreshDropIcons();
         // 【2026-11-02 主人拍板】重置进度钮（只在无限裂隙详情显示，每周 1 次）
         RefreshEndlessResetButton(endless);
+        // 【2026-12-20】主线关卡入口「推荐战力」行（DetailPanel 冒险入口标签右侧，运行时补 Text，不动 prefab）
+        RefreshRecommendedPower(main);
+    }
+
+    // 【2026-12-20】主线关卡入口推荐战力：主人预制体手加的 Text「推荐战力」（根级子节点）；
+    // 找不到该节点才走旧兜底（DetailPanel 里新建 RecommendedPower 贴开始冒险按钮上方）。
+    Text _recPowerLabel;
+    bool _recPowerFromPrefab;   // true = 接的是主人预制体节点（位置/字号/颜色一律不动）
+
+    /// <summary>
+    /// 【2026-12-20】主线关卡入口「推荐战力」（冒险下面的 DetailPanel，位于「冒险入口」标签右侧）：
+    /// 推荐值 = <see cref="PowerCalc.ChapterRecommendedPower"/>（真源 combat_tuning 的 POWER_REC_CH1..8）；
+    /// 对比口径 = <see cref="PowerCalc.TownPlayerPower"/>（城镇战力，与主界面战力同源）；
+    /// 当前战力 &lt; 推荐 × <see cref="PowerCalc.RecommendedPowerWarnRatio"/>（0.9）→ 红字「战力不足」；
+    /// 非主线模式（活动副本 / 无限裂隙）或取不到推荐值时整行隐藏。
+    /// </summary>
+    void RefreshRecommendedPower(bool main)
+    {
+        if (_recPowerLabel == null) _recPowerLabel = EnsureRecommendedPowerLabel();
+        if (_recPowerLabel == null) return;
+
+        int rec = main ? PowerCalc.ChapterRecommendedPower(_selectedChapter) : 0;
+        bool show = rec > 0;
+        if (_recPowerLabel.gameObject.activeSelf != show) _recPowerLabel.gameObject.SetActive(show);
+        if (!show) return;
+
+        int my = PowerCalc.TownPlayerPower();
+        bool low = my > 0 && my < rec * PowerCalc.RecommendedPowerWarnRatio();
+        // 【2026-12-20】两行格式与主人预制体文本一致（「推荐战力」+ 数值各一行）。
+        _recPowerLabel.text = low ? $"推荐战力\n{rec} · 战力不足" : $"推荐战力\n{rec}";
+        // 预制体节点保留主人摆的颜色，只在战力不足时变红；兜底节点按原口径补色。
+        if (low) _recPowerLabel.color = new Color(1f, 0.42f, 0.32f);
+        else if (!_recPowerFromPrefab) _recPowerLabel.color = new Color(1f, 0.92f, 0.7f);
+    }
+
+    /// <summary>
+    /// 【2026-12-20 主人「点击冒险战力不足弹提示」】主线模式且当前战力低于本章推荐 × 0.9
+    /// （与 RefreshRecommendedPower 同一口径）→ OnStartBattle 先弹「是否继续挑战」确认框。
+    /// </summary>
+    bool IsPowerBelowRecommended()
+    {
+        if (!IsMainMode(_selectedMode)) return false;
+        int rec = PowerCalc.ChapterRecommendedPower(_selectedChapter);
+        int my = PowerCalc.TownPlayerPower();
+        return rec > 0 && my > 0 && my < rec * PowerCalc.RecommendedPowerWarnRatio();
+    }
+
+    /// <summary>
+    /// 【2026-12-20 主人「把推荐战力放到开始冒险的按钮正上方，再大点」】锚点从「难度选择」标签右侧
+    /// 改为「开始冒险」按钮（DetailPanel/难度/StartBtn）正上方一格：宽度对齐按钮、字号比按钮文字大
+    /// <see cref="RecPowerFontBonus"/> 号、居中对齐。幂等：每次 Refresh 按 StartBtn 几何重算位置，
+    /// 不累积；不动 prefab 任何节点。战力不足红字见 RefreshRecommendedPower。
+    /// </summary>
+    const float RecPowerBtnGap = 6f;      // 推荐战力底边与开始冒险按钮顶边的间隙
+    const int RecPowerFontBonus = 6;      // 字号比按钮文字大 6 号
+    const float RecPowerRowHeight = 36f; // 行高（字号加大后跟 36）
+
+    Text EnsureRecommendedPowerLabel()
+    {
+        // 【2026-12-20 主人「我加了一个推荐战力的节点 你去接下代码」】优先接主人预制体里手加的
+        // 「推荐战力」Text（根级子节点，中文名）：位置/字号/字体/颜色一律不动（以预制体为准），只填数值。
+        Transform prefabNode = transform.Find("推荐战力");
+        if (prefabNode != null)
+        {
+            _recPowerFromPrefab = true;
+            var prefabTxt = prefabNode.GetComponent<Text>();
+            if (prefabTxt != null)
+            {
+                prefabTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                prefabTxt.verticalOverflow = VerticalWrapMode.Overflow;
+                prefabTxt.raycastTarget = false;
+                return prefabTxt;
+            }
+        }
+
+        var detail = transform.Find("DetailPanel");
+        if (detail == null)
+        {
+            var right = transform.Find("RightContent");
+            if (right != null) detail = right.Find("DetailPanel");
+        }
+        if (detail == null) return null;
+        var startBtn = detail.Find("难度/StartBtn") ?? detail.Find("StartBtn");
+        if (startBtn == null) return null;
+        var startRt = startBtn.GetComponent<RectTransform>();
+        if (startRt == null) return null;
+
+        Transform existing = detail.Find("RecommendedPower");
+        if (existing == null)
+        {
+            var go = new GameObject("RecommendedPower", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(startRt.parent, false);
+            existing = go.transform;
+        }
+        var rt = (RectTransform)existing;
+        PlaceRecPowerLabel(rt, startRt);
+
+        var t = existing.GetComponent<Text>();
+        if (t == null) return null;
+        var srcText = startRt.GetComponent<Text>();
+        if (srcText != null)
+        {
+            t.font = srcText.font;
+            t.fontSize = srcText.fontSize + RecPowerFontBonus;
+            t.color = srcText.color;
+        }
+        t.alignment = TextAnchor.MiddleCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    /// <summary>推荐战力行落位：底边贴「开始冒险」按钮顶边 + 间隙，x 与按钮同锚点同位置（居中于按钮宽）。</summary>
+    void PlaceRecPowerLabel(RectTransform rt, RectTransform startRt)
+    {
+        if (rt == null || startRt == null) return;
+        rt.anchorMin = startRt.anchorMin;
+        rt.anchorMax = startRt.anchorMax;
+        rt.pivot = new Vector2(0.5f, 0f);
+        rt.anchoredPosition = new Vector2(
+            startRt.anchoredPosition.x,
+            startRt.anchoredPosition.y + startRt.rect.height + RecPowerBtnGap);
+        rt.sizeDelta = new Vector2(Mathf.Max(1f, startRt.rect.width), RecPowerRowHeight);
     }
 
     /// <summary>

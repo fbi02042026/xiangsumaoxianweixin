@@ -131,6 +131,11 @@ public static class StoryPortraitPresenter
         // 2026-09-28 主人拍板：以 720×1280 设计分辨率的效果为标准，逻辑画布更高（更瘦屏）时
         // 立绘等比放大，标准屏保持原效果；系数下限 1，**只放大不缩小**（修「大分辨率机上立绘偏小」）。
         float scale = ResolvePortraitScale(ctx);
+        // 【2026-12-20 用户反馈「高分辨率下人物有点低有点小」】瘦屏补偿因子：标准屏 k=1 恒 0，
+        // 只作用于半身构图分支；口径与 ResolvePortraitScale 同源（逻辑画布高/设计高 - 1）。
+        float bustTallK = 0f;
+        if (ctx.CanvasRt != null && ctx.CanvasRt.rect.height > 64f)
+            bustTallK = Mathf.Max(0f, ctx.CanvasRt.rect.height / GameConfig.DESIGN_HEIGHT - 1f);
         ApplyNativePixelSize(img, scale, out float w, out float h);
         // 【2026-11-05 主人报「引导的这两个立绘太大」】额外缩放表（StoryPortraitLayout.PortraitExtraScale）：
         // 引导坐姿两图随归一化放大到 968 高后过大，统一缩 20%；只缩尺寸，遮罩/位置旋钮不动。
@@ -165,7 +170,8 @@ public static class StoryPortraitPresenter
         bool standingBust = hasFit && clipFrac < 0.99f && StoryPortraitLayout.StandingBustFramingEnabled;
         if (standingBust)
         {
-            float bustScale = StoryPortraitLayout.StandingBustScale;
+            float bustScale = StoryPortraitLayout.StandingBustScale
+                              * (1f + bustTallK * StoryPortraitLayout.TallScreenBustScaleBoost);
             w *= bustScale;
             h *= bustScale;
             img.rectTransform.sizeDelta = new Vector2(w, h);
@@ -212,9 +218,12 @@ public static class StoryPortraitPresenter
             // 图片锚点/pivot 在裁切窗顶 (0.5,1)。脚底相对窗底的距离 =
             // h*(clipFrac - 1 + belowFrac) + imgY；要求脚底在裁切线下方 cropBody*charH
             // （即裁切线落在身高 cropBody 处）→ 反解 imgY 覆盖前面的 +50 站立上抬。
-            float charH = StoryPortraitLayout.GetTargetCharHeightPx(portraitId)
-                           * scale * StoryPortraitLayout.StandingBustScale;
-            float cropBody = Mathf.Clamp01(StoryPortraitLayout.StandingBustCropBodyFrac);
+            float bustScale = StoryPortraitLayout.StandingBustScale
+                              * (1f + bustTallK * StoryPortraitLayout.TallScreenBustScaleBoost);
+            float charH = StoryPortraitLayout.GetTargetCharHeightPx(portraitId) * scale * bustScale;
+            // 【2026-12-20】瘦屏裁切位下移（cropBody 减小＝露出更多＝头顶更高）；标准屏恒 0。
+            float cropBody = Mathf.Clamp01(StoryPortraitLayout.StandingBustCropBodyFrac
+                                           - bustTallK * StoryPortraitLayout.TallScreenBustCropReduce);
             float bustImgY = h * (1f - clipFrac - fit.belowFrac) - cropBody * charH;
             portraitRt.anchoredPosition = new Vector2(portraitRt.anchoredPosition.x, bustImgY);
             // 整体微调直接挪裁切底边（图片是窗的子节点，随窗一起平移；ExpandClipEdges 保持图片屏幕位置）

@@ -146,7 +146,7 @@ public class QuestBarBinder : MonoBehaviour
         // 【2026-10-27 主人反馈「任务栏正文字太小、第一行字看不清」】
         // prefab 三行 Info 都是 fontSize 15，小到难辨认。这里抬高基础字号并统一框高
         //（铁律 20：字体可改；纵向高度属必要介入）：Info 框纵向 40→52，x 与位置一律不动。
-        // 字号统一走 FitInfoFont（2026-11-11 主人拍板统一 18 号 + 保留超长截断），见 Refresh。
+        // 字号统一走 FitInfoFont（原统一 18 号 + 保留超长截断；2026-12-20 起主线行单独 20 号），见 Refresh。
         ApplyInfoStyle(_mainText);
         ApplyInfoStyle(_sideText);
         ApplyInfoStyle(_dailyText);
@@ -208,7 +208,7 @@ public class QuestBarBinder : MonoBehaviour
         Debug.Log($"[QuestBarBinder] 任务栏绑定完成（正文 Text：主线={(_mainText != null)} 支线={(_sideText != null)} 日常={(_dailyText != null)}；折叠按钮={fold != null}）");
     }
 
-    /// <summary>任务栏正文基础样式：只定框高（x/位置不碰），字号由 FitInfoFont 统一设 18 号。</summary>
+    /// <summary>任务栏正文基础样式：只定框高（x/位置不碰），字号由 FitInfoFont 设（主线 20 / 其余 18）。</summary>
     static void ApplyInfoStyle(Text t)
     {
         if (t == null) return;
@@ -228,10 +228,12 @@ public class QuestBarBinder : MonoBehaviour
     ///   但真源上限只到 10 字（主线 AutoDesc ≤7 / 日常表 ≤10 / 支线 5~6），当前触发不了，不为脏数据单开兜底。
     /// </summary>
     const int InfoFontSize = 18;
+    /// <summary>主线正文单独放大：2026-12-20 反馈「通关 1-1 那行字有点小」，日常/支线行仍用 18。</summary>
+    const int InfoFontSizeMain = 20;
     const int InfoMaxChars = 20;   // 每条任务最多展示字数（含省略号），超出截断
 
-    /// <summary>超长截断 + 统一字号；三行走同一出口，字号不再随文案长短变化。</summary>
-    static void FitInfoFont(Text t)
+    /// <summary>超长截断 + 指定字号；主线行传 20，其余行默认 18。</summary>
+    static void FitInfoFont(Text t, int fontSize = InfoFontSize)
     {
         if (t == null) return;
         string s = t.text ?? "";
@@ -240,7 +242,7 @@ public class QuestBarBinder : MonoBehaviour
             s = s.Substring(0, InfoMaxChars - 1) + "…";
             t.text = s;
         }
-        t.fontSize = InfoFontSize;
+        t.fontSize = fontSize;
     }
 
     /// <summary>按候选名找折叠按钮；顺带检查它别挂在三行里面（挂行里 = 折叠时连按钮一起藏，展开不了）。</summary>
@@ -343,7 +345,7 @@ public class QuestBarBinder : MonoBehaviour
             var m = snap.main;
             // 【2026-11-01 主人「不要括号里的，全部短点」】去掉（进度/总数）尾巴——主线文案本身不带实时数字也按主人口径砍掉
             _mainText.text = m != null ? m.Desc : "本章主线已完成";
-            FitInfoFont(_mainText);   // 超长截断 + 统一字号
+            FitInfoFont(_mainText, InfoFontSizeMain);   // 超长截断 + 主线放大字号
         }
 
         bool sideVisible = snap.side != null;

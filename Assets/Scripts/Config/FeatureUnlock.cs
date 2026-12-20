@@ -15,10 +15,15 @@
 /// ├ 第 6 关 → 支线岛（按剧情提示，不占本清单）
 /// ├ 第 8 关 → 佣兵招募 / 羁绊 + 免费三选一（没招募就没羁绊对象，同批开）
 /// ├ 第 10 关 → 试炼场 / 进阶升星 / 徽记副本（升阶+徽记配对）
-/// ├ 第 12 关 → 无限裂隙（世界地图、城镇入口均已隐藏，不报）
-/// ├ 第 14 关 → 金币副本 / 卷轴副本 / 礼物副本（活动副本放一起）
-/// ├ 第 16 关 → 佣兵情报（靠后）
-/// └ 第 18 关 → 换职业（账号级深度，最末；「抽池第 4 格」已作废）
+/// ├ 第 14 关 → 无限裂隙（世界地图、城镇入口均已隐藏，不报）
+/// ├ 第 16 关 → 金币副本 / 卷轴副本 / 礼物副本（活动副本放一起）
+/// ├ 第 18 关 → 佣兵情报（靠后）
+/// └ 第 20 关 → 换职业（账号级深度，最末；「抽池第 4 格」已作废）
+///
+/// 【2026-12-20 主人拍板「功能提前，别太往后」】小游戏端深度节点收在第二章内 14/16/18/20 关：
+/// 比 D7 倒推方案建议的 20/30/40/50 提前得多（玩家第 2 天就能陆续玩到裂隙/副本/情报），
+/// 又比 11-27 定稿的 12/14/16/18 舒展 2 关，避「还没试就开下一个」的密集感。
+/// 老档天然兼容（判定实时推导 HasStageCleared，已通关关数不变，已解锁不回收）。
 ///
 /// 🔴 本文件只做**判定**，不改存档、不碰 UI、不写文案以外的副作用。
 /// 🔴 提示文案与判定同源：改门槛常量时同步改下面的 LockHint / LockDesc 文案。
@@ -51,25 +56,29 @@ public static class FeatureUnlock
     /// <summary>中档：通关第 10 关（第 1 章节下标 0 基 9）—— 进阶升星 + 徽记副本（配对）。</summary>
     public const int MID_GATE_SUB0 = 9;
 
-    /// <summary>活动副本档：全局第 14 关 = 第 2 章节下标 0 基 3 —— 金币 / 卷轴 / 礼物副本。</summary>
+    /// <summary>活动副本档：全局第 16 关 = 第 2 章节下标 0 基 5 —— 金币 / 卷轴 / 礼物副本。
+    /// 【2026-12-20 主人拍板「功能提前，别太往后」】小游戏端深度节点收在第二章内（原 D7 方案的 30 关太晚，玩家会流失）。</summary>
     public const int DUNGEON_CHAPTER = 2;
-    public const int DUNGEON_SUB0 = 3;
+    public const int DUNGEON_SUB0 = 5;
 
-    /// <summary>佣兵社交档（情报）：全局第 16 关 = 第 2 章节下标 0 基 5 —— 佣兵情报（靠后）。</summary>
+    /// <summary>佣兵社交档（情报）：全局第 18 关 = 第 2 章节下标 0 基 7 —— 佣兵情报（靠后）。
+    /// 【2026-12-20】原 40 关收回第 18 关。</summary>
     public const int MERC_SOCIAL_CHAPTER = 2;
-    public const int MERC_SOCIAL_SUB0 = 5;
+    public const int MERC_SOCIAL_SUB0 = 7;
 
     /// <summary>佣兵羁绊：全局第 8 关 = 第 1 章节下标 0 基 7 —— 随招募同批开启（没招募就没羁绊对象）。</summary>
     public const int MERC_BOND_CHAPTER = 1;
     public const int MERC_BOND_SUB0 = 7;
 
-    /// <summary>账号级深度档：全局第 18 关 = 第 2 章节下标 0 基 7 —— 换职业（抽池第 4 格已作废，队列恒 3 固定）。</summary>
+    /// <summary>账号级深度档：全局第 20 关 = 第 2 章节下标 0 基 9 —— 换职业（抽池第 4 格已作废，队列恒 3 固定）。
+    /// 【2026-12-20】原 50 关收回第 20 关（第二章末）；判定真源在 TalentSystem.CHANGE_JOB_* 常量（同值）。</summary>
     public const int DEEP_CHAPTER = 2;
-    public const int DEEP_SUB0 = 7;
+    public const int DEEP_SUB0 = 9;
 
-    /// <summary>主档：全局第 12 关 = 第 2 章节下标 0 基 1 —— 无限裂隙。2026-12-13 主人拍板「往后延」。</summary>
+    /// <summary>主档：全局第 14 关 = 第 2 章节下标 0 基 3 —— 无限裂隙。
+    /// 【2026-12-20】原 20 关收回第 14 关（第二章初，玩家第 2 天就能玩到）。</summary>
     public const int MAIN_GATE_CHAPTER = 2;
-    public const int MAIN_GATE_SUB0 = 1;
+    public const int MAIN_GATE_SUB0 = 3;
     public const int MAIN_GATE_GRAND = 1;  // 退役兼容常量，判定走 MAIN_GATE_CHAPTER/SUB0
 
     // 旧常量保留兼容（外部若有引用不断链）；判定一律走上面各档，不再读这些值。
@@ -97,15 +106,15 @@ public static class FeatureUnlock
     static bool MidGate(SaveData data)
         => data != null && data.HasStageCleared(1, MID_GATE_SUB0);
 
-    /// <summary>活动副本档：通关第 12 关（金币 / 卷轴 / 礼物）。</summary>
+    /// <summary>活动副本档：通关第 16 关（金币 / 卷轴 / 礼物）。【2026-12-20】原 30 关收回。</summary>
     static bool DungeonGate(SaveData data)
         => data != null && data.HasStageCleared(DUNGEON_CHAPTER, DUNGEON_SUB0);
 
-    /// <summary>佣兵社交档（情报）：通关第 16 关（情报）。</summary>
+    /// <summary>佣兵社交档（情报）：通关第 18 关（情报）。【2026-12-20】原 40 关收回。</summary>
     static bool MercSocialGate(SaveData data)
         => data != null && data.HasStageCleared(MERC_SOCIAL_CHAPTER, MERC_SOCIAL_SUB0);
 
-    // 注：账号级深度档（第 18 关 = 换职业；抽池第 4 格已作废）的真源分别在
+    // 注：账号级深度档（第 20 关 = 换职业；抽池第 4 格已作废）的真源分别在
     // SaveData.DrawPoolSlots 与 TalentSystem.CanChangeJobByProgress 各自判 HasStageCleared(DEEP_CHAPTER, DEEP_SUB0)，
     // 本文件只提供常量与「新开启」文案，不放判定（避免 SaveData 反向依赖本类）。
 
@@ -181,29 +190,29 @@ public static class FeatureUnlock
     // 提示文案（与判定同源，不许各写一份；全局关号 1~80）
     // ────────────────────────────────────────────────────────────────
 
-    public static string RiftLockHint() => "通关第 12 关后开启无限裂隙";
+    public static string RiftLockHint() => "通关第 14 关后开启无限裂隙";
     public static string ArenaLockHint() => "通关第 10 关后开启试炼场";
     /// <summary>活动标签页锁定提示：标签页判据是 AnyDungeonOpen，最早开的是徽记副本（第 10 关随升阶），
-    /// 故这里写第 10 关，不是金币/卷轴/礼物的第 14 关。单个副本的下标仍走 <see cref="DungeonLockHint"/>。</summary>
+    /// 故这里写第 10 关，不是金币/卷轴/礼物的第 16 关。单个副本的下标仍走 <see cref="DungeonLockHint"/>。</summary>
     public static string ActivityTabLockHint() => "通关第 10 关后开启活动副本";
 
     public static string DungeonLockHint(ActivityDungeonKind kind)
         => kind == ActivityDungeonKind.Badge
            ? "通关第 10 关后开启" + ActivityDungeonRules.DungeonName(kind)
-           : "通关第 14 关后开启" + ActivityDungeonRules.DungeonName(kind);
+           : "通关第 16 关后开启" + ActivityDungeonRules.DungeonName(kind);
 
     public static string MercRecruitLockHint() => "通关第 8 关后开启佣兵招募（免费三选一）";
     public static string MercQueueLockHint() => "完成新手引导后开启佣兵队列";
     /// <summary>每日登录未开启提示：判定 = 通关第 3 关（第 4 关开启）。</summary>
     public static string DailyLoginLockHint() => "通关第 3 关后开启每日登录";
     public static string DailyLoginLockDesc() => "通关第 3 关开启";
-    public static string MercIntelLockHint() => "通关第 16 关后开启佣兵情报";
+    public static string MercIntelLockHint() => "通关第 18 关后开启佣兵情报";
     public static string MercAscendLockHint() => "通关第 10 关后开启佣兵进阶";
     public static string MercBondLockHint() => "通关第 8 关后开启佣兵羁绊";
 
     public static string MercRecruitLockDesc() => "通关第 8 关后开启";
     public static string MercQueueLockDesc() => "完成新手引导开启";
-    public static string MercIntelLockDesc() => "通关第 16 关开启";
+    public static string MercIntelLockDesc() => "通关第 18 关开启";
     public static string MercBondLockDesc() => "通关第 8 关开启";
 
     // ────────────────────────────────────────────────────────────────
@@ -241,11 +250,13 @@ public static class FeatureUnlock
         {
             switch (stageIndex0)
             {
-                case DUNGEON_SUB0:              // 全局第 14 关
+                case MAIN_GATE_SUB0:              // 全局第 14 关
+                    return "无限裂隙";
+                case DUNGEON_SUB0:                // 全局第 16 关
                     return "金币副本 · 卷轴副本 · 礼物副本";
-                case MERC_SOCIAL_SUB0:          // 全局第 16 关
+                case MERC_SOCIAL_SUB0:            // 全局第 18 关
                     return "佣兵情报";
-                case DEEP_SUB0:                 // 全局第 18 关（抽池第 4 格已作废）
+                case DEEP_SUB0:                   // 全局第 20 关（抽池第 4 格已作废）
                     return "换职业";
                 default:
                     return null;

@@ -45,6 +45,13 @@ public partial class AdventureUI
     /// <summary>DetailPanel 预制体基准缩放（首次懒记，幂等不累积；整块等比适配的唯一基准）。</summary>
     Vector3 _detailPanelBaseScale;
 
+    /// <summary>挂机宝箱 guaji 的预制体基准 anchoredPosition（首次懒记，仅关开关/标准屏还原用）。</summary>
+    Vector2 _idleChestBaseAp;
+    /// <summary>挂机宝箱基准缩放（2026-12-20 瘦屏放大用，标准屏还原为预制体 1）。</summary>
+    Vector3 _idleChestBaseScale;
+    /// <summary>挂机宝箱基准是否已记录。</summary>
+    bool _idleChestBaseCaptured;
+
     // 记录被重锚定节点的原始锚点/偏移/轴心，用于幂等重算与一键回退还原（按 instanceID）。
     struct AdventureUiBase
     {
@@ -68,6 +75,14 @@ public partial class AdventureUI
     const float NAV_GAP_PAD = 8f;
     /// <summary>MapRoot 底边与 DetailPanel 顶边之间的间隙；瘦屏拉伸填满中间时作用于此。</summary>
     const float MAP_BOTTOM_GAP = 16f;
+    /// <summary>挂机宝箱底边与 DetailPanel 视觉顶边之间的最小间隙，避免宝箱下半压进面板。</summary>
+    const float IDLE_CHEST_PANEL_GAP = 8f;
+    /// <summary>
+    /// 【2026-12-20 主人「宝箱太小了」】瘦屏挂机宝箱放大倍率（在预制体 localScale 基准上乘）。
+    /// 仅瘦屏×开关开时生效；标准屏/关开关还原为预制体 1，不动美术摆好的原始尺寸。
+    /// 想再大调大此数（建议步进 0.1），想小调小。
+    /// </summary>
+    const float IDLE_CHEST_TALL_SCALE = 1.35f;
     /// <summary>
     /// 瘦屏多余高度的分配比例（2026-10-17 主人「高屏有很大空隙，尽量保持原始比例」）：
     /// 地图不拉伸、保持原始高度，多余高度 = 地图上方留白 × 此比例 + 下方 × (1-此比例)。
@@ -183,6 +198,8 @@ public partial class AdventureUI
                 if (EnableAdventureUiFit && transform is RectTransform rr0
                     && (rr0.rect.width <= 0f || rr0.rect.height <= 0f))
                     BeginFitWhenRootReady();
+                // 【2026-12-20】标准屏 / 关开关：挂机宝箱还原到预制体基准（函数内部判定，幂等）。
+                FitIdleChestAbovePanel(detail);
                 return;
             }
 
@@ -224,6 +241,8 @@ public partial class AdventureUI
                 if (mapRoot != null) FitAdventureMapRootRight(mapRoot);
             }
             if (detail != null) FitAdventureDetailPanel(detail, detailBottomGap);
+            // 【2026-12-20 主人「挂机宝箱和面板重叠」】面板定位+缩放定稿后，把宝箱顶到面板顶边之上（收敛式，幂等）。
+            FitIdleChestAbovePanel(detail);
             // 【12-05 主人「第八章还是滑不上来，一直被下面的面板挡住；滑动列表的框的下限应该在面板的上面」】
             // 适配把 DetailPanel 抬高（给底部导航留位）后，Newstage 滑动视口的下沿必须跟着抬到面板上沿之上，
             // 否则视口下部整段被面板盖住、第八章滚不到面板上面。幂等：面板没动 / 标准屏还原分支不写任何东西。
@@ -1363,9 +1382,9 @@ public partial class AdventureUI
     }
 
     /// <summary>
-    /// 【12-05 主人定稿】详情面板整块等比适配 —— 里面所有节点、文字、图标跟着同一个面板框走。
-    /// 只写 DetailPanel 自己的 localScale：s = 竖屏逻辑高 / 设计高（钳 1~1.3），
-    /// 再按父级可视宽收口（整块宽不许超父级，绝不单独改宽度或某一块文字）。
+    /// 【2026-12-20 主人拍板「冒险面板宽度还是没有自适应」】详情面板整块等比适配 —— 宽度自适应铺满父宽。
+    /// 只写 DetailPanel 自己的 localScale：s = 父级可视宽 / 预制体宽（≥1 下限）——瘦屏整块等比放大填满父宽，
+    /// 高度按同一倍率跟走，里面所有节点、文字、图标跟着同一个面板框走，绝不单独改宽度或某一块文字。
     /// 子节点一个不碰 —— 缩放中心就是面板自身，内部相对位置天然不偏。
     /// 标准 9:16 / 关开关 s=1 回到预制体基准，零变化；只对「点锚 + 固定宽」底板生效，
     /// 旧 stretch 底板保持 FitAdventureDetailPanel 原逻辑不缩放。节点缺失按本文件惯例 no-op。
@@ -1382,16 +1401,71 @@ public partial class AdventureUI
         if (!Mathf.Approximately(detail.anchorMin.x, detail.anchorMax.x)) return;
 
         if (_detailPanelBaseScale == Vector3.zero) _detailPanelBaseScale = detail.localScale;
-        float s = fitActive
-            ? Mathf.Clamp(UiLayoutStretch.ResolveUiLogicalHeight() / GameConfig.DESIGN_HEIGHT, 1f, 1.3f)
-            : 1f;
-        // 宽度硬约束：整块放大后的视觉宽不许超过父级可视宽（父宽 / 预制体宽 即倍率上限）。
+        float s = 1f;
+        // 【2026-12-20】宽度自适应：父级可视宽 / 预制体宽，≥1 下限（只放大不缩小，标准屏恰好 1 零变化）。
+        // 父宽取根 720 设计宽 → s≈720/573≈1.256，面板整块等比铺满；高度同倍率跟走，内部节点不错位。
         var parent = detail.parent as RectTransform;
         float baseW = detail.offsetMax.x - detail.offsetMin.x;
-        if (parent != null && parent.rect.width > 0f && baseW > 0f)
-            s = Mathf.Min(s, parent.rect.width / baseW);
+        if (fitActive && parent != null && parent.rect.width > 0f && baseW > 0f)
+            s = Mathf.Max(1f, parent.rect.width / baseW);
         var target = new Vector3(_detailPanelBaseScale.x * s, _detailPanelBaseScale.y * s, _detailPanelBaseScale.z);
         if (detail.localScale != target) detail.localScale = target;
+    }
+
+    /// <summary>
+    /// 【2026-12-20 主人「挂机宝箱还是没有显示 和面板也重叠了」】挂机宝箱上移避让详情面板。
+    /// 病根：guaji 节点锚 (0,0.5)、pivot (0.5,0)、ap.y=-159.3、高 170 → 底边贴面板顶边，
+    /// 面板等比放大后顶边上抬，宝箱下半压进面板（截图里露出的歪斜小图标就是被挤住的 box）。
+    /// 治法：用世界坐标量「面板视觉顶边 − 宝箱底边」，收敛式把 guaji 上抬到面板顶 + 间隙；
+    /// 只写 guaji.anchoredPosition.y，x / 尺寸 / box 子节点 / 预制体数值一律不动。
+    /// 幂等：收敛式（每帧按当前差值补一次，到位即 0）；标准屏 / 关开关还原到 prefab 基准 ap。
+    /// 依赖：必须在 FitDetailPanelScale + FitAdventureDetailPanel 之后调用（要拿面板最终顶边）。
+    /// </summary>
+    void FitIdleChestAbovePanel(RectTransform detail)
+    {
+        var guaji = transform.Find("guaji") as RectTransform;
+        if (guaji == null) return;
+        if (!_idleChestBaseCaptured)
+        {
+            _idleChestBaseAp = guaji.anchoredPosition;
+            _idleChestBaseScale = guaji.localScale;
+            _idleChestBaseCaptured = true;
+        }
+
+        // 还原分支：标准 9:16 / 关开关 → 回预制体基准（主人手摆的 ap.y=-159.3 / localScale=1）。
+        if (!EnableAdventureUiFit || !UiLayoutStretch.IsThinnerScreen())
+        {
+            if (guaji.anchoredPosition != _idleChestBaseAp)
+                guaji.anchoredPosition = _idleChestBaseAp;
+            if (guaji.localScale != _idleChestBaseScale)
+                guaji.localScale = _idleChestBaseScale;
+            return;
+        }
+        if (detail == null) return;
+
+        // 【2026-12-20「宝箱太小了」】瘦屏放大：直接乘基准 scale，幂等（每次从基准重算，不累积）。
+        // 放大改变底边世界 y（pivot.y=0，向上长），所以下面必须重新量世界角点再定位。
+        var targetScale = _idleChestBaseScale * IDLE_CHEST_TALL_SCALE;
+        if (guaji.localScale != targetScale)
+            guaji.localScale = targetScale;
+
+        Canvas.ForceUpdateCanvases();
+        var gc = new Vector3[4];
+        guaji.GetWorldCorners(gc);
+        float chestBottomY = gc[0].y;              // 左下角 y = 宝箱底边（pivot.y=0）
+        var dc = new Vector3[4];
+        detail.GetWorldCorners(dc);
+        float panelTopY = dc[1].y;                 // 左上角 y = 面板视觉顶边
+        float parentScaleY = guaji.parent != null ? guaji.parent.lossyScale.y : 1f;
+        if (Mathf.Abs(parentScaleY) < 0.0001f) return;
+
+        // 【2026-12-20「位置也可以再往下」】由单向收敛改为双向：目标位 = 面板顶 + 间隙。
+        // 向上抬或向下落都收敛到这条线，到位即 0（幂等）；间隙 8px 保证不压进面板。
+        float gapWorld = IDLE_CHEST_PANEL_GAP * parentScaleY;
+        float deltaWorld = (panelTopY + gapWorld) - chestBottomY;
+        if (Mathf.Abs(deltaWorld) < 0.01f) return;
+        float deltaLocal = deltaWorld / parentScaleY;
+        guaji.anchoredPosition = new Vector2(guaji.anchoredPosition.x, guaji.anchoredPosition.y + deltaLocal);
     }
 
     /// <summary>

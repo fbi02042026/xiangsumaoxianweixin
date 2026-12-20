@@ -98,6 +98,10 @@ using System.Collections.Generic;
 
             data.MarkTaskRewardClaimed(row.id, keyInt);
 
+            // 【2026-12-19 主人拍板】日常任务完成发里程点数 3 点/条（防重键含日键，跨天可再完成再发）。
+            int gotMileage = AdventureLogMileage.TryGrantOnce("dailyTask:" + row.id + ":" + keyInt,
+                AdventureLogMileage.DailyMileagePerTask, save: false, silent: true);
+
             // 发奖：天赋石（日常）/ 钻石（daily:false 分支；周常分类 2026-11-25 取消、分支留作兼容）+ 经验（2026-10-29 扩编）
             // 【2026-11-13 主人拍板「剧情后不要这一大段文字」】中央那条「完成任务XXX / 获得 …」两行汇总
             // 已整段删净，奖励照发、任务栏/升级弹窗照常反馈；ResourceWallet 仍 notify:false，别让它自己再弹一条。
@@ -122,7 +126,13 @@ using System.Collections.Generic;
 
             // 【2026-11-14 主人拍板】任务提示统一走左侧滑入横幅「完成XX任务 / 获得XX奖励」，
             // 任务名与奖励文案都取 quest.csv 同一行（title / reward_text），不另写死文案。
-            QuestDoneToast.Show(row.title, row.rewardText);
+            // 【2026-12-19】里程点数并入横幅第二行（rewardText 为空时只显示里程）。
+            string rewardLine = row.rewardText;
+            if (gotMileage > 0)
+                rewardLine = string.IsNullOrEmpty(rewardLine)
+                    ? "里程点数 ×" + gotMileage
+                    : rewardLine + "，里程点数 ×" + gotMileage;
+            QuestDoneToast.Show(row.title, rewardLine);
 
             Debug.Log("[DailyTask] settle: " + row.id + " +" + row.rewardStones + (daily ? " 石" : " 钻")
                 + (row.rewardDiamond > 0 ? " +" + row.rewardDiamond + " 钻" : "")

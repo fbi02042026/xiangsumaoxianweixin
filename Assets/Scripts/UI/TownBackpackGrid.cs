@@ -220,7 +220,14 @@ public class TownBackpackGrid : MonoBehaviour
             btn.onClick.RemoveAllListeners();
             int gx = cell.gridX, gy = cell.gridY;
             btn.onClick.AddListener(() =>
-                BackpackCellUnlockPopup.Show(gx, gy, LogicalColumns(), Refresh));
+            {
+                BackpackCellUnlockPopup.Show(gx, gy, LogicalColumns(), () =>
+                {
+                    Refresh();
+                    // 解锁后容量 (used/unlocked) 与快满引导也要跟着变，顺手让角色页整体刷一次
+                    CharacterUI.Instance?.RefreshAll();
+                });
+            });
         }
         else if (btn != null)
         {

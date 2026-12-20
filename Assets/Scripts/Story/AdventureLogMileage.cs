@@ -251,6 +251,22 @@ public static class AdventureLogMileage
         else Debug.LogError($"[Mileage] 未知里程装备 GrantKey：{grantKey}");
     }
 
+    /// <summary>
+    /// 【2026-12-19 主人拍板】该 GrantKey 的武器是否属于当前职业（杖=法师 / 盾=剑盾 / 弓=游侠）。
+    /// 里程商店只上架当前职业的武器，切换职业后商店随之切换；非当前职业的武器行整行不上架
+    /// （覆盖 2026-11-22「显示但置灰」口径）。购买门禁 CanUpgradeMilestone 的职业判断保留作双保险。
+    /// </summary>
+    public static bool IsCurrentJobWeapon(string grantKey)
+    {
+        switch (grantKey)
+        {
+            case ShieldGrantKey: return PlayerJobDefs.GetSelected() == PlayerJobId.SwordShield;
+            case BowGrantKey: return PlayerJobDefs.GetSelected() == PlayerJobId.Ranger;
+            case SpecialWeapons.GrantKey: return PlayerJobDefs.GetSelected() == PlayerJobId.Mage;
+            default: return false;
+        }
+    }
+
     /// <summary>盾/弓能否再进化一档：职业门禁 + 点数 + 满阶；UI 置灰与发货出口共用。</summary>
     public static bool CanUpgradeMilestone(WeaponMilestone m, out string reason)
     {
@@ -401,14 +417,19 @@ public static class AdventureLogMileage
         return true;
     }
 
+    /// <summary>
+    /// 【2026-12-19 主人拍板下调】战斗相关产点：普通 5→2、精英 10→4、首领 20→8。
+    /// 主人原话「大部分点数应该跟战斗相关，但是相关的点数不应该这么多」——
+    /// 遇怪仍是主要产点来源（量大但单次变少），佣兵/成就/主线/世界等来源不动。
+    /// </summary>
     public static int PointsForMonsterKind(string kind)
     {
-        if (string.IsNullOrEmpty(kind)) return 5;
+        if (string.IsNullOrEmpty(kind)) return 2;
         if (kind.Contains("首领") || kind.Contains("Boss") || kind.Contains("boss"))
-            return 20;
+            return 8;
         if (kind.Contains("精英"))
-            return 10;
-        return 5;
+            return 4;
+        return 2;
     }
 
     public static int PointsForMercRarity(MercRosterDefs.MercRarity rarity)
@@ -450,13 +471,18 @@ public static class AdventureLogMileage
 
     public static int GrantMain(string mainId)
     {
-        return TryGrantOnce("main:" + mainId, 15);
+        // 【2026-12-19 主人拍板】主线 15→5：里程点数只跟任务走、单次量下调。
+        return TryGrantOnce("main:" + mainId, 5);
     }
 
     public static int GrantSide(string sideId)
     {
-        return TryGrantOnce("side:" + sideId, 20);
+        // 【2026-12-19 主人拍板】支线 20→5：同上。
+        return TryGrantOnce("side:" + sideId, 5);
     }
+
+    /// <summary>【2026-12-19 主人拍板】日常任务完成发里程点数：每条 3 点（DailyTaskSystem.SettleRows 调用，防重键含日键）。</summary>
+    public const int DailyMileagePerTask = 3;
 
     public static string FormatStatusLine()
     {

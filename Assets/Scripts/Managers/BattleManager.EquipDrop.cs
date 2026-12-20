@@ -270,8 +270,10 @@ public partial class BattleManager
     /// → 战力反馈（数字滚动 + 飘字 + 精英/Boss 开奖卡）。与 <c>CoInstantPick</c> 的装备分支同一套节拍。
     /// </summary>
     /// <summary>
-    /// 掉落链外壳：整段（怪身蹦出 → 落地 → 替换确认 → 生效吸收）玩家定身，
-    /// 替换完 / 中途收尾都在这层放行，避免漏掉任意一条 yield break 路径。
+    /// 掉落链外壳：蹦出 → 落地停稳（定身）→ 等波清完（放行，玩家继续打怪）→ 替换确认 → 生效吸收（定身）。
+    /// 【2026-12-20 主人报「打怪掉武器后玩家不动、替换窗不弹」】定身范围收窄到「落地停稳」和
+    /// 「替换确认 → 生效吸收」两段；等波清完一段放行 —— 原先整条链定身，玩家被冻住打不了怪，
+    /// 波永远清不掉，替换窗 120s 兜底前一直不弹。计数式定身，外壳 finally 保证平衡。
     /// </summary>
     IEnumerator CoDropAndApplyEquip(DraftCard card, bool showCard, EquipDropOrigin origin = default)
     {
@@ -291,6 +293,7 @@ public partial class BattleManager
     {
         var eq = card.Equip;
         if (eq == null || _runClosed) yield break;
+        var hero = Hero.Instance;
 
         var dir = RunDraftDirector.Instance ?? RunDraftDirector.Ensure(this);
         if (dir == null)
@@ -325,6 +328,10 @@ public partial class BattleManager
         // 【2026-12-18 主人报「打精英时出现换装」】fx 播完、弹替换窗之前，先等波清完
         // （CountAliveMonsters == 0）——场上还有怪时不弹替换窗，避免玩家被冻在弹窗里打不了。
         // 超时 120s 兜底（防卡死）；_runClosed / _stageCleared 也放行。
+        // 【2026-12-20 主人报「打怪掉武器后玩家不动、替换窗不弹」】等波清完期间放行玩家继续打怪：
+        // 原先定身盖到整条链，玩家被冻住打不了怪 → 波清不掉 → 替换窗 120s 兜底前一直不弹。
+        // 计数式定身：先 Pop（外壳 finally 会再 Pop 一次，计数平衡），波清完、弹替换窗前重新 Push。
+        if (hero != null) hero.PopEquipDropHold();
         {
             float waveClearGuard = 0f;
             while (CountAliveMonsters() > 0 && !_runClosed && !_stageCleared && waveClearGuard < 120f)
@@ -338,6 +345,7 @@ public partial class BattleManager
             if (fx != null) fx.Dismiss();
             yield break;
         }
+        if (hero != null) hero.PushEquipDropHold();
 
         bool ok = false;
         string msg = null;

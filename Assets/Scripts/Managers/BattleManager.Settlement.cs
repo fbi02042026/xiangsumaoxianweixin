@@ -489,6 +489,13 @@ public partial class BattleManager
         TownHubController.PendingOpenAdventure = true;
         AdventureUI.PendingOpenAdventureDifficulty = BattleDifficulty;
 
+        // 【2026-12-20 史莱姆农场诱饵经营】每回战斗结算后掉落一支该章诱饵（主线章节战唯一结算出口，
+        // 掷点见 FarmBaitDefs.RollForChapter；背包满暂存 pending 不丢）。
+        {
+            int farmChapter = ChapterManager.Instance != null ? ChapterManager.Instance.currentChapter : 1;
+            FarmBaitDrop.RollAndGrant(farmChapter);
+        }
+
         bool isBoss = currentStage != null && currentStage.type == StageType.Boss;
         // 【2026-10-31 B2 落地】B2 后每座大关都以 Boss 收尾，只有「整篇打完」才算章末：
         // 章末分支（开冒险页 + 好评引导）改为看存档里该篇是否已通关，不再只看这一关是不是 Boss。

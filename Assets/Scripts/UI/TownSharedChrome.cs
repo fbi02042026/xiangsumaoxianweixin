@@ -36,7 +36,12 @@ public static class TownSharedChrome
     {
         if (hallRoot == _cachedHallRoot && _cachedTop != null) return;
         _cachedHallRoot = hallRoot;
-        _cachedTop = FindDeep(hallRoot, "TopBar");
+        // 【2026-12-20 主人报「冒险界面顶部资源条还是没有」】深搜 FindDeep 会命中别页内层同名节点
+        //（实测：AdventureUI/Newstage/FocusCard/TopBar —— FocusCard 常 inactive，raised 了也看不见，
+        // 顶条整条消失）。大厅真顶条 = EnsureTopBarFromPrefab 实例化的**大厅根直系**子节点，
+        // 直系优先、深搜只作回退（10-27 +688 / 11-01 铁律的落地）。
+        _cachedTop = hallRoot.Find("TopBar");
+        if (_cachedTop == null) _cachedTop = FindDeep(hallRoot, "TopBar");
         _cachedBottom = FindOuterBottomNav(hallRoot);
         _topFontsDone = false;
         _bottomFontsDone = false;
@@ -56,6 +61,12 @@ public static class TownSharedChrome
             if (!_cachedTop.gameObject.activeSelf)
                 _cachedTop.gameObject.SetActive(true);
             _cachedTop.SetAsLastSibling();
+            // 【临时诊断 12-20 资源条排查】排查完删除：只在缓存顶条不在本 hallRoot 直接子级时打（正常页不打，防刷屏）
+            if (_cachedTop.parent != hallRoot)
+                Debug.Log("[StripDiag] Raise: hallRoot=" + hallRoot.name
+                    + " cachedTop=" + _cachedTop.name
+                    + " topParent=" + _cachedTop.parent.name
+                    + " activeAfter=" + _cachedTop.gameObject.activeSelf);
             // 刘海 / 挖孔：顶栏整体下移 safeArea 顶部高度，别让金币/体力被摄像头压住。
             // 只挪 anchoredPosition，不动锚点与尺寸（SafeAreaFitter.Offset），幂等，可重复调。
             SafeAreaFitter.EnsureTopOffset(_cachedTop as RectTransform);

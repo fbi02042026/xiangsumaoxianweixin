@@ -96,7 +96,8 @@ public static class AdventureCodex
         {
             if (list[i].Id == id) { kind = list[i].Kind; break; }
         }
-        AdventureLogMileage.GrantMonsterSeen(id, kind);
+        // 【2026-12-19 主人拍板「打怪不给点，只跟相关任务给」】原 GrantMonsterSeen(id, kind) 产点调用删除：
+        // 图鉴标记（seenMonsterIds）保留，里程点数不再按遇怪发放；GrantMonsterSeen 函数本体留档备查。
         SaveSystem.Instance.Save();
         RefreshRedDots();
     }
@@ -115,13 +116,8 @@ public static class AdventureCodex
         bool firstSeen = data.seenMonsterIds.Add(id);
         if (firstSeen)
         {
-            string kind = "";
-            var list = AdventureLogCatalog.Monsters;
-            for (int i = 0; i < list.Length; i++)
-            {
-                if (list[i].Id == id) { kind = list[i].Kind; break; }
-            }
-            AdventureLogMileage.GrantMonsterSeen(id, kind);
+            // 【2026-12-19 主人拍板】原此处 GrantMonsterSeen(id, kind) 产点调用删除（同 MarkMonsterSeen）：
+            // 首次击败仍解锁图鉴描述，不发里程点数。
         }
         if (!firstDefeat && !firstSeen) return;
         SaveSystem.Instance.Save();

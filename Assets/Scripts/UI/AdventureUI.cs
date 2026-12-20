@@ -445,6 +445,11 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
         Transform hall = GuildHallUI.Instance != null
             ? GuildHallUI.Instance.transform
             : transform.root;
+        // 【2026-12-20 主人「冒险界面的顶部资源条怎么也没有了」】归还兜底：
+        // 角色页 / 史莱姆农场 / 升阶等弹窗会 ResourceStrip.Show 把资源条借到自己根下，
+        // 若某条路径未 Release 就切到冒险页，共享顶条的列还在别人根下 → 冒险页顶条空白。
+        // 进页先无条件归还（Home 幂等，_root 为 null 时静默），再点亮 + 切钻石/体力两格。
+        ResourceStrip.Release();
         TownSharedChrome.RaiseSharedChrome(hall);
         // 【2026-10-28 主人重申「冒险界面只有两个资源：一个钻石一个体力」】冒险页顶条只显示钻石+体力，
         // 金币/天赋石隐藏（10-27 白天版曾实现、当晚被误删后一直四格，现按主人原口径恢复）。
@@ -534,6 +539,16 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
             // 中断档在进镇/开战时即被静默结算清空，守卫只剩副作用 —— 同一进程战斗中直接切城镇、
             // 或存档未就绪跳过结算时，残留的 midBattle 标记会把这条指引无声吞掉。
             SideIslandGuide.TryShowForCurrent(SaveSystem.Instance?.Data);
+        }
+
+        // 【临时诊断 12-20 资源条排查】排查完删除：进冒险页末尾打一条，看顶条此刻状态
+        {
+            var top = TownSharedChrome.CachedTopBar;
+            var direct = GuildHallUI.Instance != null ? GuildHallUI.Instance.transform.Find("TopBar") : null;
+            Debug.Log("[StripDiag] EndOfShowPage: cachedTop=" + (top != null ? top.name + "@" + top.parent.name : "null")
+                + " activeSelf=" + (top != null && top.gameObject.activeSelf)
+                + " activeInHierarchy=" + (top != null && top.gameObject.activeInHierarchy)
+                + " | directChild=" + (direct != null ? direct.name + " activeSelf=" + direct.gameObject.activeSelf + " activeInHierarchy=" + direct.gameObject.activeInHierarchy : "null"));
         }
     }
 
