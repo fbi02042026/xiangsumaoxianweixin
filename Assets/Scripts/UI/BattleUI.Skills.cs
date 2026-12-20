@@ -529,12 +529,12 @@ public partial class BattleUI : MonoBehaviour
     //   ① 前期（自动开关灰）→ 「点技能图标手动释放」，教玩家自己点；
     //   ② 第 5 关解锁后   → 「可点亮自动释放」，告知自动已开放。
     // 只用一条软引导气泡（TutorialHintUI + DraftHintBubble）：不挖空、不挡点击、不显示手指箭头；
-    // 3 秒自动收，点一下立刻收。主线正式关 + 引导局弹（引导局就是要教手动放）；裂隙 / 竞技场 / 副本不弹。
+    // 3 秒自动收，点一下立刻收。2026-12-20 起只弹正式主线关（第一关起，引导局不弹）；裂隙 / 竞技场 / 副本不弹。
     // ============================================================
 
     /// <summary>① 手动释放气泡的全局一次性标记。</summary>
-    // v4：v2/v3 标记在本机已写入（旧口径「取消可手动释放」），换 key 保证这次还能再弹一次。
-    const string ManualCastGuidePrefsKey = "RiftGuide_ManualCastHint_v4";
+    // v5：v4 标记已被引导局消费过（旧口径「引导局也弹」），换 key 保证改到第一关后还能再弹一次。
+    const string ManualCastGuidePrefsKey = "RiftGuide_ManualCastHint_v5";
 
     /// <summary>② 自动已开放气泡的全局一次性标记。</summary>
     const string AutoCastOpenGuidePrefsKey = "RiftGuide_AutoCastOpenHint_v1";
@@ -572,9 +572,11 @@ public partial class BattleUI : MonoBehaviour
         var target = autoNode as RectTransform;
         if (target == null) return;
         var bm = BattleManager.Instance;
-        // 【2026-12-13 主人「引导的时候让玩家手动释放」】引导局（Rules.Active）也要弹，
-        // 否则新手第一场有加血技能却没人告诉他点。裂隙 / 竞技场 / 副本仍不弹。
-        bool allow = bm != null && (bm.IsFormalMainRun || (bm.Rules != null && bm.Rules.Active));
+        // 【2026-12-20 主人「把引导那个点击手动释放的弹窗去掉，改成第一关开启」】
+        // 引导局点了技能没反应，教学气泡留在引导局没有意义 → 引导局不弹，改到正式主线第一关起弹。
+        // 注意 IsFormalMainRun 对引导局也为真（Mode.Id=Normal），必须显式排除 IsTutorialRun。
+        // 气泡全局一次（PlayerPrefs）：玩家进正式第一关、抽中技能后自然弹一次。裂隙 / 竞技场 / 副本仍不弹。
+        bool allow = bm != null && bm.IsFormalMainRun && !bm.IsTutorialRun;
         if (!allow) return;
 
         string key = unlocked ? AutoCastOpenGuidePrefsKey : ManualCastGuidePrefsKey;
