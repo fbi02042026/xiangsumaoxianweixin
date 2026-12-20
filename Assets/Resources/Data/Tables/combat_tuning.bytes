@@ -42,7 +42,7 @@ ELITE_TTK_HP_MUL,1.15,精英额外 TTK 血量倍率（叠在章节系数上）
 BOSS_TTK_HP_MUL,1.35,Boss 额外 TTK 血量倍率
 BOSS_TTK_ATK_MUL,1.35,Boss 额外 TTK 攻击倍率（剧情 Boss 想更狠请改 monster_stats.baseAtk，不要堆这里）
 ELITE_HP_FROM_CHAPTER_AVG,2.6,精英血量 = 本章普通怪平均 baseHp × 本值
-ELITE_ATK_FROM_CHAPTER_AVG,1.92,精英攻击 = 本章普通怪平均 baseAttack × 本值（2026-12-18 主人拍板 +20%：1.6→1.92）
+ELITE_ATK_FROM_CHAPTER_AVG,2.304,精英攻击 = 本章普通怪平均 baseAttack × 本值（2026-12-20 主人拍板 +20%：1.92→2.304；引导与后续精英共用此真源）
 # ---- Boss / 精英 预警与震屏 ----
 BOSS_PHASE1_TELEGRAPH,2.4,Boss 一阶段技能预警时长（未消费；实际真源 = GameConfig.TELEGRAPH_BOSS_SEC = 2.4）
 BOSS_PHASE_SHIFT_TELEGRAPH,2.5,Boss 阶段切换预警时长
