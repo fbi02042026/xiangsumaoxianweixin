@@ -379,7 +379,12 @@ public partial class BattleManager
         else PlayerPowerHud.NotifyPowerChanged();
         if (!string.IsNullOrEmpty(attrGain))
         {
-            string gainToast = "获得 " + EquipUiText.RarityName(eq.rarity) + "·" + card.Title + "\u3000" + attrGain;
+            // 【2026-12-20 主人报「获得 普通·伐木斧 这行字要按稀有度颜色变，普通应是白色」】
+            // 稀有度词+装备名按稀有度着色（色值唯一出口 RarityPalette.Get，普通档 = Common 灰白近白）；
+            //「获得 」与属性增量仍走 toast 默认报喜金。GlobalToastUI 的 Text 默认吃 <color> 富文本。
+            string rarityHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Get(eq.rarity));
+            string namePart = "<color=#" + rarityHex + ">" + EquipUiText.RarityName(eq.rarity) + "·" + card.Title + "</color>";
+            string gainToast = "获得 " + namePart + "\u3000" + attrGain;
             GlobalToastUI.Show(gainToast, true);
         }
         RunSkillBarUI.Refresh();

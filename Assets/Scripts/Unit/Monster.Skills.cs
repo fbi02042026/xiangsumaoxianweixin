@@ -1480,7 +1480,11 @@ public partial class Monster
             return;
         }
 
-        SkillRegistry.Instance?.PlaySkillVfx(_skillId, hitPos, false, GetVfxFacingDir(), transform);
+        // 【2026-12-20 主人报「最后一击的伤害红光跑到人物前面」】技能爆发红光不挂怪物节点：
+        // 怪物根带 ApplyUnitSorting 的 SortingGroup(order≈155)，VFX 挂进去会被组接管、
+        // 连 SORT_VFX(50) 一起失效被抬到人物前面；改留世界根走 SORT_VFX(50)，稳定排在人物(155)之下，
+        // 与红圈本体(11/12/13)同侧。落点用世界坐标 hitPos，不挂父级不影响位置。
+        SkillRegistry.Instance?.PlaySkillVfx(_skillId, hitPos, false, GetVfxFacingDir(), null);
         // 右侧镜像技能释放通知：与玩家侧同一模板，x 取反（不翻 scale.x，文字不镜像）
         // 【2026-10-19 主人报白框】怪物技能 id 在玩家图标表里没图 → 白框；改传怪物自身 sprite 当图标
         SkillCastNotifyController.PushEnemySkill(_skillId, SkillNotifyName(), sr != null ? sr.sprite : null);

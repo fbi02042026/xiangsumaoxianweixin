@@ -6,7 +6,7 @@ using UnityEngine.UI;
 /// 照 <see cref="LicenceEntryUI"/> 同款形态：运行时克隆 DailyLoginButton 落到 LeftBar，
 /// 排到列尾，不改任何预制体（AGENTS.md §4 最小增量）。
 /// <para>点击唯一出口 = <see cref="SlimeFarmDrawUI.Show"/>。</para>
-/// <para>图标 = 主人提供的像素风魔法宝箱图（Resources/UI/抽奖/史莱姆农场/抽奖入口图标）；缺图只 LogError 不造图。</para>
+/// <para>图标 = 主人提供的像素风魔法宝箱图（Resources/UI/史莱姆农场/抽奖入口图标）；缺图只 LogError 不造图。</para>
 /// </summary>
 public static class SlimeFarmEntryUI
 {
@@ -54,11 +54,11 @@ public static class SlimeFarmEntryUI
         var go = Object.Instantiate(dailyLoginButton.gameObject, leftBar);
         go.name = NodeName;
         go.SetActive(true);
-        // 只保留 Icon / Label，其余（红点等）清掉
+        // 只保留 Icon / Name / Bg，其余（红点等）清掉
         for (int i = go.transform.childCount - 1; i >= 0; i--)
         {
             var child = go.transform.GetChild(i);
-            if (child.name != "Icon" && child.name != "Label" && child.name != "Bg")
+            if (child.name != "Icon" && child.name != "Name" && child.name != "Bg")
                 Object.Destroy(child.gameObject);
         }
         PlaceAtColumnBottom(go.GetComponent<RectTransform>(), leftBar);
@@ -143,12 +143,16 @@ public static class SlimeFarmEntryUI
         }
     }
 
+    /// <summary>
+    /// 【2026-12-20 修「左侧图标没有名字」】DailyLoginButton 模板里文字节点实际叫 Name（见 GuildHallUI.prefab），
+    /// 旧版按 Label 找 → 克隆清理把 Name 删掉 + 这儿 LogError → 名字永远不显示；同 LicenceEntryUI 口径改用 Name。
+    /// </summary>
     static void ApplyLabel(Transform root)
     {
-        var node = root.Find("Label");
+        var node = root.Find("Name");
         if (node == null)
         {
-            Debug.LogError("[SlimeFarmEntry] 克隆体里没有 Label 节点");
+            Debug.LogError("[SlimeFarmEntry] 克隆体里没有 Name 节点");
             return;
         }
         var txt = node.GetComponent<Text>();

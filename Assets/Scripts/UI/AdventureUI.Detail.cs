@@ -175,6 +175,13 @@ public partial class AdventureUI
 
     Text EnsureRecommendedPowerLabel()
     {
+        var detail = transform.Find("DetailPanel");
+        if (detail == null)
+        {
+            var right = transform.Find("RightContent");
+            if (right != null) detail = right.Find("DetailPanel");
+        }
+
         // 【2026-12-20 主人「我加了一个推荐战力的节点 你去接下代码」】优先接主人预制体里手加的
         // 「推荐战力」Text（根级子节点，中文名）：位置/字号/字体/颜色一律不动（以预制体为准），只填数值。
         Transform prefabNode = transform.Find("推荐战力");
@@ -184,6 +191,12 @@ public partial class AdventureUI
             var prefabTxt = prefabNode.GetComponent<Text>();
             if (prefabTxt != null)
             {
+                // 【2026-12-20 主人「推荐战力太小了 为什么不做自适应 预制体里大小我都调好了」】
+                // 病根：该节点挂在冒险页根下、不是 DetailPanel 的子节点 → 面板整块等比放大时它不跟着放大。
+                // 修法：运行时挪进 DetailPanel（保留当刻世界位姿），此后跟面板同倍率缩放、同位移；
+                // 字号/尺寸/颜色仍以预制体为准，不动 prefab 文件。
+                if (detail != null && prefabNode.parent != detail)
+                    prefabNode.SetParent(detail, true);
                 prefabTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 prefabTxt.verticalOverflow = VerticalWrapMode.Overflow;
                 prefabTxt.raycastTarget = false;
@@ -191,12 +204,6 @@ public partial class AdventureUI
             }
         }
 
-        var detail = transform.Find("DetailPanel");
-        if (detail == null)
-        {
-            var right = transform.Find("RightContent");
-            if (right != null) detail = right.Find("DetailPanel");
-        }
         if (detail == null) return null;
         var startBtn = detail.Find("难度/StartBtn") ?? detail.Find("StartBtn");
         if (startBtn == null) return null;

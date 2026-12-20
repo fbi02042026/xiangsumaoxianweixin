@@ -523,6 +523,8 @@ public partial class Monster
             ? template.baseMoveSpeed * GameConfig.MONSTER_MOVE_SPEED_TO_WORLD
             : GameConfig.MONSTER_DEFAULT_MOVE_SPEED)
             * (eliteWave ? 1f : GameConfig.MONSTER_GLOBAL_MOVE_SPEED_MUL);
+        // 【2026-12-20 主人「整体战斗节奏加快 50%」】怪物移速统一 ×BATTLE_PACE_MUL（入场走速同吃 attr 值）。
+        moveSpd *= GameConfig.BATTLE_PACE_MUL;
         float atkRange;
         if (_isBossUnit)
         {

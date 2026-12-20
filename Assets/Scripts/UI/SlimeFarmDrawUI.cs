@@ -44,7 +44,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     }
 
     GameObject _root;
-    Text _hintText;
     RectTransform _field;
     Button _btnSingle;
     Button _btnTen;
@@ -609,36 +608,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         if (_btnTen != null) _btnTen.interactable = on;
     }
 
-    void UpdateHint()
-    {
-        if (_hintText == null) return;
-        if (_session != null && _session.IsTen)
-        {
-            _hintText.text = "史莱姆正在一只只被压扁（点它们可以帮忙加速）　已压扁 "
-                + _session.SquashedCount + " / " + _session.Total
-                + " · 宝箱 " + SquashedChestCount() + " / " + TownDrawDefs.TenRewardCount;
-            return;
-        }
-        if (_session != null)
-        {
-            _hintText.text = "压扁史莱姆中……";
-            return;
-        }
-        _hintText.text = "点「抽奖」压扁一只史莱姆（" + TownDrawDefs.SingleCostGold + " 金币） · 点「10连抽」冲出 "
-            + TownDrawDefs.TenNormalCount + "+ 只史莱姆（" + TownDrawDefs.TenCostGold + " 金币）\n"
-            + "带宝箱的史莱姆压扁后飘「宝箱 +1」，凑满 " + TownDrawDefs.TenRewardCount + " 份奖励 · 紫=稀有 金=史诗 · 每次十连保底稀有 · "
-            + TownDrawDefs.TenPityLegendCount + " 次十连保底史诗";
-    }
-
-    /// <summary>十连已压扁的史莱姆里带宝箱的个数（只用于提示进度，不参与结算）。</summary>
-    int SquashedChestCount()
-    {
-        if (_session == null) return 0;
-        int n = 0;
-        for (int i = 0; i < _session.HasChest.Count; i++)
-        {
-            if (_session.HasChest[i] && i < _session.Squashed.Count && _session.Squashed[i]) n++;
-        }
-        return n;
-    }
+    /// <summary>2026-12-20 主人拍板去掉顶部介绍文字；保留空实现，既有调用点无需逐处改动。</summary>
+    void UpdateHint() { }
 }

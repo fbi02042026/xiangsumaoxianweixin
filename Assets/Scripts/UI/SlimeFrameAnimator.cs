@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 史莱姆序列帧播放器（UI Image 用，2026-12-16 主人提供 动画序列/ 后新增）。
-/// <para>帧资源：Resources/UI/抽奖/史莱姆农场/动画序列/{普通|稀有|史诗}/{idle|spawn|walk|squash}/0001..NNNN，
+/// <para>帧资源：Resources/UI/史莱姆农场/动画序列/{普通|稀有|史诗}/{idle|spawn|walk|squash}/0001..NNNN，
 /// 全部按路径 Resources.Load&lt;Sprite&gt; 加载（不依赖 prefab 的 sprite guid 引用）。</para>
 /// <para>张数不写死：按目录内连续编号探测（最多 <see cref="TownDrawDefs.MaxProbeFrames"/> 帧），
 /// 结果静态缓存，多只史莱姆共用同一份 Sprite 数组。</para>

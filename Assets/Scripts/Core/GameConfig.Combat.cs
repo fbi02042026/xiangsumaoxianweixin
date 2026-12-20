@@ -314,6 +314,14 @@ public static partial class GameConfig
 
     [Header("基础属性（对齐数值表·玩家 Lv1）")]
     public const float BASE_MOVE_SPEED = 0.96f;
+    /// <summary>
+    /// 【2026-12-20 主人「整体战斗节奏加快 50%」】全局战斗节奏倍率（观感加速，真源只此一处）：
+    /// ① UnitBase.GetAttackCooldown 全体单位（我方+敌方）攻速 ×本值；
+    /// ② Monster.Init 怪物移速 ×本值（入场走速同吃）；
+    /// ③ WavePlanner 出海 stagger ÷本值；④ 波流式衔接间隔 ÷本值。
+    /// 想回调节奏只改这里；1f = 恢复改前。
+    /// </summary>
+    public const float BATTLE_PACE_MUL = 1.5f;
     /// <summary>进战斗后首波刷怪延迟（秒）</summary>
     public const float FIRST_WAVE_SPAWN_DELAY = 1.5f;
     /// <summary>

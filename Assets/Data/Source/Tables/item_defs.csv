@@ -72,13 +72,13 @@ item_frag_H022,索尔碎片,UI/Icons/MercFragmentBase/稀有碎片,Material,99,0
 item_frag_H023,加百列碎片,UI/Icons/MercFragmentBase/稀有碎片,Material,99,0,0,,Self,「加百列」的本命碎片。攒够可在升星界面为其升星。,1
 item_frag_H024,奥蕾莉亚碎片,UI/Icons/MercFragmentBase/传奇碎片,Material,99,0,0,,Self,「奥蕾莉亚」的本命碎片。攒够可在升星界面为其升星。,2
 # 2026-12-20 史莱姆农场诱饵（10 种）：仅农场可用，背包只读不可丢弃，出处见《史莱姆农场诱饵经营》清单
-bait_c1_t0,酸溜溜的浆果,UI/抽奖/史莱姆农场/诱饵/bait_c1_t0,Material,99,0,0,,Self,蔫了吧唧还拿出来诱敌将，史莱姆爱得不行。,0
-bait_c2_t0,耐嚼的骷髅棒,UI/抽奖/史莱姆农场/诱饵/bait_c2_t0,Material,99,0,0,,Self,坟头味十足，史莱姆啃得嘎嘣脆。,0
-bait_c3_t0,带泥的蟹钳,UI/抽奖/史莱姆农场/诱饵/bait_c3_t0,Material,99,0,0,,Self,半壳泥当调料，主打一个实在。,0
-bait_c4_t0,沾土的麦穗,UI/抽奖/史莱姆农场/诱饵/bait_c4_t0,Material,99,0,0,,Self,田鼠偷的存货，香得很低调。,0
-bait_c5_t1,咸腥的鱼干,UI/抽奖/史莱姆农场/诱饵/bait_c5_t1,Material,99,0,0,,Self,咸得皱眉，史莱姆就吃这一口。,1
-bait_c6_t1,烤焦的岩菇,UI/抽奖/史莱姆农场/诱饵/bait_c6_t1,Material,99,0,0,,Self,焦香扑鼻，深窟特产限量款。,1
-bait_c7_t1,硫磺味的烤串,UI/抽奖/史莱姆农场/诱饵/bait_c7_t1,Material,99,0,0,,Self,熏得直翻白眼，还是来了。,1
-bait_c8_t1,冻邦邦的猛犸肉,UI/抽奖/史莱姆农场/诱饵/bait_c8_t1,Material,99,0,0,,Self,冷得邦邦硬，一口一个上头。,1
-bait_c2_t2,蒜味的僵尸宴,UI/抽奖/史莱姆农场/诱饵/bait_c2_t2,Material,99,0,0,,Self,蒜味冲天，史莱姆集体排队。,2
-bait_c5_t2,熔岩冰淇淋,UI/抽奖/史莱姆农场/诱饵/bait_c5_t2,Material,99,0,0,,Self,冰火两重天，配方保密。,2
+bait_c1_t0,酸溜溜的浆果,UI/史莱姆农场/诱饵/bait_c1_t0,Material,99,0,0,,Self,蔫了吧唧还拿出来诱敌将，史莱姆爱得不行。,0
+bait_c2_t0,耐嚼的骷髅棒,UI/史莱姆农场/诱饵/bait_c2_t0,Material,99,0,0,,Self,坟头味十足，史莱姆啃得嘎嘣脆。,0
+bait_c3_t0,带泥的蟹钳,UI/史莱姆农场/诱饵/bait_c3_t0,Material,99,0,0,,Self,半壳泥当调料，主打一个实在。,0
+bait_c4_t0,沾土的麦穗,UI/史莱姆农场/诱饵/bait_c4_t0,Material,99,0,0,,Self,田鼠偷的存货，香得很低调。,0
+bait_c5_t1,咸腥的鱼干,UI/史莱姆农场/诱饵/bait_c5_t1,Material,99,0,0,,Self,咸得皱眉，史莱姆就吃这一口。,1
+bait_c6_t1,烤焦的岩菇,UI/史莱姆农场/诱饵/bait_c6_t1,Material,99,0,0,,Self,焦香扑鼻，深窟特产限量款。,1
+bait_c7_t1,硫磺味的烤串,UI/史莱姆农场/诱饵/bait_c7_t1,Material,99,0,0,,Self,熏得直翻白眼，还是来了。,1
+bait_c8_t1,冻邦邦的猛犸肉,UI/史莱姆农场/诱饵/bait_c8_t1,Material,99,0,0,,Self,冷得邦邦硬，一口一个上头。,1
+bait_c2_t2,蒜味的僵尸宴,UI/史莱姆农场/诱饵/bait_c2_t2,Material,99,0,0,,Self,蒜味冲天，史莱姆集体排队。,2
+bait_c5_t2,熔岩冰淇淋,UI/史莱姆农场/诱饵/bait_c5_t2,Material,99,0,0,,Self,冰火两重天，配方保密。,2

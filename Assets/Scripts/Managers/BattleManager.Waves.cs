@@ -1736,6 +1736,10 @@ public partial class BattleManager
             _waveAnnounceCo = StartCoroutine(CoAnnounceThenSpawnNextWave());
             return;
         }
+        // 【2026-12-20 主人「半天没有反馈」】同大波内小波清完也补一次飞字（跨大波已有「下一波来袭」横幅，
+        // 小波之间此前完全静默）；正式主线关 only，引导局/裂隙照旧静默。nextIdx = 已清完波数。
+        if (!boss && nextIdx > 0 && IsFormalMainRun && !IsTutorialRun)
+            GlobalToastUI.ShowFlythrough($"第 {nextIdx} 波 清场！");
         // 【2026-11-14 主人拍板·覆盖 2026-11-13 v5「全关唯一一次 Gate」】
         // 「下一波来袭」只在**跨大波**那一拍播：下一个待刷波是另一个回合（大波）的首波时才播，
         // 同一大波里的小波之间一律直刷（配合 WAVE_STREAM_GAP_SEC=1 秒流式压上）——
@@ -1776,7 +1780,8 @@ public partial class BattleManager
     IEnumerator CoWaveStreamNext()
     {
         // 用缩放时间：抽奖面板 / 剧情冻结时计时跟着停，不会在冻结里偷跑出怪
-        yield return new WaitForSeconds(GameConfig.WAVE_STREAM_GAP_SEC);
+        // 【2026-12-20 主人「整体战斗节奏加快 50%」】波间衔接 ÷BATTLE_PACE_MUL，节奏整体提速。
+        yield return new WaitForSeconds(GameConfig.WAVE_STREAM_GAP_SEC / GameConfig.BATTLE_PACE_MUL);
         _waveStreamCo = null;
         TickWaveStreamSpawn();
     }

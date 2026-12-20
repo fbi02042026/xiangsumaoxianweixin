@@ -261,7 +261,10 @@ public partial class WavePlanner
             // 【2026-11-30】多出来的那一波要带自己的怪：总量按「新波数/原波数」等比放大，
             // 每波密度与加波前一致（不是把原来的怪摊薄）。
             int extraWaves = ExtraFormalWaveCount();
-            if (extraWaves > 0 && waveCount > extraWaves)
+            // 【2026-12-20 主人「第一关第一波怪太多、打半天打不完，重新调一版」】
+            // 第一章不加波膨胀：总量仍按 FormalStageMonsterTotal 定表（1-1=14 / 1-2=21 / 1-3=34 …），
+            // 多出来的那一波从原有总量里摊（1-1 曾 14→21→再被非首波×2 → [5,10,22]=37 只）。
+            if (CurrentChapter > 1 && extraWaves > 0 && waveCount > extraWaves)
                 wantTotal = Mathf.RoundToInt(wantTotal * waveCount / (float)(waveCount - extraWaves));
             total = 0;
             int waveMax = GameConfig.FormalWaveMaxOf(CurrentChapter);
@@ -269,25 +272,23 @@ public partial class WavePlanner
             {
                 if (CurrentChapter <= 1 && waveCount >= 2)
                 {
-                    // 【2026-12-20】第一章尖峰节奏：末波权重 FORMAL_WAVE_PEAK_WEIGHT、其余波权重 1，Σ 守恒；
-                    // 归一化后末波 ≈ 普通波 2.2 倍；末波超 waveMax(32) 时削峰填谷给前 waveCount-1 波。
-                    float ch1WeightSum = (waveCount - 1) + GameConfig.FORMAL_WAVE_PEAK_WEIGHT;
-                    int ch1Base = Mathf.Max(1, Mathf.RoundToInt(wantTotal / ch1WeightSum));
-                    int ch1Peak = Mathf.Max(1, wantTotal - ch1Base * (waveCount - 1));
-                    if (ch1Peak > waveMax)
+                    // 【2026-12-20 主人「第一关第一波怪太多、打半天打不完，重新调一版」】
+                    // 第一章尖峰节奏 + 非首波×2 合并成一套权重（唯一分配口，不再在统一出口二次翻倍）：
+                    //   首波 1 / 中间波 NON_FIRST_WAVE_COUNT_MUL(2) / 末波 2×FORMAL_WAVE_PEAK_WEIGHT(2.2)=4.4，
+                    //   末波吃余数、Σ 恒等于 wantTotal；末波超 waveMax(32) 由下方峰值封顶守卫削峰填谷。
+                    // 结果：1-1 [2,4,8]=14（原 [5,10,22]=37）、1-2 [3,6,12]=21、1-3 [5,9,20]=34。
+                    float ch1WeightSum = 0f;
+                    for (int k = 0; k < waveCount; k++)
+                        ch1WeightSum += Ch1FinalWaveWeight(k, waveCount);
+                    int ch1Allocated = 0;
+                    for (int k = 0; k < waveCount; k++)
                     {
-                        ch1Peak = waveMax;
-                        int ch1Rest = wantTotal - ch1Peak;
-                        int ch1Each = Mathf.Max(1, ch1Rest / (waveCount - 1));
-                        int ch1Remain = ch1Rest - ch1Each * (waveCount - 1);
-                        for (int k = 0; k < waveCount - 1; k++)
-                            perWave[k] = ch1Each + (k == waveCount - 2 ? ch1Remain : 0);
+                        int v = k == waveCount - 1
+                            ? Mathf.Max(1, wantTotal - ch1Allocated)
+                            : Mathf.Max(1, Mathf.RoundToInt(wantTotal * Ch1FinalWaveWeight(k, waveCount) / ch1WeightSum));
+                        ch1Allocated += v;
+                        perWave[k] = v;
                     }
-                    else
-                    {
-                        for (int k = 0; k < waveCount - 1; k++) perWave[k] = ch1Base;
-                    }
-                    perWave[waveCount - 1] = ch1Peak;
                 }
                 else
                 {
@@ -1019,7 +1020,9 @@ public partial class WavePlanner
             int minionTotal = Mathf.RoundToInt(
                 GameConfig.FormalStageMonsterTotal(CurrentChapter, CurrentGrand, stageIdx) * 0.6f);
             // 【2026-11-30】小怪波多一波：60% 总量等比放大，单波密度不变（仍受 FormalWaveMaxOf 封顶）
-            if (bossExtraWaves > 0 && minionWaves > bossExtraWaves)
+            // 【2026-12-20】第一章例外：不加波膨胀、也不在统一出口二次 ×2，按 minionWaves 均分 ——
+            // 1-5：total 40 → 小怪 24 → [8,8,8]（原 24→36→[12,24,24]=60 只）。
+            if (CurrentChapter > 1 && bossExtraWaves > 0 && minionWaves > bossExtraWaves)
                 minionTotal = Mathf.RoundToInt(minionTotal * minionWaves / (float)(minionWaves - bossExtraWaves));
             int perMinion = Mathf.Clamp(minionTotal / Mathf.Max(1, minionWaves), 1,
                 GameConfig.FormalWaveMaxOf(CurrentChapter));

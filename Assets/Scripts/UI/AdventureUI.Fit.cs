@@ -77,6 +77,8 @@ public partial class AdventureUI
     const float MAP_BOTTOM_GAP = 16f;
     /// <summary>挂机宝箱底边与 DetailPanel 视觉顶边之间的最小间隙，避免宝箱下半压进面板。</summary>
     const float IDLE_CHEST_PANEL_GAP = 8f;
+    /// <summary>【2026-12-20 主人「挂机宝箱还是偏上…再往下10」】宝箱统一往下偏移（逻辑像素）。</summary>
+    const float IDLE_CHEST_DOWN_SHIFT = 10f;
     /// <summary>
     /// 【2026-12-20 主人「宝箱太小了」】瘦屏挂机宝箱放大倍率（在预制体 localScale 基准上乘）。
     /// 仅瘦屏×开关开时生效；标准屏/关开关还原为预制体 1，不动美术摆好的原始尺寸。
@@ -1433,10 +1435,12 @@ public partial class AdventureUI
         }
 
         // 还原分支：标准 9:16 / 关开关 → 回预制体基准（主人手摆的 ap.y=-159.3 / localScale=1）。
+        // 【12-20「再往下10」】基准位再下移 IDLE_CHEST_DOWN_SHIFT，标准屏同样生效。
         if (!EnableAdventureUiFit || !UiLayoutStretch.IsThinnerScreen())
         {
-            if (guaji.anchoredPosition != _idleChestBaseAp)
-                guaji.anchoredPosition = _idleChestBaseAp;
+            Vector2 restoredAp = new Vector2(_idleChestBaseAp.x, _idleChestBaseAp.y - IDLE_CHEST_DOWN_SHIFT);
+            if (guaji.anchoredPosition != restoredAp)
+                guaji.anchoredPosition = restoredAp;
             if (guaji.localScale != _idleChestBaseScale)
                 guaji.localScale = _idleChestBaseScale;
             return;
@@ -1459,9 +1463,9 @@ public partial class AdventureUI
         float parentScaleY = guaji.parent != null ? guaji.parent.lossyScale.y : 1f;
         if (Mathf.Abs(parentScaleY) < 0.0001f) return;
 
-        // 【2026-12-20「位置也可以再往下」】由单向收敛改为双向：目标位 = 面板顶 + 间隙。
-        // 向上抬或向下落都收敛到这条线，到位即 0（幂等）；间隙 8px 保证不压进面板。
-        float gapWorld = IDLE_CHEST_PANEL_GAP * parentScaleY;
+        // 【2026-12-20「位置也可以再往下」】由单向收敛改为双向：目标位 = 面板顶 + 间隙 − 下移量。
+        // 向上抬或向下落都收敛到这条线，到位即 0（幂等）；【「再往下10」】间隙 8px 再减 10px 下移。
+        float gapWorld = (IDLE_CHEST_PANEL_GAP - IDLE_CHEST_DOWN_SHIFT) * parentScaleY;
         float deltaWorld = (panelTopY + gapWorld) - chestBottomY;
         if (Mathf.Abs(deltaWorld) < 0.01f) return;
         float deltaLocal = deltaWorld / parentScaleY;

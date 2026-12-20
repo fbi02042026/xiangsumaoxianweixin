@@ -224,10 +224,13 @@ public static class StoryPortraitPresenter
             // 【2026-12-20】瘦屏裁切位下移（cropBody 减小＝露出更多＝头顶更高）；标准屏恒 0。
             float cropBody = Mathf.Clamp01(StoryPortraitLayout.StandingBustCropBodyFrac
                                            - bustTallK * StoryPortraitLayout.TallScreenBustCropReduce);
-            float bustImgY = h * (1f - clipFrac - fit.belowFrac) - cropBody * charH;
+            // 【2026-12-20 修正】上移量只能加在「图片自己」的 anchoredPosition.y 上，
+            // 绝不能加到 bottomY（遮罩底边）——遮罩底边 = 对话框顶的硬裁切线，
+            // 一挪就和对话框脱开露缝。图片上移后脚底离裁切线更远 = 视觉上人物整体上移。
+            float bustImgY = h * (1f - clipFrac - fit.belowFrac) - cropBody * charH
+                             + StoryPortraitLayout.StandingBustVerticalNudgePx * scale;
             portraitRt.anchoredPosition = new Vector2(portraitRt.anchoredPosition.x, bustImgY);
-            // 整体微调直接挪裁切底边（图片是窗的子节点，随窗一起平移；ExpandClipEdges 保持图片屏幕位置）
-            bottomY = cutY + StoryPortraitLayout.StandingBustVerticalNudgePx * scale;
+            bottomY = cutY;
         }
         else if (hasFit && clipFrac < 0.99f)
         {

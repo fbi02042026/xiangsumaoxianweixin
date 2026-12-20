@@ -93,11 +93,11 @@ public static class MileageShopEntryUI
         go.name = NodeName;
         go.SetActive(true);
 
-        // 克隆会带走每日登录的子节点（红点等）。入口只需要 Icon + Label，其余一律清掉。
+        // 克隆会带走每日登录的子节点（红点等）。入口只需要 Icon + Name，其余一律清掉。
         for (int i = go.transform.childCount - 1; i >= 0; i--)
         {
             var child = go.transform.GetChild(i);
-            if (child.name != "Icon" && child.name != "Label")
+            if (child.name != "Icon" && child.name != "Name")
                 Object.Destroy(child.gameObject);
         }
 
@@ -268,12 +268,16 @@ public static class MileageShopEntryUI
         }
     }
 
+    /// <summary>
+    /// 【2026-12-20 修「左侧图标没有名字」】DailyLoginButton 模板里文字节点实际叫 Name（见 GuildHallUI.prefab），
+    /// 旧版按 Label 找 → 克隆清理把 Name 删掉 + 这儿 LogError → 名字永远不显示；同 LicenceEntryUI 口径改用 Name。
+    /// </summary>
     static void ApplyLabel(Transform root)
     {
-        var labelNode = root.Find("Label");
+        var labelNode = root.Find("Name");
         if (labelNode == null)
         {
-            Debug.LogError("[MileageShopEntry] 克隆体里没有 Label 节点，入口文字没处放");
+            Debug.LogError("[MileageShopEntry] 克隆体里没有 Name 节点，入口文字没处放");
             return;
         }
         var txt = labelNode.GetComponent<Text>();

@@ -56,7 +56,7 @@ public static class RunEntryUI
         for (int i = go.transform.childCount - 1; i >= 0; i--)
         {
             var child = go.transform.GetChild(i);
-            if (child.name != "Icon" && child.name != "Label")
+            if (child.name != "Icon" && child.name != "Name")
                 Object.Destroy(child.gameObject);
         }
 
@@ -119,10 +119,10 @@ public static class RunEntryUI
 
     static void ApplyLabel(Transform root)
     {
-        var labelNode = root.Find("Label");
+        var labelNode = root.Find("Name");
         if (labelNode == null)
         {
-            Debug.LogError("[RunEntry] 克隆体里没有 Label 节点，入口文字没处放");
+            Debug.LogError("[RunEntry] 克隆体里没有 Name 节点，入口文字没处放");
             return;
         }
         var txt = labelNode.GetComponent<Text>();

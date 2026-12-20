@@ -170,11 +170,11 @@ public static class TownDrawDefs
     /// <summary>钻石档返还 10~30。</summary>
     public static int RollDiamondAmount() => Random.Range(10, 31);
 
-    // ── 美术路径（2026-12-16 主人提供，统一放 Resources/UI/抽奖/史莱姆农场/）──
+    // ── 美术路径（2026-12-20 主人把文件夹挪出抽奖，统一放 Resources/UI/史莱姆农场/）──
     // 序列帧在 动画序列/{普通,稀有,史诗}/{idle,spawn,walk,squash}/0001..NNNN。
     // 静态图（史莱姆_普通/稀有/史诗）只在序列帧缺失时由 SlimeFrameAnimator 兜底并报错。
     // 缺图只 LogError 不造图（AGENTS.md §4 施工红线）。
-    const string ArtRoot = "UI/抽奖/史莱姆农场/";
+    const string ArtRoot = "UI/史莱姆农场/";
     public const string ArtSlimeNormal = ArtRoot + "史莱姆_普通";
     public const string ArtSlimeRare = ArtRoot + "史莱姆_稀有";
     public const string ArtSlimeLegend = ArtRoot + "史莱姆_史诗";
@@ -183,9 +183,9 @@ public static class TownDrawDefs
     /// <summary>单抽 / 十连按钮图（由「抽奖与十连抽华丽按钮」左右切开；当前主界面图自带同款按钮，未直接叠图）。</summary>
     public const string ArtSingleButton = ArtRoot + "抽奖按钮";
     public const string ArtTenButton = ArtRoot + "十连抽按钮";
-    /// <summary>农场主界面底图（奇幻农场抽奖界面，自带 抽奖 / 10连抽 两个按钮美术）。</summary>
-    public const string ArtFarmMain = ArtRoot + "农场抽奖主界面";
-    /// <summary>奖励界面底图（奇幻农场宝藏奖励界面，无按钮；当前备用）。</summary>
+    /// <summary>农场主界面底图（2026-12-20 主人拍板：用已抠图的「农场奖励背景」，按钮另叠）。</summary>
+    public const string ArtFarmMain = ArtRoot + "农场奖励背景";
+    /// <summary>奖励界面底图（与主界面同图；保留旧名兼容）。</summary>
     public const string ArtFarmBackground = ArtRoot + "农场奖励背景";
     /// <summary>全部压扁后弹出的「抽奖完成」金色庆典横幅（2026-12-16 主人提供）。</summary>
     public const string ArtCompleteBanner = ArtRoot + "抽奖完成横幅";

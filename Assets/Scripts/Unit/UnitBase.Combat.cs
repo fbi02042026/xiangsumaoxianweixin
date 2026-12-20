@@ -31,6 +31,8 @@ public partial class UnitBase
     protected virtual float GetAttackCooldown()
     {
         float atkSpd = Mathf.Max(0.05f, attr.GetAttr(AttrType.AttackSpeed));
+        // 【2026-12-20 主人「整体战斗节奏加快 50%」】全体单位（我方+敌方）统一 ×BATTLE_PACE_MUL，观感整体提速。
+        atkSpd *= GameConfig.BATTLE_PACE_MUL;
         AttackVfxKit kit = GetAttackVfxKit();
         if (!isAlly && SkillNaming.IsRangedKit(kit))
             atkSpd *= GameConfig.PROJECTILE_ATK_SPEED_MUL;

@@ -790,6 +790,42 @@ public class GuildHallUI : MonoBehaviour
         // 此时里程商店已在配对后的最终位置，农场 PlaceAtColumnBottom 取到的就是正确基准，
         // 落在商店下方一格，不再与商店重叠。对齐逻辑本身仍把农场排除，不参与配对。
         SlimeFarmEntryUI.EnsureInGuildHall(dailyLoginButton);
+
+        // 【2026-12-20 主人「把主界面上的图标的字加上描边」】所有入口生成完后统一补描边（幂等）
+        EnsureEntryNameOutlines();
+    }
+
+    /// <summary>
+    /// 【2026-12-20 主人「把主界面上的图标的字加上描边」】左右列入口图标下面的名字统一加黑描边。
+    /// 运行时补组件、不动预制体排版；已挂 Outline 的不重复加。
+    /// </summary>
+    void EnsureEntryNameOutlines()
+    {
+        AddColumnEntryOutlines(transform.Find("LeftBar") as RectTransform);
+        AddColumnEntryOutlines(transform.Find("RightBar") as RectTransform);
+    }
+
+    static void AddColumnEntryOutlines(RectTransform col)
+    {
+        if (col == null) return;
+        for (int i = 0; i < col.childCount; i++)
+        {
+            var entry = col.GetChild(i);
+            // 不跳过隐藏入口：未解锁的解锁后也会显示，描边要提前备好
+            if (entry.GetComponent<Button>() == null) continue;
+            var nameNode = entry.Find("Name");
+            if (nameNode == null) continue;
+            var txt = nameNode.GetComponent<Text>();
+            if (txt == null) continue;
+            // 【2026-12-20 主人「整体放大到24」】左右列入口名字统一 24 号；
+            // 放在各入口 ApplyLabel 之后覆盖（含「看视频领钻」的自适应缩字号）。
+            if (txt.fontSize != 24) txt.fontSize = 24;
+            if (txt.GetComponent<Outline>() != null) continue;
+            var ol = txt.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            ol.effectDistance = new Vector2(1.2f, -1.2f);
+            ol.useGraphicAlpha = true;
+        }
     }
 
     /// <summary>

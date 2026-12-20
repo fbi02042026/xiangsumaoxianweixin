@@ -2,13 +2,13 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 史莱姆农场升级面板（2026-12-20）：底图 = Resources/UI/抽奖/史莱姆农场/农场升级面板.png；
+/// 史莱姆农场升级面板（2026-12-20）：底图 = Resources/UI/史莱姆农场/农场升级面板.png；
 /// 3 轨（鸡腿冷却 / 出现概率 / 农场扩容），按钮复用同款代码按钮、按钮上直接写金额；
 /// 整体按父级宽度等比缩放自适应（瘦屏不裁切）。金币升级写 SaveData.farmUp*。
 /// </summary>
 public class SlimeFarmUpgradeUI : MonoBehaviour
 {
-    const string BgPath = "UI/抽奖/史莱姆农场/农场升级面板";
+    const string BgPath = "UI/史莱姆农场/农场升级面板";
     const float DesignW = 640f, DesignH = 780f;
 
     static SlimeFarmUpgradeUI _instance;
@@ -89,33 +89,44 @@ public class SlimeFarmUpgradeUI : MonoBehaviour
             var bimg = btnGo.GetComponent<Image>();
             bimg.color = new Color(0.45f, 0.32f, 0.1f, 1f);
             bimg.raycastTarget = true;
+            // 按钮上直接写金额（主人 13:29 口径：不加图标）
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            labelGo.transform.SetParent(btnGo.transform, false);
+            var lrt = (RectTransform)labelGo.transform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = Vector2.zero;
+            lrt.offsetMax = Vector2.zero;
+            var lt = (Text)labelGo.transform.GetComponent<Text>();
+            lt.font = GameFonts.GetChinese();
+            lt.fontSize = 21;
+            lt.alignment = TextAnchor.MiddleCenter;
+            lt.color = new Color(1f, 0.96f, 0.78f, 1f);
+            lt.raycastTarget = false;
+
             var btn = btnGo.GetComponent<Button>();
             btn.transition = Selectable.Transition.None;
+            btn.targetGraphic = bimg;
             _btnTracks[i] = btn;
         }
 
+        // 圆形×关闭钮（主人 2026-12-20 口径：关闭用圆 X 按钮，不要文字）
         var closeGo = new GameObject("Close", typeof(RectTransform), typeof(Image), typeof(Button));
         closeGo.transform.SetParent(transform, false);
         var crt = (RectTransform)closeGo.transform;
         crt.anchorMin = crt.anchorMax = new Vector2(1f, 1f);
         crt.pivot = new Vector2(1f, 1f);
-        crt.sizeDelta = new Vector2(80f, 56f);
-        crt.anchoredPosition = new Vector2(-20f, -20f);
+        crt.sizeDelta = new Vector2(72f, 72f);
+        crt.anchoredPosition = new Vector2(-16f, -16f);
         var cimg = closeGo.GetComponent<Image>();
-        cimg.color = new Color(0.5f, 0.15f, 0.12f, 1f);
+        var csp = Resources.Load<Sprite>("UI/Art/小游戏/关闭");
+        if (csp == null) Debug.LogError("[FarmUpgrade] 圆形关闭钮缺失：Resources/UI/Art/小游戏/关闭");
+        else cimg.sprite = csp;
+        cimg.preserveAspect = true;
         var closeBtn = closeGo.GetComponent<Button>();
         closeBtn.transition = Selectable.Transition.None;
+        closeBtn.targetGraphic = cimg;
         closeBtn.onClick.AddListener(() => Close());
-        var xLabel = new GameObject("X", typeof(RectTransform), typeof(Text));
-        xLabel.transform.SetParent(closeGo.transform, false);
-        var xrt = (RectTransform)xLabel.transform;
-        xrt.anchorMin = xrt.anchorMax = new Vector2(0.5f, 0.5f);
-        var xt = (Text)xLabel.transform.GetComponent<Text>();
-        xt.font = GameFonts.GetChinese();
-        xt.fontSize = 30;
-        xt.alignment = TextAnchor.MiddleCenter;
-        xt.color = Color.white;
-        xt.text = "×";
     }
 
     void Open(SlimeFarmDrawUI farm)

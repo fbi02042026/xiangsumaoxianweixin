@@ -104,7 +104,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     // 连击读起来是贴着受害者的一簇；13 个全满才退回小随机抖动兜底。
     public float spreadRadiusX = 0.08f;   // 槽位落定后的水平抖动幅度（世界单位）
     public float spreadRadiusY = 0.05f;   // 槽位落定后的垂直抖动幅度（世界单位）
-    const float PileRadius = 0.65f;       // 槽位占用半径：槽点附近有活字即视为占用
+    const float PileRadius = 0.45f;       // 槽位占用半径：槽点附近有活字即视为占用（随槽位收紧同步缩小）
     public float worldTextScale = 1.188f;
 
     [Header("通用")]
@@ -505,7 +505,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     {
         for (int i = 0; i < SpawnSlots.Length; i++)
         {
-            Vector3 slotPos = pos + new Vector3(SpawnSlots[i].x, SpawnSlots[i].y, 0f);
+            Vector3 slotPos = pos + new Vector3(SpawnSlots[i].x * SlotShrink, SpawnSlots[i].y * SlotShrink, 0f);
             if (CountPiledNear(slotPos) == 0)
             {
                 slot = SpawnSlots[i];
@@ -516,7 +516,14 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         return false;
     }
 
-    /// <summary>固定槽位：正上（首选）→ 两侧 → 下方 → 外圈（世界单位，贴着受害者）。</summary>
+    /// <summary>
+    /// 【2026-12-20 主人「被数量多的敌人打会显示一大片受击伤害，看的别扭，让受击伤害都往一个点飘 / 缩小范围」】
+    /// 槽位整体收紧系数：13 槽从 ±0.88 收到 ±0.44，多个敌人同时砸主角时飘字聚成一团，
+    /// 弹出后靠滑出动画自然散开；不再铺成一大片。想再收/放只改这一个常量。
+    /// </summary>
+    const float SlotShrink = 0.5f;
+
+    /// <summary>固定槽位：正上（首选）→ 两侧 → 下方 → 外圈（世界单位，贴着受害者；×SlotShrink 收紧）。</summary>
     static readonly Vector2[] SpawnSlots = new Vector2[]
     {
         new Vector2(0f, 0.55f),                       // 正上（首选）

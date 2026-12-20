@@ -198,9 +198,11 @@ public static class StoryPortraitLayout
     /// <summary>
     /// 半身模式立绘额外缩放（在归一化统一身高 PortraitTargetCharHeightPx=1064.8 之上再乘一次）。
     /// 1=不额外缩。2026-12-17 第二轮：0.85 太小，取旧全身(1.0)与半身首版(0.85)中间值 0.92。
+    /// 【2026-12-20 主人「立绘再往上 40 再放大 10%」】0.92 × 1.1 = 1.012；
+    /// 【2026-12-20 主人「再放大 10%」】1.012 × 1.1 = 1.1132（全屏统一，累计 ×1.21）。
     /// 主人说「再小/再大一点」优先改这一个（建议步进 0.03）。
     /// </summary>
-    public const float StandingBustScale = 0.92f;
+    public const float StandingBustScale = 1.1132f;
 
     /// <summary>
     /// 裁切线落在角色身高的比例（从脚底量）：腰≈0.55、胸≈0.65。
@@ -217,10 +219,14 @@ public static class StoryPortraitLayout
     public const float StandingBustCutVsBoxTopPx = -50f;
 
     /// <summary>
-    /// 半身构图整体垂直微调（设计像素，应用时 ×scale），直接加在裁切底边 Y 上（图片随窗一起平移）。
-    /// 负值＝整体再往下（主人说「再往下点」就把这个数往负调，建议步进 -20）；正值＝上移。默认 0。
+    /// 半身构图整体垂直微调（设计像素，应用时 ×scale），只加在「图片自己」的 anchoredPosition.y 上。
+    /// 🔴 严禁把这个值加到遮罩底边 bottomY（2026-12-20 踩坑）：bottomY = 对话框顶的硬裁切线，
+    /// 一挪遮罩就与对话框脱开露缝。上移人物只能改图片的 y，遮罩底边恒定 cutY 不动。
+    /// 负值＝整体再往下；正值＝上移（建议步进 20）。
+    /// 【2026-12-20「立绘再往上 40 再放大 10%」】0 → 40；【同日「再往上 20」】40 → 60；
+    /// 【同日「上移改成 100」】60 → 100。
     /// </summary>
-    public const float StandingBustVerticalNudgePx = 0f;
+    public const float StandingBustVerticalNudgePx = 100f;
 
     /// <summary>
     /// 【2026-12-20 用户反馈「高分辨率下人物有点低、有点小」】瘦屏额外放大：

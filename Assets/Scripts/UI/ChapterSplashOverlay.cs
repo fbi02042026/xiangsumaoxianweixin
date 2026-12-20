@@ -404,8 +404,19 @@ public class ChapterSplashOverlay : MonoBehaviour
         IsRevealed = true;
     }
 
-    /// <summary>与既有时序一致：用未缩放时间，退化时按一帧 0.016s 兜底。</summary>
-    static float DeltaT() => Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.016f;
+    /// <summary>
+    /// 动画计时步长：用未缩放时间，退化时按一帧 0.016s 兜底。
+    /// 【2026-12-20 修「一进战斗黑幕一闪就没、没有过渡」】钳制单帧上限 50ms：
+    /// 进战斗是切场景后的首帧，真机 unscaledDeltaTime 常达几百毫秒~1~2 秒，
+    /// 不钳制会把文字淡入/停留/黑底淡出几帧走完 → alpha 瞬间归 0，演出被吞。
+    /// 卡顿的真实时间不该从演出里扣；玩家仍可点屏跳过，RunRoutine 的 15s 超时兜底不变。
+    /// </summary>
+    static float DeltaT()
+    {
+        float dt = Time.unscaledDeltaTime;
+        if (dt <= 0.0001f) return 0.016f;
+        return Mathf.Min(dt, 0.05f);
+    }
 
     IEnumerator RunRoutine()
     {
@@ -431,7 +442,7 @@ public class ChapterSplashOverlay : MonoBehaviour
         float hold = 0f;
         while (hold < holdSec || !IsRevealed)
         {
-            hold += Time.unscaledDeltaTime;
+            hold += DeltaT();   // 2026-12-20：钳制单帧，防首帧卡顿把停留时间一口吞掉
             if (Clicked()) break;
             yield return null;
         }
@@ -455,8 +466,7 @@ public class ChapterSplashOverlay : MonoBehaviour
         float t = 0f;
         while (t < fadeSec)
         {
-            t += Time.unscaledDeltaTime;
-            if (t < 0.0001f) t += 0.016f;
+            t += DeltaT();   // 2026-12-20：钳制单帧，防首帧卡顿把淡出一口吞掉（黑幕一闪就没）
             _group.alpha = 1f - Mathf.Clamp01(t / fadeSec);
             // 黑底是半透的、字是不透明的：只靠 CanvasGroup 统一乘，两者起点不同，
             // 视觉上字会比黑底消失得慢。淡出前 1/4 把三段字平滑压到黑底同一基准，

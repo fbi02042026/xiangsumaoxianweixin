@@ -169,8 +169,9 @@ public static partial class GameConfig
     /// </summary>
     public const float FORMAL_WAVE_WEIGHT_STEP = 0.15f;
     /// <summary>
-    /// 【2026-12-20】Ch1 尖峰节奏：末波权重（其余波权重 1）。归一化后末波≈相邻普通波 2.2×；
-    /// 总量 wantTotal 不变，末波吃余数、封顶 FormalWaveMaxOf(32)。唯一消费方 WavePlanner.BuildCombatWaves 分配段（CurrentChapter<=1 分支）。
+    /// 【2026-12-20】Ch1 尖峰节奏：末波权重（其余波权重 1×非首波翻倍系数，见 WavePlanner.Ch1FinalWaveWeight）。
+    /// 归一化后末波≈相邻普通波 2.2×；总量 wantTotal 不变，末波吃余数、封顶 FormalWaveMaxOf(32)。
+    /// 唯一消费方 = WavePlanner.Ch1FinalWaveWeight（BuildCombatWaves 的 CurrentChapter<=1 分配段）。
     /// </summary>
     public const float FORMAL_WAVE_PEAK_WEIGHT = 2.2f;
     /// <summary>

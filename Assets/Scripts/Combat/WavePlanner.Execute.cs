@@ -149,6 +149,8 @@ public partial class WavePlanner
         float stagger = wave != null && wave.staggerOverride >= 0f
             ? wave.staggerOverride
             : Rules.SpawnStagger;
+        // 【2026-12-20 主人「整体战斗节奏加快 50%」】出海间隔 ÷BATTLE_PACE_MUL，整波压上更快。
+        if (stagger > 0.0001f) stagger /= GameConfig.BATTLE_PACE_MUL;
         float anchorX = wave != null && wave.HasEngageAnchor ? wave.engageAnchorX : engageBaseX;
 
         for (int i = 0; i < wave.monsterCount; i++)

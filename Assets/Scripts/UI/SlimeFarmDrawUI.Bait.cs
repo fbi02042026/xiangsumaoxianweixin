@@ -33,14 +33,14 @@ public partial class SlimeFarmDrawUI
 
     void BuildFarmButtons()
     {
-        // 农场史莱姆计数（叠在效果图上方）
+        // 农场史莱姆计数（叠在弹窗面板下方）
         var countGo = new GameObject("FarmCount", typeof(RectTransform), typeof(Text), typeof(Outline));
-        countGo.transform.SetParent(_root.transform, false);
+        countGo.transform.SetParent(_panel, false);
         var crt = (RectTransform)countGo.transform;
         crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0.5f);
         crt.pivot = new Vector2(0.5f, 0.5f);
         crt.sizeDelta = new Vector2(500f, 36f);
-        crt.anchoredPosition = new Vector2(0f, -380f);
+        crt.anchoredPosition = new Vector2(0f, -390f);
         _farmCountText = (Text)countGo.transform.GetComponent<Text>();
         _farmCountText.font = GameFonts.GetChinese();
         _farmCountText.fontSize = 22;
@@ -51,19 +51,19 @@ public partial class SlimeFarmDrawUI
         ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
         ol.effectDistance = new Vector2(1.5f, -1.5f);
 
-        // 农田升级按钮（左下）
-        _btnFarmUpgrade = MakeIconButton("BtnFarmUpgrade", "UI/抽奖/史莱姆农场/农田升级按钮",
-            new Vector2(-170f, -460f), new Vector2(140f, 70f), OnFarmUpgradeClicked);
+        // 农田升级按钮（弹窗左下，主人点名要加上）
+        _btnFarmUpgrade = MakeIconButton("BtnFarmUpgrade", "UI/史莱姆农场/农田升级按钮",
+            new Vector2(-160f, -462f), new Vector2(180f, 96f), OnFarmUpgradeClicked);
 
-        // 放置诱饵按钮（右下）
-        _btnPlaceBait = MakeIconButton("BtnPlaceBait", "UI/抽奖/史莱姆农场/放置诱饵按钮",
-            new Vector2(170f, -460f), new Vector2(140f, 70f), OnPlaceBaitClicked);
+        // 放置诱饵按钮（弹窗右下，主人点名要加上）
+        _btnPlaceBait = MakeIconButton("BtnPlaceBait", "UI/史莱姆农场/放置诱饵按钮",
+            new Vector2(160f, -462f), new Vector2(180f, 96f), OnPlaceBaitClicked);
     }
 
     Button MakeIconButton(string name, string resPath, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        go.transform.SetParent(_root.transform, false);
+        go.transform.SetParent(_panel, false);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.pivot = new Vector2(0.5f, 0.5f);
@@ -115,9 +115,8 @@ public partial class SlimeFarmDrawUI
             new Vector2(0f, 230f), new Vector2(600f, 40f));
         title.color = new Color(1f, 0.9f, 0.6f);
 
-        // 关闭按钮
-        MakeButton(panelGo.transform, "Close", "关闭", new Vector2(280f, 230f),
-            new Vector2(80f, 40f), CloseBaitGrid);
+        // 圆形×关闭按钮（不要文字）
+        MakeCloseButton(panelGo.transform, new Vector2(280f, 230f), CloseBaitGrid);
 
         // 网格容器（4 列 × N 行）
         var gridGo = new GameObject("Grid", typeof(RectTransform), typeof(Image));
@@ -205,8 +204,8 @@ public partial class SlimeFarmDrawUI
             iRt.sizeDelta = new Vector2(80f, 80f);
             iRt.anchoredPosition = new Vector2(0f, 15f);
             var iconImg = iconGo.GetComponent<Image>();
-            var sp = Resources.Load<Sprite>("UI/抽奖/史莱姆农场/诱饵/" + bait.id);
-            if (sp == null) Debug.LogError("[FarmBait] 诱饵图标缺失：Resources/UI/抽奖/史莱姆农场/诱饵/" + bait.id + "（不造图）");
+            var sp = Resources.Load<Sprite>("UI/史莱姆农场/诱饵/" + bait.id);
+            if (sp == null) Debug.LogError("[FarmBait] 诱饵图标缺失：Resources/UI/史莱姆农场/诱饵/" + bait.id + "（不造图）");
             iconImg.sprite = sp;
             iconImg.preserveAspect = true;
             iconImg.color = Color.white;
@@ -303,6 +302,9 @@ public partial class SlimeFarmDrawUI
         pImg.color = new Color(0.08f, 0.06f, 0.12f, 0.97f);
         pImg.raycastTarget = true;
 
+        // 圆形×关闭按钮（不要文字）
+        MakeCloseButton(panelGo.transform, new Vector2(240f, 200f), CloseBaitConfirm);
+
         var bait = _pendingBait.Value;
 
         // 诱饵图标（大图居中）
@@ -314,8 +316,8 @@ public partial class SlimeFarmDrawUI
         iRt.sizeDelta = new Vector2(120f, 120f);
         iRt.anchoredPosition = new Vector2(0f, 130f);
         var iconImg = iconGo.GetComponent<Image>();
-        var sp = Resources.Load<Sprite>("UI/抽奖/史莱姆农场/诱饵/" + bait.id);
-        if (sp == null) Debug.LogError("[FarmBait] 诱饵图标缺失：Resources/UI/抽奖/史莱姆农场/诱饵/" + bait.id + "（不造图）");
+        var sp = Resources.Load<Sprite>("UI/史莱姆农场/诱饵/" + bait.id);
+        if (sp == null) Debug.LogError("[FarmBait] 诱饵图标缺失：Resources/UI/史莱姆农场/诱饵/" + bait.id + "（不造图）");
         iconImg.sprite = sp;
         iconImg.preserveAspect = true;
         iconImg.color = Color.white;
@@ -388,13 +390,14 @@ public partial class SlimeFarmDrawUI
             return;
         }
 
+        // 先存下诱饵快照再关确认框：CloseBaitConfirm 会把 _pendingBait 置空，之前直接取 .Value 会空引用导致出怪窗口起不来
+        var bait = _pendingBait.Value;
         data.farmCooldownUnix = now + (long)(cdMin * 60f);
         SaveSystem.Instance.Save();
         CloseBaitConfirm();
 
         if (_windowCo != null) StopCoroutine(_windowCo);
-        _windowCo = StartCoroutine(CoSpawnWindow(_pendingBait.Value));
-        _pendingBait = null;
+        _windowCo = StartCoroutine(CoSpawnWindow(bait));
     }
 
     /// <summary>出怪窗口：windowSec 秒内按概率出土史莱姆（数量区间 + 农场容量双闸门）。</summary>
@@ -429,7 +432,9 @@ public partial class SlimeFarmDrawUI
     {
         var color = TownDrawDefs.SlimeColor.Normal;
         if (bait.tier == FarmBaitDefs.BaitTier.Garlick) color = TownDrawDefs.SlimeColor.Rare;
-        var v = SpawnSlime(_farmViews.Count, color, new Vector2(Random.Range(80f, 640f), FieldMinY + 60f), true);
+        // 出生点必须在农场容器范围内（之前写死 80~640 是屏幕像素口径，挂到弹窗容器后会跑到图外）
+        var v = SpawnSlime(_farmViews.Count, color,
+            new Vector2(Random.Range(FieldMinX + 20f, FieldMaxX - 20f), FieldMinY + 60f), true);
         if (v != null)
         {
             v.FarmOwned = true;
