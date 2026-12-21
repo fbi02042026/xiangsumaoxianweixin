@@ -132,6 +132,10 @@ public class SlimeFarmUpgradeUI : MonoBehaviour
     void Open(SlimeFarmDrawUI farm)
     {
         _farm = farm;
+        // 【AGENTS.md §4.6】DDOL 弹窗每次 Show/Open 先 RefreshPopup：重绑相机 + 重算适配（幂等）。
+        var canvas = GetComponent<Canvas>();
+        if (canvas != null)
+            UICanvasSetup.RefreshPopup(canvas, GameConfig.UiSort.TownPopup);
         FitScale();
         Refresh();
         _root.gameObject.SetActive(true);
@@ -153,7 +157,7 @@ public class SlimeFarmUpgradeUI : MonoBehaviour
         var data = SaveSystem.Instance?.Data;
         if (data == null) return;
         UpgradeRow(0, data.farmUpCooldown,
-            lv => FarmBaitDefs.CooldownMin(lv) >= 60f ? "1 小时" : FarmBaitDefs.CooldownMin(lv) + " 分钟",
+            lv => FarmBaitDefs.CooldownMin(lv) <= 60f ? "1 小时" : FarmBaitDefs.CooldownMin(lv) + " 分钟",
             "下次放诱饵的间隔");
         UpgradeRow(1, data.farmUpChance,
             lv => FarmBaitDefs.SpawnChance(lv) >= 0.9f ? "90%" : FarmBaitDefs.SpawnChance(lv).ToString("0%"),

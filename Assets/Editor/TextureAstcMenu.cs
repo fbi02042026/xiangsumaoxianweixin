@@ -101,6 +101,8 @@ public static class TextureAstcMenu
 
     // ===== 2026-12-20 包体瘦身：UI 界面/背景分批 8x8（6x6 → 8x8，纹理数据约 -43.75%）=====
     // 口径：只覆写微信小游戏平台「WeixinMiniGame」；小图标/立绘/VFX/像素精灵不在此批（8x8 会糊边）。
+    // 🔴 2026-12-21 16:30 主人拍板：不要 ASTC 8x8（品质下降太厉害），最低 ASTC_6x6。
+    //    两个 8x8 菜单已停用（去掉 MenuItem 特性，代码保留备查），禁止再对贴图设 ASTC_8x8。
     const string MenuBatch8x8Preview = "微信小游戏/包体优化/贴图ASTC 8x8(UI界面背景·预览)";
     const string MenuBatch8x8Apply = "微信小游戏/包体优化/贴图ASTC 8x8(UI界面背景·应用)";
     const TextureImporterFormat Batch8x8Fmt = TextureImporterFormat.ASTC_8x8;
@@ -143,7 +145,7 @@ public static class TextureAstcMenu
         return bw * bh * 16;
     }
 
-    [MenuItem(MenuBatch8x8Preview)]
+    // [已停用 2026-12-21 主人拍板：不要 8x8] [MenuItem(MenuBatch8x8Preview)]
     static void Batch8x8Preview()
     {
         var all = CollectBatch8x8();
@@ -167,7 +169,7 @@ public static class TextureAstcMenu
         Debug.Log($"[ASTC8x8预览] 命中 {hit} 张（已 8x8 跳过 {already}）；纹理数据预计 {cur / 1048576.0:F1}MB → {next / 1048576.0:F1}MB，省 {(cur - next) / 1048576.0:F1}MB。");
     }
 
-    [MenuItem(MenuBatch8x8Apply)]
+    // [已停用 2026-12-21 主人拍板：不要 8x8] [MenuItem(MenuBatch8x8Apply)]
     static void Batch8x8Apply()
     {
         foreach (var p in CollectBatch8x8())

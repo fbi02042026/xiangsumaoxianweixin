@@ -14,6 +14,7 @@ using UnityEngine;
 /// · Audio/BGM/bgm_intro    —— 开头引导剧情（城镇开场，与战斗内剧情曲分开）
 /// · Audio/BGM/bgm_story    —— 战斗内剧情对话（2026-10-11 主人换成「战后余息.mp3」）
 /// · Audio/BGM/bgm_stage_select —— 关卡选择 / 关卡图 / 老虎机（2026-10-11 主人给的新曲「战后小歇.mp3」）
+/// · Audio/BGM/bgm_slime_farm —— 史莱姆农场弹窗（2026-12-21 主人给的「Farm Exploration.mp3」，开窗时顶掉大厅曲）
 /// Loading / 片头等演出期间强制静音；结束后再按当前场景/关卡切回来。
 /// </summary>
 public static class GameBgm
@@ -30,7 +31,9 @@ public static class GameBgm
         Story,
         Intro,
         /// <summary>【2026-10-11 主人拍板】关卡选择（关卡图 / 老虎机）专用曲：战后小歇.mp3。</summary>
-        StageSelect
+        StageSelect,
+        /// <summary>【2026-12-21 主人拍板】史莱姆农场弹窗专用曲：Farm Exploration.mp3（这是打开史莱姆农场的背景音乐）。</summary>
+        SlimeFarm
     }
 
     const string ResRoot = "Audio/BGM/";
@@ -50,8 +53,11 @@ public static class GameBgm
         { Track.Boss, "bgm_boss" },
         { Track.Special, "bgm_special" },
         { Track.Story, "bgm_story" },
-        { Track.Intro, "bgm_intro" },
-        { Track.StageSelect, "bgm_stage_select" }
+        // 【2026-12-21 包体瘦身】bgm_intro 与 bgm_stage_select 是同一首（md5 一致），合并复用一份，省一个音频流
+        { Track.Intro, "bgm_stage_select" },
+        { Track.StageSelect, "bgm_stage_select" },
+        // 【2026-12-21】农场弹窗曲：开窗时由 SlimeFarmDrawUI 显式切曲，关窗恢复大厅曲
+        { Track.SlimeFarm, "bgm_slime_farm" }
     };
 
     static AudioSource _a;
@@ -117,7 +123,8 @@ public static class GameBgm
         {
             case StageType.Boss:
             case StageType.Elite: return _battleStrongWave ? Track.Boss : Track.Battle;
-            case StageType.Rest: return Track.Special;
+            // 【2026-12-21 包体瘦身】恢复关 10-21 已下线（Rest 类型不再产出），bgm_special 无调用已挪走；万一 Rest 回来先按普通战斗曲走
+            case StageType.Rest: return Track.Battle;
             default: return Track.Battle;
         }
     }

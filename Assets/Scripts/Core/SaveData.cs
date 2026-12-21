@@ -155,13 +155,13 @@ public class SaveData
     public int farmSlimeCount = 0;
     /// <summary>【2026-12-20】下次可放诱饵的时刻（Unix 秒；0 = 随时可放）。冷却真源 = FarmBaitDefs.CooldownMin。</summary>
     public long farmCooldownUnix = 0;
-    /// <summary>【2026-12-20】鸡腿冷却升级等级（0~5，最快 1h）。</summary>
+    /// <summary>【2026-12-20】鸡腿冷却升级等级（0~6，最快 1h）。</summary>
     public int farmUpCooldown = 0;
-    /// <summary>【2026-12-20】出现概率升级等级（0~7，50%→90%）。</summary>
+    /// <summary>【2026-12-20】出现概率升级等级（0~8，50%→90%）。</summary>
     public int farmUpChance = 0;
-    /// <summary>【2026-12-20】农场扩容升级等级（0~9，10→30 只）。</summary>
+    /// <summary>【2026-12-20】农场扩容升级等级（0~10，10→30 只）。</summary>
     public int farmUpCap = 0;
-    /// <summary>【2026-12-20】背包满时暂存的诱饵（defId 列表；背包有空位时由 FarmBaitDrop.TryGrantPending 补入，绝不吞）。</summary>
+    /// <summary>【2026-12-20】发放失败时暂存的诱饵（defId 列表；持久背包无容量上限，仅存档未就绪等异常时兜底，由 FarmBaitDrop.TryGrantPending 补入，绝不吞）。</summary>
     public List<string> farmBaitPending = new List<string>();
     /// <summary>
     /// 抽奖币（2026-09-29 新增）：只用于进关抽奖，与 totalGold 完全分开。

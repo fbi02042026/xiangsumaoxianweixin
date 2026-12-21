@@ -56,6 +56,10 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     bool _tenFinishing;  // 已进入十连收尾（防重复触发）
     float _tenClock;
 
+    // 【2026-12-21 主人拍板】农场弹窗专用 BGM：开窗顶掉大厅曲，关窗恢复进窗前的曲子。
+    GameBgm.Track _bgmBeforeFarm;
+    bool _farmBgmActive;
+
     public bool IsOpen => _root != null && _root.activeSelf;
 
     // ============================================================
@@ -90,6 +94,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
 
     void OnDestroy()
     {
+        RestoreBgmAfterFarm();  // 场景切换 / 异常销毁时也不让农场曲漏到大厅
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
         if (_bannerCo != null) { StopCoroutine(_bannerCo); _bannerCo = null; }
         if (_root != null && _root.activeSelf) ResourceStrip.Release();
@@ -108,6 +113,8 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             _root.SetActive(true);
             _root.transform.SetAsLastSibling();
         }
+
+        EnterFarmBgm();  // 【2026-12-21】开窗：大厅曲淡出，农场曲淡入
 
         // 清掉上次残留（中途关窗已结算，这里只兜底）
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
@@ -147,7 +154,35 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         HideCompleteBanner();
         ClearChestFloats();
         ResourceStrip.Release();
+        RestoreBgmAfterFarm();  // 【2026-12-21】关窗：大厅曲恢复
         if (_root != null) _root.SetActive(false);
+    }
+
+    // ============================================================
+    // BGM 生命周期（2026-12-21）
+    // ============================================================
+
+    /// <summary>开窗：记住进窗前的曲子（大厅曲），显式切农场曲。SetPending 在前，
+    /// 保证 Loading / 片头静音期被拦下的 Play 在解除静音后也会按农场曲恢复，不会把大厅曲放回来。</summary>
+    void EnterFarmBgm()
+    {
+        if (_farmBgmActive) return;
+        _bgmBeforeFarm = GameBgm.Current;
+        _farmBgmActive = true;
+        GameBgm.SetPending(GameBgm.Track.SlimeFarm);
+        GameBgm.Play(GameBgm.Track.SlimeFarm);
+    }
+
+    /// <summary>关窗：农场曲淡出，恢复进窗前的曲子；进窗前无曲（音乐关 / 静音期）按大厅曲兜底。</summary>
+    void RestoreBgmAfterFarm()
+    {
+        if (!_farmBgmActive) return;
+        _farmBgmActive = false;
+        var restore = _bgmBeforeFarm;
+        if (restore == GameBgm.Track.None || restore == GameBgm.Track.SlimeFarm)
+            restore = GameBgm.Track.Town;
+        GameBgm.SetPending(restore);
+        GameBgm.Play(restore);
     }
 
     // ============================================================

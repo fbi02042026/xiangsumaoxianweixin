@@ -75,20 +75,22 @@ public static class FarmBaitDefs
 
     // ============================================================
     // 农场升级（3 轨；金币消耗，真源 SaveData.farmUp*）
+    // ⚠ *Levels 是「可购买级数」（等级 0→Levels）：效果函数 Clamp 上界必须用 Levels，
+    //   成本数组长度 = Levels、只在购买前调用（level < Levels），Clamp 用 Levels-1 正确。
     // ============================================================
 
     /// <summary>鸡腿冷却：初始 2h，每级 −10min，最快 1h（6 级）。</summary>
     public static int CooldownLevels => 6;
     public static int CooldownCost(int level) => new[] { 500, 1500, 4000, 10000, 20000, 40000 }[Mathf.Clamp(level, 0, CooldownLevels - 1)];
-    public static float CooldownMin(int level) => 120f - 10f * Mathf.Clamp(level, 0, CooldownLevels - 1);
+    public static float CooldownMin(int level) => 120f - 10f * Mathf.Clamp(level, 0, CooldownLevels);
 
     /// <summary>出现概率：初始 50%，每级 +5%，上限 90%（8 级）。</summary>
     public static int ChanceLevels => 8;
     public static int ChanceCost(int level) => new[] { 800, 2500, 6000, 15000, 30000, 60000, 120000, 240000 }[Mathf.Clamp(level, 0, ChanceLevels - 1)];
-    public static float SpawnChance(int level) => Mathf.Min(0.90f, 0.50f + 0.05f * Mathf.Clamp(level, 0, ChanceLevels - 1));
+    public static float SpawnChance(int level) => Mathf.Min(0.90f, 0.50f + 0.05f * Mathf.Clamp(level, 0, ChanceLevels));
 
     /// <summary>农场扩容：初始 10 只，每级 +2，上限 30（10 级）。</summary>
     public static int CapLevels => 10;
     public static int CapCost(int level) => new[] { 3000, 8000, 18000, 40000, 80000, 160000, 320000, 640000, 1280000, 2560000 }[Mathf.Clamp(level, 0, CapLevels - 1)];
-    public static int FarmCap(int level) => Mathf.Min(30, 10 + 2 * Mathf.Clamp(level, 0, CapLevels - 1));
+    public static int FarmCap(int level) => Mathf.Min(30, 10 + 2 * Mathf.Clamp(level, 0, CapLevels));
 }

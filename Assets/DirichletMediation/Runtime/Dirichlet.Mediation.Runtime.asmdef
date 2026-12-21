@@ -2,7 +2,7 @@
   "name": "Dirichlet.Mediation.Runtime",
   "references": [],
   "includePlatforms": [],
-  "excludePlatforms": [],
+  "excludePlatforms": ["WeixinMiniGame"],
   "allowUnsafeCode": false,
   "overrideReferences": false,
   "precompiledReferences": [],

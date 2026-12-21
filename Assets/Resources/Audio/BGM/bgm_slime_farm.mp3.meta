@@ -1,0 +1,86 @@
+fileFormatVersion: 2
+guid: e680c4067d454daca46b0b6582e8a020
+AudioImporter:
+  externalObjects: {}
+  serializedVersion: 7
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 1
+    sampleRateSetting: 2
+    sampleRateOverride: 32000
+    compressionFormat: 1
+    quality: 0.35
+    conversionMode: 0
+    preloadAudioData: 0
+  platformSettingOverrides:
+    4:
+      serializedVersion: 2
+      loadType: 1
+      sampleRateSetting: 2
+      sampleRateOverride: 32000
+      compressionFormat: 1
+      quality: 0.35
+      conversionMode: 0
+      preloadAudioData: 0
+    7:
+      serializedVersion: 2
+      loadType: 1
+      sampleRateSetting: 2
+      sampleRateOverride: 32000
+      compressionFormat: 1
+      quality: 0.35
+      conversionMode: 0
+      preloadAudioData: 0
+    13:
+      serializedVersion: 2
+      loadType: 1
+      sampleRateSetting: 2
+      sampleRateOverride: 32000
+      compressionFormat: 7
+      quality: 0.35
+      conversionMode: 0
+      preloadAudioData: 0
+    36:
+      serializedVersion: 2
+      loadType: 1
+      sampleRateSetting: 2
+      sampleRateOverride: 32000
+      compressionFormat: 7
+      quality: 0.35
+      conversionMode: 0
+      preloadAudioData: 0
+    37:
+      serializedVersion: 2
+      loadType: 1
+      sampleRateSetting: 2
+      sampleRateOverride: 32000
+      compressionFormat: 1
+      quality: 0.35
+      conversionMode: 0
+      preloadAudioData: 0
+    38:
+      serializedVersion: 2
+      loadType: 1
+      sampleRateSetting: 2
+      sampleRateOverride: 32000
+      compressionFormat: 1
+      quality: 0.35
+      conversionMode: 0
+      preloadAudioData: 0
+    42:
+      serializedVersion: 2
+      loadType: 1
+      sampleRateSetting: 2
+      sampleRateOverride: 32000
+      compressionFormat: 7
+      quality: 0.35
+      conversionMode: 0
+      preloadAudioData: 0
+  forceToMono: 1
+  normalize: 1
+  loadInBackground: 0
+  ambisonic: 0
+  3D: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

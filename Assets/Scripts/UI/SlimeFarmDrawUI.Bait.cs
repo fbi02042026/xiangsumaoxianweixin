@@ -174,14 +174,16 @@ public partial class SlimeFarmDrawUI
         for (int i = _baitGridContent.childCount - 1; i >= 0; i--)
             Destroy(_baitGridContent.GetChild(i).gameObject);
 
-        var bag = BattleBagSystem.Instance;
+        // 【2026-12-21 口径统一】诱饵存持久背包 SaveData.townBagItems（与角色页随身仓库同源），
+        // 不再读局内 BattleBagSystem——回城时它已被清空，农场里会选不到诱饵。
+        var data = SaveSystem.Instance?.Data;
         const float cellW = 140f, cellH = 130f, gap = 10f;
         const int cols = 4;
         int row = 0, col = 0;
         for (int i = 0; i < FarmBaitDefs.Baits.Length; i++)
         {
             var bait = FarmBaitDefs.Baits[i];
-            int count = bag != null ? bag.CountItemStack(bait.id) : 0;
+            int count = data != null ? data.TownBagCount(bait.id) : 0;
             if (count <= 0) continue;   // 只显示已拥有的
 
             var cellGo = new GameObject("Cell_" + bait.id, typeof(RectTransform), typeof(Image), typeof(Button));
@@ -260,8 +262,8 @@ public partial class SlimeFarmDrawUI
     void OnBaitCellSelected(int baitIndex)
     {
         var bait = FarmBaitDefs.Baits[baitIndex];
-        var bag = BattleBagSystem.Instance;
-        int count = bag != null ? bag.CountItemStack(bait.id) : 0;
+        var data = SaveSystem.Instance?.Data;
+        int count = data != null ? data.TownBagCount(bait.id) : 0;
         if (count <= 0) return;
 
         // 关掉网格弹框，弹确认框
@@ -382,8 +384,9 @@ public partial class SlimeFarmDrawUI
             return;
         }
 
-        var bag = BattleBagSystem.Instance;
-        if (bag == null || !bag.ConsumeItemStack(_pendingBait.Value.id, 1))
+        // 【2026-12-21 口径统一】从持久背包扣诱饵（与角色页同源），不再扣局内背包。
+        // TownBagTryConsume 只改内存，下面与冷却时间一起 Save() 一次落盘。
+        if (!data.TownBagTryConsume(_pendingBait.Value.id, 1))
         {
             GlobalToastUI.Show("诱饵不够用");
             CloseBaitConfirm();

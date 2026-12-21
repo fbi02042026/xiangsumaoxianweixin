@@ -9,7 +9,7 @@ AudioImporter:
     sampleRateSetting: 0
     sampleRateOverride: 32000
     compressionFormat: 1
-    quality: 0.5
+    quality: 0.35
     conversionMode: 0
     preloadAudioData: 0
   platformSettingOverrides:
@@ -19,7 +19,7 @@ AudioImporter:
       sampleRateSetting: 0
       sampleRateOverride: 32000
       compressionFormat: 1
-      quality: 0.5
+      quality: 0.35
       conversionMode: 0
       preloadAudioData: 0
     7:
@@ -28,7 +28,7 @@ AudioImporter:
       sampleRateSetting: 0
       sampleRateOverride: 32000
       compressionFormat: 1
-      quality: 0.5
+      quality: 0.35
       conversionMode: 0
       preloadAudioData: 0
     13:
@@ -37,7 +37,7 @@ AudioImporter:
       sampleRateSetting: 2
       sampleRateOverride: 32000
       compressionFormat: 7
-      quality: 0.6
+      quality: 0.35
       conversionMode: 0
       preloadAudioData: 0
     36:
@@ -46,7 +46,7 @@ AudioImporter:
       sampleRateSetting: 2
       sampleRateOverride: 32000
       compressionFormat: 7
-      quality: 0.6
+      quality: 0.35
       conversionMode: 0
       preloadAudioData: 0
     37:
@@ -55,7 +55,7 @@ AudioImporter:
       sampleRateSetting: 0
       sampleRateOverride: 32000
       compressionFormat: 1
-      quality: 0.5
+      quality: 0.35
       conversionMode: 0
       preloadAudioData: 0
     38:
@@ -64,7 +64,7 @@ AudioImporter:
       sampleRateSetting: 0
       sampleRateOverride: 32000
       compressionFormat: 1
-      quality: 0.5
+      quality: 0.35
       conversionMode: 0
       preloadAudioData: 0
     42:
@@ -73,7 +73,7 @@ AudioImporter:
       sampleRateSetting: 2
       sampleRateOverride: 32000
       compressionFormat: 7
-      quality: 0.6
+      quality: 0.35
       conversionMode: 0
       preloadAudioData: 0
   forceToMono: 1

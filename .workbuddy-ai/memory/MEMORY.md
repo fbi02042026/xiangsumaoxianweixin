@@ -96,3 +96,7 @@
 - 团结 56 字符 Base64 `.meta` 标识（解码 41 字节）是**引擎原生合法格式**，新导入、原本无 `.meta` 的资源自动签发；**不是非法 / 脏数据**，从 Unity 带 `.meta` 进来的 hex32 并存正常。
 - 不扫描告警、不修、不写回、不换发、不尝试解码互转（与 hex32 无换算关系）；运行时图/资源继续走 `Resources.Load` 路径加载。
 - 唯一守卫：原本 hex32 且被 prefab/scene/asset 引用的资源被改写成 56 会断链 → `Tools/Guid56Guard.py` 看蜕变；`Tools/ScanGuid56.py` 仅只读诊断，`--apply` 已停用；`Tools/git-hooks/pre-commit` 只拦 hex32→56 蜕变。
+
+## 🔴 贴图压缩口径（2026-12-21 16:30 主人拍板：不要 ASTC 8x8）
+- **禁止 ASTC 8x8**（品质下降太厉害，主人明确纠正之前「压缩底线 8x8」的写法）；微信小游戏平台（`WeixinMiniGame`）覆写最低 **ASTC_6x6(format 50)**，品质敏感图用 4x4/6x6。
+- 当日已把 `Assets/Resources` 全部 18 张 `textureFormat: 51` 改回 `50`（12 张 UI/背景 + 6 张 PixelFx），`TextureAstcMenu` 的 8x8 预览/应用菜单已停用；改贴图压级前先看这条，别再提 8x8。
