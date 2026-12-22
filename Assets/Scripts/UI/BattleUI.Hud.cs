@@ -134,7 +134,7 @@ public partial class BattleUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 更新顶部资源：金币 / 天赋石 / 材料（附魔石按需求移除，不再显示）。
+    /// 更新顶部资源：金币 / 天赋石 / 材料。
     /// 金币走 UpdateGold（局内实时），这里只补另外两项。
     /// </summary>
     public void UpdateTopBarResources()
@@ -154,8 +154,8 @@ public partial class BattleUI : MonoBehaviour
 
     /// <summary>
     /// 【2026-10-26 主人拍板「顶栏只留一个抽奖券」】金币条与天赋石条整条隐藏。
-    /// 从资源数字文本（goldText / talentStoneText / enchantStoneText）往上找第一个带 Image 的祖先
-    ///（= 图标+数字共用的胶囊底框，即整条资源条节点，如 GoldDisplay / EnchantDisplay），
+    /// 从资源数字文本（goldText / talentStoneText）往上找第一个带 Image 的祖先
+    ///（= 图标+数字共用的胶囊底框，即整条资源条节点，如 GoldDisplay），
     /// SetActive(false)；上溯最多 3 层、撞到 TopBar 本体就停，绝不误伤整条顶栏。幂等，可反复调用。
     /// UpdateGold / UpdateDraftCoin 只写文本、不点亮节点，隐藏一次即长期生效。
     /// </summary>
@@ -173,7 +173,6 @@ public partial class BattleUI : MonoBehaviour
         else
             HideTopBarEntryByLabel(goldText);          // 金币条（GoldDisplay）
         HideTopBarEntryByLabel(talentStoneText);   // 天赋石（新布局直绑的 TalentText 等）
-        HideTopBarEntryByLabel(enchantStoneText);  // 天赋石（旧布局第三资源位 EnchantText，新顶栏借它显示天赋石）
         // 【2026-11-09 主人拍板「去掉抽奖币资源条」】资源副本（金币/徽记/卷轴/礼物）抽奖全免费、
         // 局内抽奖币无消费出口 → DraftDisplay 整条隐藏；竞技场（「剩余N次」）/裂隙/正式关不受影响。
         // 【2026-12-16 主人拍板「局内取消抽奖、去掉抽奖币这个单位」】抽奖总开关关闭 → 顶栏抽奖币条全模式隐藏。

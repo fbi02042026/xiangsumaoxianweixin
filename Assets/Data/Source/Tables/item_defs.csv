@@ -28,7 +28,6 @@ id,name,icon,type,stackMax,canUseInBattle,canDrop,useEffect,useTarget,desc,rarit
 # （UI/Icons/Item/ 下只有 icon_log_fragment，其余图标在 Icons/Common/；路径配错=图标加载失败渲染成纯白块）。
 item_talent_stone,天赋石,UI/Icons/Common/icon_talent_stone,Material,9999,0,0,,Self,用于解锁与升级右侧天赋。,2
 item_mat_decompose,分解材料,UI/Icons/Common/icon_decompose_mat,Material,9999,0,1,,Self,装备分解所得，用于强化装备。,0
-item_enchant_stone,附魔石,UI/Icons/Common/icon_enchant_stone,Material,999,0,1,,Self,用于装备附魔。,1
 item_scroll_merc_common,佣兵招募卷·普通,UI/Icons/Common/icon_hire_scroll,Consumable,99,0,1,,Self,用于酒馆普通卷招募。,1
 item_scroll_merc_rare,佣兵招募卷·稀有,UI/Icons/Common/icon_hire_scroll,Consumable,99,0,1,,Self,已并入普通招募卷，不再单独使用。,2
 item_scroll_merc_legendary,佣兵招募卷·传奇,UI/Icons/Common/icon_hire_scroll,Consumable,99,0,1,,Self,用于酒馆高级卷招募。,3

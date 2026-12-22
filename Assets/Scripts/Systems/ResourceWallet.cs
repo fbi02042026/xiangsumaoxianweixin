@@ -15,7 +15,6 @@ public static class ResourceWallet
         Gold,
         Diamond,
         Stamina,
-        EnchantStone,
         DecomposeMat,
         TalentPoint,
         /// <summary>
@@ -77,7 +76,6 @@ public static class ResourceWallet
             case ResourceType.Gold: return data.totalGold;
             case ResourceType.Diamond: return data.diamond;
             case ResourceType.Stamina: return data.stamina;
-            case ResourceType.EnchantStone: return data.enchantStones;
             case ResourceType.DecomposeMat: return data.decomposeMats;
             case ResourceType.TalentPoint: return data.talentPoints;
             case ResourceType.SlotCoin: return data.slotCoins;
@@ -95,7 +93,6 @@ public static class ResourceWallet
             case ResourceType.Gold: data.totalGold = value; break;
             case ResourceType.Diamond: data.diamond = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
             case ResourceType.Stamina: data.stamina = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
-            case ResourceType.EnchantStone: data.enchantStones = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
             case ResourceType.DecomposeMat: data.decomposeMats = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
             case ResourceType.TalentPoint: data.talentPoints = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
             case ResourceType.SlotCoin: data.slotCoins = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
@@ -112,7 +109,6 @@ public static class ResourceWallet
             case ResourceType.Gold: return "金币";
             case ResourceType.Diamond: return "钻石";
             case ResourceType.Stamina: return "体力";
-            case ResourceType.EnchantStone: return "强化石";
             case ResourceType.DecomposeMat: return "分解材料";
             // 2026-09-18 修正：这两行原为「附魔石 / 强化石」，与 ShopDefs.CurrencyName 正好对调，
             // 导致商店页写"强化石"、领取提示弹"附魔石"。现以 ShopDefs 为准统一。

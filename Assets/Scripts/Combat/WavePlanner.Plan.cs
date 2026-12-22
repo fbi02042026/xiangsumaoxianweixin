@@ -959,7 +959,6 @@ public partial class WavePlanner
     {
         if (_pendingStones > 0)
         {
-            ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, _pendingStones, save: false, notify: true);
             _pendingStones = 0;
         }
         RestoreHazardPenalty();

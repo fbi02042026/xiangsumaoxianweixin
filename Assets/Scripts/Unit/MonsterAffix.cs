@@ -15,9 +15,32 @@ public class MonsterAffix : MonoBehaviour
     // 【2026-11-12 主人拍板：迅捷表定词缀怪打一下拉开距离再回来打；只表定怪生效，精英/Boss 掷到 Swift 不触发】
     float _kiteUntil;
     const float KITE_SECONDS = 0.6f;
+    // 【2026-12-22 主人拍板】铁壁「举盾 → 破盾 → 破防窗口」一次性机制：
+    // 盾量 = MaxHp × ShieldHpRatio；破盾瞬间开 VulnWindow 秒窗口（减伤失效 + 受伤 ×VulnMul）；
+    // 一次性：盾破后不再生盾，窗口结束恢复普通减伤。状态必须在 ResetState 清（池化复用不串味）。
+    float _shieldHp;
+    float _vulnUntil;
+    // 【2026-12-22 扩充词条】再生/召唤协程句柄（ResetState 必须停，防池化复用串味）
+    Coroutine _regenCo;
+    Coroutine _summonCo;
+    int _summonedTotal;
 
     /// <summary>受到伤害的乘子（&lt;1 = 减伤）。Monster.TakeDamage 会读它。</summary>
     public float DamageTakenMul { get; private set; } = 1f;
+    /// <summary>【2026-12-22 铁壁机制】当前护盾剩余量（0 = 无盾/已破）。</summary>
+    public float ShieldHp => _shieldHp;
+    /// <summary>【2026-12-22 铁壁机制】是否处于破盾后的破防窗口（窗口内减伤失效、受伤 ×VulnMul）。</summary>
+    public bool IsVulnerableWindow => _vulnUntil > Time.time;
+    /// <summary>【2026-12-22 铁壁机制】破防窗口剩余秒数。</summary>
+    public float VulnWindowRemaining => Mathf.Max(0f, _vulnUntil - Time.time);
+    /// <summary>【2026-12-22 铁壁机制】破防窗口内受伤乘子（来自 Def.VulnMul，无铁壁词缀恒 1）。</summary>
+    public float VulnDamageMul { get; private set; } = 1f;
+    /// <summary>【2026-12-22 物免】物理伤害受伤乘子（魔法伤害不受影响）。</summary>
+    public float ArmorPierceTakenMul { get; private set; } = 1f;
+    /// <summary>【2026-12-22 嘲讽】攻击附带眩晕秒数（0 = 无嘲讽）。</summary>
+    public float TauntStun { get; private set; }
+    /// <summary>【2026-12-22 嘲讽重型版】强制我方打它的存续秒数（每次命中刷新；坦克免疫）。</summary>
+    public float TauntDuration { get; private set; }
     /// <summary>反弹给近战攻击者的比例。</summary>
     public float ThornsRatio { get; private set; }
     /// <summary>造成伤害时回血的比例。</summary>
@@ -89,6 +112,16 @@ public class MonsterAffix : MonoBehaviour
         CritDamageMul = 1f;
         _splitDone = false;
         _kiteUntil = 0f;   // 池化复用：清掉上一只的打带跑状态
+        _shieldHp = 0f;    // 【2026-12-22 铁壁机制】池化复用：上一只的盾/窗口不能带到新单位
+        _vulnUntil = 0f;
+        VulnDamageMul = 1f;
+        ArmorPierceTakenMul = 1f;
+        TauntStun = 0f;
+        TauntDuration = 0f;
+        TauntForcer.Clear(_owner);   // 【2026-12-22 嘲讽重型版】池化复用：注销全局嘲讽，防串味
+        _summonedTotal = 0;
+        if (_regenCo != null) { StopCoroutine(_regenCo); _regenCo = null; }
+        if (_summonCo != null) { StopCoroutine(_summonCo); _summonCo = null; }
         VisualTinted = false;
         if (hadTint && _owner != null)
             _owner.ClearAffixTint();
@@ -112,7 +145,7 @@ public class MonsterAffix : MonoBehaviour
             CritDamageMul = Mathf.Max(CritDamageMul, d.CritDamageMul);
         }
         // 【2026-11-24 主人拍板「随章放大」】词条机制强度按章递增（第 1 章 1.0 → 第 8 章 1.42）：
-        // 减伤向 0 收敛（0.625 → 0.468）、攻速/移速增益放大、荆棘/吸血/暴击率等比放大并封顶。
+        // 减伤向 0 收敛（铁壁 0.80 → 第 8 章 ≈0.72）、攻速/移速增益放大、荆棘/吸血/暴击率等比放大并封顶。
         // 只放大「机制强度」，血攻防三项走下方 HpMul / AtkMul / DefMul 各自路径，不在此处叠。
         {
             float grow = MonsterAffixDefs.ChapterGrow(chapter);
@@ -175,6 +208,164 @@ public class MonsterAffix : MonoBehaviour
                 m.attr.SetAttr(AttrType.MagicDefense, m.attr.GetAttr(AttrType.MagicDefense) * defMul);
             }
         }
+
+        // 【2026-12-22 主人拍板】铁壁一次性护盾：属性全部算完之后按当前 MaxHp 定盾量。
+        // 所有带铁壁词缀的单位生效（表定怪按 ×3 档后的血量算，掷骰精英按其自身血量算）。
+        if (Has(MonsterAffixId.Bulwark))
+        {
+            var bd = MonsterAffixDefs.Get(MonsterAffixId.Bulwark);
+            VulnDamageMul = bd.VulnMul > 0f ? bd.VulnMul : 1f;
+            if (bd.ShieldHpRatio > 0f)
+                _shieldHp = m.attr.GetAttr(AttrType.MaxHp) * bd.ShieldHpRatio;
+        }
+
+        // 【2026-12-22 扩充词条】物免/嘲讽：纯乘子，直接读取
+        if (Has(MonsterAffixId.ArmorPierce))
+        {
+            var ad = MonsterAffixDefs.Get(MonsterAffixId.ArmorPierce);
+            ArmorPierceTakenMul = ad.ArmorPierceTakenMul > 0f ? ad.ArmorPierceTakenMul : 1f;
+        }
+        if (Has(MonsterAffixId.Taunt))
+        {
+            var td = MonsterAffixDefs.Get(MonsterAffixId.Taunt);
+            TauntStun = td.TauntStun;
+            TauntDuration = td.TauntDuration > 0f ? td.TauntDuration : 0f;
+        }
+
+        // 【2026-12-22 扩充词条】再生：每 1 秒回 MaxHp × 2%（协程，ResetState 停）
+        if (Has(MonsterAffixId.Regen) && _regenCo == null)
+            _regenCo = StartCoroutine(RegenCo());
+
+        // 【2026-12-22 扩充词条】召唤：每 SummonInterval 秒召 SummonCount 只（上限 SummonMax，ResetState 停）
+        if (Has(MonsterAffixId.Summon) && _summonCo == null)
+            _summonCo = StartCoroutine(SummonCo());
+    }
+
+    /// <summary>
+    /// 【2026-12-22 再生】每秒回复 MaxHp × RegenPerSec，钳到上限；死亡/回池即停（ResetState 句柄停）。
+    /// </summary>
+    System.Collections.IEnumerator RegenCo()
+    {
+        var d = MonsterAffixDefs.Get(MonsterAffixId.Regen);
+        float ratio = d.RegenPerSec > 0f ? d.RegenPerSec : 0f;
+        if (ratio <= 0f || _owner == null || _owner.attr == null) yield break;
+        while (!_owner.isDead)
+        {
+            yield return new WaitForSeconds(1f);
+            if (_owner == null || _owner.isDead || _owner.attr == null) yield break;
+            float maxHp = Mathf.Max(1f, _owner.attr.GetAttr(AttrType.MaxHp));
+            _owner.currentHp = Mathf.Min(maxHp, _owner.currentHp + maxHp * ratio);
+        }
+    }
+
+    /// <summary>
+    /// 【2026-12-22 召唤】每 SummonInterval 秒在自身周围召 SummonCount 只普通小怪，
+    /// 累计召满 SummonMax 只后停止（轻量口径：不追踪崽存活数，用累计上限挡无限召）。
+    /// 复用 Split 的 SpawnMonsterAt 通道；崽不带词缀（同 Split 口径）。
+    /// </summary>
+    System.Collections.IEnumerator SummonCo()
+    {
+        var d = MonsterAffixDefs.Get(MonsterAffixId.Summon);
+        float interval = d.SummonInterval > 0f ? d.SummonInterval : 8f;
+        int count = d.SummonCount > 0 ? d.SummonCount : 2;
+        int max = d.SummonMax > 0 ? d.SummonMax : 6;
+        while (!_owner.isDead && _summonedTotal < max)
+        {
+            yield return new WaitForSeconds(interval);
+            if (_owner == null || _owner.isDead || _owner.config == null) yield break;
+            var bm = BattleManager.Instance;
+            var planner = bm != null ? bm.Planner : null;
+            if (planner == null) yield break;
+            int stageIdx = bm.currentStage != null ? bm.currentStage.stageIndex : 0;
+            for (int i = 0; i < count && _summonedTotal < max; i++)
+            {
+                var p = _owner.transform.position + new Vector3((i % 2 == 0 ? -1f : 1f) * 0.8f * (1 + i / 2), 0f, 0f);
+                var child = planner.SpawnMonsterAt(_owner.config, stageIdx, p, 0.3f);
+                if (child != null)
+                {
+                    var childAffix = child.GetComponent<MonsterAffix>();
+                    if (childAffix != null) childAffix.ResetState();
+                    child.HideAffixHeadLabel();
+                }
+                _summonedTotal++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 【2026-12-22 毒雾/嘲讽】攻击命中钩子（Monster.Attack 在 base.Attack 后调用）：
+    /// 毒雾 = 目标中毒 4 秒（每秒跳 MaxHp × 3%，钳到 1 血不判死，正常攻击收割）；
+    /// 嘲讽重型版 = 登记全局嘲讽（强制我方打它 TauntDuration 秒，每次命中刷新）+ 眩晕打断读条；
+    /// 剑盾/重装坦克免疫（主人拍板「嘲讽对高防坦克无效」，判定在 TauntForcer.IsImmune）。
+    /// </summary>
+    public void OnAttackHit(UnitBase target)
+    {
+        if (target == null || target.isDead) return;
+        if (Has(MonsterAffixId.PoisonMist))
+        {
+            var pd = MonsterAffixDefs.Get(MonsterAffixId.PoisonMist);
+            if (pd.PoisonRatio > 0f) PoisonMistRunner.Apply(target, pd.PoisonRatio);
+        }
+        if (Has(MonsterAffixId.Taunt) && TauntStun > 0f && !TauntForcer.IsImmune(target))
+        {
+            target.ApplyStun(TauntStun);
+            // 【2026-12-22 重型版】强制我方打它；首次激活时嘲讽怪闪烁警示橙（美术反馈跟上）
+            if (TauntForcer.Register(_owner, TauntDuration))
+                StartCoroutine(TauntFlashCo());
+        }
+    }
+
+    /// <summary>
+    /// 【2026-12-22 嘲讽重型版】嘲讽激活瞬间闪烁警示橙 0.4 秒，随后还原词缀色（FirstTint 与 ApplyTint 同源）。
+    /// 池化安全：闪烁期间回池则 ClearAffixTint 已把颜色归白，这里按当前词缀重断言，不残留。
+    /// </summary>
+    System.Collections.IEnumerator TauntFlashCo()
+    {
+        yield return new WaitForSeconds(0.4f);
+        if (_owner == null) yield break;
+        if (Has(MonsterAffixId.Taunt) && !_owner.isDead)
+            _owner.ApplyAffixTint(FirstTint);
+        else
+            _owner.ClearAffixTint();
+    }
+
+    /// <summary>
+    /// 【2026-12-22 铁壁机制】盾吸收本次伤害（Monster.TakeDamage 在减伤之后、扣血之前调用）。
+    /// 返回盾吃剩后真正打进血量的伤害；盾破瞬间开破防窗口（飘字 + 变色）。
+    /// </summary>
+    public float AbsorbShield(float damage)
+    {
+        if (_shieldHp <= 0f || damage <= 0f) return damage;
+        float absorbed = Mathf.Min(_shieldHp, damage);
+        _shieldHp -= absorbed;
+        float rest = damage - absorbed;
+        if (_shieldHp <= 0f) OnShieldBroken();
+        return rest;
+    }
+
+    /// <summary>
+    /// 【2026-12-22 铁壁机制】盾破瞬间：开破防窗口 + 飘「盾破！」+ 红警染色（窗口结束协程还原词缀色）。
+    /// </summary>
+    void OnShieldBroken()
+    {
+        var bd = MonsterAffixDefs.Get(MonsterAffixId.Bulwark);
+        _vulnUntil = Time.time + Mathf.Max(0f, bd.VulnWindow);
+        if (_owner == null) return;
+        _owner.ApplyAffixTint(new Color(1f, 0.45f, 0.32f));   // 破防窗口红警染色（复用词缀染色通道）
+        DamageTextSystem.Instance?.SpawnCustomText(_owner.GetHitPosition(), "盾破！", victimIsAlly: false, forceUp: true);
+        StartCoroutine(RestoreTintAfterVuln());
+    }
+
+    System.Collections.IEnumerator RestoreTintAfterVuln()
+    {
+        var bd = MonsterAffixDefs.Get(MonsterAffixId.Bulwark);
+        yield return new WaitForSeconds(Mathf.Max(0f, bd.VulnWindow));
+        if (_owner == null) yield break;
+        // 还原词缀蓝；若期间回池复用成了别的怪，直接清染色，不留红
+        if (Has(MonsterAffixId.Bulwark) && !_owner.isDead)
+            _owner.ApplyAffixTint(bd.Tint);
+        else
+            _owner.ClearAffixTint();
     }
 
     /// <summary>血条后缀，如「·狂暴·铁壁」；无词缀返回空串。</summary>

@@ -48,8 +48,6 @@ public partial class DialogueUI
         _onSkip = onSkip;
         _onChoice = null;
 
-        bool boxWasInactive = dialogueBoxImage != null && !dialogueBoxImage.gameObject.activeSelf;
-
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
         var canvas = GetComponent<Canvas>();
@@ -96,10 +94,12 @@ public partial class DialogueUI
         if (wantEntrance)
         {
             _soloMode = soloCentered;
-            if (_entranceCo != null) StopCoroutine(_entranceCo);
+            if (_entranceRunning || _boxEntranceRunning)
+                ResetEntranceState();   // 上一句入场还没播完就被新一句覆盖：先停旧协程并恢复状态
+            _entranceSkip = false;   // 上一次入场被点击跳过时，复位以允许本句正常播滑入
             _entranceCo = StartCoroutine(CoPortraitEntrance(
                 leftSp, rightSp, leftChanged, rightChanged, soloCentered,
-                initiatorPortraitId, otherPortraitId, normalizePortraitSize));
+                initiatorPortraitId, otherPortraitId, normalizePortraitSize, animateEntrance));
         }
         else if (propSprite == null && (newPortraits || soloCentered))
         {
@@ -154,8 +154,17 @@ public partial class DialogueUI
             }
         }
 
-        if (animateEntrance && boxWasInactive)
-            StartCoroutine(CoBoxEntrance());
+        // 【2026-12-22】剧情开播首拍一律先淡入整个对话框，快完时（0.24s / 0.35s）人物才开始滑入。
+        if (animateEntrance)
+        {
+            _entranceSkip = false;
+            if (_boxEntranceCo != null)
+            {
+                StopCoroutine(_boxEntranceCo);
+                _boxEntranceCo = null;
+            }
+            _boxEntranceCo = StartCoroutine(CoBoxEntrance());
+        }
 
         // #region agent log
         if (newPortraits)

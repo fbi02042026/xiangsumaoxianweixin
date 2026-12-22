@@ -299,7 +299,7 @@ public static class AdventureCodex
     }
 
     /// <summary>已遭遇、已招募或酒馆已解锁才亮彩色头像；否则剪影。
-    /// 2026-10-20 主人拍板：默认发放的佣兵（路加/马库斯/米娅/塔克）算已拥有，图鉴要点亮。</summary>
+    /// 【2026-12-15 主人拍板】新档不再默认送任何佣兵（无默认发放）。</summary>
     public static bool IsMercRevealed(AdventureLogCatalog.MercEntry e)
     {
         if (string.IsNullOrEmpty(e.Id)) return false;

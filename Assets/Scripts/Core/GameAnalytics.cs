@@ -194,7 +194,7 @@ public static class GameAnalytics
     public static void ReportRunEnd(
         bool isDeath, bool isVictory, int chapter, int stageId,
         long goldGained, int talentGained, int equipCount,
-        int stoneDelta, int decomposeDelta, string mvp, float durationSec)
+        int decomposeDelta, string mvp, float durationSec)
     {
         Log(EvRunEnd, new Dictionary<string, object>
         {
@@ -205,7 +205,6 @@ public static class GameAnalytics
             { "#gold_gained", goldGained },
             { "#talent_gained", talentGained },
             { "#equip_count", equipCount },
-            { "#stone_delta", stoneDelta },
             { "#decompose_delta", decomposeDelta },
             { "#mvp", string.IsNullOrEmpty(mvp) ? "none" : mvp },
             { "#duration_sec", Mathf.Max(0, Mathf.RoundToInt(durationSec)) },

@@ -762,6 +762,18 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             ebtn.transition = Selectable.Transition.None;
             ebtn.onClick.RemoveAllListeners();
             ebtn.onClick.AddListener(OpenMileageShop);
+            // 【2026-12-22 主人拍板】引导期商店可用，只是显示暗 → 强制亮 + 可点
+            ebtn.interactable = true;
+            var emblemImg = emblem.GetComponent<Image>();
+            if (emblemImg != null) emblemImg.color = Color.white;
+            // 位置偏下 → 上提锚点（预制体 anchor y=0.08 太低，代码抬到 0.15）
+            var emblemRt = emblem as RectTransform;
+            if (emblemRt != null)
+            {
+                emblemRt.anchorMin = new Vector2(0.5f, 0.15f);
+                emblemRt.anchorMax = new Vector2(0.5f, 0.15f);
+                emblemRt.anchoredPosition = new Vector2(9f, 0f);
+            }
         }
         else
             Debug.LogError("[AdventureLogUI] 预制体缺 Root/Frame/Sidebar/Emblem，里程商店入口接不上");

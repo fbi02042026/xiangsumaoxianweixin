@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -90,8 +91,45 @@ public partial class IdleRewardPopup : MonoBehaviour
 
     void OnConfirm()
     {
-        var result = IdleChestSystem.Claim();
-        if (result != null) gameObject.SetActive(false);
+        // 【2026-12-22 主人拍板】第 1 次免费，第 2 次钻石×100 或广告，第 3 次钻石×200 或广告
+        int claimIdx = IdleChestSystem.ClaimCount; // 当前是第几次收取（0-based → 第 1 次=0）
+        int cost = claimIdx == 1 ? IdleConfig.DiamondCost2nd
+                 : claimIdx == 2 ? IdleConfig.DiamondCost3rd
+                 : 0;
+
+        if (cost <= 0)
+        {
+            // 第 1 次：免费直接收取
+            var result = IdleChestSystem.Claim();
+            if (result != null) gameObject.SetActive(false);
+            return;
+        }
+
+        // 第 2/3 次：双通道——先广告后钻石（口径同 MercenaryRecruitPopupUI.OnRefresh）
+        if (AdGateway.Ready)
+        {
+            AdGateway.TryWatch("idle_chest_claim", ok =>
+            {
+                if (!ok)
+                {
+                    UIManager.Instance?.ShowToast("激励未完成，未收取", true);
+                    return;
+                }
+                var result = IdleChestSystem.Claim();
+                if (result != null) gameObject.SetActive(false);
+            });
+            return;
+        }
+
+        // 广告不可用 → 走钻石确认门（先扣钻成功再发奖，扣钻唯一出口 TrySpendDiamond）
+        DiamondSpendGate.Request("收取挂机宝箱",
+            $"第 {claimIdx + 1} 次收取（需钻石 ×{cost} 或看广告）。", cost, () =>
+        {
+            if (!ResourceWallet.TrySpendDiamond(cost, "挂机宝箱收取"))
+                return;
+            var result = IdleChestSystem.Claim();
+            if (result != null) gameObject.SetActive(false);
+        });
     }
 
     /// <summary>按 Resources 路径加载图标，取不到即报错（不兜底）。</summary>

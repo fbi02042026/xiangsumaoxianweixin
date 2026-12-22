@@ -13,9 +13,9 @@ public partial class TutorialDirector
     bool _sawPlayerSkillCast;
     public static bool ManualHealTutorialOpen;
 
-    /// <summary>【2026-12-17】开场剧情是否已在玩家进场前提前播过；防止重复启动。</summary>
+    /// <summary>【2026-12-17】开场剧情是否已启动过；防止重复启动。</summary>
     bool _openingStoryPlayed;
-    /// <summary>提前播放那次的协程句柄：BattleRoutine 用它等剧情播完，保留「播完才开打」节奏。</summary>
+    /// <summary>开场剧情协程句柄：BattleRoutine 用它等剧情播完，保留「播完才开打」节奏。</summary>
     Coroutine _openingStoryCo;
 
     /// <summary>引导战重进时重置运行时状态（背包另由 StoryProgress 清）。</summary>
@@ -50,8 +50,8 @@ public partial class TutorialDirector
     }
 
     /// <summary>
-    /// 【2026-12-17 主人拍板「别等玩家走进场站定才出剧情」】由 BattleStartSequenceCoroutine
-    /// 在章节卡演完后、队伍进场前调用，把开场剧情提前播掉。只播剧情、不碰战斗流程；
+    /// 【2026-12-22 主人拍板·覆盖 12-17】由 BattleStartSequenceCoroutine 在队伍走进场、开战位停下后
+    /// （FinishBattleIntro 之后）调用，弹出引导开场剧情。只播剧情、不碰战斗流程；
     /// 用独立协程跑（不占用 _flow，避免和引导主流程互相掐断），播一次即置位去重。
     /// </summary>
     public void PlayOpeningStoryEarly()
@@ -106,11 +106,11 @@ public partial class TutorialDirector
         // 【2026-10-09】摇杆已于 2026-10-05 整条链路停用（BattleJoystick 永不创建，见 BattleUI.Backpack.cs:386），
         //   这里只剩「借 3.2 秒读字时间让怪走进场」，不再有教走路这一步（第一波已在上一步刷）。
         //   冻结已提到上方「启动金说明」步骤开头，此处不再重复。
-        // 【2026-12-17 主人拍板·定稿】开场为「黑幕 → 剧情弹窗（赛琳介绍 + 玩家回应）」：
+        // 【2026-12-17 主人拍板·定稿 / 2026-12-22 时机改版】开场为「黑幕 → 剧情弹窗（赛琳介绍 + 玩家回应）」：
         //   黑幕由开场章节卡承担（标题「暮影森林试炼场」，见 ChapterSplashOverlay.ShowBattleChapter）；
-        //   剧情弹窗已提前到 BattleStartSequenceCoroutine 进场之前播（主人「别等玩家走进场站定才出」），
+        //   剧情弹窗在 BattleStartSequenceCoroutine 队伍走进场、开战位停下后播（主人「等玩家走到前面停下再出现」），
         //   剧情前不再叠第二道短线黑幕（CoOpeningStoryLine 首拍 SkipReveal）。
-        //   这里若发现提前那次还在播就等它播完（保留「播完才开打」节奏、且不重复播）；两处都没走到才兜底播一次。
+        //   这里若发现那次还在播就等它播完（保留「播完才开打」节奏、且不重复播）；两处都没走到才兜底播一次。
         if (_openingStoryCo != null)
         {
             yield return _openingStoryCo;
@@ -622,7 +622,7 @@ public partial class TutorialDirector
     /// </summary>
     IEnumerator CoOpeningStoryLine()
     {
-        // 已提前播过就不再重播（进场前 BattleStartSequenceCoroutine 会先调一次 PlayOpeningStoryEarly）。
+        // 已播过就不再重播（进场站定后 BattleStartSequenceCoroutine 会先调一次 PlayOpeningStoryEarly）。
         if (_openingStoryPlayed) yield break;
         _openingStoryPlayed = true;
 
@@ -677,6 +677,10 @@ public partial class TutorialDirector
     /// <param name="preloadStep">&gt;0 时在技能提示之前先把这一波刷出来（让怪借读字时间进场）。</param>
     static IEnumerator CoTeachControls(BattleManager bm, TutorialHintUI hint, BattleUI ui, int preloadStep = 0)
     {
+        // 【2026-12-22 主人拍板】等黑幕（章节卡）收完再继续，避免引导框抢在黑幕前面。
+        while (ChapterSplashOverlay.Current != null && !ChapterSplashOverlay.Current.IsFinished)
+            yield return null;
+
         if (bm != null) bm.UnitsCanAct = true;
         // 【2026-10-05 主人拍板「不要摇杆了」→ 整条链路停用，先注释不删】
         // 原来这一段是「教摇杆」：建摇杆 → 显示「下方滑动移动，松手自动锁敌。」

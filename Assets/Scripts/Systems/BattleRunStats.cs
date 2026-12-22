@@ -33,7 +33,6 @@ public class BattleRunStats
     /// <summary>本关实际发放的玩家经验量（唯一来源 = LevelSystem.AddStageClearExp 返回值）</summary>
     public int ExpGained;
     public int EquipCount;
-    public int EnchantStoneDelta;
     public int DecomposeMatDelta;
     public bool IsDeath;
     public bool IsVictory;
@@ -123,7 +122,6 @@ public class BattleRunStats
         TalentGained = 0;
         ExpGained = 0;
         EquipCount = 0;
-        EnchantStoneDelta = 0;
         DecomposeMatDelta = 0;
         IsDeath = false;
         IsVictory = false;

@@ -22,7 +22,6 @@ public static class AdventureRewardNotice
         public int stageIndex;     // 小关下标（0 起）
         public long gold;          // 本关实际入账金币（局内 + 局外合计，与结算同账）
         public int talent;         // 天赋石
-        public int enchant;        // 附魔石
         public int mats;           // 强化材料
         public readonly List<EquipGainEntry> equips = new List<EquipGainEntry>();
     }

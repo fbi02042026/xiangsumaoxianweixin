@@ -192,7 +192,7 @@ public static class AffixMonsterNoticeUI
         int chapter = BattleManager.Instance != null ? BattleManager.Instance.CurrentChapter : 1;
         MonsterTipPanel.Show(_canvas.transform,
             MonsterTipContent.Title(cfg),
-            MonsterTipContent.BuildBody(cfg, chapter),
+            MonsterTipContent.BuildBody(cfg, chapter, true),   // 【2026-12-22】战斗内弹窗带职业克制提示行
             () => OnViewed(entry),
             true);   // 战斗中点击面板之外（四周空白处）也关闭弹窗
     }

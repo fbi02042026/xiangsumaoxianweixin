@@ -79,10 +79,9 @@ public static class TownDrawDefs
         }
     }
 
-    /// <summary>稀有史莱姆（紫）道具池：附魔石 / 天赋石 / 遗忘药水（普通史莱姆不出道具）。</summary>
+    /// <summary>稀有史莱姆（紫）道具池：天赋石 / 遗忘药水（普通史莱姆不出道具）。</summary>
     public static readonly ItemDrop[] RareItemDrops =
     {
-        new ItemDrop("item_enchant_stone", 2, 4),
         new ItemDrop("item_talent_stone", 3, 6),
         new ItemDrop("item_forget_potion", 1, 1),
     };

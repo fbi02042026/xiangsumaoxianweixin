@@ -422,6 +422,13 @@ public partial class UnitBase
     {
         if (BattleManager.Instance == null) return null;
 
+        // 【2026-12-22 嘲讽重型版】嘲讽存续：我方单位强制指向嘲讽怪（坦克职业免疫；仍在镜头内才锁）。
+        // isAlly 守卫 = 怪物不走这条（怪物 AI 也调本口，否则怪会被强制去打嘲讽怪自己）。
+        // 放在最近计算之前 = 完全压过距离/粘滞，手动移动每帧也走这个口，强制打它成立。
+        var taunt = TauntForcer.Taunter;
+        if (isAlly && taunt != null && !TauntForcer.IsImmune(this) && GameConfig.IsInCombatViewport(taunt))
+            return taunt;
+
         float detectRange = GetDetectRange();
         UnitBase nearest = null;
         float minDist = detectRange;
@@ -504,6 +511,10 @@ public partial class UnitBase
     public virtual UnitBase FindNearestEnemyOnField()
     {
         if (BattleManager.Instance == null) return null;
+        // 【2026-12-22 嘲讽重型版】我方单位强制指向嘲讽怪（坦克免疫；isAlly 守卫防怪物互打，镜头内才锁）。
+        var taunt = TauntForcer.Taunter;
+        if (isAlly && taunt != null && !TauntForcer.IsImmune(this) && GameConfig.IsInCombatViewport(taunt))
+            return taunt;
         UnitBase nearest = null;
         float minDist = float.MaxValue;
         bool currentTargetCandidate = false;

@@ -29,10 +29,11 @@ public class SkillSelectUI : MonoBehaviour
     bool _wired;
 
     /// <summary>
-    /// 【2026-12-13 主人拍板】每格上沿的「上阵 / 取消」标签（运行时建，不动预制体几何）。
-    /// 未上阵 → 白字「上阵」；已上阵 → 金字「取消」。点格子本身即切换。
+    /// 【2026-12-21 主人拍板改版】每格「下方」的独立上阵按钮（运行时建，不动预制体几何）。
+    /// 未解锁 → 禁用态「未解锁」；未上阵 → 「上阵」白字；已上阵 → 「撤下」金字。
+    /// 点按钮 = 点格子（同一 <see cref="OnSlotClicked"/> 出口）。
     /// </summary>
-    Text[] _carryLabels;
+    Button[] _carryButtons;
 
     /// <summary>竖屏自适应总开关：关掉则完全不介入，几何保持预制体（主人手调）原样。</summary>
     public bool enableFit = true;
@@ -120,6 +121,8 @@ public class SkillSelectUI : MonoBehaviour
     /// <summary>
     /// 只更新「详情预览」（把 _selected 指到该格）。持久化已改由 <see cref="OnSlotClicked"/> 走
     /// <see cref="CarriedSkills"/>（上阵/取消），本方法不再写存档 —— persist 参数保留只为不改调用点。
+    /// 【2026-12-22】主人把 DescText 在预制体里停用（界面初始只露图标+名字）—— 本方法只在
+    /// 节点已激活时填字，「点一下才显示技能信息」的激活由 <see cref="ShowDetail"/> 负责。
     /// </summary>
     public void Select(int index, bool persist)
     {
@@ -128,8 +131,19 @@ public class SkillSelectUI : MonoBehaviour
         if (def == null) return;
 
         _selected = index;
-        if (descText != null)
+        if (descText != null && descText.gameObject.activeSelf)
             descText.text = BuildDetailText(def);
+    }
+
+    /// <summary>
+    /// 【2026-12-22 主人口径】点击技能 → 激活并填充详情区（预制体里 DescText 是停用态，
+    /// 初始界面只显示图标和名字；点了才出技能信息）。
+    /// </summary>
+    void ShowDetail(PlayerSkillDefs.Def def)
+    {
+        if (descText == null || def == null) return;
+        descText.gameObject.SetActive(true);
+        descText.text = BuildDetailText(def);
     }
 
     /// <summary>
@@ -144,15 +158,15 @@ public class SkillSelectUI : MonoBehaviour
             return PlayerSkillDefs.FormatUnlockHint(def);
 
         string state = CarriedSkills.IsCarried(def.id)
-            ? "【已上阵】点一下下阵"
+            ? "【已上阵】点一下撤下"
             : (CarriedSkills.IsFull ? $"【最多上阵 {CarriedSkills.MaxCarried} 个】先取消一个" : "【未上阵】点一下上阵");
         return PlayerSkillDefs.FormatDetail(def) + "\n" + state;
     }
 
     /// <summary>
-    /// 【2026-12-13 主人拍板】点格子按状态分三种行为，互斥：
-    /// <para>未解锁 → 只有「购买」：弹确认框问是否花金币/钻石解锁，<b>不上阵</b>；</para>
-    /// <para>已解锁未上阵 → 「上阵」；已上阵 → 「下阵」（满 2 个则提示先取消一个）。</para>
+    /// 【2026-12-22 主人口径改版】点格子 = <b>看技能信息</b>（含未解锁弹购买框），<b>不再切换上阵</b> ——
+    /// 上阵 / 撤下走格子下方的独立按钮（<see cref="OnCarryClicked"/>）。
+    /// 旧设计「点格子即切换」会让点开详情把已上阵技能的框点掉（主人报「加血技能没框了」）。
     /// </summary>
     void OnSlotClicked(int index)
     {
@@ -166,7 +180,9 @@ public class SkillSelectUI : MonoBehaviour
         // 未解锁：购买通道。弹通用确认框（复用默认弹窗皮），成功后重排 + 刷新，该格转「上阵」。
         if (!PlayerSkillDefs.IsUnlocked(def, data))
         {
-            if (descText != null) descText.text = BuildDetailText(def);
+            ShowDetail(def);   // 点锁格也出技能信息（解锁提示）+ 弹购买框
+            // 【2026-12-21】点锁格不许「亮」：点击路径强制重断言锁定态视觉（压灰 + 锁图 + 禁用按钮）。
+            RefreshSlotVisual(index, def, unlocked: false);
             SkillUnlockPopup.Show(def, () =>
             {
                 RebuildSlotOrder();   // 解锁后要并入「已解锁段」并重排
@@ -179,17 +195,33 @@ public class SkillSelectUI : MonoBehaviour
             return;
         }
 
+        ShowDetail(def);
+        RefreshSlotVisual(index, def, unlocked: true);
+        onSkillSelected?.Invoke(index);
+    }
+
+    /// <summary>
+    /// 格子下方「上阵 / 撤下」按钮的出口（2026-12-22 主人口径：切换只走按钮，不走点格子）。
+    /// 切换 → toast → 存盘 → 详情刷新 → 回调。
+    /// </summary>
+    void OnCarryClicked(int index)
+    {
+        index = Mathf.Clamp(index, 0, MaxSkills - 1);
+        var def = DefOfSlot(index);
+        if (def == null) return;
+        var data = SaveSystem.Instance?.Data;
+        if (!PlayerSkillDefs.IsUnlocked(def, data)) return;   // 按钮禁用态，双保险
+
         bool changed = CarriedSkills.TryToggle(def.id, out _, out string hint);
         if (!string.IsNullOrEmpty(hint))
             UIManager.Instance?.ShowToast(hint);
         else if (changed)
-            UIManager.Instance?.ShowToast(CarriedSkills.IsCarried(def.id) ? "已上阵" : "已下阵");
+            UIManager.Instance?.ShowToast(CarriedSkills.IsCarried(def.id) ? "已上阵" : "已撤下");
 
         if (changed) SaveSystem.Instance?.Save();
 
-        if (descText != null) descText.text = BuildDetailText(def);
-        ApplyCarriedMarks();
-        RefreshCarryChips();
+        ShowDetail(def);
+        RefreshSlots();   // 全量重刷（描边 / 压暗 / 按钮态 / 详情一次到位）
         onSkillSelected?.Invoke(index);
     }
 
@@ -366,19 +398,29 @@ public class SkillSelectUI : MonoBehaviour
             }
             // 选中高亮节点（Selected，带发光材质的那张 106×106）也必须换成同一个图标：
             // 预制体里它自带一张（错位的）技能图标，不换的话选中时会看到两张不一样的图（2026-10-13 一起修）。
+            // 节点显隐由 ApplyCarriedMarks 管（已上阵 = 亮）。
             var markImg = GetSelectedMarkImage(i);
             if (markImg != null)
-            {
                 markImg.sprite = sp;
-                markImg.enabled = sp != null;
-            }
-            ApplySlotTint(i, unlocked);
-            ApplyLockIcon(i, !unlocked);   // 未解锁格中心独立锁图（与压灰并列，单一显隐出口）
             if (skillButtons[i] != null)
                 skillButtons[i].interactable = true;
+            RefreshSlotVisual(i, def, unlocked);
         }
         ApplyCarriedMarks();
-        RefreshCarryChips();
+    }
+
+    /// <summary>
+    /// 第 i 格「锁定 / 解锁」视觉的唯一出口：压灰 tint + 锁图 + 下方按钮态。
+    /// <para>【2026-12-21 修「点一下就亮」】开窗（RefreshSlots）与点击路径（OnSlotClicked 点锁格弹购买框）
+    /// 都走这里重断言 —— 锁定态视觉永远按 IsUnlocked 重算，任何点击流程都不可能把锁格带亮。</para>
+    /// </summary>
+    void RefreshSlotVisual(int i, PlayerSkillDefs.Def def, bool unlocked)
+    {
+        bool carried = def != null && unlocked && CarriedSkills.IsCarried(def.id);
+        ApplySlotTint(i, unlocked, carried);
+        ApplyLockIcon(i, !unlocked);   // 未解锁格中心独立锁图（与压灰并列，单一显隐出口）
+        EnsureCarryMark(i, carried);  // 已上阵：图标中心「上阵」二字
+        RefreshCarryButtonVisual(i, def, unlocked);
     }
 
     /// <summary>
@@ -411,9 +453,13 @@ public class SkillSelectUI : MonoBehaviour
         return mark != null ? mark.GetComponent<Image>() : null;
     }
 
-    void ApplySlotTint(int i, bool unlocked)
+    /// <summary>
+    /// 格子 tint 唯一出口。未解锁 = 压灰；已上阵 = 图标压暗（主人 2026-12-22：「上阵的图标是暗掉的」）；
+    /// 已解锁未上阵 = 原色。
+    /// </summary>
+    void ApplySlotTint(int i, bool unlocked, bool carried)
     {
-        Color tint = unlocked ? Color.white : LockedTint;
+        Color tint = !unlocked ? LockedTint : (carried ? CarriedIconDim : Color.white);
         var btn = skillButtons[i];
         if (btn != null)
         {
@@ -423,96 +469,157 @@ public class SkillSelectUI : MonoBehaviour
         if (skillIcons[i] != null)
             skillIcons[i].color = tint;
         if (skillNames[i] != null)
-            skillNames[i].color = unlocked ? NameColorOf(AllIndexOfSlot(i)) : LockedTint;
+            skillNames[i].color = !unlocked ? LockedTint
+                                : (carried ? CarriedIconDim : NameColorOf(AllIndexOfSlot(i)));
+    }
+
+    /// <summary>已上阵图标的压暗系数（0.55：暗得出来但图标仍可辨认）。</summary>
+    static readonly Color CarriedIconDim = new Color(0.55f, 0.55f, 0.55f, 1f);
+
+    /// <summary>
+    /// 已上阵技能图标中心的「上阵」二字（2026-12-22 主人拍板）：运行时按需建、幂等复用，
+    /// 锚在图标区中心（底部让开技能名带）、金字、fontSize 24、raycastTarget=false 不吃点击。
+    /// carried=false 收起。节点挂在格子下、Selected 之后（层级无所谓，文字不吃射线）。
+    /// </summary>
+    void EnsureCarryMark(int i, bool carried)
+    {
+        if (i < 0 || i >= MaxSkills || skillButtons[i] == null) return;
+        var host = skillButtons[i].transform;
+
+        var tx = host.Find("CarryMark")?.GetComponent<Text>();
+        if (tx == null)
+        {
+            var go = new GameObject("CarryMark", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            go.transform.SetParent(host, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.55f);
+            rt.anchorMax = new Vector2(0.5f, 0.55f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(110f, 40f);
+            tx = go.GetComponent<Text>();
+            tx.font = GameFonts.GetChinese();
+            tx.fontSize = 24;
+            tx.alignment = TextAnchor.MiddleCenter;
+            tx.color = CarriedColor;
+            tx.horizontalOverflow = HorizontalWrapMode.Overflow;
+            tx.verticalOverflow = VerticalWrapMode.Overflow;
+            tx.raycastTarget = false;   // 点字 = 点格子（看详情）
+            tx.text = "上阵";
+            go.transform.SetAsLastSibling();   // 压图标之上
+        }
+        tx.gameObject.SetActive(carried);
     }
 
     /// <summary>
-    /// 高亮 = 「已上阵」（2026-12-13 主人拍板：格子上的选中框现在表示上阵，不再表示"当前选中"）。
-    /// 复用预制体的「选中」节点，不新建美术。
+    /// 「已上阵」的唯一视觉出口 = 预制体现成的 <b>Selected 发光选中框</b>（2026-12-22 主人指正：
+    /// 节点已按图标尺寸摆好 106×106、复用现成节点，不再运行时自建描边）。
+    /// <para>RefreshSlots 已把它的 sprite 同步成当前技能图标；这里只管显隐：
+    /// 已上阵 → 亮，未上阵 / 未解锁 → 收。</para>
     /// </summary>
     void ApplyCarriedMarks()
-    {
-        for (int i = 0; i < MaxSkills; i++)
-        {
-            var mark = GetOrBindSelectedMark(i);
-            if (mark == null) continue;
-            var def = DefOfSlot(i);
-            mark.SetActive(def != null && CarriedSkills.IsCarried(def.id));
-        }
-    }
-
-    /// <summary>
-    /// 每格上沿「上阵 / 取消」文字：运行时建（预制体几何不动，铁律 3）。
-    /// 已上阵 → 「取消」金字；未上阵 → 「上阵」白字；未解锁整格压暗、文字写「未解锁」。
-    /// </summary>
-    void RefreshCarryChips()
     {
         var data = SaveSystem.Instance?.Data;
         for (int i = 0; i < MaxSkills; i++)
         {
-            var chip = EnsureCarryChip(i);
-            if (chip == null) continue;
             var def = DefOfSlot(i);
-            if (def == null) { chip.gameObject.SetActive(false); continue; }
-            chip.gameObject.SetActive(true);
+            bool carried = def != null && PlayerSkillDefs.IsUnlocked(def, data)
+                           && CarriedSkills.IsCarried(def.id);
 
-            bool unlocked = PlayerSkillDefs.IsUnlocked(def, data);
-            bool carried = unlocked && CarriedSkills.IsCarried(def.id);
-            chip.text = !unlocked ? "未解锁" : (carried ? "下阵" : "上阵");
-            chip.color = !unlocked ? LockedTint : (carried ? CarriedColor : NotCarriedColor);
+            var mark = GetOrBindSelectedMark(i);
+            if (mark != null) mark.SetActive(carried);
         }
     }
 
-    static readonly Color CarriedColor = new Color(1f, 0.84f, 0.38f, 1f);      // 金：已上阵
-    static readonly Color NotCarriedColor = new Color(1f, 1f, 1f, 0.92f);      // 白：可上阵
-
-    /// <summary>第 i 格上沿的上阵/取消标签（有就复用，没有就建一层贴顶半透条 + 文字）。</summary>
-    Text EnsureCarryChip(int i)
+    /// <summary>第 i 格下方按钮的态（文字 / 颜色 / 禁用）。def 为空时隐藏按钮。
+    /// 【2026-12-21 排版】按钮在格子「下方」独立成钮：未解锁禁用「未解锁」；未上阵「上阵」白字；已上阵「撤下」金字。</summary>
+    void RefreshCarryButtonVisual(int i, PlayerSkillDefs.Def def, bool unlocked)
     {
-        if (i < 0 || i >= MaxSkills) return null;
-        if (_carryLabels == null || _carryLabels.Length != MaxSkills)
-            _carryLabels = new Text[MaxSkills];
-        if (_carryLabels[i] != null) return _carryLabels[i];
-        var btn = skillButtons[i];
-        if (btn == null) return null;
-
-        var t = btn.transform.Find("CarryChip");
-        if (t == null)
+        // 旧版「上沿 CarryChip 文字条」是运行时建的（不是预制体）—— 清掉，避免两层残留。
+        if (skillButtons[i] != null)
         {
-            var bg = new GameObject("CarryChip", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            bg.transform.SetParent(btn.transform, false);
-            var bgRt = bg.GetComponent<RectTransform>();
-            // 贴格子「上沿」：底部被技能名 Label 占了（28% 高），压上去会盖住名字。
-            bgRt.anchorMin = new Vector2(0f, 1f);
-            bgRt.anchorMax = new Vector2(1f, 1f);
-            bgRt.pivot = new Vector2(0.5f, 1f);
-            bgRt.offsetMin = new Vector2(0f, -18f);
-            bgRt.offsetMax = new Vector2(0f, 0f);
-            var bgImg = bg.GetComponent<Image>();
-            bgImg.color = new Color(0f, 0f, 0f, 0.55f);
-            bgImg.raycastTarget = false;   // 纯显示，点击仍落在格子按钮上
-
-            var txGo = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
-            txGo.transform.SetParent(bg.transform, false);
-            var trt = txGo.GetComponent<RectTransform>();
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = Vector2.zero;
-            trt.offsetMax = Vector2.zero;
-            var tx = txGo.GetComponent<Text>();
-            tx.font = GameFonts.GetChinese();
-            tx.fontSize = 14;
-            tx.alignment = TextAnchor.MiddleCenter;
-            tx.horizontalOverflow = HorizontalWrapMode.Overflow;
-            tx.verticalOverflow = VerticalWrapMode.Overflow;
-            tx.raycastTarget = false;
-            t = bg.transform;
-            _carryLabels[i] = tx;
-            return tx;
+            var legacy = skillButtons[i].transform.Find("CarryChip");
+            if (legacy != null) Destroy(legacy.gameObject);
         }
 
-        _carryLabels[i] = t.Find("Label")?.GetComponent<Text>() ?? t.GetComponentInChildren<Text>(true);
-        return _carryLabels[i];
+        var btn = EnsureCarryButton(i);
+        if (btn == null) return;
+        if (def == null) { btn.gameObject.SetActive(false); return; }
+        btn.gameObject.SetActive(true);
+
+        bool carried = unlocked && CarriedSkills.IsCarried(def.id);
+
+        var label = btn.transform.Find("Label")?.GetComponent<Text>();
+        if (label != null)
+        {
+            label.text = !unlocked ? "未解锁" : (carried ? "撤下" : "上阵");
+            label.color = !unlocked ? LockedTint : (carried ? CarriedColor : NotCarriedColor);
+        }
+        btn.interactable = unlocked;   // 未解锁：按钮禁用（点格子本身仍弹购买框）
+        var bg = btn.targetGraphic as Image;
+        if (bg != null)
+            bg.color = !unlocked ? new Color(0.18f, 0.16f, 0.14f, 0.85f)
+                                 : new Color(0.10f, 0.07f, 0.05f, 0.92f);
+    }
+
+    static readonly Color CarriedColor = new Color(1f, 0.84f, 0.38f, 1f);      // 金：已上阵（撤下）
+    static readonly Color NotCarriedColor = new Color(1f, 1f, 1f, 0.92f);      // 白：可上阵
+
+    /// <summary>
+    /// 第 i 格「下方」独立按钮（有就复用，没有就建）。
+    /// 几何：挂格子底锚、向下探出行间空隙（GridLayoutGroup spacing y=15），高 20 ——
+    /// 比行间空隙探出 5px，视觉上读作「卡片下挂的标签按钮」，不压上一格图标主体。
+    /// 按钮自身吃点击（raycastTarget 默认 true），点按钮 = 点格子同一出口 OnSlotClicked。
+    /// </summary>
+    Button EnsureCarryButton(int i)
+    {
+        if (i < 0 || i >= MaxSkills) return null;
+        if (_carryButtons == null || _carryButtons.Length != MaxSkills)
+            _carryButtons = new Button[MaxSkills];
+        if (_carryButtons[i] != null) return _carryButtons[i];
+        var cell = skillButtons[i];
+        if (cell == null) return null;
+
+        var t = cell.transform.Find("CarryBtn");
+        if (t != null)
+        {
+            _carryButtons[i] = t.GetComponent<Button>();
+            return _carryButtons[i];
+        }
+
+        var go = new GameObject("CarryBtn", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        go.transform.SetParent(cell.transform, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(0.5f, 0f);
+        rt.offsetMin = new Vector2(0f, -20f);
+        rt.offsetMax = new Vector2(0f, 0f);
+        var img = go.GetComponent<Image>();
+        img.color = new Color(0.10f, 0.07f, 0.05f, 0.92f);
+
+        var labelGo = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        labelGo.transform.SetParent(go.transform, false);
+        var lrt = labelGo.GetComponent<RectTransform>();
+        lrt.anchorMin = Vector2.zero;
+        lrt.anchorMax = Vector2.one;
+        lrt.offsetMin = Vector2.zero;
+        lrt.offsetMax = Vector2.zero;
+        var tx = labelGo.GetComponent<Text>();
+        tx.font = GameFonts.GetChinese();
+        tx.fontSize = 16;
+        tx.alignment = TextAnchor.MiddleCenter;
+        tx.horizontalOverflow = HorizontalWrapMode.Overflow;
+        tx.verticalOverflow = VerticalWrapMode.Overflow;
+        tx.raycastTarget = false;
+
+        var b = go.GetComponent<Button>();
+        b.targetGraphic = img;
+        b.transition = Selectable.Transition.None;
+        int idx = i;
+        b.onClick.AddListener(() => OnCarryClicked(idx));   // 切换只走按钮（点格子=看详情）
+
+        _carryButtons[i] = b;
+        return b;
     }
 
     void EnsureArrays()

@@ -46,7 +46,7 @@ public partial class DialogueUI
             _skipReveal = true;
             return;
         }
-        if (_entranceCo != null)
+        if (_entranceRunning || _boxEntranceRunning)
         {
             _entranceSkip = true;
             return;
@@ -69,8 +69,12 @@ public partial class DialogueUI
             _skipReveal = true;
             return;
         }
+        // 【2026-12-22 主人拍板】点跳过直接关闭对话窗、进行下一步：
+        // 先触发 onSkip（剧情协程据此 break + 收尾），再同帧 Hide() 关窗，
+        // 不等剧情协程下一帧才 break —— 否则玩家会看到「点了跳过但窗还开着」一帧。
         onSkip?.Invoke();
         _onSkip?.Invoke();
+        Hide();
     }
 
     void OnClickChoice(int index)

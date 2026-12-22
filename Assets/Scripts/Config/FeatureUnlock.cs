@@ -265,6 +265,46 @@ public static class FeatureUnlock
         return null;
     }
 
+    /// <summary>
+    /// 【2026-12-22 主人拍板】胜利界面「下一关解锁什么 / 第几关解锁什么」预告文案。
+    /// 从刚通关的 (chapter, stageIndex0) 往后按全局关序（章 × 10 关，与 <see cref="NewlyUnlockedText"/> 同源）
+    /// 找第一处非空的解锁：
+    /// · 落在紧邻的下一关（含章末 → 下一章第 1 关）→ "下一关解锁：XXX"；
+    /// · 落在更后面的关 → "第 N 关解锁：XXX"（N = 全局关号 1~80）；
+    /// · 后面再没有解锁 / 难度局 → null（不显示）。
+    /// 改门槛只需改 <see cref="NewlyUnlockedText"/>，本预告自动跟着走，不另存一份表。
+    /// </summary>
+    public static string NextUnlockedPreviewText(int chapter, int stageIndex0, int difficulty = 0)
+    {
+        if (difficulty > 0) return null;
+        int c0 = chapter < 1 ? 1 : chapter;
+        int s0 = stageIndex0 < 0 ? 0 : stageIndex0;
+
+        // 紧邻的下一关（章末打完 → 下一章第 1 关）
+        int nextC = c0;
+        int nextS = s0 + 1;
+        if (nextS >= ActProgressionDefs.SubsPerGrandOf(c0))
+        {
+            nextC = c0 + 1;
+            nextS = 0;
+        }
+
+        int actCount = ActProgressionDefs.ActCount;
+        for (int c = c0; c <= actCount; c++)
+        {
+            int subs = ActProgressionDefs.SubsPerGrandOf(c);
+            int from = c == c0 ? s0 + 1 : 0;
+            for (int s = from; s < subs; s++)
+            {
+                string t = NewlyUnlockedText(c, s, 0);
+                if (string.IsNullOrEmpty(t)) continue;
+                if (c == nextC && s == nextS) return "下一关解锁：" + t;
+                return "第 " + ActProgressionDefs.GlobalStageNumber(c, s) + " 关解锁：" + t;
+            }
+        }
+        return null;
+    }
+
 
     // ────────────────────────────────────────────────────────────────
     // 内部

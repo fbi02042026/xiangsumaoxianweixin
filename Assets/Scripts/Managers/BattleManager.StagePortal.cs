@@ -322,18 +322,24 @@ public partial class BattleManager
                 ? FeatureUnlock.NewlyUnlockedText(RunStats.Chapter,
                     ChapterManager.Instance.currentStageIndex, BattleDifficulty)
                 : null;
+            // 【2026-12-22 主人拍板】胜利界面「下一关 / 第几关解锁什么功能」预告：与 unlockText 同源同门，
+            // 只在主线 Normal 算；难度局后面没有解锁 → null。
+            string nextUnlockText = Mode.Id == BattleModeId.Normal && ChapterManager.Instance != null
+                ? FeatureUnlock.NextUnlockedPreviewText(RunStats.Chapter,
+                    ChapterManager.Instance.currentStageIndex, BattleDifficulty)
+                : null;
             if (canNext)
                 BattleResultScreen.Show(true, RunStats, () => Mode.SettleStageClear(this),
                     true, null, false,
                     ContinueToNextStageInPlace,
                     TrySpendStaminaForNextStage,
                     () => { LevelUpPopup.FlushPending(); },
-                    unlockText);
+                    unlockText, nextUnlockText);
             else
                 BattleResultScreen.Show(true, RunStats, () => Mode.SettleStageClear(this),
                     true, null, false, null, null,
                     () => { LevelUpPopup.FlushPending(); },
-                    unlockText);
+                    unlockText, nextUnlockText);
         }
         else
             Mode.SettleStageClear(this);
@@ -629,7 +635,6 @@ public partial class BattleManager
         _runStagesCleared = 0;
         _earnedPaidGold = 0;
         var runData = SaveSystem.Instance?.Data;
-        _enchantAtRunStart = runData != null ? runData.enchantStones : 0;
         _matsAtRunStart = runData != null ? runData.decomposeMats : 0;
         _talentAtRunStart = runData != null ? runData.talentPoints : 0;
         _stageQuestGoldGranted = false;

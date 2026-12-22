@@ -123,7 +123,6 @@ public partial class BattleManager : Singleton<BattleManager>, ICombatBoundSingl
         _runStagesCleared = 0;
         _earnedPaidGold = 0;   // 【2026-10-18 双钱包拆分】已付水位同步归零
         var data = SaveSystem.Instance?.Data;
-        _enchantAtRunStart = data != null ? data.enchantStones : 0;
         _matsAtRunStart = data != null ? data.decomposeMats : 0;
         _talentAtRunStart = data != null ? data.talentPoints : 0;
         _stageQuestGoldGranted = false;

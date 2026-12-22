@@ -466,7 +466,7 @@ public partial class BattleManager
 
     /// <summary>
     /// 死亡 / 撤离结算：构筑（装备/技能/佣兵）一律清空；
-    /// 金币与材料/附魔石等资源一律保留 —— 死亡也保留本局赚到的金币，并按金币产出天赋石。
+    /// 金币与材料等资源一律保留 —— 死亡也保留本局赚到的金币，并按金币产出天赋石。
     /// </summary>
     void TriggerLegacyFlow(bool isDeath, bool deferSceneLoad = false)
     {
@@ -537,7 +537,6 @@ public partial class BattleManager
         var data = SaveSystem.Instance?.Data;
         if (data != null)
         {
-            RunStats.EnchantStoneDelta = Mathf.Max(0, data.enchantStones - _enchantAtRunStart);
             RunStats.DecomposeMatDelta = Mathf.Max(0, data.decomposeMats - _matsAtRunStart);
             RunStats.TalentGained = Mathf.Max(0, data.talentPoints - _talentAtRunStart);
             RunStats.Chapter = ChapterManager.Instance != null
@@ -571,7 +570,6 @@ public partial class BattleManager
                 goldGained: RunStats.GoldGained,
                 talentGained: RunStats.TalentGained,
                 equipCount: RunStats.EquipCount,
-                stoneDelta: RunStats.EnchantStoneDelta,
                 decomposeDelta: RunStats.DecomposeMatDelta,
                 mvp: RunStats.MvpKey,
                 durationSec: RunStats.BattleTimeSec);

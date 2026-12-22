@@ -100,6 +100,32 @@ public partial class IdleRewardPopup
         var btn = (RectTransform)_panel.Find(ConfirmNode);
         btn.anchoredPosition = new Vector2(0f, -panelH * 0.5f + BtnH * 0.5f + SectionGap * 0.5f);
 
+        // 【2026-12-22 主人拍板】收取按钮文案按次数分支：第 1 次免费、第 2 次钻石×100 或广告、第 3 次钻石×200 或广告
+        int claimIdx = IdleChestSystem.ClaimCount;
+        string btnLabel = claimIdx == 0 ? "免费收取"
+                        : claimIdx == 1 ? $"钻石×{IdleConfig.DiamondCost2nd} 或 看广告"
+                        : $"钻石×{IdleConfig.DiamondCost3rd} 或 看广告";
+        // prefab 的 ConfirmBtn 只有 Image+Button 无 Text 子节点 → 运行时补一个居中文字
+        var btnText = btn.GetComponentInChildren<Text>();
+        if (btnText == null)
+        {
+            var labelGo = new GameObject("Label", typeof(RectTransform));
+            labelGo.transform.SetParent(btn, false);
+            var lrt = labelGo.GetComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = Vector2.zero;
+            lrt.offsetMax = Vector2.zero;
+            btnText = labelGo.AddComponent<Text>();
+            btnText.alignment = TextAnchor.MiddleCenter;
+            btnText.fontSize = 26;
+            btnText.color = Color.white;
+            btnText.font = GameFonts.GetChinese();
+            if (btnText.font == null) btnText.font = GameFonts.GetDefault();
+            btnText.raycastTarget = false;
+        }
+        btnText.text = btnLabel;
+
         // 内容区：Tile 之下、按钮之上，网格垂直居中
         float contentTop = tile.anchoredPosition.y - TileH * 0.5f - SectionGap;
         float contentBottom = btn.anchoredPosition.y + BtnH * 0.5f + SectionGap;

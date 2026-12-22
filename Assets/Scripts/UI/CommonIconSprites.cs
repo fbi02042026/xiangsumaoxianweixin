@@ -8,7 +8,7 @@ using UnityEditor;
 /// <summary>
 /// 通用图标加载器：Resources 优先 + 编辑器回退 Assets/Art/UI/Icons/Common。
 /// 供每日登录等界面统一加载 Common 目录下、没有 Resources 副本的图标
-/// （金币 icon_gold / 钻石 icon_diamond_blue / 天赋石 icon_talent_stone / 强化石 icon_enchant_stone /
+/// （金币 icon_gold / 钻石 icon_diamond_blue / 天赋石 icon_talent_stone /
 ///  分解材料 icon_decompose_mat / 体力等），避免各处重复造轮子。
 /// 内部带静态缓存，重复调用不会重复加载。
 /// </summary>
@@ -20,7 +20,7 @@ public static class CommonIconSprites
     /// Resources 目录（打包后直连）。
     /// 【2026-11-03 主人报「冒险日志奖励图标还是旧的、跟主界面对不上」】原路径 UI/Icons/Common 是
     /// 10-04 的老图（调色板版），主界面/战斗界面一直走 UI/Art/Icons/Common（10-27 新图 RGBA）。
-    /// 本类调用方只用 icon_gold / icon_talent_stone / icon_enchant_stone / icon_decompose_mat /
+    /// 本类调用方只用 icon_gold / icon_talent_stone / icon_decompose_mat /
     /// icon_diamond_blue / icon_draft_coin / icon_hire_scroll 七个名字，新目录全部齐备 → 统一改指新图，
     /// 一处改完全工程同步，不再各界面打补丁。
     /// </summary>

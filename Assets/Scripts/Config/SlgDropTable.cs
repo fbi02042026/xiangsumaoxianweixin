@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 城镇入口 · 大地图派遣掉落表（slg_drop.csv → Data/Tables/slg_drop.bytes）。
-/// <para>🔴 道具 ID 与主线 item_defs.csv 同源：SLG 掉的道具就是主线在用的天赋石/附魔石/招募卷/碎片，
+/// <para>🔴 道具 ID 与主线 item_defs.csv 同源：SLG 掉的道具就是主线在用的天赋石/招募卷/碎片，
 /// 经 ItemGrantSystem 入「随身仓库」，不新造第二套体系（主人 2026-11-22 拍板）。</para>
 /// <para>筛选键 = 近/远档 × 点位类型 × 章节；每行独立掷骰，可一次掉多种。
 /// 缺表只 LogError 一次并给空结果——不静默兜底、不造默认掉落（铁律 10）。</para>

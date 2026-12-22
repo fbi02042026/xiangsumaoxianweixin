@@ -269,6 +269,9 @@ public partial class DialogueUI : MonoBehaviour
         // 协程随 SetActive(false) 被引擎停掉，位置必须手动归位。
         RestoreShakeBase();
         _shakeCo = null;
+        // 【2026-12-22】入场协程同样被停掉：清 _entranceCo / 恢复立绘与对话框透明度，
+        // 否则下一场对话的点击会被残留的 _entranceCo 一直吞掉。
+        ResetEntranceState();
     }
 
     /// <summary>长段剧情开始前：刷新 Canvas/相机，避免回城后立绘不显示。</summary>

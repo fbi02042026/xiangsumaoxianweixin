@@ -82,7 +82,6 @@ public static class MailSystem
         ClaimOne(ResourceWallet.ResourceType.Gold, mail.gold);
         ClaimOne(ResourceWallet.ResourceType.Diamond, mail.diamond);
         ClaimOne(ResourceWallet.ResourceType.Stamina, mail.stamina);
-        ClaimOne(ResourceWallet.ResourceType.EnchantStone, mail.enchantStones);
         ClaimOne(ResourceWallet.ResourceType.DecomposeMat, mail.decomposeMats);
         ClaimOne(ResourceWallet.ResourceType.TalentPoint, mail.talentPoints);
 
@@ -157,7 +156,6 @@ public static class MailSystem
         mail.gold = 0;
         mail.diamond = 0;
         mail.stamina = 0;
-        mail.enchantStones = 0;
         mail.decomposeMats = 0;
         mail.talentPoints = 0;
         mail.claimed = true;
@@ -202,7 +200,6 @@ public static class MailSystem
         if (mail.gold > 0) items.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_gold"), $"金币 ×{mail.gold}"));
         if (mail.diamond > 0) items.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_diamond_blue"), $"钻石 ×{mail.diamond}"));
         if (mail.stamina > 0) items.Add(new RewardPopupUI.Entry(Resources.Load<Sprite>("UI/Art/Icons/Common/icon_stamina_potion"), $"体力 ×{mail.stamina}"));
-        if (mail.enchantStones > 0) items.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_enchant_stone"), $"附魔石 ×{mail.enchantStones}"));
         if (mail.decomposeMats > 0) items.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_decompose_mat"), $"分解材料 ×{mail.decomposeMats}"));
         if (mail.talentPoints > 0) items.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_talent_stone"), $"天赋石 ×{mail.talentPoints}"));
 
@@ -298,7 +295,6 @@ public static class MailSystem
             case "gold": return "金币";
             case "diamond": return "钻石";
             case "stamina": return "体力";
-            case "enchant": return "附魔石";
             case "mat": return "分解材料";
             case "talent": return "天赋石";
             case "scrollCommon": return "普通招募卷轴";
@@ -596,7 +592,6 @@ public static class MailSystem
             case "gold": return ResourceWallet.ResourceType.Gold;
             case "diamond": return ResourceWallet.ResourceType.Diamond;
             case "stamina": return ResourceWallet.ResourceType.Stamina;
-            case "enchant": return ResourceWallet.ResourceType.EnchantStone;
             case "mat": return ResourceWallet.ResourceType.DecomposeMat;
             case "talent": return ResourceWallet.ResourceType.TalentPoint;
             default: return null;
@@ -610,7 +605,6 @@ public static class MailSystem
             case ResourceWallet.ResourceType.Gold: mail.gold += amount; break;
             case ResourceWallet.ResourceType.Diamond: mail.diamond += (int)Mathf.Min(amount, int.MaxValue); break;
             case ResourceWallet.ResourceType.Stamina: mail.stamina += (int)Mathf.Min(amount, int.MaxValue); break;
-            case ResourceWallet.ResourceType.EnchantStone: mail.enchantStones += (int)Mathf.Min(amount, int.MaxValue); break;
             case ResourceWallet.ResourceType.DecomposeMat: mail.decomposeMats += (int)Mathf.Min(amount, int.MaxValue); break;
             case ResourceWallet.ResourceType.TalentPoint: mail.talentPoints += (int)Mathf.Min(amount, int.MaxValue); break;
             // 2026-11-18 主人拍板：招募卷轴无上限（9999999），极端溢出仍走既有附件通道——
@@ -667,7 +661,6 @@ public class MailEntry
     public long gold;
     public int diamond;
     public int stamina;
-    public int enchantStones;
     public int decomposeMats;
     public int talentPoints;
 

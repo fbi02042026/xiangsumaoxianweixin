@@ -48,7 +48,7 @@ public static class MonsterTipContent
     /// 正文。<paramref name="gameChapter"/> 传**游戏章**（1~8，不是素材章）：
     /// 血量系数按章首算口径与图鉴一致，攻击方式表按 GameConfig.GetMonsterChapter 映射到素材章。
     /// </summary>
-    public static string BuildBody(MonsterConfig cfg, int gameChapter)
+    public static string BuildBody(MonsterConfig cfg, int gameChapter, bool showJobCounterHint = false)
     {
         if (cfg == null) return "";
         int monsterChapter = GameConfig.GetMonsterChapter(gameChapter);
@@ -79,6 +79,14 @@ public static class MonsterTipContent
             sb.Append(Label("词条"));
             // 每个词条一行「名称：说明」（Describe 的唯一出口，多词条也读得清谁是谁）
             sb.Append('\n').Append(MonsterAffixDefs.Describe(affixes));
+            // 【2026-12-22 主人拍板】战斗内弹窗：词缀克制玩家职业时加提示行（城镇图鉴不看，保持原样）
+            if (showJobCounterHint)
+            {
+                bool countered = false;
+                for (int i = 0; i < affixes.Count; i++)
+                    if (JobAffixCounter.IsChallengeForCurrentJob(affixes[i])) { countered = true; break; }
+                if (countered) sb.Append("\n注意：此怪克制你的职业");
+            }
         }
 
         // —— 第三段：弱点 ——

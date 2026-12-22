@@ -65,7 +65,6 @@ public partial class BattleManager
     // —— 本关掉落快照基线（冒险页获得奖励弹窗用，见 AdventureRewardNotice）——
     long _stageGoldEarnedAtStart;
     int _stageTalentAtStart;
-    int _stageEnchantAtStart;
     int _stageMatsAtStart;
     int _stageEquipCountAtStart;
 
@@ -74,7 +73,6 @@ public partial class BattleManager
     {
         _stageGoldEarnedAtStart = RunStats != null ? RunStats.GoldEarned : 0;
         _stageTalentAtStart = RunStats != null ? RunStats.TalentGained : 0;
-        _stageEnchantAtStart = RunStats != null ? RunStats.EnchantStoneDelta : 0;
         _stageMatsAtStart = RunStats != null ? RunStats.DecomposeMatDelta : 0;
         _stageEquipCountAtStart = RunStats != null && RunStats.EquipGains != null ? RunStats.EquipGains.Count : 0;
     }
@@ -1286,13 +1284,8 @@ public partial class BattleManager
         // 走进场在黑罩底下就走完了，揭幕瞬间直接切到已就位的画面，表现为「闪一下 + 位置被重置」。
         yield return CoWaitForLoadingOverlayGone();
 
-        // 【2026-12-17 主人拍板「别等玩家走进场站定才出剧情」】引导局把开场剧情提前到这里：
-        // Loading 已收、章节卡已演完，但队伍还没走进场。剧情走独立协程播，本协程不等待 —— 队伍在剧情窗
-        // 底下照常进场，关窗即可开打，不再「先走完场站定才弹剧情」。播一次即置位去重，BattleRoutine 里
-        // 会等这次播完再开打（不重复播）；非引导局不受影响。
-        if (IsTutorialRun)
-            TutorialDirector.Instance?.PlayOpeningStoryEarly();
-
+        // 【2026-12-22 主人拍板·覆盖 12-17「别等玩家走进场站定才出剧情」】
+        // 引导开场剧情不再在队伍进场前并行播，改到下方 FinishBattleIntro 之后（玩家走到开战位停下）再弹。
         yield return CoPartyWalkInFromLeft(startX, z);
 
         // 【2026-11-29】裂隙一进就报「硬性保险触发」根因：FinishBattleIntro 置 _battleIntroFinished=true
@@ -1301,6 +1294,11 @@ public partial class BattleManager
         // 裂隙在置 _battleIntroFinished 前先压住闸门；归还仍在原流程（CoPreBattleStoryThenFirstWave :604）。
         if (IsEndlessRift) _preBattleStoryPlaying = true;
         FinishBattleIntro(follow);
+
+        // 【2026-12-22 主人拍板】等玩家走到前面（开战位）停下、队伍与镜头都就位后，再出引导开场剧情。
+        // 剧情走独立协程播，本协程不等待；BattleRoutine 会等这次播完再开打（不重复播）。非引导局不受影响。
+        if (IsTutorialRun)
+            TutorialDirector.Instance?.PlayOpeningStoryEarly();
 
         // 【2026-11-23 主人拍板】入场救援（T6）改「战场内演出」，挂点从提前槽挪到这里：
         // 旧槽位（章节卡淡出那一帧）队伍还在屏外，像素小人说话玩家根本看不见；
@@ -1401,8 +1399,8 @@ public partial class BattleManager
             if (follow != null) follow.PauseFollowX();
         }
         SetPartyWalkAnim(true);
-        // 【2026-12-17 滑步修复】引导开场剧情已提前并行开播并把 timeScale 压 0：位移走 unscaled，
-        // 队伍 Animator 也必须临时走 unscaled，否则只有平移没有走路动作。函数末尾配对恢复。
+        // 【2026-12-17 滑步修复】位移走 unscaled，队伍 Animator 临时对齐 unscaled，
+        // 防止 timeScale 被压住时只有平移没有走路动作。函数末尾配对恢复。
         SetPartyAnimatorUnscaled(true);
 
         while (elapsed < timeout)
@@ -1737,9 +1735,9 @@ public partial class BattleManager
             return;
         }
         // 【2026-12-20 主人「半天没有反馈」】同大波内小波清完也补一次飞字（跨大波已有「下一波来袭」横幅，
-        // 小波之间此前完全静默）；正式主线关 only，引导局/裂隙照旧静默。nextIdx = 已清完波数。
-        if (!boss && nextIdx > 0 && IsFormalMainRun && !IsTutorialRun)
-            GlobalToastUI.ShowFlythrough($"第 {nextIdx} 波 清场！");
+        // 【2026-12-22 主人拍板】删掉正式关「第 X 波 清场」toast（主人不想看到这个提示）。
+        // if (!boss && nextIdx > 0 && IsFormalMainRun && !IsTutorialRun)
+        //     GlobalToastUI.ShowFlythrough($"第 {nextIdx} 波 清场！");
         // 【2026-11-14 主人拍板·覆盖 2026-11-13 v5「全关唯一一次 Gate」】
         // 「下一波来袭」只在**跨大波**那一拍播：下一个待刷波是另一个回合（大波）的首波时才播，
         // 同一大波里的小波之间一律直刷（配合 WAVE_STREAM_GAP_SEC=1 秒流式压上）——

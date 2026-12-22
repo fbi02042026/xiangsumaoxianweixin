@@ -124,7 +124,6 @@ public partial class BattleUI : MonoBehaviour
         }
         if (talentStoneText == null)
             talentStoneText = FindUIText("TalentText") ?? FindUIText("TalentStoneText") ?? FindUIText("DiamondText");
-        if (enchantStoneText == null) enchantStoneText = FindUIText("EnchantText");
         if (decomposeMatText == null) decomposeMatText = FindUIText("DecomposeText");
 
         // 若金币误绑到分解文字，纠正
@@ -382,7 +381,7 @@ public partial class BattleUI : MonoBehaviour
         Add("DifficultyLabel", difficultyLabel != null);
         Add("GoldText", goldText != null);
         Add("DraftDisplay.GoldText(抽奖币条)", draftCoinText != null);
-        Add("天赋石文本", talentStoneText != null || enchantStoneText != null);
+        Add("天赋石文本", talentStoneText != null);
         Add("DecomposeText", decomposeMatText != null);
         Add("SettingsButton(右上角)", settingsButton != null);
 

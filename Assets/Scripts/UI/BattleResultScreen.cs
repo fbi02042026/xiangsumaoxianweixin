@@ -84,11 +84,13 @@ public static class BattleResultScreen
     /// onNextStageGuard = 点【下一关】时的守卫（false = 拦下不收窗，守卫侧弹体力不足购买弹窗）；
     /// onRewardsShown = 奖励 Panel 淡入完成后回调（主人拍板「奖励展示完再弹升级窗」）。
     /// 三参全默认 null，原调用方零改动；只有主线 Normal 同章有下一关才传（章末/其它模式不传）。
+    /// 【2026-12-22 主人拍板】nextUnlockText = 胜利界面「下一关/第几关解锁什么」预告（null = 不显示）；
+    /// 真源 = FeatureUnlock.NextUnlockedPreviewText，本类只负责画。
     /// </summary>
     public static void Show(bool victory, BattleRunStats stats, Action onDone, bool battleSceneOnly = true,
         List<SettlementRewardCell> extraCells = null, bool holdUntilTap = false,
         Action onNextStage = null, Func<bool> onNextStageGuard = null, Action onRewardsShown = null,
-        string unlockText = null)
+        string unlockText = null, string nextUnlockText = null)
     {
         if (!Application.isPlaying || (battleSceneOnly && !GameSceneGate.IsBattle))
         {
@@ -109,7 +111,7 @@ public static class BattleResultScreen
         var go = UnityEngine.Object.Instantiate(prefab);
         var ui = go.GetComponent<BattleResultScreenUI>() ?? go.AddComponent<BattleResultScreenUI>();
         ui.Play(victory, stats, onDone, extraCells, holdUntilTap, onNextStage, onNextStageGuard, onRewardsShown,
-            unlockText);
+            unlockText, nextUnlockText);
     }
 
     /// <summary>
@@ -292,6 +294,8 @@ public class BattleResultScreenUI : MonoBehaviour
 
     /// <summary>【2026-11-27 主人拍板】本关新开启的功能清单（多行；null = 不建框）。</summary>
     string _unlockText;
+    /// <summary>【2026-12-22 主人拍板】胜利界面「下一关解锁 / 第 N 关解锁什么功能」预告（null = 不显示）。</summary>
+    string _nextUnlockText;
 
     // —— 失败选择模式（复活/返回）专用状态 ——
     bool _choiceMode;
@@ -320,13 +324,16 @@ public class BattleResultScreenUI : MonoBehaviour
     /// 【2026-10-31】holdUntilTap = 失败界面停留后不自动收，等点击（见 <see cref="BattleResultScreen.Show"/>）。</summary>
     public void Play(bool victory, BattleRunStats stats, Action onDone, List<SettlementRewardCell> extraCells = null,
         bool holdUntilTap = false, Action onNextStage = null, Func<bool> onNextStageGuard = null,
-        Action onRewardsShown = null, string unlockText = null)
+        Action onRewardsShown = null, string unlockText = null, string nextUnlockText = null)
     {
         _onDone = onDone;
         _holdUntilTap = holdUntilTap;
         // 【2026-11-27 主人拍板】本关新开启功能清单（多行文本，null = 不显示）；
         // 真源在 FeatureUnlock.NewlyUnlockedText，调用方算好传进来，本类只管画。
         _unlockText = unlockText;
+        // 【2026-12-22 主人拍板】胜利界面「下一关 / 第几关解锁什么功能」预告（null = 不显示）；
+        // 真源在 FeatureUnlock.NextUnlockedPreviewText，调用方算好传进来，本类只管画。
+        _nextUnlockText = nextUnlockText;
         // 【2026-11-14 修误点】只有胜利演出需要「早期误点作废」；失败/复活选择/竞技场失败
         // 走 CoPlay/PlayChoice/PlayArenaFailure，_victoryFlow=false 让 Skip 保持原行为零改动。
         _victoryFlow = victory;
@@ -503,6 +510,58 @@ public class BattleResultScreenUI : MonoBehaviour
         BuildShareRewardRow(rewardPanel);
         bool isTutorial = BattleManager.Instance != null && BattleManager.Instance.IsTutorialRun;
         RefreshShareLayout(isTutorial);
+        // 【2026-12-22 主人拍板】胜利界面下方预告「下一关 / 第 N 关解锁什么功能」（放最后：要读按钮缩放后的实际底边）
+        BuildNextUnlockPreview(rewardPanel);
+    }
+
+    // —— 【2026-12-22 主人拍板】胜利界面「下一关 / 第几关解锁什么功能」预告 ──
+    const float NextUnlockPreviewW = 600f;
+    const float NextUnlockPreviewH = 38f;
+    const float NextUnlockPreviewGapY = 14f;      // 文字顶边离按钮行底边的空隙
+    const int NextUnlockPreviewFontSize = 24;
+    const int NextUnlockPreviewFontMin = 16;
+
+    /// <summary>
+    /// 【2026-12-22 主人拍板「把战斗胜利后下一关解锁什么加到界面上，排版要合适：
+    /// 胜利界面显示下一关或者第几关解锁什么功能」】在奖励区下方动态建一条预告文字。
+    /// · 文案真源 = <see cref="FeatureUnlock.NextUnlockedPreviewText"/>（调用方算好传进 _nextUnlockText），本类只负责画；
+    /// · 位置：建在奖励 Panel 下（跟着奖励区一起淡入），按确定钮缩放后的实际底边往下排，不压按钮/奖励格；
+    /// · 本关自己有「新功能开启」独立弹窗时不再画这条（一次只说一条，防底部两框挤在一起）；
+    /// · 只画字不接射线、不碰预制体 rect；压在暗幕上统一补描边保证可读。
+    /// </summary>
+    void BuildNextUnlockPreview(Transform rewardPanel)
+    {
+        if (rewardPanel == null) return;
+        if (string.IsNullOrEmpty(_nextUnlockText)) return;
+        if (!string.IsNullOrEmpty(_unlockText)) return;   // 本关有开启弹窗 → 不同时报下一条
+        if (_confirmRt == null) return;
+
+        // 按钮实际半高 = sizeDelta.y × |localScale.y| / 2（按钮已被 EnlargeResultButton 缩放过，按实际算）
+        float btnHalfH = _confirmRt.rect.height * Mathf.Abs(_confirmRt.localScale.y) * 0.5f;
+        float btnBottomY = _confirmRt.anchoredPosition.y - btnHalfH;
+
+        var go = new GameObject("下一关解锁预告", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        go.transform.SetParent(rewardPanel, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(NextUnlockPreviewW, NextUnlockPreviewH);
+        rt.anchoredPosition = new Vector2(0f, btnBottomY - NextUnlockPreviewGapY - NextUnlockPreviewH * 0.5f);
+
+        var t = go.GetComponent<Text>();
+        t.font = GameFonts.GetChinese();
+        t.fontSize = NextUnlockPreviewFontSize;
+        t.fontStyle = FontStyle.Normal;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.color = PowerTitleColor;   // 与「提升战力」标题同款暖金，暗幕上对比清晰
+        t.raycastTarget = false;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.resizeTextForBestFit = true;
+        t.resizeTextMinSize = NextUnlockPreviewFontMin;
+        t.resizeTextMaxSize = NextUnlockPreviewFontSize;
+        t.text = _nextUnlockText;
+        PurchasePriceStyle.Apply(t);   // 压在大图/暗幕上，统一描边保证可读（同复活余额提示口径）
     }
 
     /// <summary>
@@ -982,7 +1041,7 @@ public class BattleResultScreenUI : MonoBehaviour
 
     /// <summary>
     /// 克隆 CellTemplate 填本局奖励格（数据口径同 BattleSettlementUI.BuildRewardCells：
-    /// 金币/天赋石/附魔石/强化材料/装备，图标走 CommonIconSprites 唯一出口）。
+    /// 金币/天赋石/强化材料/装备，图标走 CommonIconSprites 唯一出口）。
     /// 【2026-10-30 竞技场】extraCells（调用方组装好的追加格，如积分格）拼在 stats 格之后；
     /// 默认 null = 原行为零改动。克隆格摆位：横向一排、以模板位置为基准居中，间距/尺寸全读模板值
     /// （铁律 32，不碰预制体 rect）；模板本身 SetActive(false) 只当母版。没奖励就不上格（奖励 Panel 照常淡入，留 装饰+确定）。

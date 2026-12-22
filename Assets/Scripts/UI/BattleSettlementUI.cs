@@ -466,7 +466,7 @@ public class BattleSettlementUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 结算奖励格数据口径（唯一出口）：经验/金币/天赋石/附魔石/强化材料/装备（经验排首位）。
+    /// 结算奖励格数据口径（唯一出口）：经验/金币/天赋石/强化材料/装备（经验排首位）。
     /// 【2026-10-25 主人拍板】战斗结果界面胜利奖励区复用同一口径（private→public），禁再开第二条数据链。
     /// </summary>
     public static List<SettlementRewardCell> BuildRewardCells(BattleRunStats s)
@@ -490,8 +490,6 @@ public class BattleSettlementUI : MonoBehaviour
             list.Add(MakeCell("金币", (int)s.GoldGained, CommonIconSprites.Load("icon_gold"), new Color(0.85f, 0.7f, 0.25f)));
         if (s.TalentGained > 0)
             list.Add(MakeCell("天赋石", s.TalentGained, CommonIconSprites.Load("icon_talent_stone"), new Color(0.55f, 0.4f, 0.75f)));
-        if (s.EnchantStoneDelta > 0)
-            list.Add(MakeCell("附魔石", s.EnchantStoneDelta, CommonIconSprites.Load("icon_enchant_stone"), new Color(0.45f, 0.55f, 0.85f)));
         if (s.DecomposeMatDelta > 0)
             list.Add(MakeCell("强化材料", s.DecomposeMatDelta, CommonIconSprites.Load("icon_decompose_mat"), new Color(0.5f, 0.55f, 0.45f)));
 

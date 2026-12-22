@@ -179,7 +179,6 @@ public partial class BattleManager
         if (eq == null) return;
         int stones = GameConfig.EquipScrapGold(eq.rarity, eq.star);
         if (stones <= 0) return;
-        ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, stones, save: false, notify: true);
         Debug.Log($"[BattleManager.EquipDrop] 掉落不如当前同槽，折强化石 ×{stones}（{eq.equipName} {eq.rarity}）");
     }
 

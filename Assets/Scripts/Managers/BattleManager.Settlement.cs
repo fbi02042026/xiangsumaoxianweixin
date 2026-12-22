@@ -570,7 +570,6 @@ public partial class BattleManager
             stageIndex = sub0,
             gold = (RunStats != null ? RunStats.GoldEarned : 0) - _stageGoldEarnedAtStart,
             talent = (RunStats != null ? RunStats.TalentGained : 0) - _stageTalentAtStart,
-            enchant = (RunStats != null ? RunStats.EnchantStoneDelta : 0) - _stageEnchantAtStart,
             mats = (RunStats != null ? RunStats.DecomposeMatDelta : 0) - _stageMatsAtStart,
         };
         if (RunStats != null && RunStats.EquipGains != null)

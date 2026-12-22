@@ -25,8 +25,36 @@ public static partial class IdleChestSystem
     /// <summary>待领取徽记（id=badge:职业:档位 → 数量）。</summary>
     public static readonly Dictionary<string, int> PendingBadges = new Dictionary<string, int>();
 
-    /// <summary>是否可领取（进度满即可，不强制额外条件）。</summary>
-    public static bool CanClaim => Progress >= IdleConfig.ChestProgressMax;
+    /// <summary>已收取次数（0~3，3 次收完不再可收）。</summary>
+    public static int ClaimCount { get; private set; }
+
+    /// <summary>上次收取时间（Unix 秒），冷却判定用。</summary>
+    public static long LastClaimTimeUtc { get; private set; }
+
+    /// <summary>是否冷却中（收取后冷却未结束）。</summary>
+    public static bool IsCoolingDown
+    {
+        get
+        {
+            if (ClaimCount == 0 || LastClaimTimeUtc == 0) return false;
+            long cooldown = ClaimCount == 1 ? IdleConfig.QuickCooldownSec : IdleConfig.FullCooldownSec;
+            return NowUtc < LastClaimTimeUtc + cooldown;
+        }
+    }
+
+    /// <summary>冷却剩余秒数（仅 IsCoolingDown=true 时有意义）。</summary>
+    public static long CoolingDownRemainSec
+    {
+        get
+        {
+            if (!IsCoolingDown) return 0;
+            long cooldown = ClaimCount == 1 ? IdleConfig.QuickCooldownSec : IdleConfig.FullCooldownSec;
+            return LastClaimTimeUtc + cooldown - NowUtc;
+        }
+    }
+
+    /// <summary>是否有奖励可领（进度满 + 未收完 + 不在冷却中）。</summary>
+    public static bool HasReward => Progress >= IdleConfig.ChestProgressMax && ClaimCount < IdleConfig.MaxClaimCount && !IsCoolingDown;
 
     /// <summary>上次累积时间（Unix 秒），离线补算用。</summary>
     public static long LastTickUtc { get; private set; }

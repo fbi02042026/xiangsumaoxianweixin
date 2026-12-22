@@ -99,6 +99,25 @@ public static class IdleConfig
     public const float TickInterval = 1f;
 
     // ============================================================
+    // 六、收取次数与冷却（2026-12-22 主人拍板重设计）
+    // ============================================================
+
+    /// <summary>总收取次数上限（3 次收完不再可收）。</summary>
+    public const int MaxClaimCount = 3;
+
+    /// <summary>第 1 次收取后冷却（快速收取，4 小时）。</summary>
+    public const long QuickCooldownSec = 4 * 3600;
+
+    /// <summary>第 2 次收取后冷却（满收取，8 小时）。</summary>
+    public const long FullCooldownSec = 8 * 3600;
+
+    /// <summary>第 2 次收取钻石花费（100 钻或看 1 次广告）。</summary>
+    public const int DiamondCost2nd = 100;
+
+    /// <summary>第 3 次收取钻石花费（200 钻或看 1 次广告）。</summary>
+    public const int DiamondCost3rd = 200;
+
+    // ============================================================
     // 六、验收断言（Editor 自测用，改完数值跑一次）
     // ============================================================
     // [ ] ChapterK(1)=1.0、ChapterK(8)=3.1（α=0.3）

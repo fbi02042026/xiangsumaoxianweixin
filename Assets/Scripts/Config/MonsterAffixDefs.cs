@@ -6,12 +6,18 @@ public enum MonsterAffixId
 {
     None = 0,
     Frenzy,   // 狂暴：攻速 +30%
-    Bulwark,  // 铁壁：受到伤害 -25%
+    Bulwark,  // 铁壁：一次性护盾 + 破盾后破防窗口（2026-12-22 主人拍板，替代纯减伤堆血）
     Thorns,   // 荆棘：反弹近战伤害
-    Swift,    // 迅捷：移速 +40%
-    Leech,    // 吸血：造成伤害回血
+    Swift,    // 迅捷：移速 +40%（脆皮型：高速低血）
+    Leech,    // 吸血：造成伤害回血（远程型：站后排耗）
     Split,    // 分裂：死亡时分裂出小怪
     Crit,     // 暴击：攻击概率暴击（2026-10-26 词缀怪新增）
+    // 【2026-12-22 主人拍板扩充】5 个新词条，全部带相克身份：
+    ArmorPierce,  // 物免：物理伤害近乎免疫（克游侠，被法师克）
+    Regen,        // 再生：持续回血（克法师爆发，被剑盾磨死）
+    PoisonMist,   // 毒雾：按最大生命%跳毒（克重装，游侠血少毒跳得少）
+    Summon,       // 召唤：周期召崽围殴（克法师/牧师后排，被剑盾群伤解）
+    Taunt,        // 嘲讽重型版：强制我方打它（克游侠+法师，剑盾高防免疫）
 }
 
 /// <summary>
@@ -50,17 +56,44 @@ public static class MonsterAffixDefs
         public float HpMul;
         public float AtkMul;
         public float DefMul;
+        /// <summary>【2026-12-22 主人拍板】铁壁一次性护盾：盾量 = MaxHp × 本值（0 = 无盾机制）。所有带铁壁词缀的单位生效（含掷骰精英）。</summary>
+        public float ShieldHpRatio;
+        /// <summary>【2026-12-22】破盾后破防窗口秒数：窗口内减伤失效且受伤 ×VulnMul。</summary>
+        public float VulnWindow;
+        /// <summary>【2026-12-22】破防窗口内受伤乘子（1.5 = 受伤 ×1.5）。</summary>
+        public float VulnMul;
+        /// <summary>【2026-12-22 物免】物理伤害受伤乘子（0.1 = 物理伤害近乎免疫；魔法伤害不受影响）。</summary>
+        public float ArmorPierceTakenMul;
+        /// <summary>【2026-12-22 再生】每秒回复 MaxHp 比例（0.02 = 每秒回 2% 最大生命）。</summary>
+        public float RegenPerSec;
+        /// <summary>【2026-12-22 毒雾】攻击附带中毒：每秒跳目标 MaxHp 比例（0.03 = 3%/秒，持续 4 秒）。</summary>
+        public float PoisonRatio;
+        /// <summary>【2026-12-22 召唤】召唤间隔秒数。</summary>
+        public float SummonInterval;
+        /// <summary>【2026-12-22 召唤】每次召唤数量。</summary>
+        public int SummonCount;
+        /// <summary>【2026-12-22 召唤】场上崽上限。</summary>
+        public int SummonMax;
+        /// <summary>【2026-12-22 嘲讽】攻击附带眩晕秒数（打断读条；剑盾高防坦克免疫）。</summary>
+        public float TauntStun;
+        /// <summary>【2026-12-22 嘲讽重型版】强制我方攻击它的存续秒数（每次命中刷新；坦克免疫）。</summary>
+        public float TauntDuration;
     }
 
-    // 【2026-11-12 主人拍板：按词条各加一项属性，只表定词缀怪生效】
-    // 每个词条只加自己那一项基础属性（精英/Boss 掷骰词缀 RollAndAttach 走 RollAttrScale 折扣，见下）：
-    //   铁壁 Bulwark → DefMul 1.5f：防御/魔防 ×1.5
-    //   狂暴 Frenzy  → AtkMul 1.3f：攻击/魔攻 ×1.3
-    //   暴击 Crit    → AtkMul 1.3f：攻击/魔攻 ×1.3
-    //   迅捷 Swift   → 移速 ×2.0 + HpMul 1.2f（2026-11-14 补：原来只有移速、血攻和普通怪一样，完全不难打）
-    //   吸血 Leech   → HpMul 1.3f：生命 ×1.3
-    //   荆棘 Thorns  → HpMul 1.3f：生命 ×1.3
-    //   分裂 Split   → HpMul 1.4f：生命 ×1.4
+    // 【2026-12-22 主人拍板「做属性时也要按相克做数值」】血量档跟词条身份走，不再统一 ×3：
+    //   铁壁（皮厚型）   HpMul 0.5  → 实际 ×3：防御 ×1.15 + 盾 50%（法师绕盾全额吃）
+    //   迅捷（脆皮型）   HpMul 0.25 → 实际 ×1.5：高速低血，攻 ×1.3（游侠点杀、法师贴脸爆发）
+    //   吸血（远程型）   HpMul 0.5  → 实际 ×3：站后排耗（剑盾贴脸+打不动）
+    //   荆棘（中性）     HpMul 0.5  → 实际 ×3：反弹 15%
+    //   物免（护甲型）   HpMul 0.42 → 实际 ×2.5：物理受伤 ×0.1（法师正常打）
+    //   再生（续航型）   HpMul 0.42 → 实际 ×2.5：每秒回 2% MaxHp（剑盾磨死）
+    //   毒雾（腐蚀型）   HpMul 0.33 → 实际 ×2：按目标 MaxHp% 跳毒（重装血厚最疼）
+    //   召唤（群聚型）   HpMul 0.33 → 实际 ×2：每 8 秒召 2 只上限 6（剑盾群伤解）
+    //   嘲讽（挑衅型）   HpMul 0.42 → 实际 ×2.5：重型嘲讽——强制我方打它 3 秒 + 眩晕打断读条（剑盾高防免疫）
+    //   狂暴/暴击/分裂（中性）HpMul 0.5 → 实际 ×3：纯难度
+    // 压力环强就给双压力（游侠被吸血+物免双克、法师被迅捷+再生+召唤+嘲讽四克），
+    // 扛线弱势的剑盾只被铁壁单克 —— 强环多压力、弱环少压力，无死角。
+    // 掷骰精英/Boss 走 RollAttrScale=0.6：HpMul 0.25~0.5 → 实际 ×0.85~0.7（机制照常，属可接受口径）。
     // 消费点唯一 = MonsterAffix.Apply；HpMul/AtkMul/DefMul 留空为 0 时视为 1。
     /// <summary>
     /// 【2026-11-14 主人拍板「要让带词条的怪比普通怪难打」】精英/Boss 掷骰词缀的属性乘子折扣。
@@ -108,40 +141,70 @@ public static class MonsterAffixDefs
         new Def { Id = MonsterAffixId.Frenzy,  Name = "狂暴", Tint = new Color(1.00f, 0.42f, 0.32f),
                   Desc = "攻击速度提升 45%",
                   StatDesc = "攻击 +30%",
-                  AtkSpeedMul = 1.45f, MoveSpeedMul = 1f,   DamageTakenMul = 1f, AtkMul = 1.3f },
+                  AtkSpeedMul = 1.45f, MoveSpeedMul = 1f,   DamageTakenMul = 1f, AtkMul = 1.3f, HpMul = 0.5f },
         new Def { Id = MonsterAffixId.Bulwark, Name = "铁壁", Tint = new Color(0.62f, 0.78f, 1.00f),
-                  Desc = "受到的伤害降低 37.5%",
-                  StatDesc = "防御 +50%",
-                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 0.625f, DefMul = 1.5f },
+                  // 【2026-12-22 主人拍板】「不止血厚，也要有机制，否则只是站桩」：
+                  // 纯血量档降下来（表定怪 HpMul 0.5 抵消全局 ×6 → 实际 ×3），换成一次性「举盾 → 破盾 → 破防窗口」。
+                  Desc = "护盾吸收伤害，破盾后 3 秒内防御崩溃",
+                  StatDesc = "防御 +15%",
+                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 0.80f, DefMul = 1.15f, HpMul = 0.5f,
+                  ShieldHpRatio = 0.50f, VulnWindow = 3f, VulnMul = 1.5f },
         // 【2026-11-11 主人拍板】荆棘反弹回到 15%（撤销 11-10 的 15%→22.5% 加成）。
+        // 【2026-12-22】血量统一 ×3 档（HpMul 0.5 抵消全局 ×6），StatDesc 撤掉误导的「生命 +30%」。
         new Def { Id = MonsterAffixId.Thorns,  Name = "荆棘", Tint = new Color(0.55f, 0.95f, 0.55f),
                   Desc = "近战攻击它会被反弹 15% 伤害",
-                  StatDesc = "生命 +30%",
-                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 1f, ThornsRatio = 0.15f, HpMul = 1.3f },
+                  StatDesc = null,
+                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 1f, ThornsRatio = 0.15f, HpMul = 0.5f },
         new Def { Id = MonsterAffixId.Swift,   Name = "迅捷", Tint = new Color(0.98f, 0.85f, 0.40f),
                   // 2026-11-12 随 MoveSpeedMul 2.0f 同步文案；2026-11-14 补 HpMul（原来只有移速，血攻与普通怪无异）
+                  // 【2026-12-22】脆皮型身份：HpMul 0.5 → 0.25（实际总档 ×1.5，高速低血），StatDesc 保持空（机制一行）。
                   Desc = "移动速度提升 100%",
-                  StatDesc = "生命 +20%",
-                  AtkSpeedMul = 1f,    MoveSpeedMul = 2.0f, DamageTakenMul = 1f, HpMul = 1.2f },
+                  StatDesc = null,
+                  AtkSpeedMul = 1f,    MoveSpeedMul = 2.0f, DamageTakenMul = 1f, HpMul = 0.25f, AtkMul = 1.3f },
         // 【2026-11-05 主人拍板】吸血 12% -> 30%：链路验证全通（普攻/弹道/技能都走 TakeDamage 回调），
         // 但 ch2 怪一刀只回 1~2 点、血条动 ~3%，Boss 更是 0.4% —— 肉眼不可见，主人实测「从来没见过回血」。
         // 提到 30% 后怪一刀回 4~6 点（血条动 8%+）肉眼可辨；Boss 血厚回血占比天然低，属合理衰减。
         // 【2026-11-10 主人拍板】全部词条效果 +50%：吸血 30% -> 45%。
         new Def { Id = MonsterAffixId.Leech,   Name = "吸血", Tint = new Color(0.85f, 0.45f, 0.90f),
                   Desc = "造成伤害的 45% 转化为自身治疗",
-                  StatDesc = "生命 +30%",
-                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 1f, LeechRatio = 0.45f, HpMul = 1.3f },
+                  StatDesc = null,
+                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 1f, LeechRatio = 0.45f, HpMul = 0.5f },
         new Def { Id = MonsterAffixId.Split,   Name = "分裂", Tint = new Color(0.75f, 0.75f, 0.80f),
                   Desc = "死亡时分裂出 3 只小怪",
-                  StatDesc = "生命 +40%",
-                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 1f, SplitCount = 3, HpMul = 1.4f },
+                  StatDesc = null,
+                  AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 1f, SplitCount = 3, HpMul = 0.5f },
         // 2026-10-26 词缀怪「暴击」：20% 概率 ×1.6，玩家侧看得见暴击飘字
         // 【2026-11-10 主人拍板】全部词条效果 +50%：暴击概率 20% -> 30%（×1.6 倍率不变，暴击期望增量 +50%）
         new Def { Id = MonsterAffixId.Crit,    Name = "暴击", Tint = new Color(1.00f, 0.55f, 0.10f),
                   Desc = "攻击有 30% 概率造成 1.6 倍伤害",
                   StatDesc = "攻击 +30%",
                   AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 1f,
-                  CritChance = 0.30f,  CritDamageMul = 1.6f, AtkMul = 1.3f },
+                  CritChance = 0.30f,  CritDamageMul = 1.6f, AtkMul = 1.3f, HpMul = 0.5f },
+        // 【2026-12-22 主人拍板扩充】5 个新词条，属性档按相克身份（见上方注释块）：
+        new Def { Id = MonsterAffixId.ArmorPierce, Name = "物免", Tint = new Color(0.55f, 0.62f, 0.68f),
+                  Desc = "物理伤害近乎免疫，魔法伤害可伤它",
+                  StatDesc = "物理减伤 90%",
+                  AtkSpeedMul = 1f, MoveSpeedMul = 1f, DamageTakenMul = 1f, HpMul = 0.42f, DefMul = 1.2f,
+                  ArmorPierceTakenMul = 0.10f },
+        new Def { Id = MonsterAffixId.Regen, Name = "再生", Tint = new Color(0.45f, 0.85f, 0.55f),
+                  Desc = "持续回复生命，爆发磨不过它",
+                  StatDesc = "每秒回复 2% 生命",
+                  AtkSpeedMul = 1f, MoveSpeedMul = 1f, DamageTakenMul = 1f, HpMul = 0.42f },
+        new Def { Id = MonsterAffixId.PoisonMist, Name = "毒雾", Tint = new Color(0.55f, 0.80f, 0.35f),
+                  Desc = "攻击附带中毒，每秒跳最大生命的 3%",
+                  StatDesc = null,
+                  AtkSpeedMul = 1f, MoveSpeedMul = 1f, DamageTakenMul = 1f, HpMul = 0.33f, AtkMul = 1.2f,
+                  PoisonRatio = 0.03f },
+        new Def { Id = MonsterAffixId.Summon, Name = "召唤", Tint = new Color(0.72f, 0.62f, 0.85f),
+                  Desc = "每 8 秒召唤 2 只小怪（上限 6 只）",
+                  StatDesc = null,
+                  AtkSpeedMul = 1f, MoveSpeedMul = 1f, DamageTakenMul = 1f, HpMul = 0.33f,
+                  SummonInterval = 8f, SummonCount = 2, SummonMax = 6 },
+        new Def { Id = MonsterAffixId.Taunt, Name = "嘲讽", Tint = new Color(0.85f, 0.55f, 0.35f),
+                  Desc = "重型嘲讽：强制我方攻击它 3 秒，并眩晕打断读条（高防坦克免疫）",
+                  StatDesc = null,
+                  AtkSpeedMul = 1f, MoveSpeedMul = 1f, DamageTakenMul = 1f, HpMul = 0.42f, AtkMul = 1.2f,
+                  TauntStun = 0.8f, TauntDuration = 3f },
     };
 
     /// <summary>
@@ -174,7 +237,8 @@ public static class MonsterAffixDefs
     /// <summary>
     /// 【2026-11-03 主人拍板】把词缀列表拼成「狂暴：攻击速度提升 45%\n…」的展示文本。
     /// 首次登场弹窗与冒险日志怪物 Tip 共用；空列表返回空串。
-    /// 【2026-11-12 补】每个词条两行：机制（名称：Desc）+ 属性（属性：StatDesc）；Swift 的 StatDesc 为空，只有机制一行。
+    /// 【2026-11-12 补】每个词条两行：机制（名称：Desc）+ 属性（属性：StatDesc）；
+    /// 【2026-12-22】血量统一 ×3 档后，迅捷/荆棘/吸血/分裂的 StatDesc 撤空（只有机制一行），狂暴/暴击/铁壁保留属性行。
     /// </summary>
     public static string Describe(List<MonsterAffixId> list)
     {

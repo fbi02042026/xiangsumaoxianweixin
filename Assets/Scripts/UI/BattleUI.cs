@@ -53,7 +53,6 @@ public partial class BattleUI : MonoBehaviour
     /// 数字 = BattleManager.currentGold（抽奖唯一能花的那本账），与抽奖面板旁池子计数同源同刻。</summary>
     public Text draftCoinText;      // 抽奖币（DraftDisplay/DraftCoinText）
     public Text talentStoneText;    // 天赋石
-    public Text enchantStoneText;   // 旧布局的第三个资源位；新顶栏用它显示天赋石，附魔石不再单列
     public Text decomposeMatText;   // 材料
     public Button settingsButton;   // 设置按钮（右上角顶栏）
 

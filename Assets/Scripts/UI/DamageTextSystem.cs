@@ -17,7 +17,8 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         InCrit,
         Heal,
         Dodge,
-        Gold
+        Gold,
+        Warn
     }
 
     /// <summary>
@@ -76,6 +77,9 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
     public int healFontSize = 34;
     public float healScale = 1.05f;
     public Color goldColor = new Color(1f, 0.85f, 0.29f, 1f);
+
+    /// <summary>【2026-12-22 嘲讽重型版】警示飘字色（橙）：「嘲讽！」等机制警示语，比普伤红更醒目。</summary>
+    public Color warnColor = new Color(1f, 0.62f, 0.15f, 1f);
 
     [Header("动画 — 弹出(小→冲大→回弹) / 滑出 / 停 / 上飘")]
     // 【2026-11-29 主人要求「飘字从小瞬间变大带点震动，不要一开始大再变小」】
@@ -243,6 +247,16 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         SpawnDirectional(pos, $"+{amount}", TextKind.Heal, victimIsAlly: true, forceUp: true);
     }
 
+    /// <summary>
+    /// 【2026-12-22 铁壁机制】自定义文本飘字（如「盾破！」），走敌方普伤样式、正上方弹出。
+    /// 现有 SpawnDamageText/SpawnHealText 只认数字，这里补一个认文本的公开口，避免调用方拼数字。
+    /// </summary>
+    public void SpawnCustomText(Vector3 pos, string text, bool victimIsAlly, bool forceUp = false, TextKind kind = TextKind.OutNormal)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        SpawnDirectional(pos, text, kind, victimIsAlly, forceUp);
+    }
+
     public void SpawnDodgeText(Vector3 pos, bool victimIsAlly)
     {
         string prefix = string.IsNullOrEmpty(dodgePrefix) ? "" : dodgePrefix;
@@ -327,7 +341,7 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
         inst.go.transform.position = inst.origin;
         inst.textMesh.text = text;
 
-        Font font = (kind == TextKind.Dodge || kind == TextKind.Gold || kind == TextKind.InNormal || kind == TextKind.InCrit
+        Font font = (kind == TextKind.Dodge || kind == TextKind.Gold || kind == TextKind.Warn || kind == TextKind.InNormal || kind == TextKind.InCrit
             || kind == TextKind.OutCrit)
             ? GameFonts.GetChinese()
             : GameFonts.GetNumber();
@@ -569,6 +583,11 @@ public class DamageTextSystem : Singleton<DamageTextSystem>, ICombatBoundSinglet
                 color = goldColor;
                 fontSize = Mathf.RoundToInt(30 * GlobalSizeMul);
                 scale = 0.98f * GlobalSizeMul;
+                break;
+            case TextKind.Warn:
+                color = warnColor;
+                fontSize = Mathf.RoundToInt(50 * GlobalSizeMul);
+                scale = 1.2f * GlobalSizeMul;
                 break;
             default:
                 color = outNormalColor;

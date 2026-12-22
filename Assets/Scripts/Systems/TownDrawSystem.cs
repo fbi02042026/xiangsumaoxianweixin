@@ -351,12 +351,12 @@ public static class TownDrawSystem
         return RollFreeItemPrize();
     }
 
-    /// <summary>免费池道具：附魔石 2~4 / 分解材料 3~6 / 遗忘药水 1（消耗品，局内反复烧，不溢出）。</summary>
+    /// <summary>免费池道具：分解材料 3~6 / 遗忘药水 1（消耗品，局内反复烧，不溢出）。</summary>
     static TownDrawPrize RollFreeItemPrize()
     {
-        string[] ids = { "item_enchant_stone", "item_mat_decompose", "item_forget_potion" };
-        int[] min = { 2, 3, 1 };
-        int[] max = { 4, 6, 1 };
+        string[] ids = { "item_mat_decompose", "item_forget_potion" };
+        int[] min = { 3, 1 };
+        int[] max = { 6, 1 };
         int i = Random.Range(0, ids.Length);
         var def = ItemDefs.Get(ids[i]);
         if (def == null)

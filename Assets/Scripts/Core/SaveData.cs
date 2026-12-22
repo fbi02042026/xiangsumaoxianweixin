@@ -192,7 +192,6 @@ public class SaveData
     public string talentUpgradeSeenIds = "";
     public bool worldTabSeen = false; // 2026-11-12 世界页红点：打开即记已看，红点灭
     public int diamond = 0;
-    public int enchantStones = 0;   // 附魔石
     public int decomposeMats = 0;   // 分解材料
     /// <summary>体力（特殊上限 GameConfig.STAMINA_MAX，2026-11-29 新档默认 100 → 80）</summary>
     public int stamina = 80;
@@ -3069,6 +3068,10 @@ public class SaveData
     public long idleChestLastEquipTick = 0;
     /// <summary>上次挂机 tick 时间（Unix 秒，离线补算兜底真源）。</summary>
     public long idleChestLastTickUtc = 0;
+    /// <summary>挂机宝箱已收取次数（0~3，3 次收完不再可收）。</summary>
+    public int idleChestClaimCount = 0;
+    /// <summary>上次收取时间（Unix 秒，冷却判定用）。</summary>
+    public long idleChestLastClaimUtc = 0;
 }
 
 [Serializable]

@@ -108,16 +108,9 @@ public static class EquipReforgeSystem
             staged.Add(new StagedRoll { index = idx, affix = fresh, isCore = isCore });
         }
 
-        // 扣费：全部掷点成功后才扣；石消耗按当日第 n 次递增，先石后金，金币不足则原路退石，不记次数。
-        int stoneCost = EquipReforgeDefs.StoneCostAt(d.reforgeUsedToday);
-        if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.EnchantStone, stoneCost, save: false, notify: false))
-        {
-            result.message = "强化石不足（需 " + stoneCost + "）";
-            return result;
-        }
+        // 扣费：全部掷点成功后才扣；金币不足则不扣。
         if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Gold, EquipReforgeDefs.COST_GOLD, save: false, notify: false))
         {
-            ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, stoneCost, save: false, notify: false);
             result.message = "金币不足（需 " + EquipReforgeDefs.COST_GOLD + "）";
             return result;
         }

@@ -13,6 +13,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
 
     GameObject _root;
     Text _poolCountText;
+    Text _ownedCountText;
     readonly List<GameObject> _poolSlots = new List<GameObject>();
     RectTransform _ownedContent;
     readonly List<GameObject> _ownedCards = new List<GameObject>();
@@ -240,6 +241,9 @@ public partial class MercDrawPoolUI : MonoBehaviour
 
         _poolCountText = panel != null ? panel.Find("top/PoolCount")?.GetComponent<Text>() : null;
 
+        // 【2026-12-22 主人拍板】「当前已有 X/Y 佣兵」改动态真实数（节点 center/PoolCount1）
+        _ownedCountText = panel != null ? panel.Find("center/PoolCount1")?.GetComponent<Text>() : null;
+
         var poolGrid = panel != null ? panel.Find("top/PoolGrid") : null;
         if (poolGrid != null)
         {
@@ -389,9 +393,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
         var data = SaveSystem.Instance?.Data;
         int slots = data != null ? data.DrawPoolSlots : SaveData.DrawPoolDefaultSlots;
 
-        if (_poolCountText != null)
-            // 2026-10-15 主人拍板：文案用词与预制体手写演示文本统一（当前可配置 X/5 佣兵）
-            _poolCountText.text = "当前可配置" + _picked.Count + "/" + SaveData.DrawPoolMaxSlots + "佣兵";
+        // 【2026-12-22 主人拍板】删「当前可配置 X/Y 佣兵」文案（代码赋值已移除，预制体静态文本也清空）
 
         // 队列不自动排序：按玩家放置顺序展示（2026-10-20 主人拍板，覆盖早前「按稀有度自动排列」口径）
         var ordered = _picked;
@@ -421,6 +423,21 @@ public partial class MercDrawPoolUI : MonoBehaviour
         _ownedCardRects.Clear();   // 【2026-11-16】索引跟着本轮重建的卡走，旧卡已回收
         var data = SaveSystem.Instance?.Data;
         var content = _masterContent != null ? _masterContent : _ownedContent;
+
+        // 【2026-12-22 主人拍板】「当前已有 X/Y 佣兵」动态显示真实拥有数
+        if (_ownedCountText != null)
+        {
+            int owned = data?.unlockedMercIds != null ? data.unlockedMercIds.Count : 0;
+            int total = 0;
+            var all = MercRosterDefs.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (string.IsNullOrEmpty(all[i].HireId)) continue;
+                if (GameConfig.GetMercTier(all[i].AssetId) == MercTier.Npc) continue;
+                total++;
+            }
+            _ownedCountText.text = "当前已有" + owned + "/" + total + "佣兵";
+        }
 
         // 已获得段头 = 大滚动第一个元素（跟随滚动，2026-10-16 主人拍板：top 以下整块都是大列表）
         PlaceCluster(_flowOwnedHeadNodes, 0f);

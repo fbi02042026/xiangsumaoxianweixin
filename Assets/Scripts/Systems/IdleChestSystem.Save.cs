@@ -17,6 +17,8 @@ public static partial class IdleChestSystem
         data.idleChestPendingEquips = PendingEquips;
         data.idleChestLastEquipTick = LastEquipTick;
         data.idleChestLastTickUtc = LastTickUtc;
+        data.idleChestClaimCount = ClaimCount;
+        data.idleChestLastClaimUtc = LastClaimTimeUtc;
         var entries = new List<StringIntEntry>(PendingBadges.Count);
         foreach (var kv in PendingBadges)
             entries.Add(new StringIntEntry { id = kv.Key, value = kv.Value });
@@ -35,6 +37,8 @@ public static partial class IdleChestSystem
             PendingDiamond = 0;
             LastTickUtc = 0;
             LastEquipTick = 0;
+            ClaimCount = 0;
+            LastClaimTimeUtc = 0;
             return;
         }
         Progress = data.idleChestProgress;
@@ -42,6 +46,8 @@ public static partial class IdleChestSystem
         PendingDiamond = data.idleChestPendingDiamond;
         LastTickUtc = data.idleChestLastTickUtc;
         LastEquipTick = data.idleChestLastEquipTick;
+        ClaimCount = data.idleChestClaimCount;
+        LastClaimTimeUtc = data.idleChestLastClaimUtc;
 
         PendingEquips.Clear();
         if (data.idleChestPendingEquips != null)

@@ -47,7 +47,7 @@ public partial class AdventureUI
         btn.onClick.AddListener(OnClickIdleBox);
         _idleBoxWired = true;
 
-        // 挂机宝箱动画：收集中 / 满仓待领取 两段序列帧（状态真源 IdleChestSystem.CanClaim）
+        // 挂机宝箱动画：收集中 / 满仓待领取 两段序列帧（状态真源 IdleChestSystem.HasReward）
         var img = box.GetComponent<Image>();
         if (img == null)
         {
@@ -76,15 +76,37 @@ public partial class AdventureUI
         return null;
     }
 
-    /// <summary>点挂机宝箱：未满时间 → Toast 提示；已满 → 弹挂机奖励弹窗（prefab 缺/缺节点只 LogError，不崩）。</summary>
+    /// <summary>点挂机宝箱：冷却中 → Toast 提示剩余秒；已收完 → Toast 提示；可领取 → 弹挂机奖励弹窗。</summary>
     void OnClickIdleBox()
     {
         IdleDriver.EnsureStarted(transform);
-        if (!IdleChestSystem.CanClaim)
+
+        // 【2026-12-22 主人拍板】3 次收完不再可收
+        if (IdleChestSystem.ClaimCount >= IdleConfig.MaxClaimCount)
+        {
+            GlobalToastUI.Show("挂机宝箱已收完");
+            return;
+        }
+
+        // 【2026-12-22 主人拍板】冷却中 → 提示剩余秒数
+        if (IdleChestSystem.IsCoolingDown)
+        {
+            long remain = IdleChestSystem.CoolingDownRemainSec;
+            int h = (int)(remain / 3600);
+            int m = (int)((remain % 3600) / 60);
+            int s = (int)(remain % 60);
+            GlobalToastUI.Show($"冷却中，{h}时{m}分{s}秒后再来");
+            return;
+        }
+
+        // 进度未满 → 提示
+        if (IdleChestSystem.Progress < IdleConfig.ChestProgressMax)
         {
             GlobalToastUI.Show("刚收集完，在等等吧");
             return;
         }
+
+        // 可领取 → 弹挂机奖励弹窗
         if (IdleRewardPopup.Create(transform) == null)
             Debug.LogError("[AdventureUI] 挂机奖励弹窗创建失败（prefab 或节点缺失，见 IdleRewardPopup 报错）");
     }

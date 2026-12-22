@@ -251,8 +251,6 @@ public partial class DailyLoginUI
                 return CommonIconSprites.Load("icon_diamond_blue");
             case ResourceWallet.ResourceType.TalentPoint:
                 return CommonIconSprites.Load("icon_talent_stone");
-            case ResourceWallet.ResourceType.EnchantStone:
-                return CommonIconSprites.Load("icon_enchant_stone");
             case ResourceWallet.ResourceType.DecomposeMat:
                 return CommonIconSprites.Load("icon_decompose_mat");
             case ResourceWallet.ResourceType.ScrollCommon:

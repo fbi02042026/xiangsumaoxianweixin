@@ -340,6 +340,9 @@ public partial class DialogueUI
     /// <summary>剧情立绘待机：呼吸 + 浮动 + 微倾（与酒馆老板娘同款）。</summary>
     void SyncStoryPortraitIdleMotion()
     {
+        // 【2026-12-22】入场滑入期间待机呼吸会每帧把 anchoredPosition 拉回基准位，
+        // 直接吃掉滑入位移；由 CoPortraitEntrance 收尾时统一恢复。
+        if (_portraitEntranceActive) return;
         SyncOnePortraitIdleMotion(leftPortraitImage, 0f);
         SyncOnePortraitIdleMotion(rightPortraitImage, 0.5f);
     }

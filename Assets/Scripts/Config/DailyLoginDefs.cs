@@ -378,7 +378,6 @@ public static class DailyLoginDefs
             case "diamond": return ResourceWallet.ResourceType.Diamond;
             case "stamina": return ResourceWallet.ResourceType.Stamina;
             case "talent": return ResourceWallet.ResourceType.TalentPoint;
-            case "enchant": return ResourceWallet.ResourceType.EnchantStone;
             case "decompose": return ResourceWallet.ResourceType.DecomposeMat;
             case "scrollcommon": return ResourceWallet.ResourceType.ScrollCommon;
             case "scrolllegendary": return ResourceWallet.ResourceType.ScrollLegendary;

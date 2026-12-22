@@ -1195,7 +1195,7 @@ public partial class AdventureUI
 
     /// <summary>
     /// 按单关掉落构建「获得奖励」条目（口径与旧进页自动弹一致：金币 ≥2 才上格、
-    /// 天赋石/附魔石/强化材料、装备逐件列）；bossDiamond=true 追加「钻石 ×3」一条。
+    /// 天赋石/强化材料、装备逐件列）；bossDiamond=true 追加「钻石 ×3」一条。
     /// </summary>
     List<RewardPopupUI.Entry> BuildChestRewardEntries(AdventureRewardNotice.StageClear n, bool bossDiamond)
     {
@@ -1207,8 +1207,6 @@ public partial class AdventureUI
                 entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_gold"), $"金币 ×{n.gold}"));
             if (n.talent > 0)
                 entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_talent_stone"), $"天赋石 ×{n.talent}"));
-            if (n.enchant > 0)
-                entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_enchant_stone"), $"附魔石 ×{n.enchant}"));
             if (n.mats > 0)
                 entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_decompose_mat"), $"强化材料 ×{n.mats}"));
             for (int i = 0; i < n.equips.Count; i++)

@@ -44,7 +44,6 @@ public partial class BattleManager
     /// 死亡 / 撤离 / 通关写回城镇的就是这个数 —— 顶部看到多少，落袋就是多少，抽奖花的是另一本账。
     /// </summary>
     public long RunEarnedGold => RunStats.GoldEarned + _runStageGoldPending;
-    int _enchantAtRunStart;
     int _matsAtRunStart;
     int _talentAtRunStart;
     public BattleRunStats RunStats { get; private set; } = new BattleRunStats();

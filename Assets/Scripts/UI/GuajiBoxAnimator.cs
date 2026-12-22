@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// 全部按路径 Resources.Load&lt;Sprite&gt; 加载（不依赖 prefab 的 sprite guid 引用）。</para>
 /// <para>两段状态：Collect = 挂机收集中（盖子微动 + 金币从箱口不同位置依次上飘）；
 /// Full = 挂机满仓待领取（盖子闭合、底边露缝、金币被顶出、宝箱沉甸甸地晃）。</para>
-/// <para>状态真源 = <see cref="IdleChestSystem.CanClaim"/>（进度满即可领）；领取后进度清零自动切回收集中。</para>
+/// <para>状态真源 = <see cref="IdleChestSystem.HasReward"/>（进度满 + 未收完 + 不在冷却中）；领取后进度清零自动切回收集中。</para>
 /// <para>序列帧整条缺失：LogError + 退回静态图 UI/Art/Adventure/icon/宝箱挂机（不造图）。
 /// 时间走 unscaledDeltaTime，不吃暂停 / 时间缩放。</para>
 /// </summary>
@@ -55,7 +55,7 @@ public class GuajiBoxAnimator : MonoBehaviour
         _bound = true;
         _collect = LoadSequence("collect");
         _full = LoadSequence("full");
-        ApplyState(IdleChestSystem.CanClaim ? ChestState.Full : ChestState.Collect, true);
+        ApplyState(IdleChestSystem.HasReward ? ChestState.Full : ChestState.Collect, true);
     }
 
     /// <summary>切换播放段（collect = 收集中 / full = 满仓）。</summary>
@@ -68,8 +68,8 @@ public class GuajiBoxAnimator : MonoBehaviour
     {
         if (!_bound) return;
 
-        // 状态真源：进度满 = 满仓动画；领取后进度清零 → 自动切回收集中
-        ChestState want = IdleChestSystem.CanClaim ? ChestState.Full : ChestState.Collect;
+        // 状态真源：进度满 + 未收完 + 不在冷却 = 满仓动画；否则收集中
+        ChestState want = IdleChestSystem.HasReward ? ChestState.Full : ChestState.Collect;
         if (want != _state) ApplyState(want, false);
 
         if (!_playing) return;

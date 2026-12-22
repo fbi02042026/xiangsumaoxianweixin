@@ -20,6 +20,10 @@ public class TutorialHintUI : MonoBehaviour
     Image _pointerHand;
     RectTransform _pointerRt;
     RectTransform[] _dims;
+    /// <summary>遮罩原色缓存：软遮罩(0.55)/硬遮罩(原色)切换时还原用，避免动到硬引导观感。</summary>
+    Color[] _dimOriginalColors;
+    /// <summary>【2026-12-22】本次 Show 是否启用「框外压暗、不吞点击」软遮罩（带目标+非硬+非气泡）。</summary>
+    bool _softDim;
     GraphicRaycaster _raycaster;
     Vector2 _pointerTarget;
     Vector2 _swipeFrom;
@@ -36,6 +40,11 @@ public class TutorialHintUI : MonoBehaviour
     float _lastMinX, _lastMaxX, _lastMinY, _lastMaxY;
     const float SwipeDur = 0.45f;
     const float HandSize = 96f;
+    /// <summary>
+    /// 【2026-12-22 主人拍板】带目标软引导的压暗透明度：框外压到 0.55，字/手指/目标保持亮；
+    /// 硬引导沿用遮罩原色（0.38）观感不动。项目铁律：全屏遮罩最多半透，不许盖死，故不上到 0.7+。
+    /// </summary>
+    const float SoftDimAlpha = 0.55f;
     /// <summary>引导条「打开」动画时长（秒）：短促展开 + 轻微回弹。</summary>
     const float OpenDur = 0.26f;
     /// <summary>展开进度：0=刚触发，1=完全展开。</summary>
@@ -602,6 +611,10 @@ public class TutorialHintUI : MonoBehaviour
         _follow = highlight;
         // 换了目标就丢掉旧矩形：避免新目标还没量到时，横幅短暂停在旧目标的位置上
         if (targetChanged) _hasLastFollowRect = false;
+        // 【2026-12-22 主人拍板】带目标软引导也压暗：只有字/手指/目标亮，其余暗掉。
+        // 判据 = 软引导(非 hard) + 有目标 + 非气泡底框（气泡自带尖角指路，不叠遮罩）。
+        // 软遮罩只画视觉、不开射线（见下方 raycaster 仍 = hard），点哪都照常穿透，绝不影响操作。
+        _softDim = !hard && highlight != null && _bannerSpriteOverride == null;
         // 没有目标就不能上硬引导：否则全屏挡住点击又没有挖空，直接卡死
         _hard = hard && highlight != null;
         hard = _hard;
@@ -618,15 +631,19 @@ public class TutorialHintUI : MonoBehaviour
         _group.alpha = 1f;
         _group.blocksRaycasts = hard;
         _group.interactable = hard;
-        // 软引导绝不能挡点击：关掉 Raycaster，并强制收掉四周遮罩
+        // 软引导绝不能挡点击：Raycaster 只认硬引导，软遮罩(_softDim)也让关掉——遮罩纯视觉不吞点击。
         if (_raycaster == null) _raycaster = GetComponent<GraphicRaycaster>();
         if (_raycaster != null) _raycaster.enabled = hard;
         _hideAt = autoHideSeconds < 0f ? -1f : Time.unscaledTime + autoHideSeconds;
         _bgLostAt = -1f;   // 重新展示：解冻计时（2026-10-27 切后台冻结用）
-        SetDimsActive(hard);
+        // 【2026-12-22】软遮罩：视觉上照常画四周黑带挖空，但不设 Hole、不接射线。
+        // 软引导时 dims 必须在下面 RefreshLayout 摆位后仍是 active，故这里就打开；
+        // 颜色由 ApplyDimColors 统一压到 SoftDimAlpha（硬引导维持原色）。
+        ApplyDimColors(_softDim);
+        SetDimsActive(hard || _softDim);
         if (_holeRt != null)
             _holeRt.gameObject.SetActive(hard && highlight != null);
-        if (!hard)
+        if (!hard && !_softDim)
             ForceClearBlockers();
         RefreshLayout();
         // 【2026-10-31】气泡底框自带尖角指向目标，再叠一只手就是两个指针 → 气泡模式不显示手指。
@@ -679,6 +696,9 @@ public class TutorialHintUI : MonoBehaviour
     public void Hide()
     {
         _hard = false;
+        // 【2026-12-22】软遮罩状态复位 + 遮罩色还原原色，防 0.55 串到下一条硬引导
+        _softDim = false;
+        ApplyDimColors(false);
         _activeLayout = null;           // 【2026-11-11】先清覆盖：ApplyDefaultTextStyle 按无覆盖态还原行距
         ApplyDefaultTextStyle();        // 【2026-11-08 方案 A】一次性字样式到此为止（自动隐藏也走这里）
         _bannerSpriteOverride = null;   // 【2026-10-31】一次性自定义底框到此为止（自动隐藏也走这里）
@@ -815,7 +835,8 @@ public class TutorialHintUI : MonoBehaviour
     void Update()
     {
         if (_group == null || _group.alpha < 0.01f) return;
-        if (!_hard)
+        // 【2026-12-22】软遮罩(_softDim)虽非硬引导，也要放行 dims/挖空，否则每帧被清掉画不出来。
+        if (!_hard && !_softDim)
             ForceClearBlockers();
         if (_hideAt > 0f && Time.unscaledTime >= _hideAt)
         {
@@ -840,6 +861,41 @@ public class TutorialHintUI : MonoBehaviour
         RefreshLayout();
         UpdateOpenMotion();
         UpdatePointerMotion();
+    }
+
+    /// <summary>
+    /// 【2026-12-22】首次使用时缓存四条遮罩的原色（预制体 / Build 两路径都覆盖）。
+    /// 之后软遮罩把 alpha 压到 SoftDimAlpha，硬引导与纯软引导还原此原色，互不串味。
+    /// </summary>
+    void CacheDimColors()
+    {
+        if (_dimOriginalColors != null) return;
+        Color[] colors = new Color[_dims != null ? _dims.Length : 4];
+        for (int i = 0; i < colors.Length; i++)
+        {
+            Image img = _dims != null && i < _dims.Length && _dims[i] != null
+                ? _dims[i].GetComponent<Image>() : null;
+            colors[i] = img != null ? img.color : new Color(0f, 0f, 0f, 0.38f);
+        }
+        _dimOriginalColors = colors;
+    }
+
+    /// <summary>
+    /// 【2026-12-22】按本次引导是否软遮罩设置遮罩颜色：软=0.55 压暗，硬/普通=原色。
+    /// 只改 alpha，RGB 沿用原色（保持黑带色调一致）；_dims 为空时静默跳过。
+    /// </summary>
+    void ApplyDimColors(bool soft)
+    {
+        if (_dims == null) return;
+        CacheDimColors();
+        for (int i = 0; i < _dims.Length; i++)
+        {
+            if (_dims[i] == null) continue;
+            var img = _dims[i].GetComponent<Image>();
+            if (img == null) continue;
+            Color c = i < _dimOriginalColors.Length ? _dimOriginalColors[i] : img.color;
+            img.color = soft ? new Color(c.r, c.g, c.b, SoftDimAlpha) : c;
+        }
     }
 
     void SetDimsActive(bool on)
@@ -912,7 +968,8 @@ public class TutorialHintUI : MonoBehaviour
         float bot = root.rect.yMin;
         float top = root.rect.yMax;
 
-        bool punch = _hard && !ghost;
+        // 【2026-12-22】软遮罩也要挖空：软引导(_softDim)同样画四周黑带、给目标留亮洞。
+        bool punch = (_hard || _softDim) && !ghost;
 
         if (punch && _dims != null && _dims.Length == 4)
         {
@@ -929,7 +986,9 @@ public class TutorialHintUI : MonoBehaviour
 
         if (_holeRt != null)
         {
-            bool showHole = punch;
+            // 【2026-12-22】Hole 是转发点击的按钮，只允许硬引导设；软遮罩只要视觉挖空，
+            // 不设 Hole，否则透明按钮会吞掉目标点击。软遮罩下目标本来就点得到（射线未开）。
+            bool showHole = _hard && !ghost;
             _holeRt.gameObject.SetActive(showHole);
             if (showHole) PlaceStrip(_holeRt, minX, maxX, minY, maxY);
         }

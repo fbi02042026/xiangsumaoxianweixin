@@ -286,28 +286,42 @@ public static partial class GameConfig
     /// <summary>
     /// 【2026-10-26 前期优化】每关「签名怪」：强制一只特定精灵 + 带 1 个词缀（做成迷你精英，复用现成 MonsterAffix）。
     /// 按(章,关)轮换，保证每关长得不同、还带词缀，解决「总是一样的怪」。
-    /// 精灵锁 1~8（实际数组上限，不碰 10~12 Boss 段，否则会被当成 Boss 单位）；词缀从现有 6 种挑，
-    /// Ch2「变化」档用温和 4 种（铁壁/荆棘/狂暴/迅捷），Ch3+「运气」档再加吸血/分裂。
+    /// 精灵锁 1~8（实际数组上限，不碰 10~12 Boss 段，否则会被当成 Boss 单位）。
+    /// 【2026-12-22 主人拍板】配怪改走职业相克（JobAffixCounter）：
+    /// 第 1~2 章只出中性词条（先易后难教学期）；第 3 章起每 3 关出一只「克制玩家职业」的签名怪，
+    /// 其余轮换中性词条。克制词条首次登场时 AffixMonsterNoticeUI 弹窗会带提示行。
     /// </summary>
     public static void GetSignatureMonster(int chapter, int stageIdx, out int spriteIndex, out string affixBias)
     {
         int[] spritesCh2 = { 2, 3, 4, 5 };
         int[] spritesCh3 = { 2, 3, 4, 5, 6, 7, 8 };
-        string[] affixCh2 = { "Bulwark", "Thorns", "Frenzy", "Swift" };
-        string[] affixCh3 = { "Bulwark", "Thorns", "Frenzy", "Swift", "Leech", "Split" };
         if (chapter <= 2)
         {
             int s = ((stageIdx % spritesCh2.Length) + spritesCh2.Length) % spritesCh2.Length;
-            int a = ((stageIdx % affixCh2.Length) + affixCh2.Length) % affixCh2.Length;
             spriteIndex = spritesCh2[s];
-            affixBias = affixCh2[a];
+            // 教学期：只用中性词条（迅捷/狂暴/暴击/分裂/荆棘）
+            var neutral = JobAffixCounter.NeutralAffixes;
+            int a = ((stageIdx % neutral.Length) + neutral.Length) % neutral.Length;
+            affixBias = JobAffixCounter.BiasPoolFor(PlayerJobDefs.GetSelected(), chapter)[a];
+            return;
+        }
+        int s3 = ((stageIdx % spritesCh3.Length) + spritesCh3.Length) % spritesCh3.Length;
+        spriteIndex = spritesCh3[s3];
+        // 第 3 章起：每 3 关出一只克制玩家职业的签名怪，其余轮换中性词条
+        if (stageIdx % 3 == 0)
+        {
+            affixBias = JobAffixCounter.PrimaryChallengeAffix(PlayerJobDefs.GetSelected());
+            if (string.IsNullOrEmpty(affixBias))   // 兜底：查不到就退回中性轮换
+            {
+                var neutral = JobAffixCounter.NeutralAffixes;
+                int a = ((stageIdx % neutral.Length) + neutral.Length) % neutral.Length;
+                affixBias = JobAffixCounter.BiasPoolFor(PlayerJobDefs.GetSelected(), chapter)[a];
+            }
         }
         else
         {
-            int s = ((stageIdx % spritesCh3.Length) + spritesCh3.Length) % spritesCh3.Length;
-            int a = ((stageIdx % affixCh3.Length) + affixCh3.Length) % affixCh3.Length;
-            spriteIndex = spritesCh3[s];
-            affixBias = affixCh3[a];
+            var pool = JobAffixCounter.BiasPoolFor(PlayerJobDefs.GetSelected(), chapter);
+            affixBias = pool[((stageIdx * 7) % pool.Count + pool.Count) % pool.Count];
         }
     }
 

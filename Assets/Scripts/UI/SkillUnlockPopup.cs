@@ -2,9 +2,11 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// 技能购买确认框（2026-12-13 主人拍板）。
-/// 技能选择页点未解锁格 → 弹「是否花 X 金币/钻石解锁」→ 确认：扣费 → PlayerSkillDefs.Unlock → 存档 →
+/// 技能购买确认框（2026-12-13 主人拍板，2026-12-21 主人拍板重排排版）。
+/// 技能选择页点未解锁格 → 弹「购买技能」→ 确认：扣费 → PlayerSkillDefs.Unlock → 存档 →
 /// toast「解锁成功」→ 回调刷新（该格转「上阵」并置顶）。
+/// <para>【2026-12-21 排版】自上而下：① 技能名称（标题）→ ② 描述属性一句话（正文 FormatDetail）
+/// → ③ 购买条件「需 X 金币/钻石」+ 货币图标（价格行，挂按钮上方）→ ④ 购买 / 取消按钮。</para>
 ///
 /// 【硬规则】不新建弹窗 host：底层复用 StaminaConfirmPopup（默认弹窗预制体 EvacuateConfirmPopup 同一套美术），
 /// 本类只负责拼文案、挂价格行、扣费落账，态与显隐交给它（Ensure/DDOL/层级都在那边）。
@@ -35,9 +37,13 @@ public static class SkillUnlockPopup
             return;
         }
 
-        string body = $"是否花费 {def.unlockPrice} {PlayerSkillDefs.CurrencyName(def.unlockCurrency)}解锁「{def.displayName}」？";
+        // 【2026-12-21 排版】自上而下：① 技能名称（标题）→ ② 技能图标 + 描述属性一句话（正文 FormatDetail，
+        // 图标复用「技能获得弹窗」的构成，走通用弹窗现成 icon 模式，与获得技能弹窗同一视觉语言）
+        // → ③ 购买条件「需 X 金币/钻石」+ 货币图标（价格行）→ ④ 购买 / 取消按钮。
+        // 不再写「是否花费…」问句 —— 购买条件挪到按钮上方的价格行，条件与按钮贴近、更好扫读。
+        string body = PlayerSkillDefs.FormatDetail(def);
 
-        // 价格行：图标 + 「需 X」，挂购买按钮上方（StaminaConfirmPopup.ApplyPriceRow 现成）。
+        // 价格行：货币图标 + 「需 X 金币/钻石」，挂购买按钮上方（StaminaConfirmPopup.ApplyPriceRow 现成）。
         // 标题跟目标技能品阶走（2026-11-29 口径：白阶就白、橙阶就橙），不一律报喜金。
         StaminaConfirmPopup.ShowChoice(
             def.displayName,
@@ -47,7 +53,8 @@ public static class SkillUnlockPopup
             onOk: () => ConfirmBuy(def, onUnlocked),
             onCancel: null,
             keepOpenOnOk: true,                    // 成功自己关；失败保持打开（余额不足可直接取消/关窗）
-            priceLabel: $"需 {def.unlockPrice}",
+            icon: BattleUI.LoadRunSkillIcon(def.id),   // 技能图标统一出口（与获得技能弹窗同源）
+            priceLabel: $"需 {def.unlockPrice} {PlayerSkillDefs.CurrencyName(def.unlockCurrency)}",
             priceIcon: CurrencyIcon(def.unlockCurrency),
             titleColor: SkillRarityUtil.Tint(SkillDraftMeta.Rarity(def.id)));
 

@@ -463,7 +463,7 @@ public class MailDetailUI : MonoBehaviour
 
         // 2026-10-16 主人要求「给的奖励都要有图标」：flat 货币不再走文本行，统一进下方物品格带图标渲染；
         // RewardText 只当「附件：」表头用（字面在预制体里摆好），有奖励才显示。
-        bool hasReward = m.gold > 0 || m.diamond > 0 || m.stamina > 0 || m.enchantStones > 0
+        bool hasReward = m.gold > 0 || m.diamond > 0 || m.stamina > 0
                          || m.decomposeMats > 0 || m.talentPoints > 0
                          || (m.attachments != null && m.attachments.Exists(a => a != null && a.amount > 0));
         if (_rewardText != null) _rewardText.gameObject.SetActive(hasReward);
@@ -673,7 +673,6 @@ public class MailDetailUI : MonoBehaviour
         if (m.gold > 0) items.Add(new RewardItem { icon = CommonIconSprites.Load("icon_gold"), name = "金币", amount = m.gold });
         if (m.diamond > 0) items.Add(new RewardItem { icon = CommonIconSprites.Load("icon_diamond_blue"), name = "钻石", amount = m.diamond });
         if (m.stamina > 0) items.Add(new RewardItem { icon = Resources.Load<Sprite>("UI/Art/Icons/Common/icon_stamina_potion"), name = "体力", amount = m.stamina });
-        if (m.enchantStones > 0) items.Add(new RewardItem { icon = CommonIconSprites.Load("icon_enchant_stone"), name = "附魔石", amount = m.enchantStones });
         if (m.decomposeMats > 0) items.Add(new RewardItem { icon = CommonIconSprites.Load("icon_decompose_mat"), name = "分解材料", amount = m.decomposeMats });
         if (m.talentPoints > 0) items.Add(new RewardItem { icon = CommonIconSprites.Load("icon_talent_stone"), name = "天赋石", amount = m.talentPoints });
     }
@@ -794,7 +793,6 @@ public class MailDetailUI : MonoBehaviour
             case "gold": return "金币";
             case "diamond": return "钻石";
             case "stamina": return "体力";
-            case "enchant": return "附魔石";
             case "mat": return "分解材料";
             case "talent": return "天赋石";
             case "scrollCommon": return "普通招募卷轴";

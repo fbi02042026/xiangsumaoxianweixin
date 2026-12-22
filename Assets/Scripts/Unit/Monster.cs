@@ -111,11 +111,29 @@ public partial class Monster : UnitBase
 
     public override void TakeDamage(float damage, bool isCrit, bool ignoreDefense = false, bool showHitVfx = true, int hitVfxFacing = 0, UnitBase source = null, bool suppressDamageText = false, float knockbackDistanceOverride = -1f)
     {
-        // V6 词缀「铁壁」：减伤在扣血之前生效
+        // V6 词缀「铁壁」：减伤在扣血之前生效。
+        // 【2026-12-22 主人拍板】铁壁改一次性「举盾 → 破盾 → 破防窗口」：窗口内减伤失效且受伤 ×VulnMul；
+        // 盾在减伤之后、扣血之前吃伤害（盾量 = MaxHp × 50%，破盾飘「盾破！」+ 红警染色 3 秒）。
         var affix = MonsterAffix.Get(this);
         float inDamage = damage;
-        if (affix != null && affix.DamageTakenMul > 0f && !Mathf.Approximately(affix.DamageTakenMul, 1f))
+        // 【2026-12-22 物免】伤害类型分流：魔法伤害不吃物免（与 DamageFormula 的物魔分流同口径）
+        bool magicHit = source != null && source.IsMagicDamageDealer();
+        if (affix != null && affix.Has(MonsterAffixId.Bulwark))
+        {
+            if (affix.IsVulnerableWindow)
+                inDamage = damage * affix.VulnDamageMul;
+            else
+            {
+                if (affix.DamageTakenMul > 0f && !Mathf.Approximately(affix.DamageTakenMul, 1f))
+                    inDamage = damage * affix.DamageTakenMul;
+                inDamage = affix.AbsorbShield(inDamage);
+            }
+        }
+        else if (affix != null && affix.DamageTakenMul > 0f && !Mathf.Approximately(affix.DamageTakenMul, 1f))
             inDamage = damage * affix.DamageTakenMul;
+        // 【2026-12-22 物免】物理伤害近乎免疫（魔法全额打；铁壁盾/减伤先走，上层已结算）
+        if (affix != null && affix.Has(MonsterAffixId.ArmorPierce) && !magicHit)
+            inDamage *= affix.ArmorPierceTakenMul;
 
         // 天赋「精英猎手」：玩家侧对精英 / Boss 的伤害加成
         if (source != null && !(source is Monster) && (_isBossUnit || _eliteWave))
@@ -224,6 +242,8 @@ public partial class Monster : UnitBase
         }
 
         base.Attack(target);
+        // 【2026-12-22 扩充词条】毒雾/嘲讽攻击命中钩子（base.Attack 结算完伤害后触发）
+        MonsterAffix.Get(this)?.OnAttackHit(target);
         // 技能冷却中不靠普攻充能，避免刚放完技能立刻叠满
         // 【2026-11-16 主人拍板】精英/Boss 只认血量触发，普攻不再充能 —— 否则打 7 下就自己攒满，
         // 又变回「按时间/按出手攒槽」的老口径。普通小怪逐字不变。

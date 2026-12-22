@@ -13,7 +13,7 @@ public static partial class IdleChestSystem
     /// </summary>
     public static ClaimResult Claim()
     {
-        if (!CanClaim) return null;
+        if (!HasReward) return null;
 
         // 【2026-12-19 任务链】idle_chest 主线任务：领取成功即计数
         MainQuestSystem.NotifyIdleChestClaim();
@@ -63,6 +63,8 @@ public static partial class IdleChestSystem
         PendingEquips.Clear();
         PendingBadges.Clear();
         LastTickUtc = NowUtc;
+        ClaimCount++;
+        LastClaimTimeUtc = NowUtc;
         SavePending();
         return result;
     }

@@ -54,6 +54,8 @@ public static class StaminaConfirmPopup
 
     // 进化弹窗价格行（里程商店专用）：文本+图标挂 Panel、按钮上方（2026-11-29 主人截图反馈「50点数放到购买按钮上面」）。
     // 运行时建，关窗/下次开窗收起；其它弹窗不传 priceText，行为不变。
+    // 【2026-12-22】带价格行的弹窗底框自适应多算这一行占位（44 行高 + 4 呼吸），防两行正文时压字。
+    const float PriceRowBlock = 48f;
     static Text _priceRowText;
     static Image _priceIcon;
 
@@ -161,6 +163,9 @@ public static class StaminaConfirmPopup
         // 不传 = 沿用统一报喜金（其它弹窗零改动）；里程兑换弹窗传品阶色，白阶就是白。
         if (titleColor.HasValue && _title != null) _title.color = titleColor.Value;
         ApplyPriceRow(priceLabel, priceIcon, buttonLift, buttonCenter);   // 价格行挂按钮上方（与正文互不挤占）
+        // 【2026-12-22 排版收口】底框自适应把价格行算进占位：两行正文时价格行原来会压上正文底边
+        // 约 16px。只有「传了 priceLabel」的弹窗（技能购买 / 里程商店）多长 48px，其余弹窗零改动。
+        float priceBlock = !string.IsNullOrEmpty(priceLabel) ? PriceRowBlock : 0f;
         _onOk = onOk;
         _onCancel = onCancel;
         _onDimDismiss = onDimDismiss;
@@ -168,7 +173,8 @@ public static class StaminaConfirmPopup
         _okGray = false;
         ApplyOkGray();
         _rootPanel.SetActive(true);
-        ApplyPanelFit(icon != null ? NoticeIconBlock : 0f);
+        // extraMaxHeight 只抬高「允许涨高的上限」（图标模式），bottomBlock 才是真正把占位算进 fit 的（价格行）。
+        ApplyPanelFit(icon != null ? NoticeIconBlock : 0f, priceBlock);
         ApplyPanelMinHeight(minPanelHeight);
         _host.transform.SetAsLastSibling();
         var canvas = _host.GetComponent<Canvas>();
@@ -464,7 +470,7 @@ public static class StaminaConfirmPopup
     /// EvacuateConfirmPopupUI（撤离弹窗共用同一预制体）都走这里。
     /// 节点缺了就不动（保持预制体原样 440，弹窗功能不受影响）。
     /// </summary>
-    public static void FitPanelToBody(RectTransform panel, Text body, RectTransform bottomButton, float extraMaxHeight = 0f)
+    public static void FitPanelToBody(RectTransform panel, Text body, RectTransform bottomButton, float extraMaxHeight = 0f, float bottomBlock = 0f)
     {
         if (panel == null || body == null || bottomButton == null) return;
         float topOffset = -body.rectTransform.anchoredPosition.y;      // 面板顶沿 → 正文起点（预制体 -100）
@@ -475,15 +481,16 @@ public static class StaminaConfirmPopup
             prefabSize = panel.sizeDelta;                              // 首次见到这块面板 → 记预制体原始尺寸
             _panelPrefabSizes[panel] = prefabSize;
         }
-        float fit = topOffset + body.preferredHeight + 36f + buttonZone;   // 正文与按钮顶缘之间留 36 设计像素呼吸
+        // bottomBlock：按钮区上方另挂的整行占位（价格行 44 + 呼吸），默认 0 = 老行为一字不变。
+        float fit = topOffset + body.preferredHeight + 36f + buttonZone + bottomBlock;   // 正文与按钮顶缘之间留 36 设计像素呼吸
         panel.sizeDelta = new Vector2(prefabSize.x, Mathf.Min(prefabSize.y + extraMaxHeight, fit));
     }
 
-    /// <summary>本类入口的薄适配：用已绑定的 Panel/Body/确认键做底框自适应（extraMaxHeight：图标模式允许的额外高度）。</summary>
-    static void ApplyPanelFit(float extraMaxHeight = 0f)
+    /// <summary>本类入口的薄适配：用已绑定的 Panel/Body/确认键做底框自适应（extraMaxHeight：图标模式允许的额外高度；bottomBlock：按钮上方整行占位如价格行）。</summary>
+    static void ApplyPanelFit(float extraMaxHeight = 0f, float bottomBlock = 0f)
     {
         var panel = _rootPanel != null ? _rootPanel.transform.Find("Panel") as RectTransform : null;
-        FitPanelToBody(panel, _body, _okRt, extraMaxHeight);
+        FitPanelToBody(panel, _body, _okRt, extraMaxHeight, bottomBlock);
     }
 
     /// <summary>【2026-11-29】里程商店头像框专用加高：底图 150×175 在 520 宽下被压扁，抬到 560 恢复比例。
