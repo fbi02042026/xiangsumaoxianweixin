@@ -200,6 +200,25 @@ namespace SubpackageProbe
             EditorApplication.update += PollAdd;
         }
 
+        [MenuItem("Tools/分包测试/06_安装InstantGame_1.1.5")]
+        public static void InstallInstantGame115()
+        {
+            if (FindType("Unity.InstantGame.IGBuildPipeline") != null)
+            {
+                Log("InstantGame 已安装，跳过");
+                return;
+            }
+            if (s_AddRequest != null && !s_AddRequest.IsCompleted)
+            {
+                Log("已有安装请求在进行中");
+                return;
+            }
+            Log("Client.Add(com.unity.instantgame@1.1.5) 发起");
+            s_AddStart = EditorApplication.timeSinceStartup;
+            s_AddRequest = Client.Add("com.unity.instantgame@1.1.5");
+            EditorApplication.update += PollAdd;
+        }
+
         static void PollAdd()
         {
             if (s_AddRequest == null) { EditorApplication.update -= PollAdd; return; }
@@ -282,6 +301,333 @@ namespace SubpackageProbe
                 }
             }
             catch (Exception e) { Log("OpenASWindow err: " + e); }
+        }
+
+        // ================= 07: 开 AutoStreaming + 同步 + 导出资源清单 =================
+        static Type ASType() { return FindType("UnityEditor.AutoStreamingSettings"); }
+
+        static object ASStatic(string method, params object[] args)
+        {
+            var t = ASType();
+            if (t == null) throw new Exception("AutoStreamingSettings type NOT FOUND");
+            MethodInfo mi = null;
+            foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
+            {
+                if (m.Name != method) continue;
+                var ps = m.GetParameters();
+                if (ps.Length != args.Length) continue;
+                bool ok = true;
+                for (int k = 0; k < ps.Length; k++)
+                {
+                    if (args[k] == null) continue;
+                    if (!ps[k].ParameterType.IsInstanceOfType(args[k])) { ok = false; break; }
+                }
+                if (ok) { mi = m; break; }
+            }
+            if (mi == null) throw new MissingMethodException("AutoStreamingSettings." + method + "/" + args.Length);
+            return mi.Invoke(null, args);
+        }
+
+        [MenuItem("Tools/分包测试/07_开AS_同步_导出清单")]
+        public static void EnableAndDumpResources()
+        {
+            try
+            {
+                SetAutoStreaming(true);
+                var tPS = FindType("UnityEditor.PlayerSettings");
+                if (tPS != null)
+                {
+                    var pFont = tPS.GetProperty("fontStreaming", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    Log("PlayerSettings.fontStreaming prop=" + (pFont != null ? Convert.ToString(pFont.GetValue(null, null)) : "<none>"));
+                }
+
+                var ext = FindType("Unity.AutoStreaming.ExternalCodeHelper");
+                if (ext != null)
+                {
+                    foreach (var mn in new[] { "SyncTextures", "SyncAudios", "SyncMeshes", "SyncAnimationes", "SyncScenes", "SyncSharedAssets" })
+                    {
+                        var mi = ext.GetMethod(mn, BindingFlags.Public | BindingFlags.Static);
+                        if (mi == null) { Log("ExternalCodeHelper." + mn + " NOT FOUND"); continue; }
+                        try
+                        {
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            if (mn == "SyncTextures") mi.Invoke(null, new object[] { false }); else mi.Invoke(null, null);
+                            Log(mn + " done in " + sw.ElapsedMilliseconds + "ms");
+                        }
+                        catch (Exception e) { Log(mn + " err: " + (e.InnerException ?? e)); }
+                    }
+                }
+                else
+                {
+                    Log("ExternalCodeHelper NOT FOUND, fallback AutoStreamingSettings");
+                    try { ASStatic("SyncTextures", false); ASStatic("SyncAudios"); ASStatic("SyncMeshes"); ASStatic("SyncAnimations"); ASStatic("SyncScenes"); ASStatic("SyncSharedSceneAssets"); }
+                    catch (Exception e) { Log("fallback sync err: " + (e.InnerException ?? e)); }
+                }
+                DumpResources();
+            }
+            catch (Exception e) { Log("EnableAndDumpResources err: " + (e.InnerException ?? e)); }
+        }
+
+        [MenuItem("Tools/分包测试/07b_仅导出清单")]
+        public static void DumpResourcesOnly()
+        {
+            try { DumpResources(); } catch (Exception e) { Log("DumpResourcesOnly err: " + (e.InnerException ?? e)); }
+        }
+
+        public static void DumpResources()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("type\tid\tflag\tvalue\tabSize\trtSize\textra\tpath");
+            int n = Convert.ToInt32(ASStatic("GetTextureCount"));
+            for (int i = 0; i < n; i++)
+            {
+                try
+                {
+                    string p = Convert.ToString(ASStatic("GetTexAssetPath", i));
+                    bool up = Convert.ToBoolean(ASStatic("GetTexUsePlaceholder", i));
+                    int ab = Convert.ToInt32(ASStatic("GetTexAssetBundleSize", i));
+                    int rt = Convert.ToInt32(ASStatic("GetTexRuntimeMemorySize", i));
+                    int w = Convert.ToInt32(ASStatic("GetTexWidth", i));
+                    int h = Convert.ToInt32(ASStatic("GetTexHeight", i));
+                    sb.AppendLine("tex\t" + i + "\tusePlaceholder\t" + up + "\t" + ab + "\t" + rt + "\t" + w + "x" + h + "\t" + p);
+                }
+                catch (Exception e) { sb.AppendLine("tex\t" + i + "\tERR\t" + (e.InnerException ?? e).Message); }
+            }
+            n = Convert.ToInt32(ASStatic("GetAudioCount"));
+            for (int i = 0; i < n; i++)
+            {
+                try
+                {
+                    string p = Convert.ToString(ASStatic("GetAudioAssetPath", i));
+                    bool od = Convert.ToBoolean(ASStatic("GetAudioOnDemandDownload", i));
+                    int rt = Convert.ToInt32(ASStatic("GetAudioRuntimeMemorySize", i));
+                    sb.AppendLine("audio\t" + i + "\tonDemand\t" + od + "\t\t" + rt + "\t\t" + p);
+                }
+                catch (Exception e) { sb.AppendLine("audio\t" + i + "\tERR\t" + (e.InnerException ?? e).Message); }
+            }
+            n = Convert.ToInt32(ASStatic("GetMeshCount"));
+            for (int i = 0; i < n; i++)
+            {
+                try
+                {
+                    string p = Convert.ToString(ASStatic("GetMeshAssetPath", i));
+                    bool od = Convert.ToBoolean(ASStatic("GetMeshOnDemandDownload", i));
+                    int rt = Convert.ToInt32(ASStatic("GetMeshRuntimeMemorySize", i));
+                    sb.AppendLine("mesh\t" + i + "\tonDemand\t" + od + "\t\t" + rt + "\t\t" + p);
+                }
+                catch (Exception e) { sb.AppendLine("mesh\t" + i + "\tERR\t" + (e.InnerException ?? e).Message); }
+            }
+            n = Convert.ToInt32(ASStatic("GetAnimationCount"));
+            for (int i = 0; i < n; i++)
+            {
+                try
+                {
+                    string p = Convert.ToString(ASStatic("GetAnimationAssetPath", i));
+                    bool od = Convert.ToBoolean(ASStatic("GetAnimationOnDemandDownload", i));
+                    int rt = Convert.ToInt32(ASStatic("GetAnimationRuntimeMemorySize", i));
+                    sb.AppendLine("anim\t" + i + "\tonDemand\t" + od + "\t\t" + rt + "\t\t" + p);
+                }
+                catch (Exception e) { sb.AppendLine("anim\t" + i + "\tERR\t" + (e.InnerException ?? e).Message); }
+            }
+            n = Convert.ToInt32(ASStatic("GetSceneCount"));
+            for (int i = 0; i < n; i++)
+            {
+                try
+                {
+                    string p = Convert.ToString(ASStatic("GetSceneAssetPath", i));
+                    bool od = Convert.ToBoolean(ASStatic("GetSceneOnDemandDownload", i));
+                    int ab = Convert.ToInt32(ASStatic("GetSceneAssetBundleSize", i));
+                    sb.AppendLine("scene\t" + i + "\tonDemand\t" + od + "\t" + ab + "\t\t\t" + p);
+                }
+                catch (Exception e) { sb.AppendLine("scene\t" + i + "\tERR\t" + (e.InnerException ?? e).Message); }
+            }
+            n = Convert.ToInt32(ASStatic("GetSharedSceneAssetCount"));
+            for (int i = 0; i < n; i++)
+            {
+                try
+                {
+                    string p = Convert.ToString(ASStatic("GetSharedSceneAssetPath", i));
+                    bool inc = Convert.ToBoolean(ASStatic("GetIncludedInSharedSceneAssetsAB", i));
+                    int rt = Convert.ToInt32(ASStatic("GetRuntimeMemorySizeOfSharedSceneAsset", i));
+                    sb.AppendLine("shared\t" + i + "\tincluded\t" + inc + "\t\t" + rt + "\t\t" + p);
+                }
+                catch (Exception e) { sb.AppendLine("shared\t" + i + "\tERR\t" + (e.InnerException ?? e).Message); }
+            }
+            string outFile = Path.Combine(Application.dataPath, "../Logs/AutoStreamingResources.tsv");
+            File.WriteAllText(outFile, sb.ToString(), new UTF8Encoding(false));
+            Log("DumpResources -> " + Path.GetFullPath(outFile) + " lines=" + sb.ToString().Split('\n').Length);
+        }
+
+        // ================= 08: 按白名单标记流式 =================
+        static string[] s_KeepRules = new string[0];
+        static string[] s_ExcludeRules = new string[0];
+
+        static void LoadRules()
+        {
+            var keep = new List<string>();
+            var ex = new List<string>();
+            string f = Path.Combine(Application.dataPath, "../Tools/SubpackageProbe/keep_first_pack.txt");
+            if (!File.Exists(f)) Log("规则文件不存在: " + f);
+            else
+            {
+                foreach (var raw in File.ReadAllLines(f))
+                {
+                    var l = raw.Trim();
+                    if (l.Length == 0 || l.StartsWith("#")) continue;
+                    if (l.StartsWith("!")) ex.Add(l.Substring(1)); else keep.Add(l);
+                }
+            }
+            s_KeepRules = keep.ToArray();
+            s_ExcludeRules = ex.ToArray();
+            Log("规则: keep=" + s_KeepRules.Length + " exclude=" + s_ExcludeRules.Length);
+        }
+
+        static bool IsKeep(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            foreach (var x in s_ExcludeRules) { if (path.StartsWith(x, StringComparison.OrdinalIgnoreCase)) return false; }
+            foreach (var k in s_KeepRules) { if (path.StartsWith(k, StringComparison.OrdinalIgnoreCase)) return true; }
+            return false;
+        }
+
+        [MenuItem("Tools/分包测试/08_按白名单标记流式")]
+        public static void MarkStreamingByWhitelist()
+        {
+            try
+            {
+                LoadRules();
+                var sb = new StringBuilder();
+                int tOn = 0, tKeep = 0; long tOnRt = 0, tKeepRt = 0;
+                int n = Convert.ToInt32(ASStatic("GetTextureCount"));
+                for (int i = 0; i < n; i++)
+                {
+                    string p = Convert.ToString(ASStatic("GetTexAssetPath", i));
+                    bool target = !IsKeep(p);
+                    bool cur = Convert.ToBoolean(ASStatic("GetTexUsePlaceholder", i));
+                    if (cur != target) ASStatic("SetTexUsePlaceholder", i, target);
+                    int rt = Convert.ToInt32(ASStatic("GetTexRuntimeMemorySize", i));
+                    if (target) { tOn++; tOnRt += rt; } else { tKeep++; tKeepRt += rt; }
+                }
+                sb.AppendLine("tex: onDemand=" + tOn + " rt=" + (tOnRt / 1048576.0).ToString("F2") + "MiB, keep=" + tKeep + " rt=" + (tKeepRt / 1048576.0).ToString("F2") + "MiB");
+
+                int aOn = 0, aKeep = 0; long aOnRt = 0, aKeepRt = 0;
+                n = Convert.ToInt32(ASStatic("GetAudioCount"));
+                for (int i = 0; i < n; i++)
+                {
+                    string p = Convert.ToString(ASStatic("GetAudioAssetPath", i));
+                    bool target = !IsKeep(p);
+                    bool cur = Convert.ToBoolean(ASStatic("GetAudioOnDemandDownload", i));
+                    if (cur != target) ASStatic("SetAudioOnDemandDownload", i, target);
+                    int rt = Convert.ToInt32(ASStatic("GetAudioRuntimeMemorySize", i));
+                    if (target) { aOn++; aOnRt += rt; } else { aKeep++; aKeepRt += rt; }
+                }
+                sb.AppendLine("audio: onDemand=" + aOn + " rt=" + (aOnRt / 1048576.0).ToString("F2") + "MiB, keep=" + aKeep + " rt=" + (aKeepRt / 1048576.0).ToString("F2") + "MiB");
+
+                int mOn = 0, mKeep = 0;
+                n = Convert.ToInt32(ASStatic("GetMeshCount"));
+                for (int i = 0; i < n; i++)
+                {
+                    string p = Convert.ToString(ASStatic("GetMeshAssetPath", i));
+                    bool target = !IsKeep(p);
+                    bool cur = Convert.ToBoolean(ASStatic("GetMeshOnDemandDownload", i));
+                    if (cur != target) ASStatic("SetMeshOnDemandDownload", i, target);
+                    if (target) mOn++; else mKeep++;
+                }
+                sb.AppendLine("mesh: onDemand=" + mOn + " keep=" + mKeep);
+
+                int nOn = 0, nKeep = 0;
+                n = Convert.ToInt32(ASStatic("GetAnimationCount"));
+                for (int i = 0; i < n; i++)
+                {
+                    string p = Convert.ToString(ASStatic("GetAnimationAssetPath", i));
+                    bool target = !IsKeep(p);
+                    bool cur = Convert.ToBoolean(ASStatic("GetAnimationOnDemandDownload", i));
+                    if (cur != target) ASStatic("SetAnimationOnDemandDownload", i, target);
+                    if (target) nOn++; else nKeep++;
+                }
+                sb.AppendLine("anim: onDemand=" + nOn + " keep=" + nKeep);
+
+                // 场景本轮不动：全部保持 onDemandDownload=false
+                n = Convert.ToInt32(ASStatic("GetSceneCount"));
+                for (int i = 0; i < n; i++)
+                {
+                    bool cur = Convert.ToBoolean(ASStatic("GetSceneOnDemandDownload", i));
+                    if (cur) ASStatic("SetSceneOnDemandDownload", i, false);
+                }
+                sb.AppendLine("scene: all keep (unchanged)");
+
+                AssetDatabase.SaveAssets();
+                File.AppendAllText(LogFile, sb.ToString(), Encoding.UTF8);
+                Debug.Log("[SubpackageProbe] MarkStreamingByWhitelist done:\n" + sb);
+            }
+            catch (Exception e) { Log("MarkStreamingByWhitelist err: " + (e.InnerException ?? e)); }
+        }
+
+        // ================= 09: 生成流式数据与占位 =================
+        [MenuItem("Tools/分包测试/09_生成流式数据与占位")]
+        public static void GenerateStreamingDataAndPlaceholders()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                ASStatic("GenerateTexturePlaceholders");
+                Log("GenerateTexturePlaceholders done at " + sw.ElapsedMilliseconds + "ms");
+
+                var tUI = FindType("Unity.AutoStreaming.ASTextureUI");
+                if (tUI == null) { Log("ASTextureUI NOT FOUND"); return; }
+                var mi = tUI.GetMethod("GenerateStreamingData", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
+                if (mi == null) { Log("ASTextureUI.GenerateStreamingData NOT FOUND"); return; }
+                mi.Invoke(null, new object[] { false });
+                Log("GenerateStreamingData done at " + sw.ElapsedMilliseconds + "ms");
+
+                var ext = FindType("Unity.AutoStreaming.ExternalCodeHelper");
+                if (ext != null)
+                {
+                    var sm = ext.GetMethod("SyncTextures", BindingFlags.Public | BindingFlags.Static);
+                    if (sm != null) { sm.Invoke(null, new object[] { true }); Log("SyncTextures(true) done at " + sw.ElapsedMilliseconds + "ms"); }
+                }
+
+                // 取消小图（abSize < 5KB 且非 spriteatlas）标记，对齐 ExternalCodeHelper 默认策略
+                int smallOff = 0;
+                int n = Convert.ToInt32(ASStatic("GetTextureCount"));
+                for (int i = 0; i < n; i++)
+                {
+                    bool cur = Convert.ToBoolean(ASStatic("GetTexUsePlaceholder", i));
+                    if (!cur) continue;
+                    string p = Convert.ToString(ASStatic("GetTexAssetPath", i));
+                    int ab = Convert.ToInt32(ASStatic("GetTexAssetBundleSize", i));
+                    if (ab < 5120 && !p.EndsWith(".spriteatlas") && !p.EndsWith(".spriteatlasv2"))
+                    {
+                        ASStatic("SetTexUsePlaceholder", i, false);
+                        smallOff++;
+                    }
+                }
+                Log("取消小图(<5KB)标记: " + smallOff + " 张; total=" + sw.ElapsedMilliseconds + "ms");
+
+                // 输出标记后统计
+                DumpResources();
+                AssetDatabase.SaveAssets();
+                Log("GenerateStreamingDataAndPlaceholders ALL DONE " + sw.ElapsedMilliseconds + "ms");
+            }
+            catch (Exception e) { Log("GenerateStreamingDataAndPlaceholders err: " + (e.InnerException ?? e) + " at " + sw.ElapsedMilliseconds + "ms"); }
+        }
+
+        // ================= 10: 构建微信包 =================
+        [MenuItem("Tools/分包测试/10_构建微信包")]
+        public static void BuildWeChatPackage()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var t = FindType("WeChatWASM.WXConvertCore");
+                if (t == null) { Log("WXConvertCore NOT FOUND"); return; }
+                var mi = t.GetMethod("DoExport", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                if (mi == null) { Log("WXConvertCore.DoExport NOT FOUND"); return; }
+                Log("DoExport(true) start");
+                mi.Invoke(null, new object[] { true });
+                Log("DoExport(true) end in " + sw.ElapsedMilliseconds + "ms");
+            }
+            catch (Exception e) { Log("BuildWeChatPackage err: " + (e.InnerException ?? e) + " in " + sw.ElapsedMilliseconds + "ms"); }
         }
     }
 }

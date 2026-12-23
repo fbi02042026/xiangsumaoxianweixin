@@ -1,0 +1,43 @@
+# 分包测试：留首包（不标流式）白名单
+# 每行一个前缀或精确路径；以 ! 开头表示强制标流式（从某个白名单前缀里剔除）
+# 依据 Docs/微信小游戏分功能分包方案_待办任务清单_2026-12-22.md §三 0 组（最小启动集 + 引导战斗全套）
+
+# ---- 最小启动集 ----
+Assets/Resources/Fonts/
+Assets/Resources/Data/
+Assets/Resources/Config/
+Assets/Resources/Prefabs/Boot/
+Assets/Resources/Prefabs/Loading/
+Assets/Resources/Prefabs/Login/
+Assets/Resources/Prefabs/Dialogue/
+Assets/Resources/Prefabs/UI/
+Assets/Resources/UI/Common/
+Assets/Resources/UI/loading/
+Assets/Resources/UI/Tutorial/
+Assets/Resources/UI/Art/Login/
+Assets/Resources/UI/Art/Common/
+Assets/Resources/UI/Art/Icons/
+Assets/Resources/UI/Icons/Common/
+Assets/Resources/Audio/BGM/bgm_login.mp3
+
+# ---- 引导战斗全套 ----
+Assets/Resources/Prefabs/Battle/
+!Assets/Resources/Prefabs/Battle/NextStageRoulette.prefab
+!Assets/Resources/Prefabs/Battle/RestStagePopup.prefab
+!Assets/Resources/Prefabs/Battle/box.prefab
+!Assets/Resources/Prefabs/Battle/huodejineng.prefab
+!Assets/Resources/Prefabs/Battle/huodeyongbing.prefab
+Assets/Resources/UI/Battle/
+Assets/Resources/UI/Joystick/
+Assets/Resources/UI/战斗力/
+Assets/Resources/UI/Art/battle/
+Assets/Resources/UI/Art/战斗结算/
+Assets/Resources/UI/Art/引导/
+Assets/Resources/UI/Art/background/新战斗背景/1森林.jpg
+Assets/Resources/VFX/Skills/
+Assets/Resources/VFX/Shared/
+Assets/Resources/Audio/BGM/bgm_battle.mp3
+Assets/Resources/Audio/SFX/
+Assets/Resources/UI/Icons/MercStand/guildmaster_sitting.png
+Assets/Resources/UI/Icons/MercStand/receptionist.png
+Assets/Resources/UI/Icons/MercStand/player.png

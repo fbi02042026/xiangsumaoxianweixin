@@ -37,6 +37,12 @@ HOOK_MARKER = "GuardLocalSettings pre-commit hook"
 # (路径, 字段名, 字段类型, 表达式)
 PROTECTED = [
     (
+        "ProjectSettings/ProjectSettings.asset",
+        "expectedBundleIdentifier",
+        "regex",
+        r"^\s*expectedBundleIdentifier:.*$",
+    ),
+    (
         "ProjectSettings/EditorBuildSettings.asset",
         "m_BuildProfiles",
         "block",
