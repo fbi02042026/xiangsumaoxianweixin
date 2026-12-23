@@ -2,6 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEngine.UI;
+#endif
 #if UNITY_WECHATMINIGAME
 using WeChatWASM;
 #endif
@@ -16,7 +19,10 @@ using WeChatWASM;
 /// <para>托管：4 段 mp4 放 UOS CDN 桶（与首包 / 流式资源同桶同域名 <c>a.unity.cn</c>，不新增 CDN、不分散充值），
 /// 微信后台 <c>request</c> 与 <c>downloadFile</c> 合法域名均须加齐 4 条 UOS 域名（<c>a.unity.cn</c> /
 /// <c>a.unity3dcloud.cn</c> / <c>a2.unity3dcloud.cn</c> / <c>a3.unity3dcloud.cn</c>，见 Docs/UOS_CDN上传操作_待办任务清单_2026-12-23.md S5）。</para>
-/// <para>降级：非微信构建或视频文件名未配置（空）时 <see cref="TryPlayDrawVideo"/> 返回 false，
+/// <para>编辑器测试（2026-12-23 主人「我要在编辑器下也能测试」）：<c>#if UNITY_EDITOR</c> 走 Unity
+/// <c>VideoPlayer</c> + 全屏 RawImage，读 <c>CustomCloudAssets/video/</c> 下与 UOS <c>CUS/video/</c> 同名的 mp4，
+/// 与微信端共用同一套选片 / 播完发奖 / 看门狗 / 收尾逻辑；本地缺片时 <see cref="TryPlayDrawVideo"/> 返回 false，回退压扁流程。</para>
+/// <para>降级：非微信构建且非编辑器，或视频文件名未配置（空）/本地缺片时 <see cref="TryPlayDrawVideo"/> 返回 false，
 /// 调用方回退到原「压扁史莱姆」流程，不影响编辑器调试与视频未到位前的可玩性。</para>
 /// </summary>
 public partial class SlimeFarmDrawUI
@@ -24,18 +30,24 @@ public partial class SlimeFarmDrawUI
     // ── UOS CDN 根路径（桶 xiangsumaoxian / Badge v1，见 Docs/UOS_CDN上传操作_待办任务清单_2026-12-23.md）──
     const string UosVideoRoot = "https://a.unity.cn/client_api/v1/buckets/3ca89a04-adee-40c6-8667-e40fce30695c/release_by_badge/v1/content/";
 
-    // ── 4 段视频相对路径（上传到 UOS 桶后填入，格式如 "CUS/video/draw_single_normal.mp4"）──
-    // 留空 = 视频尚未到位，自动降级回原压扁流程；4 段齐备后自动切全屏视频。
-    const string FileSingleNormal = "";
-    const string FileSingleEpic = "";
-    const string FileTenNormal = "";
-    const string FileTenEpic = "";
+    // ── 4 段视频相对路径（CustomCloudAssets/video/ → UOS 桶 CUS/video/，见 Docs/史莱姆农场全屏抽奖视频_待办任务清单_2026-12-23.md T3/T4）──
+    // 2026-12-23 先用「史莱姆王延后出场.mp4」压缩后复制 4 份占位（9:16 / 720x1280 / 1.5Mbps / 约 1.6MB），
+    // 上传 UOS 桶到 CUS/video/ 后即生效；未上传前微信端请求会 404 → OnError 直接发奖（跳过动画）。
+    const string FileSingleNormal = "CUS/video/draw_single_normal.mp4";
+    const string FileSingleEpic   = "CUS/video/draw_single_epic.mp4";
+    const string FileTenNormal    = "CUS/video/draw_ten_normal.mp4";
+    const string FileTenEpic      = "CUS/video/draw_ten_epic.mp4";
 
     // 视频兜底超时（秒）：防 OnEnded / OnError 因网络或系统策略迟迟不触发把流程卡死。
     const float VideoWatchdogSec = 60f;
 
 #if UNITY_WECHATMINIGAME
     WXVideo _wxVideo;
+#endif
+#if UNITY_EDITOR
+    GameObject _editorVideoGo;
+    UnityEngine.Video.VideoPlayer _editorVideoPlayer;
+    RenderTexture _editorVideoRt;
 #endif
     Coroutine _videoWatchdogCo;
     Action _videoDoneCb;
@@ -50,16 +62,36 @@ public partial class SlimeFarmDrawUI
         return false;
     }
 
+    static string VideoFile(bool ten, bool epic)
+    {
+        return ten ? (epic ? FileTenEpic : FileTenNormal) : (epic ? FileSingleEpic : FileSingleNormal);
+    }
+
     static string VideoUrl(bool ten, bool epic)
     {
-        string f = ten ? (epic ? FileTenEpic : FileTenNormal) : (epic ? FileSingleEpic : FileSingleNormal);
+        string f = VideoFile(ten, epic);
         return string.IsNullOrEmpty(f) ? null : UosVideoRoot + f;
     }
 
-    /// <summary>当前这场是否具备播视频条件（微信端 + 对应 URL 已配置）。</summary>
+#if UNITY_EDITOR
+    /// <summary>编辑器测试路径：UOS 相对路径 "CUS/video/xxx.mp4" → 项目根 CustomCloudAssets/video/xxx.mp4。</summary>
+    static string EditorLocalVideoPath(bool ten, bool epic)
+    {
+        string f = VideoFile(ten, epic);
+        if (string.IsNullOrEmpty(f)) return null;
+        string rel = f.StartsWith("CUS/") ? f.Substring(4) : f;
+        string root = System.IO.Directory.GetParent(Application.dataPath).FullName;
+        return System.IO.Path.Combine(root, rel.Replace('/', System.IO.Path.DirectorySeparatorChar));
+    }
+#endif
+
+    /// <summary>当前这场是否具备播视频条件（微信端 URL 已配置 / 编辑器本地文件存在）。</summary>
     public static bool DrawVideoReady(bool ten, bool epic)
     {
-#if UNITY_WECHATMINIGAME
+#if UNITY_EDITOR
+        string p = EditorLocalVideoPath(ten, epic);
+        return !string.IsNullOrEmpty(p) && System.IO.File.Exists(p);
+#elif UNITY_WECHATMINIGAME
         return !string.IsNullOrEmpty(VideoUrl(ten, epic));
 #else
         return false;
@@ -72,7 +104,24 @@ public partial class SlimeFarmDrawUI
     /// </summary>
     bool TryPlayDrawVideo(bool ten, bool epic, Action onFinished)
     {
-#if UNITY_WECHATMINIGAME
+#if UNITY_EDITOR
+        string local = EditorLocalVideoPath(ten, epic);
+        if (string.IsNullOrEmpty(local) || !System.IO.File.Exists(local))
+        {
+            Debug.LogWarning("[SlimeFarmVideo] 编辑器本地视频缺失：" + local);
+            return false;
+        }
+        AbortDrawVideo();
+        _videoCompleted = false;
+        _videoDoneCb = onFinished;
+        if (!StartEditorVideo(local, ten, epic))
+        {
+            AbortDrawVideo();
+            return false;
+        }
+        _videoWatchdogCo = StartCoroutine(CoVideoWatchdog());
+        return true;
+#elif UNITY_WECHATMINIGAME
         string url = VideoUrl(ten, epic);
         if (string.IsNullOrEmpty(url)) return false;
 
@@ -139,6 +188,87 @@ public partial class SlimeFarmDrawUI
 #endif
     }
 
+#if UNITY_EDITOR
+    /// <summary>编辑器全屏播放：独立 Canvas（FullscreenFx 12000）+ 黑底 + 9:16 RawImage + VideoPlayer(RenderTexture)。
+    /// 与 OpeningIntroOverlay 同构；播完 / 报错由 VideoPlayer 事件回调 FinishDrawVideoOnce。</summary>
+    bool StartEditorVideo(string path, bool ten, bool epic)
+    {
+        try
+        {
+            var go = new GameObject("SlimeFarmDrawVideo_Editor", typeof(RectTransform));
+            _editorVideoGo = go;
+            go.transform.SetParent(transform, false);
+            var canvas = go.AddComponent<Canvas>();
+            UICanvasSetup.ApplyPopup(canvas, GameConfig.UiSort.FullscreenFx);
+
+            // 黑底铺满：contain 留边 + 挡点击穿透到农场按钮
+            var bgGo = new GameObject("Black", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            bgGo.transform.SetParent(go.transform, false);
+            var bg = bgGo.GetComponent<Image>();
+            bg.color = Color.black;
+            bg.raycastTarget = true;
+            StretchEditorRect(bg.rectTransform);
+
+            var videoGo = new GameObject("Video", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage), typeof(AspectRatioFitter));
+            videoGo.transform.SetParent(go.transform, false);
+            var raw = videoGo.GetComponent<RawImage>();
+            raw.color = Color.white;
+            raw.raycastTarget = false;
+            UiLayoutStretch.ApplyFitWidthRawImage(raw.rectTransform, 9f / 16f);
+
+            _editorVideoRt = new RenderTexture(720, 1280, 0, RenderTextureFormat.ARGB32);
+            _editorVideoRt.Create();
+            raw.texture = _editorVideoRt;
+
+            var vp = go.AddComponent<UnityEngine.Video.VideoPlayer>();
+            _editorVideoPlayer = vp;
+            vp.playOnAwake = false;
+            vp.renderMode = UnityEngine.Video.VideoRenderMode.RenderTexture;
+            vp.targetTexture = _editorVideoRt;
+            vp.source = UnityEngine.Video.VideoSource.Url;
+            vp.url = new System.Uri(path).AbsoluteUri;
+            vp.isLooping = false;
+            vp.skipOnDrop = false;
+
+            var audio = go.AddComponent<AudioSource>();
+            audio.playOnAwake = false;
+            audio.spatialBlend = 0f;
+            audio.volume = GameAudio.AudioEnabled ? 1f : 0f;
+            audio.mute = !GameAudio.AudioEnabled;
+            vp.controlledAudioTrackCount = 1;
+            vp.audioOutputMode = UnityEngine.Video.VideoAudioOutputMode.AudioSource;
+            vp.SetTargetAudioSource(0, audio);
+            vp.prepareCompleted += _ =>
+            {
+                for (ushort i = 0; i < vp.audioTrackCount; i++)
+                    vp.EnableAudioTrack(i, GameAudio.AudioEnabled);
+            };
+
+            vp.loopPointReached += _ => FinishDrawVideoOnce("编辑器 OnEnded");
+            vp.errorReceived += (_, msg) => FinishDrawVideoOnce("编辑器 OnError: " + msg);
+            vp.Prepare();
+            vp.Play();
+            Debug.Log("[SlimeFarmVideo] 编辑器播放 " + (ten ? "10连" : "单抽") + (epic ? "史诗" : "普通") + "：" + path);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[SlimeFarmVideo] 编辑器播放异常：" + e);
+            return false;
+        }
+    }
+
+    static void StretchEditorRect(RectTransform rt)
+    {
+        if (rt == null) return;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+    }
+#endif
+
     IEnumerator CoVideoWatchdog()
     {
         float t = 0f;
@@ -169,7 +299,24 @@ public partial class SlimeFarmDrawUI
         if (_videoWatchdogCo != null) { StopCoroutine(_videoWatchdogCo); _videoWatchdogCo = null; }
         _videoDoneCb = null;        // 关窗/销毁后迟到的 OnEnded 不再触发发奖回调
         _videoCompleted = true;
-#if UNITY_WECHATMINIGAME
+#if UNITY_EDITOR
+        if (_editorVideoPlayer != null)
+        {
+            try { _editorVideoPlayer.Stop(); } catch (Exception e) { Debug.LogWarning("[SlimeFarmVideo] Stop 异常: " + e.Message); }
+            _editorVideoPlayer = null;
+        }
+        if (_editorVideoRt != null)
+        {
+            _editorVideoRt.Release();
+            Destroy(_editorVideoRt);
+            _editorVideoRt = null;
+        }
+        if (_editorVideoGo != null)
+        {
+            Destroy(_editorVideoGo);
+            _editorVideoGo = null;
+        }
+#elif UNITY_WECHATMINIGAME
         if (_wxVideo != null)
         {
             try { _wxVideo.Destroy(); }

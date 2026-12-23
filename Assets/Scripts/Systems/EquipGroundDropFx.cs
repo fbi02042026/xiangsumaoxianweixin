@@ -167,7 +167,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// 品质光（42/41）是加色光，在阴影之上不受影响。
     /// </summary>
     const int ORDER_SHADOW = GameConfig.SORT_UNIT - 1;
-    /// <summary>阴影椭圆尺寸 / 最大黑度 / 落地淡入时长。贴图复用 SPUM/Shadow。</summary>
+    /// <summary>阴影椭圆尺寸 / 最大黑度 / 落地淡入时长。贴图用径向柔光 glow（软边；SPUM/Shadow 是硬边实心圆，已弃用）。</summary>
     const float SHADOW_WORLD_WIDTH = 0.95f;
     const float SHADOW_WORLD_HEIGHT = 0.34f;
     const float SHADOW_ALPHA = 0.38f;
@@ -466,7 +466,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     /// <summary>
     /// 贴地阴影（2026-12-15 主人「掉落的道具能不能落地的时候加个阴影」）：
-    /// 摆在真正的地面点（与地面光环同一 y），椭圆压扁；贴图复用 <c>SPUM/Shadow</c>，缺失就静默不出。
+    /// 摆在真正的地面点（与地面光环同一 y），椭圆压扁；贴图用径向柔光 glow（软边，不再用硬边实心圆 SPUM/Shadow），缺失就报错不出。
     /// <para>登记为 <see cref="AlphaGroup.Shadow"/>：只吃自己的出现倍率与全局淡出，
     /// <b>不吃</b>品质光呼吸 / 落地爆闪 / 收光倍率（否则会跟着光一起明暗闪烁，黑影不该闪）。</para>
     /// 节点挂在根节点下而不是 <c>_lightRoot</c> —— 白 / 绿品质整组光是关的，但阴影照出。

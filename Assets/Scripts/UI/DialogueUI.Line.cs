@@ -133,7 +133,10 @@ public partial class DialogueUI
                         rightPortraitImage, leftPortraitImage, sp,
                         _rightPortraitLayout, _leftPortraitLayout,
                         _portraitProfile, ctx, soloPortraitId);
-                    _lastLeftSprite = sp;
+                    // 【2026-12-23】与 CoPortraitEntrance 的 solo 分支同口径：solo 图在 rightPortraitImage，
+                    // 缓存按左右槽位记，避免连续同人时 rightChanged 恒 true 而每句重播入场动画。
+                    _lastLeftSprite = null;
+                    _lastRightSprite = sp;
                 }
                 ApplySoloNamePlate(sp != null);
             }

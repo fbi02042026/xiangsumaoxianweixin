@@ -74,8 +74,12 @@ public partial class DialogueUI
             {
                 string soloPortraitId = !string.IsNullOrEmpty(otherPortraitId) ? otherPortraitId : initiatorPortraitId;
                 StoryPortraitPresenter.ApplySolo(rightPortraitImage, leftPortraitImage, sp, _rightPortraitLayout, _leftPortraitLayout, _portraitProfile, ctx, soloPortraitId);
-                _lastLeftSprite = sp;
-                _lastRightSprite = null;
+                // 【2026-12-23 主人「同一个人说好几句就不要淡入淡出」】solo 图实际挂在 rightPortraitImage，
+                // 缓存必须按左右槽位如实记（与 ShowLine 里 leftSp=发起方 / rightSp=对方 的比对口径一致）。
+                // 旧写法 _lastLeftSprite=sp / _lastRightSprite=null 会让连续同人每句 rightChanged 恒 true、
+                // 每句重播淡出+从中间淡入滑入；改为 right=sp 后同一人连说不再重播，换人才播。
+                _lastLeftSprite = null;
+                _lastRightSprite = sp;
             }
             ApplySoloNamePlate(sp != null);
         }

@@ -89,7 +89,11 @@ public partial class TutorialDirector
         // 观感就是人「唰」地直接贴到玩家脸上。改 false 后走完整链路：
         // 玩家脚下红圈读秒(3s) → 蓄力压扁 → 抛物线高跳 → 落地砸地，跳的过程看得见。
         // 冻结仍由本方法负责：预警循环在 UnitsCanAct=false 时不计时，故上面临时解冻、砸完冻回。
-        elite.ForceCastActiveSkillNow(Hero.Instance, skipTelegraph: false, trackTargetOnLand: true);
+        // 【2026-12-23 主人报「精英红圈出现的地方和跳进来的地方不是同一个」】
+        // trackTargetOnLand 改 false：红圈在预警起手已按 Hero 位置锁圆心(center)，而本段临时解冻
+        // 玩家会跑动；若跳跃/砸地再追踪 Hero 实时位置，落点就与红圈错位。关掉后
+        // 「红圈圆心 = 抛物线落点 = 砸地判定圆心」三者同位，跑出圈即真躲开（10-19 圆心锁定口径）。
+        elite.ForceCastActiveSkillNow(Hero.Instance, skipTelegraph: false, trackTargetOnLand: false);
 
         // 等「起手成功」：强制入口是同步起协程、_skillTelegraphing 当帧就置 true。
         // 若技能不可用被跳过（有 Warning），这里等不到起手，直接放行，绝不卡流程。

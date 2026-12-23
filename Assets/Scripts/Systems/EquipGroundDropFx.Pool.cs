@@ -62,19 +62,15 @@ public partial class EquipGroundDropFx
     /// 常驻节点一次建满，每场只换 sprite / 缩放 / alpha 倍率。
     /// </summary>
     SpriteRenderer _shadow;
-    static Sprite _cachedDropShadow;
 
-    /// <summary>复用怪物脚底阴影的现成贴图（SPUM/Shadow），与 Monster.Visual.LoadPlayerShadowSprite 同路径口径。</summary>
-    static Sprite ResolveDropShadowSprite()
-    {
-        if (_cachedDropShadow != null) return _cachedDropShadow;
-        _cachedDropShadow = Resources.Load<Sprite>("SPUM/Shadow");
-        if (_cachedDropShadow != null) return _cachedDropShadow;
-        var tex = Resources.Load<Texture2D>("SPUM/Shadow");
-        if (tex != null)
-            _cachedDropShadow = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
-        return _cachedDropShadow;
-    }
+    /// <summary>
+    /// 贴地阴影贴图（2026-12-23 主人「掉落的装备被包裹了一个不透明的圈」）：
+    /// 原来复用 <c>SPUM/Shadow</c>，但那张图是<b>硬边满 alpha 实心圆</b>（圆内 alpha 全 255、圆外直接 0），
+    /// 染黑 0.38 后就是一块边缘生硬的不透明暗椭圆，看起来像把装备包了一圈。
+    /// 改用与外发光同一张径向柔光贴图（glow，中心亮、向外高斯衰减），染黑即软边投影。
+    /// 缺图由 <see cref="ResolveGlowSprite"/> 报错并返回 null（不兜底造图）。
+    /// </summary>
+    static Sprite ResolveDropShadowSprite() => ResolveGlowSprite();
 
     Sprite[] _beamFrames;
     Sprite[] _ringFrames;
