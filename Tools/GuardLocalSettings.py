@@ -8,11 +8,17 @@ GuardLocalSettings.py —— 提交前「本机设置防误提交」闸门。
     这些设置一机一值，跨机提交必然把问题原样倒给另一台机器。
 
 本脚本只检查「暂存区（即将提交的内容）」里这些字段是否被改动：
-    1. ProjectSettings/EditorBuildSettings.asset    -> m_BuildProfiles 整段
-    2. Assets/WX-WASM-SDK-V2/Editor/MiniGameConfig.asset -> DST / relativeDST
+    1. ProjectSettings/ProjectSettings.asset         -> expectedBundleIdentifier
+    2. ProjectSettings/EditorBuildSettings.asset     -> m_BuildProfiles 整段
+    3. Assets/WX-WASM-SDK-V2 与 V3/Editor/MiniGameConfig.asset -> DST / relativeDST
+    4. ProjectSettings/AutoStreamingSettings.asset   -> UOS 凭据 5 字段
+       (uosSecret / uosAppid / bucketUuid / bucketName / badgeName)
 
 注：ProjectSettings.asset 的 activeSubplatform 原为本机禁区，2026-12-17 主人拍板改为入库
     （微信端项目固定跑微信小游戏子平台，值=1），故从 PROTECTED 移除，不再拦截。
+注：AutoStreamingSettings.asset 的 5 个 UOS 凭据字段于 2026-12-23 加入拦截
+    （走 UOS 路线后填过凭据会写进该入库文件，Secret 一旦进 git 即泄露，故必须拦）；
+    V3 路径于同日补入（当前工程实际用 V3，原只有 V2 路径等于没保护）。
 
 不碰功能代码；非敏感字段（场景列表、AppID、CDN 等）照常可以提交。
 退出码：0 = 通过；1 = 命中本机设置（阻断提交）；2 = 脚本自身出错。
@@ -53,6 +59,18 @@ PROTECTED = [
         "DST / relativeDST",
         "regex",
         r"^\s*(?:DST|relativeDST):.*$",
+    ),
+    (
+        "Assets/WX-WASM-SDK-V3/Editor/MiniGameConfig.asset",
+        "DST / relativeDST",
+        "regex",
+        r"^\s*(?:DST|relativeDST):.*$",
+    ),
+    (
+        "ProjectSettings/AutoStreamingSettings.asset",
+        "UOS 凭据 5 字段 (uosSecret/uosAppid/bucketUuid/bucketName/badgeName)",
+        "regex",
+        r"^\s*(?:uosSecret|uosAppid|bucketUuid|bucketName|badgeName):.*$",
     ),
 ]
 
@@ -127,7 +145,7 @@ def check():
 
 
 def print_violations(violations):
-    print("[GuardLocalSettings] 阻断提交：暂存区包含本机设置改动")
+    print("[GuardLocalSettings] 阻断提交：暂存区包含本机设置或 UOS 凭据改动")
     print()
     for path, label, diff in violations:
         print("  文件: " + path)
@@ -137,7 +155,7 @@ def print_violations(violations):
         print("  处理: git restore --staged -- \"" + path + "\"")
         print("        （本机值只留工作区，不提交；另一台机器会被带歪）")
         print()
-    print("  2026-12-14 这类字段被跨机提交过，已出血一次。")
+    print("  2026-12-14 本机设置、UOS Secret 均发生过跨机/入库风险，务必还原后再提交。")
 
 
 def hook_path():
