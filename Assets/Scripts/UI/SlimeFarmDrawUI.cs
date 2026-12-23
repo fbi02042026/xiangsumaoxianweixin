@@ -68,6 +68,12 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
 
     public static void Show()
     {
+        // 【2026-12-23】未通关全局第 5 关不开放（与入口显隐同源 FeatureUnlock.SlimeFarmOpen）
+        if (!FeatureUnlock.SlimeFarmOpen(SaveSystem.Instance?.Data))
+        {
+            UIManager.Instance?.ShowToast("通关第 5 关后开启史莱姆农场");
+            return;
+        }
         var ui = Ensure();
         if (ui != null) ui.Open();
     }
@@ -95,6 +101,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     void OnDestroy()
     {
         RestoreBgmAfterFarm();  // 场景切换 / 异常销毁时也不让农场曲漏到大厅
+        AbortDrawVideo();       // 视频层是微信原生全屏层，销毁时一并收掉，防残留盖住大厅
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
         if (_bannerCo != null) { StopCoroutine(_bannerCo); _bannerCo = null; }
         if (_root != null && _root.activeSelf) ResourceStrip.Release();
@@ -146,6 +153,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     {
         // 中途关闭不能吞已付款的奖励：把当前场次静默结算发放掉
         if (_session != null) SettleAbandoned();
+        AbortDrawVideo();  // 视频播放中点关闭：收掉原生视频层（已付款奖励上面已静默发放）
         OnPanelClosed();   // 【2026-12-20】停掉出怪窗口协程（关掉农场不算浪费已用诱饵——史莱姆已入账）
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
         _busy = false;
@@ -263,7 +271,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     // 按钮入口
     // ============================================================
 
-    /// <summary>单抽：随机一只场上史莱姆被压扁 → 弹获得弹窗。</summary>
+    /// <summary>单抽：开抽即预掷 → 有全屏视频则播普通/史诗片、播完发奖弹窗；无视频回退压扁流程。</summary>
     void OnSingleClick()
     {
         if (_busy || _session != null) return;
@@ -273,6 +281,15 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         _session = session;
         _busy = true;
         SetButtonsEnabled(false);
+
+        // 先预掷一次（缓存进 session）：视频按普通/史诗选片，发奖与选片必须是同一份奖励。
+        session.PreRolledPrizes = TownDrawSystem.Resolve(session);
+        bool epic = HasEpicPrizes(session.PreRolledPrizes);
+        if (TryPlayDrawVideo(false, epic, () => OnDrawVideoFinished(false)))
+        {
+            UpdateHint();
+            return;
+        }
 
         var target = PickLiveSlime();
         if (target == null) target = SpawnSlime(0, TownDrawDefs.SlimeColor.Normal, RandomFieldPos(0f), false);
@@ -287,7 +304,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         if (_flowCo == null) _flowCo = StartCoroutine(CoResolveAndPopup(false));
     }
 
-    /// <summary>十连：重新出现 10 只史莱姆（可能稀有 / 史诗）→ 随机先后压扁，玩家也可手动点扁 → 全压扁后弹窗。</summary>
+    /// <summary>十连：开抽即预掷 → 有全屏视频则播 10 连普通/史诗片、播完发奖弹窗；无视频回退压扁流程。</summary>
     void OnTenClick()
     {
         if (_busy || _session != null) return;
@@ -296,13 +313,60 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
 
         _session = session;
         _busy = true;
+        SetButtonsEnabled(false);
+
+        session.PreRolledPrizes = TownDrawSystem.Resolve(session);
+        bool epic = HasEpicPrizes(session.PreRolledPrizes);
+        if (TryPlayDrawVideo(true, epic, () => OnDrawVideoFinished(true)))
+        {
+            UpdateHint();
+            return;
+        }
+
         _tenRunning = true;
         _tenFinishing = false;
         _tenClock = 0f;
-        SetButtonsEnabled(false);
-
         ClearSlimes();
         BuildTenSlimes(session);
+        UpdateHint();
+    }
+
+    /// <summary>全屏视频播完：同步发放（与关窗结算互斥，防重复/空发）→ 弹获得弹窗 → 恢复农场。</summary>
+    void OnDrawVideoFinished(bool rebuildAmbient)
+    {
+        if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
+        var session = _session;
+        if (session == null) return;   // 视频播放期间已关窗，奖励已在 SettleAbandoned 结算
+        // 视频已是演出，不再弹「抽奖完成」横幅；同步发奖后弹获得弹窗。
+        var prizes = TownDrawSystem.Resolve(session);
+        TownDrawSystem.GrantAll(prizes);
+        _session = null;
+        _flowCo = StartCoroutine(CoVideoPopup(rebuildAmbient, prizes));
+    }
+
+    IEnumerator CoVideoPopup(bool rebuildAmbient, List<TownDrawPrize> prizes)
+    {
+        bool popupClosed = false;
+        RewardPopupUI.Show(BuildEntries(prizes), () => popupClosed = true);
+        float guard = 0f;
+        while (!popupClosed && guard < 120f)
+        {
+            guard += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        _flowCo = null;
+        _busy = false;
+        SetButtonsEnabled(true);
+        if (rebuildAmbient)
+        {
+            ClearSlimes();
+            SpawnAmbient();
+        }
+        else
+        {
+            EnsureAmbientCount();
+        }
         UpdateHint();
     }
 

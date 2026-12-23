@@ -11,7 +11,7 @@
 /// ├ 引导结束 → 佣兵队列 + 日常 / 周常任务
 /// ├ 通关第 3 关 → 宠物（第 3 关营救剧情同关开；【2026-12-15】结算独立弹窗列「宠物」，指路气泡另挂）
 /// ├ 第 4 关（= 通关第 3 关）→ 每日登录（D1 送塔克，第 5 关数值墙前必须领了才打得过）
-/// ├ 第 5 关 → 小白剧情入队（H011 记已获得，**不占功能清单**）
+/// ├ 第 5 关 → 小白剧情入队（H011 记已获得，**不占功能清单**）+ 史莱姆农场（金币抽奖 / 诱饵经营，2026-12-23 主人拍板）
 /// ├ 第 6 关 → 支线岛（按剧情提示，不占本清单）
 /// ├ 第 8 关 → 佣兵招募 / 羁绊 + 免费三选一（没招募就没羁绊对象，同批开）
 /// ├ 第 10 关 → 试炼场 / 进阶升星 / 徽记副本（升阶+徽记配对）
@@ -49,6 +49,12 @@ public static class FeatureUnlock
     /// <summary>试炼场：全局第 10 关（第 1 章节下标 0 基 9）。2026-12-13 主人拍板「试炼放第 10 关」。</summary>
     public const int ARENA_UNLOCK_CHAPTER = 1;
     public const int ARENA_UNLOCK_SUB0 = 9;
+
+    /// <summary>史莱姆农场（金币抽奖 / 诱饵经营）：全局第 5 关 = 第 1 章下标 0 基 4。
+    /// 【2026-12-23 主人拍板「史莱姆农场不是后面才开吗，怎么引导完就有了」】
+    /// 与第 5 关小白剧情入队同关开放，入口未达标整颗隐藏。</summary>
+    public const int SLIME_FARM_CHAPTER = 1;
+    public const int SLIME_FARM_SUB0 = 4;
 
     /// <summary>早档：通关第 6 关（第 1 章节下标 0 基 5）—— 现只有支线岛（按剧情提示）。</summary>
     public const int EARLY_GATE_SUB0 = 5;
@@ -132,6 +138,10 @@ public static class FeatureUnlock
     /// <summary>每日登录是否开启：通关第 3 关（= 打到第 4 关）。判定唯一出口，业务代码不许自己写 HasStageCleared。</summary>
     public static bool DailyLoginOpen(SaveData data)
         => data != null && data.HasStageCleared(DAILY_LOGIN_CHAPTER, DAILY_LOGIN_SUB0);
+
+    /// <summary>史莱姆农场是否开启：通关全局第 5 关（第 1 章下标 0 基 4）。判定唯一出口。</summary>
+    public static bool SlimeFarmOpen(SaveData data)
+        => data != null && data.HasStageCleared(SLIME_FARM_CHAPTER, SLIME_FARM_SUB0);
 
     /// <summary>世界地图入口是否显示（入口已整体隐藏，判定保留供其它调用，不列进新开启文案）。</summary>
     public static bool WorldMapOpen(SaveData data) => MainGate(data);
@@ -238,6 +248,8 @@ public static class FeatureUnlock
             {
                 case 2:                         // 全局第 3 关：宠物（营救剧情同关开；引导气泡另挂）
                     return "宠物";
+                case SLIME_FARM_SUB0:           // 全局第 5 关：史莱姆农场
+                    return "史莱姆农场";
                 case MERC_RECRUIT_SUB0:         // 全局第 8 关
                     return "佣兵招募 · 羁绊 · 免费三选一";
                 case MID_GATE_SUB0:             // 全局第 10 关

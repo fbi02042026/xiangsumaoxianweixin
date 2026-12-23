@@ -17,6 +17,8 @@
 ## 会话工作习惯
 - 主人短指令常指「继续/重试」＝上次会话中断的活接着收尾：先查代码现状，改完的要核对落盘，文档/记忆补齐。
 - 每日工作日志追加到 `.workbuddy-ai/memory/YYYY-MM-DD.md`（append-only）。
+- 🔴 **不要主动打包/重出包（2026-12-23 主人明确要求）**：主人自己改代码期间，禁止自动触发
+  08/09/13/DoExport/上传等耗时构建；只有主人明确说「打包/出包/重新构建」时才执行。
 
 ## 🔴 敌方佣兵生成 ID 口径（2026-11-26 强盗刷不出 bug 的血教训）
 - `MercenaryManager.SpawnEnemyMercenary/SpawnMercenary` 的第一个参数 **必须是 assetId**（如 zhongzhan201），

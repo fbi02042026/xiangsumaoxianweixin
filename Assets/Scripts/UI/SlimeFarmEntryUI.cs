@@ -41,6 +41,16 @@ public static class SlimeFarmEntryUI
             return;
         }
 
+        // 【2026-12-23 主人拍板「史莱姆农场后面才开，怎么引导完就有了」】
+        // 门槛收口到 FeatureUnlock.SlimeFarmOpen（通关全局第 5 关），照 ArenaEntryUI 同款：
+        // 未达标整颗隐藏、不接线；每次主界面打开都走到这里，达标后自动点亮。
+        if (!FeatureUnlock.SlimeFarmOpen(SaveSystem.Instance?.Data))
+        {
+            var hidden = leftBar.Find(NodeName);
+            if (hidden != null) hidden.gameObject.SetActive(false);
+            return;
+        }
+
         var exist = leftBar.Find(NodeName);
         if (exist != null)
         {

@@ -16,6 +16,9 @@ public class TownDrawSession
     public readonly List<bool> Squashed = new List<bool>();
     /// <summary>每只史莱姆被压扁时是否飘「宝箱 +1」（十连：特殊必有、普通随机，总数恒 TenRewardCount；单抽恒 false）。</summary>
     public readonly List<bool> HasChest = new List<bool>();
+    /// <summary>【2026-12-23 全屏视频】预掷缓存：视频要先按「普通 / 史诗」选片，故开抽后立即 Resolve 一次并缓存，
+    /// 之后视频播完发奖 / 中途关窗结算都复用同一份，避免二次掷奖导致选片与实际奖励不一致。</summary>
+    public List<TownDrawPrize> PreRolledPrizes;
 
     public int Total => Slimes.Count;
 
@@ -265,6 +268,8 @@ public static class TownDrawSystem
     {
         var prizes = new List<TownDrawPrize>();
         if (s == null) return prizes;
+        // 全屏视频模式下开抽时已预掷并缓存，直接复用，保证选片与实际发放同一份奖励。
+        if (s.PreRolledPrizes != null) return s.PreRolledPrizes;
 
         if (!s.IsTen)
         {
@@ -340,14 +345,13 @@ public static class TownDrawSystem
     // ============================================================
 
     /// <summary>
-    /// 【2026-12-20 农场免费单抽】精简池：装备 55 / 技能 25 / 消耗道具 20。
-    /// **无金币钻石档**（防免费抽通胀——金币钻石只走付费抽与局内产出）。
+    /// 【2026-12-20 农场免费单抽；2026-12-23 移除技能】精简池：装备 75 / 消耗道具 25。
+    /// **无金币钻石档、无技能档**（防免费抽通胀——金币钻石只走付费抽与局内产出）。
     /// </summary>
     static TownDrawPrize RollFreePrize()
     {
         int r = Random.Range(0, 100);
-        if (r < 55) return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
-        if (r < 80) return MakeSkillPrize(TownDrawDefs.RollSkillRarity(false, false));
+        if (r < 75) return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
         return RollFreeItemPrize();
     }
 
@@ -377,14 +381,12 @@ public static class TownDrawSystem
         };
     }
 
-    /// <summary>普通史莱姆（蓝）：装备 / 技能 / 金币 / 钻石。</summary>
+    /// <summary>普通史莱姆（蓝）：装备 / 金币 / 钻石（2026-12-23 起无技能）。</summary>
     static TownDrawPrize RollNormal()
     {
         var kind = TownDrawDefs.RollCategory();
         if (kind == TownDrawDefs.PrizeKind.Equip)
             return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
-        if (kind == TownDrawDefs.PrizeKind.Skill)
-            return MakeSkillPrize(TownDrawDefs.RollSkillRarity(false, false));
         if (kind == TownDrawDefs.PrizeKind.Gold)
             return new TownDrawPrize
             {
@@ -400,15 +402,13 @@ public static class TownDrawSystem
         };
     }
 
-    /// <summary>稀有 / 史诗史莱姆：装备 / 道具 / 技能 三选一（保底可以是装备也可以是道具）。</summary>
+    /// <summary>稀有 / 史诗史莱姆：装备 / 道具二选一（保底可以是装备也可以是道具，无技能）。</summary>
     static TownDrawPrize RollHigh(bool legend)
     {
         var kind = TownDrawDefs.RollHighDropKind(legend);
-        if (kind == TownDrawDefs.HighDropKind.Equip)
-            return MakeEquipPrize(TownDrawDefs.RollEquipRarity(true, legend));
         if (kind == TownDrawDefs.HighDropKind.Item)
             return MakeItemPrize(legend);
-        return MakeSkillPrize(TownDrawDefs.RollSkillRarity(true, legend));
+        return MakeEquipPrize(TownDrawDefs.RollEquipRarity(true, legend));
     }
 
     static TownDrawPrize MakeEquipPrize(Rarity rarity)

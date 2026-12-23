@@ -40,18 +40,17 @@ public static class TownDrawDefs
     public const int SkillFallbackGold = 150;
 
     // ── 普通史莱姆奖池大类权重（合计 100）──
-    const int WeightEquip = 55;
-    const int WeightSkill = 25;
+    // 【2026-12-23 主人拍板「抽奖不该抽出技能」】技能档整体移出史莱姆农场奖池，
+    // 原 25 权重全部让给装备（金币 12 / 钻石 8 权重不动，经济口径不变）。
+    const int WeightEquip = 80;
     const int WeightGold = 12;
     const int WeightDiamond = 8;
 
-    // ── 稀有 / 史诗史莱姆「品质奖」权重（装备 / 道具 / 技能）──
-    const int RareWeightEquip = 50;
+    // ── 稀有 / 史诗史莱姆「品质奖」权重（装备 / 道具；技能档已移出）──
+    const int RareWeightEquip = 70;
     const int RareWeightItem = 30;
-    const int RareWeightSkill = 20;
-    const int LegendWeightEquip = 50;
+    const int LegendWeightEquip = 75;
     const int LegendWeightItem = 25;
-    const int LegendWeightSkill = 25;
 
     public enum PrizeKind { Equip, Skill, Item, Gold, Diamond }
 
@@ -110,27 +109,24 @@ public static class TownDrawDefs
         return FpsIdle;
     }
 
-    /// <summary>掷普通史莱姆的奖池大类。</summary>
+    /// <summary>掷普通史莱姆的奖池大类（装备 / 金币 / 钻石，无技能）。</summary>
     public static PrizeKind RollCategory()
     {
-        int total = WeightEquip + WeightSkill + WeightGold + WeightDiamond;
+        int total = WeightEquip + WeightGold + WeightDiamond;
         int r = Random.Range(0, total);
         if (r < WeightEquip) return PrizeKind.Equip;
-        if (r < WeightEquip + WeightSkill) return PrizeKind.Skill;
-        if (r < WeightEquip + WeightSkill + WeightGold) return PrizeKind.Gold;
+        if (r < WeightEquip + WeightGold) return PrizeKind.Gold;
         return PrizeKind.Diamond;
     }
 
-    /// <summary>掷稀有 / 史诗史莱姆的奖励类型：装备 / 道具 / 技能（保底可以是装备也可以是道具）。</summary>
+    /// <summary>掷稀有 / 史诗史莱姆的奖励类型：装备 / 道具（保底可以是装备也可以是道具，无技能）。</summary>
     public static HighDropKind RollHighDropKind(bool legend)
     {
         int we = legend ? LegendWeightEquip : RareWeightEquip;
         int wi = legend ? LegendWeightItem : RareWeightItem;
-        int ws = legend ? LegendWeightSkill : RareWeightSkill;
-        int r = Random.Range(0, we + wi + ws);
+        int r = Random.Range(0, we + wi);
         if (r < we) return HighDropKind.Equip;
-        if (r < we + wi) return HighDropKind.Item;
-        return HighDropKind.Skill;
+        return HighDropKind.Item;
     }
 
     /// <summary>
@@ -235,7 +231,7 @@ public static class TownDrawDefs
             + " + " + (TenExtraSpecialChance * 100f).ToString("F0") + "% 额外 1 只特殊（其中 "
             + (TenExtraLegendChance * 100f).ToString("F0") + "% 史诗），最终奖励恒 " + TenRewardCount + " 件（宝箱+1 恒 "
             + TenRewardCount + " 个）；"
-            + "普通池 装备55/技能25/金币12/钻石8，装备档 普通45/优秀30/稀有20/传说5，技能档 普通60/稀有33/传说7；"
+            + "普通池 装备80/金币12/钻石8（无技能），装备档 普通45/优秀30/稀有20/传说5；"
             + "金币回血期望≈" + goldEV.ToString("F1") + "/件；"
             + "保底 每次十连必出稀有+ / 连续" + TenPityLegendCount + "次十连必出史诗");
     }

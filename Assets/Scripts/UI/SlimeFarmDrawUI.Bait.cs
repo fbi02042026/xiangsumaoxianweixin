@@ -51,13 +51,12 @@ public partial class SlimeFarmDrawUI
         ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
         ol.effectDistance = new Vector2(1.5f, -1.5f);
 
-        // 农田升级按钮（弹窗左下，主人点名要加上）
+        // 【2026-12-23 主人拍板】农田升级 / 放置诱饵移到农场左上角竖向排列（避开草地活动区）
         _btnFarmUpgrade = MakeIconButton("BtnFarmUpgrade", "UI/史莱姆农场/农田升级按钮",
-            new Vector2(-160f, -462f), new Vector2(180f, 96f), OnFarmUpgradeClicked);
+            new Vector2(-258f, 250f), new Vector2(150f, 80f), OnFarmUpgradeClicked);
 
-        // 放置诱饵按钮（弹窗右下，主人点名要加上）
         _btnPlaceBait = MakeIconButton("BtnPlaceBait", "UI/史莱姆农场/放置诱饵按钮",
-            new Vector2(160f, -462f), new Vector2(180f, 96f), OnPlaceBaitClicked);
+            new Vector2(-258f, 142f), new Vector2(150f, 80f), OnPlaceBaitClicked);
     }
 
     Button MakeIconButton(string name, string resPath, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick)

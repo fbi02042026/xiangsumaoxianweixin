@@ -63,10 +63,13 @@ public partial class SlimeFarmDrawUI
         Stretch(dimGo.GetComponent<RectTransform>());
         var dim = dimGo.GetComponent<Image>();
         dim.color = new Color(0f, 0f, 0f, 0.55f);
-        dim.raycastTarget = false;
+        // 【2026-12-23】去掉金紫装饰面板（原靠它 raycastTarget 挡点击）后，改用全屏暗底拦截，
+        // 防止点农场空白处穿透误触背后大厅按钮；纯视觉不变。
+        dim.raycastTarget = true;
 
-        // 弹窗面板：主人口径「这个应该是个弹窗样子」——通用金紫装饰面板 Sliced 铺出框体
-        var panelGo = new GameObject("Panel", typeof(RectTransform), typeof(Image));
+        // 弹窗面板容器（2026-12-23 主人「农场不用要后面的底框」：去掉通用金紫装饰面板底图，
+        // 只留容器挂标题 / 关闭 / 农场图 / 按钮；农场奖励背景自带完整边框，全屏模态暗底 BaseColor+Dim 保留）。
+        var panelGo = new GameObject("Panel", typeof(RectTransform));
         panelGo.transform.SetParent(_root.transform, false);
         _panel = panelGo.transform;
         var prt = (RectTransform)panelGo.transform;
@@ -74,11 +77,6 @@ public partial class SlimeFarmDrawUI
         prt.pivot = new Vector2(0.5f, 0.5f);
         prt.sizeDelta = new Vector2(PanelW, PanelH);
         prt.anchoredPosition = Vector2.zero;
-        var pimg = panelGo.GetComponent<Image>();
-        pimg.sprite = Resources.Load<Sprite>("UI/Art/Common/奇幻金紫水晶装饰面板");
-        if (pimg.sprite == null) Debug.LogError("[SlimeFarmDrawUI] 弹窗面板底图缺失：UI/Art/Common/奇幻金紫水晶装饰面板");
-        pimg.type = Image.Type.Sliced;
-        pimg.raycastTarget = true;
 
         // 标题 + 圆形×关闭（不要文字关闭钮）
         var title = MakeText(_panel, "Title", "史莱姆农场", 34, TextAnchor.MiddleCenter,
