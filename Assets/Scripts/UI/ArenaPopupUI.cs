@@ -13,7 +13,7 @@ using UnityEngine.UI;
 ///（2026-11-01 主人拍板「直接用预制体里做好的九宫格选中条，不要改里面条的数值」）：
 /// 玩家行只把 sprite 引用换成 MyBar 上主人摆的选中条（同为 Sliced，随框拉伸不变形），
 /// 其余行用模板原条；Image 的颜色/类型/几何代码一概不碰，适配靠整窗缩放（Canvas 统一管）。
-/// 节点名契约见 ArenaPopupPrefabBuilder.cs，改名前先对齐两边。
+/// 节点名以预制体 ArenaPopupUI.prefab 现状为准（旧生成器已删），改名前先对齐两边。
 /// 字号 24/48（fusion-pixel 12px 点阵整倍数）；数据与规则全部在 ArenaRules（真源 SaveData.arena*）。
 /// </summary>
 public class ArenaPopupUI : MonoBehaviour
@@ -292,7 +292,7 @@ public class ArenaPopupUI : MonoBehaviour
         }
     }
 
-    // ───────────────────────── 绑定（按节点名，契约见 ArenaPopupPrefabBuilder.cs） ─────────────────────────
+    // ───────────────────────── 绑定（按节点名，契约以 ArenaPopupUI.prefab 为准） ─────────────────────────
 
     T Bind<T>(string name) where T : Component => Bind<T>(transform, name);
 
@@ -302,7 +302,7 @@ public class ArenaPopupUI : MonoBehaviour
         var t = UiFind.Deep(searchRoot, name);
         if (t == null)
         {
-            Debug.LogError($"[Arena] 预制体缺节点：{name}（节点契约见 ArenaPopupPrefabBuilder.cs，改名要两边对齐）");
+            Debug.LogError($"[Arena] 预制体缺节点：{name}（节点契约见 ArenaPopupUI.prefab，改名要两边对齐）");
             _bindFailed = true;
             return null;
         }
@@ -318,7 +318,7 @@ public class ArenaPopupUI : MonoBehaviour
         _rowTemplate = UiFind.Deep(_scroll.transform, "RowTemplate")?.gameObject;
         if (viewport == null || _content == null || _rowTemplate == null)
         {
-            Debug.LogError("[Arena] 预制体缺 List/Viewport/Content/RowTemplate（契约见 ArenaPopupPrefabBuilder.cs）");
+            Debug.LogError("[Arena] 预制体缺 List/Viewport/Content/RowTemplate（契约见 ArenaPopupUI.prefab）");
             _bindFailed = true;
             return;
         }

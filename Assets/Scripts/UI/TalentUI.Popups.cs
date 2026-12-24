@@ -14,7 +14,7 @@ public partial class TalentUI
 
     /// <summary>
     /// 【2026-10-20 主人拍板「把这个界面正式化 并生成预制体」】二选一弹窗改走预制体。
-    /// 路径与 MutexChoicePopupPrefabBuilder.PrefabPath **必须同值**（改一边忘了另一边 = 运行时加载不到）。
+    /// 路径固定为 Resources/Prefabs/Talent/MutexChoicePopup（预制体移动路径时这里必须同步改，否则运行时加载不到）。
     /// </summary>
     internal const string MutexChoicePopupPrefabPath = "Prefabs/Talent/MutexChoicePopup";
 
@@ -127,7 +127,7 @@ public partial class TalentUI
     /// 同款底框/标题样式/按钮，仅内容区多两张选项卡——通用确认框（StaminaConfirmPopup）
     /// 只有标题+正文+双按钮，塞不下可选卡，无法纯复用。】
     /// 外观排版真值在预制体 Resources/Prefabs/Talent/MutexChoicePopup
-    /// （由 Assets/Editor/MutexChoicePopupPrefabBuilder.cs 单点生成）；
+    /// （排版直接改预制体，勿重跑旧生成器；旧生成器已于 2026-12-24 删除）；
     /// 运行时只负责：实例化 → 套 UICanvasSetup 规范 → 按节点名绑定 → 挂回调。
     /// 旧的运行时纯色块建树实现已删除（铁律 15：旧实现能删就删，不留开关）。
     /// </summary>

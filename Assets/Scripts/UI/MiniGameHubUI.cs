@@ -34,7 +34,7 @@ public class MiniGameHubUI : MonoBehaviour
 
     const string PrefabPath = "Prefabs/UI/MiniGameHubPanel";
 
-    // ── 节点名契约（与 MiniGameHubPrefabBuilder 一一对应）──
+    // ── 节点名契约（与 MiniGameHubPanel.prefab 节点名一一对应）──
     const string NRoot = "Root";
     const string NDim = "Dim";
     const string NPanel = "Panel";
