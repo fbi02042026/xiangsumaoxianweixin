@@ -99,6 +99,8 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
                     continue;
                 }
                 destPool.Add(rec);
+                // 【2026-12-24 显式穿戴体系】带出件延续局内穿戴 → 打 worn，并清同槽旧 worn（退回随身仓库）。
+                TownEquipWearSystem.MarkWornOnCarryOut(destPool, rec);
                 carried++;
             }
             catch (System.Exception e)

@@ -60,8 +60,10 @@ public class EquipInstance
         inst.template = template;
         inst.templateId = template.templateId;
         inst.icon = template.icon;
-        inst.gridWidth = template.gridWidth;
-        inst.gridHeight = template.gridHeight;
+        // 【2026-12-24 主人拍板「装备都按一个格占，没有占多格的设定了」】
+        // 全项目装备实例统一 1×1，不再从模板读 gridWidth/gridHeight（模板字段保留兼容配置指纹，但不再影响占格）。
+        inst.gridWidth = 1;
+        inst.gridHeight = 1;
         inst.equipName = template.equipName;
         inst.globalBonus = template.globalBonus;
         inst.enhanceLevel = 0;

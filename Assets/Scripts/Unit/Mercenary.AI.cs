@@ -715,10 +715,24 @@ public partial class Mercenary : UnitBase
         }
         else if (!HasAliveEnemyOnField())
         {
-            // 场上无怪：与玩家一起右推
-            if (rb != null)
+            // 【2026-12-24 主人报「塔克入队后一直原地走，这个时候还有引导对话」】
+            // 旧实现「场上无怪：与玩家一起右推」假设玩家也在自动推图，但引导对话 / 手动模式下
+            // 玩家站定不动 → 塔克自己往右推 → 超过 MERC_LEASH_RADIUS 被拴绳拉回 → 解除后又右推，
+            // 无限来回 = 观感「原地一直走」。改为只在玩家确实向右推进时才跟着推，否则站定编队位。
+            var leadHero = Hero.Instance;
+            bool heroAdvancing = false;
+            if (leadHero != null && !leadHero.isDead)
+            {
+                if (leadHero.IsManualMove)
+                    heroAdvancing = leadHero.ManualDirX > 0.05f;   // 摇杆手动向右推
+                else if (leadHero.rb != null)
+                    heroAdvancing = leadHero.rb.velocity.x > 0.05f; // 自动模式向右推图
+            }
+            if (heroAdvancing && rb != null)
                 rb.velocity = new Vector2(GetCombatMoveSpeed(), rb.velocity.y);
-            isMoving = true;
+            else if (rb != null)
+                rb.velocity = Vector2.zero;
+            isMoving = heroAdvancing;
         }
         else
         {

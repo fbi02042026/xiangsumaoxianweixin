@@ -343,8 +343,13 @@ public partial class BattleManager
     public bool TryUsePlayerSkillAt(int slot)
     {
         if (slot < 0) return false;
+        // 【2026-12-24 主人拍板「职业技能也是玩家手动释放」】职业技能槽在引导局也允许玩家手动点放；
+        // 其余携带技能在引导局仍按原教学拍闸门（ManualHealTutorialOpen）放行。
+        var skillList = SkillSystem.Instance != null ? SkillSystem.Instance.GetPlayerSkills() : null;
+        bool isCareerSlot = skillList != null && slot < skillList.Count && skillList[slot] != null
+                            && RunLoadout.IsCareerSkillId(skillList[slot].skillId);
         if (!UnitsCanAct) return false;                    // 开战演出 / 结算 / 冻结
-        if (IsTutorialRun && !TutorialDirector.ManualHealTutorialOpen) return false;                   // 引导局锁死自动
+        if (IsTutorialRun && !isCareerSlot && !TutorialDirector.ManualHealTutorialOpen) return false; // 引导局携带技能按教学拍放行
         if (BattleLootMode.Active) return false;           // 领奖模式
         if (CareerSkillExecutor.IsCharging) return false;  // 冲锋期间行动权归冲锋协程
 

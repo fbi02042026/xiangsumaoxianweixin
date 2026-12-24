@@ -11,6 +11,8 @@ public class TownDrawSession
     public bool IsTen;
     public bool IsFree;
     public int Cost;
+    /// <summary>本次是否命中 100 抽史诗保底（单抽时据此处走史诗奖池）。</summary>
+    public bool PityLegend;
     public readonly List<TownDrawDefs.SlimeColor> Slimes = new List<TownDrawDefs.SlimeColor>();
     /// <summary>每只史莱姆是否已被压扁（自动压扁 / 玩家手动点扁都记这里，不重复计）。</summary>
     public readonly List<bool> Squashed = new List<bool>();
@@ -104,7 +106,7 @@ public class TownDrawPrize
     {
         get
         {
-            if (Kind == TownDrawDefs.PrizeKind.Equip) return "装备 · 已永久入库";
+            if (Kind == TownDrawDefs.PrizeKind.Equip) return "装备 · 已放入随身仓库";
             if (Kind == TownDrawDefs.PrizeKind.Skill) return "技能 · 已解锁";
             if (Kind == TownDrawDefs.PrizeKind.Item) return "道具 · 已放入随身仓库";
             if (Kind == TownDrawDefs.PrizeKind.Gold) return "金币";
@@ -116,7 +118,7 @@ public class TownDrawPrize
 /// <summary>
 /// 局外史莱姆农场抽奖的付款 / 掷奖 / 发放唯一出口。
 /// <para>铁律：金币扣费走 <see cref="ResourceWallet.TrySpend"/>；装备发放走
-/// <see cref="ItemGrantSystem.GrantEquipInstance"/>（永久仓库 + 立即生效）；技能走
+/// <see cref="ItemGrantSystem.GrantEquipInstance"/>（永久仓库，2026-12-24 起进随身仓库不自动穿戴，玩家点它决定装上/替换）；技能走
 /// <see cref="PlayerSkillDefs.Unlock"/>；道具走 <see cref="ItemGrantSystem.GrantItem"/>；
 /// 金币钻石走 <see cref="ResourceWallet.Add"/>。不碰 SlotCoin。</para>
 /// </summary>
@@ -139,37 +141,104 @@ public static class TownDrawSystem
         if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Gold, cost, true, true))
             return false;
 
-        session = new TownDrawSession { IsTen = ten, Cost = cost };
+        var data = SaveSystem.Instance?.Data;
+        int pulls = ten ? TownDrawDefs.TenRewardCount : 1;   // 单抽 +1 / 十连 +10 都计数
+        int pity = data != null ? data.townDrawPityPulls : 0;
+        bool pityLegend = pity + pulls >= TownDrawDefs.PityLegendPulls;
+
+        session = new TownDrawSession { IsTen = ten, Cost = cost, PityLegend = pityLegend };
         if (ten)
         {
-            RollTenSlimes(session);
+            RollTenSlimes(session, pityLegend);
         }
         else
         {
-            session.Slimes.Add(TownDrawDefs.SlimeColor.Normal);
+            // 单抽命中保底抽数时，也让这只史莱姆按史诗档结算（否则普通档）
+            session.Slimes.Add(pityLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Normal);
             session.Squashed.Add(false);
             session.HasChest.Add(false);
         }
 
+        // 推进计数（单抽 +1 / 十连 +10）：历史累计永不清零；保底计数出史诗清零。
+        if (data != null)
+        {
+            data.townDrawTotalPulls += pulls;
+            bool hasLegend = session.CountColor(TownDrawDefs.SlimeColor.Legend) > 0;
+            data.townDrawPityPulls = hasLegend ? 0 : Mathf.Min(pity + pulls, TownDrawDefs.PityLegendPulls - 1);
+            SaveSystem.Instance?.Save();
+        }
+
         Debug.Log("[TownDraw] 开场 " + (ten ? "十连" : "单抽") + "，扣金币 " + cost
                   + "，史莱姆 " + session.Total + " 只（稀有" + session.CountColor(TownDrawDefs.SlimeColor.Rare)
-                  + " 史诗" + session.CountColor(TownDrawDefs.SlimeColor.Legend) + "，宝箱 " + session.ChestCount + " 个），余额 "
+                  + " 史诗" + session.CountColor(TownDrawDefs.SlimeColor.Legend) + "，宝箱 " + session.ChestCount + " 个），"
+                  + "保底计数 " + (data != null ? data.townDrawPityPulls : 0) + "/" + TownDrawDefs.PityLegendPulls
+                  + "，累计 " + (data != null ? data.townDrawTotalPulls : 0) + "，余额 "
                   + ResourceWallet.Get(SaveSystem.Instance?.Data, ResourceWallet.ResourceType.Gold));
         return true;
     }
 
     /// <summary>
-    /// 【2026-12-20 史莱姆农场诱饵经营】农场免费单抽：不扣金币、不推进保底，
-    /// 走精简池（装备 / 道具 / 技能，**无金币钻石档**——防免费抽通胀）。
+    /// 【2026-12-24 主人拍板「背包空间不足 10 连要提示」】十连容量预检（扣钱前调用，不扣钱、不推进计数、不落盘）。
+    /// 按同一套掷奖分布预掷一次，算出装备占格 + 道具种类占格与随身仓库剩余格比较；
+    /// 不足时由调用方提示并阻止开抽（装备永不丢：放不下的仍留在池里，可在装备栏/下局注入使用）。
+    /// </summary>
+    public static bool PreviewTen(out List<TownDrawPrize> prizes, out int needCells, out int freeCells)
+    {
+        var data = SaveSystem.Instance?.Data;
+        int pity = data != null ? data.townDrawPityPulls : 0;
+        bool pityLegend = pity + TownDrawDefs.TenRewardCount >= TownDrawDefs.PityLegendPulls;
+        var tmp = new TownDrawSession { IsTen = true, PityLegend = pityLegend };
+        RollTenSlimes(tmp, pityLegend);
+        prizes = Resolve(tmp);
+
+        needCells = 0;
+        var itemKinds = new HashSet<string>();
+        for (int i = 0; i < prizes.Count; i++)
+        {
+            var p = prizes[i];
+            if (p == null) continue;
+            if (p.Kind == TownDrawDefs.PrizeKind.Equip && p.Equip != null)
+            {
+                // 【2026-12-24 主人拍板】装备统一 1×1，十连容量预检按每件 1 格
+                needCells += 1;
+            }
+            else if (p.Kind == TownDrawDefs.PrizeKind.Item && !string.IsNullOrEmpty(p.ItemId))
+            {
+                itemKinds.Add(p.ItemId);   // 同类道具展示位叠加（每格99），按种类估算
+            }
+        }
+        needCells += itemKinds.Count;
+        freeCells = HeroVaultSystem.FreeCells();
+        return needCells <= freeCells;
+    }
+
+    /// <summary>
+    /// 【2026-12-20 史莱姆农场诱饵经营】农场免费单抽：不扣金币，
+    /// 走精简池（装备 / 道具，**无金币钻石档**——防免费抽通胀）。
+    /// <para>【2026-12-24 主人拍板「每天1次免费抽也计数保底」】免费抽 +1 推进保底 / 历史累计，
+    /// 与单抽同口径：命中 <see cref="TownDrawDefs.PityLegendPulls"/> 抽时这只按史诗档结算、出史诗清零保底计数。</para>
     /// <para>baitId 非空时按该诱饵的品质概率掷出这只史莱姆的颜色（紫 / 金概率见 FarmBaitDefs）；null = 纯普通。</para>
     /// </summary>
     public static bool TryBeginFree(string baitId, out TownDrawSession session)
     {
-        session = new TownDrawSession { IsTen = false, IsFree = true, Cost = 0 };
-        session.Slimes.Add(RollFreeSlimeColor(baitId));
+        var data = SaveSystem.Instance?.Data;
+        int pity = data != null ? data.townDrawPityPulls : 0;
+        bool pityLegend = pity + 1 >= TownDrawDefs.PityLegendPulls;
+
+        session = new TownDrawSession { IsTen = false, IsFree = true, Cost = 0, PityLegend = pityLegend };
+        session.Slimes.Add(pityLegend ? TownDrawDefs.SlimeColor.Legend : RollFreeSlimeColor(baitId));
         session.Squashed.Add(false);
         session.HasChest.Add(false);
-        Debug.Log("[TownDraw] 农场免费单抽（精简池，不扣金币）");
+
+        // 免费抽 +1 计入保底与历史累计（单抽 +1 / 十连 +10 / 免费抽 +1 统一口径，出史诗清零）
+        if (data != null)
+        {
+            data.townDrawTotalPulls += 1;
+            data.townDrawPityPulls = pityLegend ? 0 : Mathf.Min(pity + 1, TownDrawDefs.PityLegendPulls - 1);
+            SaveSystem.Instance?.Save();
+        }
+        Debug.Log("[TownDraw] 农场免费单抽（精简池，不扣金币）" + (pityLegend ? "（史诗保底）" : "")
+                  + "，保底计数 " + (data != null ? data.townDrawPityPulls : 0) + "/" + TownDrawDefs.PityLegendPulls);
         return true;
     }
 
@@ -187,15 +256,13 @@ public static class TownDrawSystem
     /// <summary>
     /// 十连生成史莱姆：
     /// ① 固定 12 只普通（>10，保证普通足够凑满 10 个宝箱）；
-    /// ② 保底 1 只特殊：第 10 次十连（pity + 1 >= 10）为史诗，否则稀有；
+    /// ② 保底 1 只特殊：命中 100 抽史诗保底（pityLegend）为史诗，否则稀有；
     /// ③ 35% 概率额外再多 1 只特殊（其中 30% 为史诗，否则稀有）；
     /// ④ 普通里随机挑 (10 - 特殊数) 只带宝箱 → 宝箱总数恒 10；
-    /// ⑤ 推进 SaveData.townDrawTenPity（出史诗清零）；最后打乱排列，特殊史莱姆不固定站最后。
+    /// ⑤ 计数推进在 TryBegin 统一处理；最后打乱排列，特殊史莱姆不固定站最后。
     /// </summary>
-    static void RollTenSlimes(TownDrawSession s)
+    static void RollTenSlimes(TownDrawSession s, bool pityLegend)
     {
-        var data = SaveSystem.Instance?.Data;
-        int pity = data != null ? data.townDrawTenPity : 0;
         int normal = TownDrawDefs.TenNormalCount;
 
         for (int i = 0; i < normal; i++)
@@ -206,12 +273,11 @@ public static class TownDrawSystem
         }
 
         // ② 保底 1 只特殊
-        bool pityLegend = pity + 1 >= TownDrawDefs.TenPityLegendCount;
         s.Slimes.Add(pityLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Rare);
         s.Squashed.Add(false);
         s.HasChest.Add(true);
         if (pityLegend)
-            Debug.Log("[TownDraw] 十连史诗保底触发（连续第 " + (pity + 1) + " 次十连）");
+            Debug.Log("[TownDraw] 史诗保底触发（累计抽数达 " + TownDrawDefs.PityLegendPulls + "）");
 
         // ③ 额外特殊（0 / 1 只）
         if (Random.value < TownDrawDefs.TenExtraSpecialChance)
@@ -235,13 +301,7 @@ public static class TownDrawSystem
         for (int i = 0; i < needChests && i < normalIdx.Count; i++)
             s.HasChest[normalIdx[i]] = true;
 
-        // ⑤ 保底计数
-        bool hasLegend = s.CountColor(TownDrawDefs.SlimeColor.Legend) > 0;
-        if (data != null)
-        {
-            data.townDrawTenPity = hasLegend ? 0 : Mathf.Min(pity + 1, TownDrawDefs.TenPityLegendCount - 1);
-            SaveSystem.Instance?.Save();
-        }
+        // ⑤ 保底 / 累计计数已在 TryBegin 统一推进（单抽 +1 / 十连 +10）
 
         // 打乱排列（颜色 / 压扁 / 宝箱 三个列表同步交换）
         for (int i = s.Slimes.Count - 1; i > 0; i--)
@@ -273,8 +333,12 @@ public static class TownDrawSystem
 
         if (!s.IsTen)
         {
-            prizes.Add(s.IsFree ? RollFreePrize() : RollNormal());
-            Debug.Log("[TownDraw] 结算：" + (s.IsFree ? "农场免费单抽" : "单抽") + " 1 只普通史莱姆 → " + prizes.Count + " 件奖励");
+            var single = s.PityLegend ? RollHigh(true)
+                : (s.IsFree ? RollFreePrize()
+                : (s.Slimes.Count > 0 && s.Slimes[0] == TownDrawDefs.SlimeColor.Legend ? RollHigh(true) : RollNormal()));
+            prizes.Add(single);
+            Debug.Log("[TownDraw] 结算：" + (s.IsFree ? "农场免费单抽" : "单抽") + (s.PityLegend ? "（史诗保底）" : "")
+                      + " → " + prizes.Count + " 件奖励");
             return prizes;
         }
 
@@ -300,7 +364,7 @@ public static class TownDrawSystem
         return prizes;
     }
 
-    /// <summary>把一批奖品全部发放（单一出口）。装备永久保留 + 立即生效。</summary>
+    /// <summary>把一批奖品全部发放（单一出口）。装备永久进随身仓库、不自动穿戴，由玩家点它决定装上/替换。</summary>
     public static void GrantAll(List<TownDrawPrize> prizes)
     {
         if (prizes == null) return;
@@ -317,8 +381,9 @@ public static class TownDrawSystem
                 // 唯一发放入口：写 legacyEquipPool（角色页 / 下局注入同源），永久保留。
                 if (ItemGrantSystem.GrantEquipInstance(p.Equip))
                 {
-                    // 立即生效：角色页装备栏按池内同槽最后一件展示；下局 PlayerJobDefs 注入同样取最新件。
+                    // 【2026-12-24 显式穿戴体系】新装备进随身仓库、不自动穿戴；刷新角色页装备栏 + 随身仓库格。
                     CharacterEquipBar.RefreshIfBound();
+                    CharacterUI.RefreshBagIfOpen();
                     GuildHallUI.RefreshAllHudStatic();
                 }
                 break;
@@ -330,6 +395,7 @@ public static class TownDrawSystem
             case TownDrawDefs.PrizeKind.Item:
                 if (string.IsNullOrEmpty(p.ItemId)) { Debug.LogError("[TownDraw] 道具奖 id 为空，未发放"); return; }
                 ItemGrantSystem.GrantItem(p.ItemId, p.Amount);
+                CharacterUI.RefreshBagIfOpen();
                 break;
             case TownDrawDefs.PrizeKind.Gold:
                 ResourceWallet.Add(ResourceWallet.ResourceType.Gold, p.Amount);
@@ -351,11 +417,11 @@ public static class TownDrawSystem
     static TownDrawPrize RollFreePrize()
     {
         int r = Random.Range(0, 100);
-        if (r < 75) return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
+        if (r < TownDrawDefs.FreeEquipWeight) return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
         return RollFreeItemPrize();
     }
 
-    /// <summary>免费池道具：分解材料 3~6 / 遗忘药水 1（消耗品，局内反复烧，不溢出）。</summary>
+    /// <summary>消耗道具池（普通池 / 免费池共用）：分解材料 3~6 / 遗忘药水 1（消耗品，局内反复烧，不溢出）。</summary>
     static TownDrawPrize RollFreeItemPrize()
     {
         string[] ids = { "item_mat_decompose", "item_forget_potion" };
@@ -381,12 +447,14 @@ public static class TownDrawSystem
         };
     }
 
-    /// <summary>普通史莱姆（蓝）：装备 / 金币 / 钻石（2026-12-23 起无技能）。</summary>
+    /// <summary>普通史莱姆（蓝）：装备 / 道具 / 金币 / 钻石（2026-12-24 四类合计 100，无技能）。</summary>
     static TownDrawPrize RollNormal()
     {
         var kind = TownDrawDefs.RollCategory();
         if (kind == TownDrawDefs.PrizeKind.Equip)
             return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
+        if (kind == TownDrawDefs.PrizeKind.Item)
+            return RollFreeItemPrize();
         if (kind == TownDrawDefs.PrizeKind.Gold)
             return new TownDrawPrize
             {
@@ -427,7 +495,7 @@ public static class TownDrawSystem
             Tier = TierOfEquip(rarity),
             RarityLabel = EquipUiText.RarityName(rarity),
             Detail = DraftPool.FormatEquipDesc(eq),
-            Note = "已永久入库并装备",
+            Note = "已放入随身仓库，可点击装上",
         };
     }
 

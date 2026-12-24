@@ -286,8 +286,9 @@ public static class RiftEquipGenerator
             visual.ResolveIcon();
             inst.icon = visual.icon;
         }
-        inst.gridWidth = visual != null ? Mathf.Max(1, visual.gridWidth) : 1;
-        inst.gridHeight = visual != null ? Mathf.Max(1, visual.gridHeight) : 1;
+        // 【2026-12-24 主人拍板】装备统一 1×1，不再按模板占多格
+        inst.gridWidth = 1;
+        inst.gridHeight = 1;
         inst.slotType = slotType;
         inst.weaponType = visual != null ? visual.weaponType : (slot.IsWeapon ? WeaponType.OneHand : WeaponType.None);
         inst.weaponHand = visual != null ? visual.weaponHand : WeaponHandSlot.MainHand;

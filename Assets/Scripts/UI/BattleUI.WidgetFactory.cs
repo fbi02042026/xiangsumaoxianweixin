@@ -43,11 +43,11 @@ public partial class BattleUI : MonoBehaviour
         EnsureVisibleUpwards(skillSlotRoot);
 
         BindRunSkillSlots();
-        // 【2026-12-12 主人拍板「羁绊队伍的技能主动被动都加载」】技能槽绑完立刻建羁绊技两槽：
-        // 被动槽（整格可点开羁绊说明）+ 主动槽（CD 条 + ?角标 + 手动释放）。野队时两槽整体隐藏。
-        // 安卓端 12-05 起停用运行时生成（槽位已摆进预制体），但两端预制体的 jiban 都只是「羁绊」文字占位、
-        // 无脚本绑定 —— 安卓同样没显示出功能槽；小游戏端按主人指令恢复运行时生成。
-        BondSkillBarUI.Ensure();
+        // 【2026-12-24 主人拍板「注意羁绊技能不显示在技能栏了 技能按佣兵自己的走」】
+        // 原「在 SkillBar 下建 BondSkillBar 两槽（羁绊·被动 / 羁绊·主动）」整段停用：
+        // ① 技能栏只显示玩家技能（职业技能 + 本局携带技能），不再挂羁绊技两槽；
+        // ② 羁绊主动仍由 SquadBondActive.TickAutoRelease 驱动存活佣兵自动释放，只是不占 HUD；
+        // ③ 佣兵技能只走各自角色卡里的 skill 槽（MercSlot*/skill，见 UpdateMercSkillSlots），按佣兵自己的技能显示。
         BindEquipQuickSlots();
         // 若此刻已经在战斗中，遮罩状态不会发生变化（TickBattleMask 会提前 return），
         // 这里补一次，保证技槽在绑定后立刻被顶到遮罩之上。
@@ -182,21 +182,11 @@ public partial class BattleUI : MonoBehaviour
         runSkillSlots.Clear();
         if (skillSlotRoot == null) return;
 
-        // 槽位是美术手摆的 anchoredPosition，没有 LayoutGroup（见 SkillOrderChip.UseLayoutGroup）
-        // 【2026-12-16】步长取「前两个真正的技槽」的横向间距：原写法直接读 GetChild(0)/GetChild(1)，
-        // 那两位是 bg / bg(1) 背景板 → 量成 322（拖拽 SlotStep 与羁绊两槽落位都会偏）。
-        float step = 0f;
-        Transform firstSlot = null;
-        for (int k = 0; k < skillSlotRoot.childCount; k++)
-        {
-            var c = skillSlotRoot.GetChild(k);
-            if (IsSkillBarExtraNode(c)) continue;
-            if (firstSlot == null) { firstSlot = c; continue; }
-            step = Mathf.Abs(c.position.x - firstSlot.position.x);
-            break;
-        }
-        if (step <= 0f) step = 100f;
-
+        // 【2026-12-24 主人拍板「不要可调整顺序的设定了」】原 SkillOrderChip 拖拽调序与左上角顺序角标整段移除：
+        // 技能按固定槽位显示，满足释放条件就自动释放，不再有「槽序=优先级」的玩家可调设定。
+        // 【2026-12-24 主人拍板「羁绊技能不显示在技能栏了」】老预制体里给羁绊两槽留的装饰（bg_bond / label_bond /
+        // 旧运行时 BondSkillBar）一并隐藏，技能栏只留玩家技能槽。
+        HideBondHudChrome(skillSlotRoot);
         for (int i = 0; i < skillSlotRoot.childCount; i++)
         {
             Transform t = skillSlotRoot.GetChild(i);
@@ -225,8 +215,7 @@ public partial class BattleUI : MonoBehaviour
             av.cooldownText = EnsureCenteredCdText(cdNode, "SkillCd", 34);
             av.cooldownMask = EnsureChildMask(cdNode, "SkillCdMask");
             av.energyFill = EnsureChildBar(t, "SkillEnergy", new Color(0.98f, 0.78f, 0.28f, 1f));
-            // 左上角释放顺序角标（① 最先放）：与整理阶段的拖拽调序同一口径，空槽由 SetOrderText("") 隐藏
-            av.orderText = EnsureTopLeftText(t, "SkillOrder", 16);
+            // 【2026-12-24】顺序角标随「不要可调整顺序」一并停用：不再建 SkillOrder 节点（av.orderText 保持 null）。
             // 【2026-10-06 主人拍板】右上角「新」角标：本拍抽奖刚拿到的技能才亮，点「继续」后清。
             // 建出来先隐藏，点亮与否由 UpdateRunSkillSlots 按 NewLootMarks.Has 决定（判据只有一处）。
             av.newText = EnsureTopRightText(t, "SkillNew", 14);
@@ -235,32 +224,37 @@ public partial class BattleUI : MonoBehaviour
             av.SetEnergyFillVisible(GameConfig.PLAYER_SKILL_USE_ENERGY);
             runSkillSlots.Add(av);
 
-            // 整理阶段可拖拽调序（空槽与「只有 1 个技能」时禁用，见 OnSkillSlotReordered）
-            var chip = t.GetComponent<SkillOrderChip>();
-            if (chip == null) chip = t.gameObject.AddComponent<SkillOrderChip>();
-            chip.UseLayoutGroup = false;
-            chip.SlotStep = step;
-            chip.DragEnabled = false;          // 由 RefreshSkillSlotDragState 按阶段打开
-            chip.OnOrderChanged = OnSkillSlotReordered;
-
             // 【2026-10-19 主人拍板「点击后弹出获得技能那个弹窗 统一一下」】
             // 点技槽弹技能详情弹窗（SkillObtainPopupUI.ShowFromId，同一预制体；2026-12-16 起标题「技能详情」——
-            // 技槽里是开局自带的技能，不是掉落获得），与佣兵头像点弹详情（WireMercAvatarClick）同一范式。拖拽调序不受影响
-            // （拖动超过阈值后 Unity 不再派发 click + IsDragging 双保险）。
-            // 点击仍然不施放：技能由 PlayerSkillPassive / MercSkillCaster 自动释放。
+            // 技槽里是开局自带的技能，不是掉落获得），与佣兵头像点弹详情（WireMercAvatarClick）同一范式。
+            // 2026-12-24：技槽不再挂 SkillOrderChip，滑动统一由下面板 BattleJoystickPanelDrag 接成摇杆。
+            // 点击仍然不施放（手动模式下先尝试施放）：技能由 PlayerSkillPassive / MercSkillCaster 自动释放。
             // 【2026-12-14】用槽列表下标而非子节点下标：排除 bg/bg(1) 后两者不再相等，
-            // OnSkillSlotClick 按下标取 SkillIds()，传错会点错技能。
+            // OnSkillSlotClick 按下标取 SkillBarIds()，传错会点错技能。
             WireSkillSlotClick(av, runSkillSlots.Count - 1);
         }
     }
 
     /// <summary>
-    /// 在槽位左上角补一行小字（释放顺序 ①②③④）。锚在角上，只占一小块，不碰任何图片节点的尺寸。
-    /// 与 EnsureCornerText 同口径，只是锚点镜像到左上角、字号放大一档（顺序＝优先级，要看得清）。
+    /// 隐藏技能栏里「羁绊技两槽」的残留节点（老预制体的 bg_bond / label_bond / 旧运行时 BondSkillBar）。
+    /// 【2026-12-24 主人拍板】羁绊技能不再显示在技能栏，技能栏只显示玩家技能。
     /// </summary>
-    static Text EnsureTopLeftText(Transform parent, string name, int fontSize)
-        => EnsureCornerBadge(parent, name, fontSize, topRight: false,
-                             new Color(1f, 0.88f, 0.42f));   // 顺序角标：金
+    static void HideBondHudChrome(Transform skillRoot)
+    {
+        if (skillRoot == null) return;
+        for (int i = 0; i < skillRoot.childCount; i++)
+        {
+            var c = skillRoot.GetChild(i);
+            if (c == null) continue;
+            string n = c.name;
+            if (string.Equals(n, "bg_bond", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n, "label_bond", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n, "BondSkillBar", System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (c.gameObject.activeSelf) c.gameObject.SetActive(false);
+            }
+        }
+    }
 
     /// <summary>
     /// 【2026-10-06 主人拍板】右上角「新」角标：本拍抽奖刚拿到的技能 / 佣兵技能才显示。

@@ -65,13 +65,16 @@ public static class ItemGrantSystem
             var data = SaveSystem.Instance?.Data;
             if (data == null) return false;
             data.legacyEquipPool ??= new System.Collections.Generic.List<EquipmentData>();
-            data.legacyEquipPool.Add(new EquipmentData
+            var rec = new EquipmentData
             {
                 equipId = equipId,
                 rarity = Mathf.Clamp(rarity, (int)Rarity.Common, (int)Rarity.Legendary),
                 star = star,
                 isLegacy = true,
-            });
+            };
+            // 【2026-12-24 显式穿戴体系】新发装备进随身仓库、不自动穿戴；打 worninit 防老档迁移误标。
+            TownEquipWearSystem.MarkInitialized(rec);
+            data.legacyEquipPool.Add(rec);
             SaveSystem.Instance.Save();
             Debug.Log($"[ItemGrant] 发放装备 {equipId}（稀有度{rarity}） → 随身仓库");
             return true;
@@ -111,6 +114,8 @@ public static class ItemGrantSystem
                 return false;
             }
             rec.isLegacy = true;
+            // 【2026-12-24 显式穿戴体系】新发装备进随身仓库、不自动穿戴；打 worninit 防老档迁移误标。
+            TownEquipWearSystem.MarkInitialized(rec);
             data.legacyEquipPool ??= new System.Collections.Generic.List<EquipmentData>();
             data.legacyEquipPool.Add(rec);
             SaveSystem.Instance.Save();

@@ -515,6 +515,7 @@ public partial class SlimeFarmDrawUI
         if (_windowCo != null) { StopCoroutine(_windowCo); _windowCo = null; }
         if (_baitGridPopup != null) { Destroy(_baitGridPopup); _baitGridPopup = null; }
         if (_baitConfirmPopup != null) { Destroy(_baitConfirmPopup); _baitConfirmPopup = null; }
+        DraftOddsPopupUI.Hide();   // 关农场时一并收掉概率公示弹窗（DDOL，防残留）
         _pendingBait = null;
     }
 }

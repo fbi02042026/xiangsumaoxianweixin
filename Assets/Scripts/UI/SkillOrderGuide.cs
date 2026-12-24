@@ -60,8 +60,16 @@ public static class SkillOrderGuide
 
     /// <summary>
     /// 技能栏刷新时调一次。条件不满足就安静返回（不报错、不建 UI）。
+    /// 【2026-12-24 主人拍板「不要可调整顺序的设定了 技能满足条件就可以释放」】
+    /// 排序设定已取消 → 本引导停用（保留类与文案仅为兼容旧引用，不再弹任何「拖动改顺序」提示）。
     /// </summary>
     public static void NotifySkillsChanged()
+    {
+        return;   // 2026-12-24 停用：不再有可调整的技能顺序
+    }
+
+    // 旧实现保留备查（已由上面 return 停用，不会执行）
+    static void NotifySkillsChangedLegacy()
     {
         if (Shown) return;
         if (!RunLoadout.IsActive) return;

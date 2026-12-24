@@ -641,8 +641,8 @@ public class FirstRunGuide : MonoBehaviour
         // 店铺 900 层盖住气泡 620 层，店内弹不出气泡 → 话放在进店前这一步的气泡里，
         // 不再走 ShowPersona toast。完成判据仍＝进过店且已关掉（shopWasOpened && !MileageShopOpen）。
         bool shopWasOpened = false;
-        yield return CoPoint("点这个图标就行——里程商店。这儿攒够点数好东西随便挑～\n"
-            + "我就教到这里了，以后有事随时来找我～",
+        yield return CoPoint("点这个图标进里程商店，攒点数换好东西～\n"
+            + "以后有事随时找我～",
             MileageShopEmblemRect,
             () =>
             {

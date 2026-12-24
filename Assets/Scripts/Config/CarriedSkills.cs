@@ -3,13 +3,14 @@ using UnityEngine;
 
 /// <summary>
 /// 玩家「上阵技能」（局外携带）的唯一真源 —— 2026-12-13 主人拍板：
-/// 角色页技能弹窗点一下即可「上阵 / 取消」，<b>最多上阵 2 个</b>，并<b>同步到所有战斗</b>。
+/// 角色页技能弹窗点一下即可「上阵 / 取消」，最多上阵 3 个（12-24 由 2 放开到 3），并<b>同步到所有战斗</b>。
 ///
 /// <para>存档：<c>SaveData.carriedSkillEntries</c>（List，保序，[0] = 第一槽）→ 运行时 <c>SaveData.carriedSkills</c>。</para>
 /// <para>默认：从没配过的档（<c>carriedSkillsInited == false</c> 且列表为空）= <c>heal_spring</c> 治愈之泉，
 /// 即「默认带上加血技能」（主人原话）。玩家一旦动手（上阵/取消过），空列表就是「真空」，不再回填默认。</para>
-/// <para>局内：<see cref="RunDraftDirector"/> 开新局时把 <see cref="Ids"/> 灌进 <c>RunLoadout.skills</c>，
-/// 局内抽卡再补到槽位上限。</para>
+/// <para>局内：【2026-12-24 主人拍板「技能第一个显示职业的技能剩下三个是玩家手动选择上阵的3个」】
+/// 底部技能栏槽 1~3 直接由 <see cref="RunLoadout.SkillBarIds"/> 读本类 <see cref="Ids"/>（上阵顺序）；
+/// <see cref="SeedIntoRun"/> 仍把上阵技能灌进 <c>RunLoadout.skills</c> 供星级（<c>StarOf</c>）与升星读取。</para>
 /// <para>🔴 唯一出口：别处禁止直读 <c>SaveData.carriedSkills</c>，一律走本类。</para>
 /// </summary>
 public static class CarriedSkills

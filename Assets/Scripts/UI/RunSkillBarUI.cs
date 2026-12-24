@@ -67,9 +67,7 @@ public class RunSkillBarUI : MonoBehaviour
     {
         if (Instance == null) return;
         Instance.Rebuild();
-        // 2026-10-05 主人拍板：凑够两个技能时软引导一次「拖动技能改释放顺序」。
-        // 挂在这里是因为技能栏重建 = 「本局技能变了」的唯一出口，别的调用点不用各自记得调。
-        SkillOrderGuide.NotifySkillsChanged();
+        // 【2026-12-24 主人拍板「不要可调整顺序的设定了」】原 SkillOrderGuide 排序软引导停用，不再触发。
     }
 
     void Awake()
@@ -144,8 +142,7 @@ public class RunSkillBarUI : MonoBehaviour
     {
         if (_chipRoot == null) return;
         // 【2026-10-18 主人拍板「把这个都去掉」】左栏「本局构筑」面板整体下线：
-        // 深色底板 + 技能/佣兵条 + 冷却遮罩一律不再显示。Refresh 入口保留，
-        // SkillOrderGuide 的排序软引导仍从这里触发（指向底部技能槽，不受影响）。
+        // 深色底板 + 技能/佣兵条 + 冷却遮罩一律不再显示。Refresh 入口保留。
         gameObject.SetActive(false);
     }
 

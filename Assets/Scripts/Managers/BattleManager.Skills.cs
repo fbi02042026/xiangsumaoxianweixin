@@ -37,36 +37,55 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 找出一个可以释放的技能槽：能量已满，且该技能不在冷却中。返回 -1 表示没有。
-    /// 槽序即优先级 —— 多个同时就绪时取最靠前的那个。
+    /// 该技能槽此刻是否满足释放条件：不在冷却 + 战场触发条件满足 + 蓝够（纯冷却制下不看能量）。
+    /// 【2026-12-24 主人拍板「不要可调整顺序的设定了 技能满足条件就可以释放」】
+    /// 判定只看技能自身条件，与槽位顺序无关（不再有「槽序=优先级」的设定）。
+    /// </summary>
+    public bool IsPlayerSkillSlotReady(int slot)
+    {
+        var sys = SkillSystem.Instance;
+        if (sys == null) return false;
+        // 用 SkillSystem 的本体列表：返回引用不分配（RunLoadout.SkillIds() 每次 new List，
+        // 而本方法每帧都会被调用，不能在这里产生 GC）。
+        var skills = sys.GetPlayerSkills();
+        if (skills == null || slot < 0 || slot >= skills.Count) return false;
+        if (slot >= playerSkillEnergy.Length) return false;
+        // 纯冷却制下不再看能量，只看冷却（PLAYER_SKILL_USE_ENERGY 置 true 可退回原行为）
+        if (GameConfig.PLAYER_SKILL_USE_ENERGY && playerSkillEnergy[slot] < MAX_SKILL_ENERGY - 0.001f) return false;
+        var s = skills[slot];
+        if (s == null || string.IsNullOrEmpty(s.skillId)) return false;
+        if (sys.IsOnCooldown(s.skillId)) return false;
+        // 2026-09-17：冷却好≠该放，还要等技能自己的战场状态触发条件（血线/怪群等）。
+        if (!PlayerSkillPassive.IsTriggerMet(s.skillId)) return false;
+        // 2026-10-06 主人拍板：蓝不足 = 这一槽本轮不可释放，顺位给下一个。
+        // 无蓝技能（耗蓝 0）永远过得去 = 地板节奏；耗蓝技能才吃稀缺窗口，见设计文档 §9。
+        // 2026-10-10：s.skillId 是 ally_* 别名，MpCostOf 按真 id 查表（查不到返回 -1 = 不存在），
+        // 用别名查会恒得 -1 → 蓝不够也照样选中该槽，SkillCastService 里扣蓝失败整轮空转，
+        // 顺位在后面的无蓝技能（0 蓝）跟着一起被卡死。这里解析成真 id 再判定。
+        float mpCost = PlayerSkillDefs.MpCostOf(PlayerSkillDefs.ResolveRealSkillId(s.skillId));
+        if (mpCost > 0f && _playerMp + 0.001f < mpCost) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// 找出一个满足自动释放条件的携带技能槽（固定槽序第一个满足条件的）。返回 -1 表示没有。
+    /// 【2026-12-24】仅作自动链「有没有可放技能」的判定用；自动释放实际走 SkillCastService.TryUsePlayerSkill
+    /// 逐个尝试所有满足条件的槽，不会因为靠前的槽被场上条件拒绝而卡住后面的技能。
+    /// 【2026-12-24 主人拍板「职业技能也是玩家手动释放」】职业技能（槽 0）跳过，不参与自动链判定。
     /// </summary>
     public int FindReadySkillSlot()
     {
         var sys = SkillSystem.Instance;
         if (sys == null) return -1;
-        // 用 SkillSystem 的本体列表：返回引用不分配（RunLoadout.SkillIds() 每次 new List，
-        // 而本方法每帧都会被调用，不能在这里产生 GC）。
         var skills = sys.GetPlayerSkills();
         if (skills == null) return -1;
 
         int count = Mathf.Min(playerSkillEnergy.Length, skills.Count);
         for (int i = 0; i < count; i++)
         {
-            // 纯冷却制下不再看能量，只看冷却（PLAYER_SKILL_USE_ENERGY 置 true 可退回原行为）
-            if (GameConfig.PLAYER_SKILL_USE_ENERGY && playerSkillEnergy[i] < MAX_SKILL_ENERGY - 0.001f) continue;
             var s = skills[i];
-            if (s == null || string.IsNullOrEmpty(s.skillId)) continue;
-            if (sys.IsOnCooldown(s.skillId)) continue;
-            // 2026-09-17：冷却好≠该放，还要等技能自己的战场状态触发条件（血线/怪群等）。
-            if (!PlayerSkillPassive.IsTriggerMet(s.skillId)) continue;
-            // 2026-10-06 主人拍板：蓝不足 = 这一槽本轮不可释放，**顺位给下一个**（与触发条件不满足同一口径）。
-            // 无蓝技能（耗蓝 0）永远过得去 = 地板节奏；耗蓝技能才吃稀缺窗口，见设计文档 §9。
-            // 2026-10-10：s.skillId 是 ally_* 别名，MpCostOf 按真 id 查表（查不到返回 -1 = 不存在），
-            // 用别名查会恒得 -1 → 蓝不够也照样选中该槽，SkillCastService 里扣蓝失败整轮空转，
-            // 顺位在后面的无蓝技能（0 蓝）跟着一起被卡死。这里解析成真 id 再判定。
-            float mpCost = PlayerSkillDefs.MpCostOf(PlayerSkillDefs.ResolveRealSkillId(s.skillId));
-            if (mpCost > 0f && _playerMp + 0.001f < mpCost) continue;
-            return i;
+            if (s != null && RunLoadout.IsCareerSkillId(s.skillId)) continue;
+            if (IsPlayerSkillSlotReady(i)) return i;
         }
         return -1;
     }
@@ -278,10 +297,13 @@ public partial class BattleManager
     /// </summary>
     public static bool PlayerHasMp()
     {
-        var ids = RunLoadout.IsActive ? RunLoadout.SkillIds() : null;
+        var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
         if (ids == null) return false;
         for (int i = 0; i < ids.Count; i++)
+        {
+            if (string.IsNullOrEmpty(ids[i]) || RunLoadout.IsCareerSkillId(ids[i])) continue;
             if (MpProfile.OfPlayerSkill(ids[i]) != MpArchetype.None) return true;
+        }
         return false;
     }
 
@@ -289,10 +311,13 @@ public partial class BattleManager
     static int PlayerMpStar()
     {
         int star = 1;
-        var ids = RunLoadout.IsActive ? RunLoadout.SkillIds() : null;
+        var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
         if (ids == null) return star;
         for (int i = 0; i < ids.Count; i++)
+        {
+            if (string.IsNullOrEmpty(ids[i]) || RunLoadout.IsCareerSkillId(ids[i])) continue;
             star = Mathf.Max(star, RunLoadout.StarOf(ids[i]));
+        }
         return star;
     }
 

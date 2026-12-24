@@ -2,7 +2,12 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 战斗 HUD · 羁绊技两个槽（2026-12-02，B2c）。
+/// 【2026-12-24 停用】战斗 HUD · 羁绊技两个槽（2026-12-02，B2c）。
+/// <para>🔴 2026-12-24 主人拍板「注意羁绊技能不显示在技能栏了 技能按佣兵自己的走」：
+/// 技能栏不再创建/显示羁绊两槽（<see cref="BattleUI"/> 已不再调 <see cref="Ensure"/>；
+/// 老预制体的 bg_bond / label_bond 由 BattleUI.HideBondHudChrome 兜底隐藏）。
+/// 本文件整段保留便于回退；羁绊主动仍由 <see cref="SquadBondActive"/> 驱动存活佣兵自动释放，
+/// 佣兵技能只走各自角色卡里的 skill 槽（MercSlot*/skill，按佣兵自己的技能显示）。</para>
 /// <para>位置：玩家技能槽（BattleUI.skillSlotRoot）最右边再挂两个 —— 左「被动」右「主动」，
 /// 与技能槽同尺寸、同底图（复刻最后一格的 RectTransform 与 Image.sprite，不新做美术）。</para>
 /// <para>🔴 不改预制体：运行时在 SkillBar 下建一个 <c>BondSkillBar</c> 容器；

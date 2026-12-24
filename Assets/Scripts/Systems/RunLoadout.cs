@@ -114,7 +114,7 @@ public static class RunLoadout
     /// <summary>
     /// 【2026-12-24 主人拍板「4 个技能第一个为玩家职业技能，剩下三个改成玩家携带的技能」】
     /// 底部 4 槽构成 = 槽 0 职业技能（<see cref="PlayerJobDefs.Def.CareerSkillId"/>，不占构筑）
-    /// + 槽 1~3 本局携带技能（= <see cref="SkillIds"/>，上限 3）。
+    /// + 槽 1~3 玩家手动选择上阵的 3 个技能（<see cref="CarriedSkills.Ids"/>，见 <see cref="SkillBarIds"/>）。
     /// <see cref="MaxSkillSlots"/> 仍是底部总槽数（玩家技能能量数组长度按它建），
     /// 构筑「技能满没满」一律按本常量判。
     /// </summary>
@@ -440,26 +440,37 @@ public static class RunLoadout
     }
 
     /// <summary>
-    /// 【2026-12-24 主人拍板】底部 4 槽的技能 id 顺序（唯一出口）：
-    /// 槽 0 = 当前职业技能（PlayerJobDefs.GetSelected().CareerSkillId），槽 1~3 = 本局携带技能（<see cref="SkillIds"/>）。
+    /// 【2026-12-24 主人拍板「技能第一个显示职业的技能剩下三个是玩家手动选择上阵的3个」】
+    /// 底部 4 槽的技能 id 顺序（唯一出口）：
+    /// 槽 0 = 当前职业技能（PlayerJobDefs.GetSelected().CareerSkillId），
+    /// 槽 1~3 = 玩家在局外手动选择上阵的 3 个技能（<see cref="CarriedSkills.Ids"/>，保序），
+    /// 不再取本局构筑 <see cref="SkillIds"/>（那会混入局内抽卡追加/续局快照里的非上阵技能）。
+    /// 过滤口径与 <see cref="CarriedSkills.SeedIntoRun"/> 完全一致（别名归一真 id、跳过职业技能 /
+    /// 无战斗数值 / 未解锁 / 重复，上限 3 个），因此槽 1~3 的星级仍由 <see cref="StarOf"/> 从本局构筑读取。
     /// <para>🔴 下标与 SkillSystem._playerSkills / BattleUI.runSkillSlots 一一对应；
-    /// 战斗 HUD 图标、点击释放、冷却遮罩、拖拽调序（只拖 1~3 槽）、引导目标解析全部走这里，
-    /// 不要再直接拿 <see cref="SkillIds"/> 当槽位表（那里面不含职业技能）。</para>
+    /// 战斗 HUD 图标、点击释放、冷却遮罩、引导目标解析全部走这里，
+    /// 不要再直接拿 <see cref="SkillIds"/> 当槽位表（那里面不含职业技能，也不是上阵顺序）。
+    /// 【2026-12-24 主人拍板「不要可调整顺序的设定了」】槽序固定（职业技能 + 上阵顺序），不支持拖拽调序。</para>
     /// </summary>
     public static List<string> SkillBarIds()
     {
         var list = new List<string>(MaxSkillSlots);
         string career = PlayerJobDefs.Get(PlayerJobDefs.GetSelected()).CareerSkillId;
         if (!string.IsNullOrEmpty(career)) list.Add(career);
-        if (_data?.skills != null)
+
+        var d = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+        var carried = CarriedSkills.Ids();
+        int carriedAdded = 0;
+        for (int i = 0; i < carried.Count && carriedAdded < MaxCarriedSkillSlots; i++)
         {
-            for (int i = 0; i < _data.skills.Count && list.Count < MaxSkillSlots; i++)
-            {
-                var s = _data.skills[i];
-                if (s == null || string.IsNullOrEmpty(s.id)) continue;
-                if (s.id == career) continue;
-                list.Add(s.id);
-            }
+            string id = PlayerSkillDefs.ResolveRealSkillId(carried[i]);
+            if (string.IsNullOrEmpty(id) || IsCareerSkillId(id)) continue;
+            if (list.Contains(id)) continue;
+            var def = PlayerSkillDefs.GetById(id);
+            if (def == null || !def.hasCombat) continue;
+            if (d != null && !PlayerSkillDefs.IsUnlocked(def, d)) continue;
+            list.Add(id);
+            carriedAdded++;
         }
         return list;
     }
@@ -540,7 +551,8 @@ public static class RunLoadout
 
     /// <summary>
     /// 调整技能槽顺序，成功返回 true。槽序即自动释放优先级：越靠前（①）越优先释放。
-    /// 由三选一界面里的拖拽排序条调用；调用方负责随后重建技能 + 刷新 HUD。
+    /// 【2026-12-24 主人拍板「不要可调整顺序的设定了 技能满足条件就可以释放」】已停用：不再有任何调用点，
+    /// 保留方法仅为兼容历史引用；技能释放只按自身条件（冷却/触发/蓝）判定，不再看槽序优先级。
     /// </summary>
     public static bool MoveSkill(int from, int to)
     {

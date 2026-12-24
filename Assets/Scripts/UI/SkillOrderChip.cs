@@ -3,6 +3,10 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 
 /// <summary>
+/// 【2026-12-24 主人拍板「不要可调整顺序的设定了 技能满足条件就可以释放」】本组件已停用：
+/// 战斗技能槽与三选一排序条都不再挂载它，技能不再支持拖拽调序/释放优先级。
+/// 文件保留不删（仅作历史备查）；如被旧场景引用，摇杆可用时仍会把拖拽转交摇杆。
+///
 /// 技能顺序条上的一枚 chip：可横向拖拽，决定技能的<b>自动释放优先级</b>。
 /// 拖拽骨架复用 <see cref="BattleBackpackItemDrag"/>（工程内唯一有完整 Begin/Drag/End 三段的实现）。
 ///
@@ -50,6 +54,8 @@ public class SkillOrderChip : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
     int _beginIndex = -1;
     Vector2 _origPos;
     Vector2 _dragLocal;
+    /// <summary>【2026-12-24】本次拖拽已转交给摇杆（下面板滑动=摇杆，不再拖动调序）。</summary>
+    bool _forwardedToJoystick;
 
     public void Awake()
     {
@@ -59,6 +65,16 @@ public class SkillOrderChip : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
 
     public void OnBeginDrag(PointerEventData eventData)
     {
+        // 【2026-12-24 主人拍板】下面板内任意滑动都应是摇杆（单次点击才走技能/弹窗）。
+        // 摇杆可用时把拖拽转交过去；摇杆被屏蔽（整理/弹窗/剧情等）才保留原来的拖拽调序。
+        var joy = BattleJoystick.Instance;
+        if (joy != null && joy.OwnsPanel(_rt) && joy.CanCapturePanelDrag)
+        {
+            _forwardedToJoystick = true;
+            joy.BeginPanelDrag(eventData);
+            return;
+        }
+        _forwardedToJoystick = false;
         if (!DragEnabled) return;
         if (_rt == null || _row == null) return;
         _dragging = true;
@@ -70,6 +86,11 @@ public class SkillOrderChip : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
 
     public void OnDrag(PointerEventData eventData)
     {
+        if (_forwardedToJoystick)
+        {
+            BattleJoystick.Instance?.DragPanel(eventData);
+            return;
+        }
         if (!DragEnabled || !_dragging || _rt == null || _row == null) return;
         if (SlotStep <= 0f) return;
 
@@ -101,6 +122,12 @@ public class SkillOrderChip : MonoBehaviour, IBeginDragHandler, IDragHandler, IE
 
     public void OnEndDrag(PointerEventData eventData)
     {
+        if (_forwardedToJoystick)
+        {
+            _forwardedToJoystick = false;
+            BattleJoystick.Instance?.EndPanelDrag(eventData);
+            return;
+        }
         if (!_dragging) return;
         _dragging = false;
 

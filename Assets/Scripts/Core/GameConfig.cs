@@ -284,6 +284,43 @@ public static partial class GameConfig
         return unlockedCells != null && unlockedCells.Contains(gridY * logicalColumns + gridX);
     }
 
+    // === 角色页随身仓库「3 页 × 21 格严格逐格解锁」唯一判定 / 价格出口（2026-12-24 主人拍板）===
+    /// <summary>
+    /// 角色页仓库已解锁格数 N（严格连续前缀：全局序号 0..N-1 解锁，N..62 锁定）。
+    /// 唯一真源 = <see cref="SaveData.heroVaultUnlockedSlots"/>；
+    /// 新档/老档缺字段默认 <see cref="HERO_VAULT_FREE_SLOTS"/>(14) —— 老档曾经花 5 钻单格解的零散格
+    /// 无法无损映射到逐格前缀，按「不私自改未确认问题」不做迁移，统一从 14 格起，避免把老档判负或凭空多开。
+    /// 恒钳在 [HERO_VAULT_FREE_SLOTS, HERO_VAULT_TOTAL_SLOTS]。
+    /// </summary>
+    public static int GetHeroVaultUnlockedSlots(SaveData data)
+    {
+        int n = data != null ? data.heroVaultUnlockedSlots : 0;
+        if (n <= 0) n = HERO_VAULT_FREE_SLOTS;
+        return Mathf.Clamp(n, HERO_VAULT_FREE_SLOTS, HERO_VAULT_TOTAL_SLOTS);
+    }
+
+    /// <summary>全局序号 globalSlot 是否已解锁（= globalSlot &lt; 已解锁连续前缀 N）。</summary>
+    public static bool IsHeroVaultSlotUnlocked(SaveData data, int globalSlot)
+    {
+        return globalSlot >= 0 && globalSlot < GetHeroVaultUnlockedSlots(data);
+    }
+
+    /// <summary>
+    /// 解锁「下一个格」（globalSlot 必须正好等于当前已解锁前缀 N）的价格与货币唯一出口。
+    /// 第 1 页付费格 300 金币 / 第 2 页 500 金币 / 第 3 页 10 钻；返回 false 表示不合法槽位。
+    /// </summary>
+    public static bool TryGetHeroVaultUnlockPrice(int globalSlot, out long amount, out bool isDiamond)
+    {
+        amount = 0;
+        isDiamond = false;
+        if (globalSlot < HERO_VAULT_FREE_SLOTS || globalSlot >= HERO_VAULT_TOTAL_SLOTS) return false;
+        int page = globalSlot / HERO_VAULT_SLOTS_PER_PAGE;
+        if (page == 0) { amount = HERO_VAULT_UNLOCK_PAGE0_GOLD; isDiamond = false; return true; }
+        if (page == 1) { amount = HERO_VAULT_UNLOCK_PAGE1_GOLD; isDiamond = false; return true; }
+        if (page == 2) { amount = HERO_VAULT_UNLOCK_PAGE2_DIAMOND; isDiamond = true; return true; }
+        return false;
+    }
+
     /// <summary>调试/UI 容量显示用：直接读当前存档解锁的背包行数（无需传参）。</summary>
     public static int UnlockedBackpackRows() => GetUnlockedBackpackRows(SaveSystem.Instance?.Data);
 

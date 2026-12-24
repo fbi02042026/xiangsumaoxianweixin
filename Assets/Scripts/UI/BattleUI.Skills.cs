@@ -35,7 +35,7 @@ public partial class BattleUI : MonoBehaviour
         }
 
         var job = PlayerJobDefs.GetSelected();
-        // 【2026-12-24 主人拍板】底部 4 槽：槽 0 = 职业技能，槽 1~3 = 本局携带技能（RunLoadout.SkillBarIds 唯一出口）
+        // 【2026-12-24 主人拍板】底部 4 槽：槽 0 = 职业技能，槽 1~3 = 玩家手动选择上阵的 3 个技能（RunLoadout.SkillBarIds 唯一出口）
         var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
         for (int i = 0; i < runSkillSlots.Count; i++)
         {
@@ -83,16 +83,12 @@ public partial class BattleUI : MonoBehaviour
             slot.SetLevelText("");
             // 【2026-12-13 主人要求「把战斗技能栏每个技能左上角的编号去掉」】不再写序号，
             // SetOrderText("") 会把左上角角标节点整体隐藏（SkillAvatarUI.SetOrderText 内 SetActive(false)）；
-            // 美术在预制体里摆的角标节点保留不动，只是不显示。排序机制本身不变，仍按 SkillIds() 顺序。
+            // 【2026-12-24 主人拍板「不要可调整顺序的设定了」】顺序角标节点也不再创建，槽位按固定槽序显示。
             slot.SetOrderText("");
             // 【2026-10-06 主人拍板】本拍抽奖刚拿到的技能，右上角亮「新」，点「继续」后清。
             slot.SetNewBadge(NewLootMarks.Has(NewLootMarks.KindSkill, id));
         }
 
-        // 【2026-10-11 主人报「刚抽出来就不显示，抽奖瞬间闪一下又没了」】
-        // 拖拽开关跟着技能数走：技能列表一变就重评，
-        // 别再等背包开合（旧唯一调用点）才刷新 —— 那正是「拖拽也不管用」的帮凶之一。
-        RefreshSkillSlotDragState();
         LogSkillBarOcclusion();
         LogRunSkillDiagnostics(ids);
     }
@@ -280,12 +276,12 @@ public partial class BattleUI : MonoBehaviour
     // 统一改弹 <see cref="SkillObtainPopupUI"/>（与抽中技能、佣兵头像点弹详情同一套获得类弹窗）。
 
     /// <summary>
-    /// 给技槽补一层透明点击层 + Button，点一下弹「获得技能」弹窗。
+    /// 给技槽补一层透明点击层 + Button，点一下弹「技能详情」弹窗（手动模式下先尝试施放技能）。
     /// 与佣兵头像点弹详情（WireMercAvatarClick）同一范式：不碰预制体、不加美术，
     /// 透明 Image 只负责接射线（槽位底图 raycastTarget 未必开着）；Button 挂在它上面，
-    /// 与槽里原有的图标 / 顺序角标 / 「新」角标共存。幂等：已有就复用，只重绑 onClick。
-    /// <para>⚠ 拖拽不受影响：拖拽事件会沿父链冒泡到槽根上的 <see cref="SkillOrderChip"/>，
-    /// 而拖动超过阈值后 Unity 不再派发 click —— 再叠一层 <c>chip.IsDragging</c> 双保险。</para>
+    /// 与槽里原有的图标 / 「新」角标共存。幂等：已有就复用，只重绑 onClick。
+    /// <para>2026-12-24：技槽不再挂 SkillOrderChip；在下面板内滑动由 BackpackPanel 上的
+    /// BattleJoystickPanelDrag 接成摇杆（拖拽超阈值时 Unity 自动取消 Button click），单击仍走本 Button。</para>
     /// </summary>
     void WireSkillSlotClick(SkillAvatarUI av, int index)
     {
@@ -329,17 +325,15 @@ public partial class BattleUI : MonoBehaviour
     /// </summary>
     void OnSkillSlotClick(int index, GameObject slotRoot)
     {
-        // 正在拖这个槽 = 调顺序，不是要看详情
-        var chip = slotRoot != null ? slotRoot.GetComponent<SkillOrderChip>() : null;
-        if (chip != null && chip.IsDragging) return;
-
         var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
         string id = ids != null && index < ids.Count ? ids[index] : null;
         if (string.IsNullOrEmpty(id)) return;
 
         // 【2026-11-24 主人拍板】手动模式下点击 = 释放：放得出去就不弹详情；
         // 放不出去（CD 中 / 蓝不够 / 场上没目标 / 冻结中）再退回详情 —— 两个功能都不丢。
-        if (PlayerSkillCastMode.IsManual)
+        // 【2026-12-24 主人拍板「职业技能也是玩家手动释放」】职业技能（槽 0）任何模式下点击都优先尝试手动施放；
+        // 其他携带技能仍按「自动」开关分流（手动模式点了就放，自动模式点图标看详情）。
+        if (PlayerSkillCastMode.IsManual || RunLoadout.IsCareerSkillId(id))
         {
             var bm = BattleManager.Instance;
             if (bm != null && bm.TryUsePlayerSkillAt(index)) return;
@@ -426,8 +420,6 @@ public partial class BattleUI : MonoBehaviour
             var toggle = autoNode != null ? FindDeepChildIgnoreCase(autoNode, "AgreeToggle") : null;
             RefreshAutoCastCheckmark(toggle != null ? FindDeepChildIgnoreCase(toggle, "Checkmark") : null);
         }
-        // 【2026-11-25 主人拍板】手动模式禁拖技能槽：切完立刻重评，不用等下一次刷技能槽。
-        RefreshSkillSlotDragState();
     }
 
     /// <summary>勾选态 = 自动。手动时把勾去掉。</summary>
@@ -557,9 +549,9 @@ public partial class BattleUI : MonoBehaviour
     /// unlocked=true → 第 5 关已放开自动，弹「已可点亮自动释放技能」；
     /// unlocked=false → 前期锁定期，弹「点技能图标手动释放」。
     /// 【2026-11-25 主人拍板「就一个框：出 3 秒、点击消失、有别的弹窗就让位，别影响流程」】
-    /// 条件齐了就直弹，不排队、不等台词空档、不重试：
-    /// 3 秒自动收（TutorialHintUI 计时）/ 点击即收（SetTapToHideOnce）/
-    /// 设置等弹窗打开时 HideSoft 收掉 / 被别的提示顶掉就自然让位。
+    /// 条件齐了才弹：3 秒自动收（TutorialHintUI 计时）/ 点击即收（SetTapToHideOnce）。
+    /// 【2026-12-24 修「黑幕的时候出现引导玩家勾选自动」】黑幕 / Loading / 章节卡 / 剧情 / 台词 / 硬引导 /
+    /// 弹窗占用期间不弹也不烧一次性标记，揭开后由 RetryPendingCastModeGuide 补弹。
     /// </summary>
     void TryShowCastModeGuide(Transform autoNode, bool unlocked)
     {
@@ -578,6 +570,11 @@ public partial class BattleUI : MonoBehaviour
         bool allow = bm != null && bm.IsFormalMainRun && !bm.IsTutorialRun;
         if (!allow) return;
 
+        // 【2026-12-24 修「黑幕的时候出现引导玩家勾选自动」】黑幕 / 过场 Loading / 章节卡 / 剧情（含 PlayIntroVeil
+        // 揭示黑幕）/ 硬引导 / 弹窗占用或角色尚不能行动时一律不弹，也不写 PlayerPrefs 一次性标记；
+        // 等黑幕揭开后由 TickRunSkillSlots 的 RetryPendingCastModeGuide 补弹给玩家看。
+        if (IsCastModeGuideOverlayBusy(bm)) return;
+
         string key = unlocked ? AutoCastOpenGuidePrefsKey : ManualCastGuidePrefsKey;
         if (PlayerPrefs.GetInt(key, 0) != 0) return;
         string text = unlocked ? AutoCastOpenGuideText : ManualCastGuideText;
@@ -589,7 +586,7 @@ public partial class BattleUI : MonoBehaviour
         // 引导基准已改为 TutorialHint = BattlePopup+2(302) 稳定压过它 → 这里不再需要一次性抬层。
         hint.SetBannerSpriteOnce(BattleManager.DraftHintBubble);   // 气泡底框 + 尖角指「自动」
         hint.Show(text, target, 3f, false, ManualCastBubbleLayout,
-                  ignoreHeadTalkGuard: true);   // 台词在播也照弹：只有 3 秒，不让剧情把教学吞掉
+                  ignoreHeadTalkGuard: false);   // 2026-12-24 修：头顶台词在播不抢屏，改由揭开后再补弹
         // 被台词 / 别的提示占屏挡掉时 Show 不会生效：这次不记标记，下次刷技槽再试。
         if (!hint.IsVisible)
         {
@@ -602,6 +599,37 @@ public partial class BattleUI : MonoBehaviour
         PlayerPrefs.SetInt(key, 1);
         PlayerPrefs.Save();
         Debug.Log($"[BattleUI] 技能释放气泡已弹出（{(unlocked ? "自动已开放" : "前期手动")}）：{text}（3s，点击即收，全局一次）");
+    }
+
+    /// <summary>黑幕 / Loading / 章节卡 / 剧情 / 弹窗占用判定（口径对齐 BattleJoystick.IsBlockedByOverlay 的黑幕与遮罩项）。</summary>
+    static bool IsCastModeGuideOverlayBusy(BattleManager bm)
+    {
+        if (bm == null || !bm.UnitsCanAct) return true;    // 黑幕揭幕 / 队伍进场 / 关间切关 / 结算
+        if (Time.timeScale <= 0.01f) return true;          // 暂停 / 剧情三选一等
+        if (BattleLoadingOverlay.IsShowing || SceneLoadingCoordinator.IsActive) return true;  // 黑屏 Loading 过场
+        if (ChapterSplashOverlay.BattleSplashPending) return true;
+        if (ChapterSplashOverlay.Current != null && !ChapterSplashOverlay.Current.IsFinished) return true;
+        if (StoryDirector.Instance != null && StoryDirector.Instance.IsPlaying) return true;   // 含剧情 PlayIntroVeil 揭示黑幕
+        if (BattleAmbienceBanner.IsTextBannerShowing) return true;
+        var hint = TutorialHintUI.Instance;
+        if (hint != null && hint.IsHardGuideActive) return true;
+        if (SettingsPopupUI.IsBlockingSoftGuide) return true;
+        if (LevelUpDraftUI.IsShowing || LevelUpPopup.IsShowing || RewardPopupUI.IsShowing
+            || FeatureUnlockPopupUI.IsShowing || MercGainCinematicUI.IsShowing)
+            return true;
+        return false;
+    }
+
+    /// <summary>未弹过的一次性技能释放气泡：黑幕/剧情揭开后补弹（已写 PlayerPrefs 时立即 return，零查找开销）。</summary>
+    void RetryPendingCastModeGuide()
+    {
+        bool unlocked = IsAutoCastUnlocked();
+        string key = unlocked ? AutoCastOpenGuidePrefsKey : ManualCastGuidePrefsKey;
+        if (PlayerPrefs.GetInt(key, 0) != 0) return;
+        if (skillSlotRoot == null) return;
+        var autoNode = FindDeepChildIgnoreCase(skillSlotRoot, "\u81EA\u52A8");
+        if (autoNode == null) return;
+        TryShowCastModeGuide(autoNode, unlocked);
     }
 
     /// <summary>上次诊断输出的特征串，避免每次刷新都刷屏。</summary>
@@ -676,7 +704,9 @@ public partial class BattleUI : MonoBehaviour
     {
         if (mercSkillSlots == null || mercSkillSlots.Count == 0) return;
         var mm = MercenaryManager.Instance;
-        var mercs = mm != null ? mm.GetActiveMercs() : null;
+        // 【2026-12-24 主人拍板「技能按佣兵自己的走」】必须按槽位名单对齐（同角色卡口径）：
+        // GetActiveMercs() 在阵亡 Destroy 后会压缩前移，直接 mercs[i] 会把后面佣兵的技能画到前一张卡上。
+        var mercs = AlignedActiveMercsForSlots(mm);
 
         for (int i = 0; i < mercSkillSlots.Count; i++)
         {
@@ -728,6 +758,16 @@ public partial class BattleUI : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 场上存活佣兵按「出战槽位名单」对齐（与角色卡头像同一套 BuildMercSlotLists + AlignActiveMercsToSlots）：
+    /// 佣兵技能槽要跟它那张卡上的佣兵本人走，不能按压缩后的 GetActiveMercs() 下标硬取。
+    /// </summary>
+    static List<Mercenary> AlignedActiveMercsForSlots(MercenaryManager mm)
+    {
+        BuildMercSlotLists(out List<string> mercIds, out List<string> mercHireIds, mm);
+        return AlignActiveMercsToSlots(mercIds, mercHireIds, mm);
+    }
+
     string _lastMercSkillKey = "\u0000";
 
     /// <summary>逐帧刷佣兵技能充能 / 冷却；佣兵进出队或换人时整槽重建。</summary>
@@ -735,7 +775,7 @@ public partial class BattleUI : MonoBehaviour
     {
         if (mercSkillSlots == null || mercSkillSlots.Count == 0) return;
         var mm = MercenaryManager.Instance;
-        var mercs = mm != null ? mm.GetActiveMercs() : null;
+        var mercs = AlignedActiveMercsForSlots(mm);
 
         string key = "";
         if (mercs != null)
@@ -798,11 +838,11 @@ public partial class BattleUI : MonoBehaviour
             }
         }
 
-        // 佣兵自带技能槽（角色卡上那个）
+        // 佣兵自带技能槽（角色卡上那个）：同样按槽位对齐后的佣兵取冷却，避免阵亡压缩后错位
         if (mercSkillSlots != null && mercSkillSlots.Count > 0)
         {
             var mm = MercenaryManager.Instance;
-            var mercs = mm != null ? mm.GetActiveMercs() : null;
+            var mercs = AlignedActiveMercsForSlots(mm);
             for (int i = 0; i < mercSkillSlots.Count; i++)
             {
                 var slot = mercSkillSlots[i];
@@ -835,6 +875,11 @@ public partial class BattleUI : MonoBehaviour
         {
             _lastSkillKey = key;
             UpdateRunSkillSlots();
+        }
+        else
+        {
+            // 开局黑幕期间被 IsCastModeGuideOverlayBusy 推迟的气泡，揭开后在这里补弹
+            RetryPendingCastModeGuide();
         }
 
         var bm = BattleManager.Instance;
@@ -981,53 +1026,4 @@ public partial class BattleUI : MonoBehaviour
         slot.SetEnergy(energyRatio);
     }
 
-    /// <summary>
-    /// 技槽拖拽结束 → 写回 RunLoadout 并重建技能。
-    /// 规则：技能数 &lt; 2 不排（1 个技能默认就是最优先，没什么可排）；
-    /// 空槽不参与——有几个技能就只有前几个槽能拖（2 个技能 = 只有前两个能调）。
-    /// </summary>
-    void OnSkillSlotReordered(int from, int to)
-    {
-        // 【2026-12-24】槽 0 = 职业技能（固定不可拖）；槽 1..owned 对应 RunLoadout 下标 0..owned-1。
-        var ids = RunLoadout.SkillIds();
-        int owned = ids != null ? ids.Count : 0;
-        if (owned < 2) return;
-        if (from < 1 || to < 1) return;
-        if (from > owned || to > owned) return;
-        if (!RunLoadout.MoveSkill(from - 1, to - 1)) return;
-
-        RunLoadout.Save();
-        var dir = RunDraftDirector.Instance;
-        if (dir == null && BattleManager.Instance != null)
-            dir = RunDraftDirector.Ensure(BattleManager.Instance);
-        if (dir != null) dir.RebuildPlayerSkills();
-        RunSkillBarUI.Refresh();
-        RefreshBattleHud();
-    }
-
-    /// <summary>
-    /// 按「已拥有技能数」开/关技槽拖拽。
-    /// 只有 1 个技能时不可拖；2 个技能时只有前 2 个槽可拖（第 3、4 是空槽）。
-    /// 【2026-11-25 主人拍板】手动模式下一律不可拖：该模式下点技能槽 = 释放技能，
-    /// 与「拖动改顺序」是同一排槽上的两种手势，同时开着必然互相误伤 —— 切回自动即恢复。
-    /// 【2026-10-11 主人报「拖拽也不管用 调整不了顺序」→ 根因实锤】：
-    /// 旧判据 <c>BattleLootMode.Active</c> 的唯一 Enter 调用点（整理阶段）已于 2026-10-11 删除 →
-    /// Active 恒 false → 拖拽**永远禁用**。改为只要有 2 个以上技能就允许拖（战斗中也能调优先级）。
-    /// </summary>
-    public void RefreshSkillSlotDragState()
-    {
-        if (runSkillSlots == null) return;
-        var ids = RunLoadout.SkillIds();
-        int owned = ids != null ? ids.Count : 0;
-        bool allow = owned >= 2 && !PlayerSkillCastMode.IsManual;
-        for (int i = 0; i < runSkillSlots.Count; i++)
-        {
-            var av = runSkillSlots[i];
-            if (av == null || av.root == null) continue;
-            var chip = av.root.GetComponent<SkillOrderChip>();
-            if (chip == null) continue;
-            // 槽 0 = 职业技能固定不可拖；槽 1..owned 对应 RunLoadout 下标 0..owned-1。
-            chip.DragEnabled = allow && i >= 1 && i <= owned;
-        }
-    }
 }

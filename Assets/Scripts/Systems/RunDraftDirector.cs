@@ -726,9 +726,9 @@ public class RunDraftDirector : MonoBehaviour
     // ============================================================
 
     /// <summary>
-    /// 按「底部 4 槽顺序」重建 SkillSystem：槽 0 = 职业技能（<see cref="RunLoadout.SkillBarIds"/> 槽 0），
-    /// 槽 1~3 = 本局携带技能（按 RunLoadout 顺序）。
-    /// 对外：V6 拖拽排序（LevelUpDraftUI / 构筑面板）改完顺序后要立刻刷新释放优先级。
+    /// 按「底部 4 槽」重建 SkillSystem：槽 0 = 职业技能（<see cref="RunLoadout.SkillBarIds"/> 槽 0），
+    /// 槽 1~3 = 玩家局外手动选择上阵的 3 个技能（<see cref="CarriedSkills.Ids"/> 顺序，由 SkillBarIds 统一出口）。
+    /// 【2026-12-24 主人拍板「不要可调整顺序的设定了」】不再有拖拽调序/释放优先级；技能满足自身条件就释放。
     /// </summary>
     public void RebuildPlayerSkills()
     {

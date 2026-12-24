@@ -13,6 +13,14 @@ public partial class CharacterUI : MonoBehaviour, ITownPage
     public static CharacterUI Instance { get; private set; }
     public MainNavTab Tab => MainNavTab.Character;
 
+    /// <summary>【2026-12-24 显式穿戴体系】换装/抽奖发装后刷新角色页随身仓库（仅页面在屏时）；
+    /// 未打开时空操作，下次 ShowPage 自然读到新数据。</summary>
+    public static void RefreshBagIfOpen()
+    {
+        if (Instance != null && Instance.gameObject.activeInHierarchy)
+            Instance.RefreshBag();
+    }
+
     const float TopReserve = 120f;
     const float BottomReserve = 150f;
 
@@ -131,6 +139,8 @@ public partial class CharacterUI : MonoBehaviour, ITownPage
     bool _portraitFlipped;
     bool _bagEventsWired;
     int _bagPage;
+    /// <summary>背包页码标签「第 X/3 页」（2026-12-24 三页逐格解锁新增）。</summary>
+    Text _bagPageLabel;
     /// <summary>2026-10-24 主人拍板：随身仓库排序开关。false=默认获得顺序；true=整理态（同类聚拢+稀有度高的在前）。</summary>
     bool _bagSortedByRarity;
     GameObject _bagTapLayer;

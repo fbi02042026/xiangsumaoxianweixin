@@ -97,6 +97,10 @@ public static class BackpackGridVisual
         /// <summary>展示位类型（2026-11-05 根治）：None=0 = 非展示位/不缩放；倍率见 IconScaleByKind。</summary>
         public DisplayIconKind displayIconKind;
 
+        /// <summary>【2026-12-24 显式穿戴体系】角色页随身仓库的未穿戴装备格点击回调（弹「装上/替换」）。
+        /// 非空时该格开射线、挂 Button 走此回调，不挂 BattleBackpackItemDrag（角色页装备格不可拖拽）。</summary>
+        public System.Action onClick;
+
         public bool IsItem => item != null;
         public bool IsDisplay => !string.IsNullOrEmpty(displayName);
     }
@@ -333,7 +337,7 @@ public static class BackpackGridVisual
 
             // 道具恒开射线（要点开「使用/丢弃」浮层）；展示位开射线但只弹告知（不可使用/丢弃/拖拽）；
             // 拖拽本身仍只在开箱整理阶段生效
-            bool interactive = enableDrag || isItem || p.IsDisplay;
+            bool interactive = enableDrag || isItem || p.IsDisplay || p.onClick != null;
             if (interactive)
             {
                 if (iconImg != null) iconImg.raycastTarget = true;
@@ -345,7 +349,17 @@ public static class BackpackGridVisual
                 }
                 hostImg.raycastTarget = true;
 
-                if (p.IsDisplay)
+                if (p.onClick != null)
+                {
+                    // 【2026-12-24 显式穿戴体系】角色页未穿戴装备格：点开弹「装上/替换」，不可拖拽。
+                    var btn = go.GetComponent<Button>();
+                    if (btn == null) btn = go.AddComponent<Button>();
+                    btn.transition = Selectable.Transition.None;
+                    btn.onClick.RemoveAllListeners();
+                    var cb = p.onClick;
+                    btn.onClick.AddListener(() => cb?.Invoke());
+                }
+                else if (p.IsDisplay)
                 {
                     // 【2026-10-21 主人需求「可以查看但是不能使用」】展示位只弹通用告知框看说明，
                     // 不挂 BattleBackpackItemDrag → 没有拖拽、没有使用/丢弃浮层，天然不可用。

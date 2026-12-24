@@ -106,18 +106,17 @@ public partial class CharacterUI
                 int totalRows = backpackGrid.cells.Count > 0
                     ? Mathf.Max(1, Mathf.CeilToInt((float)backpackGrid.cells.Count / cols))
                     : WideBackpackUnlockedRows;
-                // 铺格坐标 / 容量跟着预制体实际行列走（7 列 × 3 行 = 21 格），不再写死 8 列 × 4 行
+                // 铺格坐标跟着预制体实际行列走（7 列 × 3 行 = 21 格/页），不再写死列数
                 HeroVaultSystem.ConfigureLayout(cols, totalRows);
-                // 未解锁 = 底部余下的显示行（沿用「整行上锁」规则）：3 行 → 上 2 行解锁、底 1 行锁
-                bag.unlockedDisplayRows = Mathf.Min(WideBackpackUnlockedRows, totalRows);
-                if (bag.unlockedDisplayRows <= 0) bag.unlockedDisplayRows = 1;
+                // 2026-12-24：新机制锁判定走全局逐格前缀，不再用「整行上锁」；字段保留序列化兼容
+                bag.unlockedDisplayRows = totalRows;
             }
             else
             {
                 // 关掉宽规格：两个值置 0，子类会回退基类默认（4 列 / 存档真值）
                 bag.columns = 0;
                 bag.unlockedDisplayRows = 0;
-                HeroVaultSystem.ConfigureLayout(HeroVaultSystem.DefaultColumns, HeroVaultSystem.DefaultRowsMax);
+                HeroVaultSystem.ConfigureLayout(HeroVaultSystem.DefaultColumns, HeroVaultSystem.DefaultRowsPerPage);
             }
             bag.page = 0;
         }
@@ -287,8 +286,10 @@ public partial class CharacterUI
         if (bagNextPageButton != null && !bagNextPageButton.gameObject.activeSelf)
             bagNextPageButton.gameObject.SetActive(true);
 
-        if (bagPrevPageButton == null) bagPrevPageButton = BuildBagPageBtn("PrevPageButton", "◀", -100f);
-        if (bagNextPageButton == null) bagNextPageButton = BuildBagPageBtn("NextPageButton", "▶", 100f);
+        // 2026-12-24：3 页翻页按钮挪到面板左右两侧（x=±285，宽 96），
+        // 让出中间 [-170,170] 给体力药水条目（同在 BagPageButtonY 行），互不重叠、不裁切。
+        if (bagPrevPageButton == null) bagPrevPageButton = BuildBagPageBtn("PrevPageButton", "◀", -285f);
+        if (bagNextPageButton == null) bagNextPageButton = BuildBagPageBtn("NextPageButton", "▶", 285f);
 
         if (bagPrevPageButton != null)
         {
@@ -300,6 +301,8 @@ public partial class CharacterUI
             bagNextPageButton.onClick.RemoveAllListeners();
             bagNextPageButton.onClick.AddListener(NextBagPage);
         }
+        EnsureBagPageLabel();
+        RefreshBagPageLabel();
     }
 
     Button FindBagPageBtn(string enName, string cnName)
@@ -313,7 +316,7 @@ public partial class CharacterUI
     {
         if (bagPanelRoot == null) return null;
         var img = CreateImg(bagPanelRoot, name, new Color(0.45f, 0.36f, 0.2f, 0.95f));
-        Set(img.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, x, BagPageButtonY, 120f, 44f);
+        Set(img.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, x, BagPageButtonY, 96f, 44f);
         var btn = img.gameObject.AddComponent<Button>();
         btn.targetGraphic = img;
         var tx = CreateTxt(img.transform, "Label", label, 26, new Color(1f, 0.95f, 0.8f));
@@ -321,35 +324,39 @@ public partial class CharacterUI
         return btn;
     }
 
+    /// <summary>页码标签「第 X/3 页」：放在面板左上标题行空档（标题居中、SortButton 在右，左侧留白），
+    /// 与底部药水 / 翻页按钮错开，层次分明。运行时建树，不碰预制体。</summary>
+    void EnsureBagPageLabel()
+    {
+        if (_bagPageLabel != null || bagPanelRoot == null) return;
+        var existing = bagPanelRoot.Find("BagPageLabel");
+        if (existing != null)
+        {
+            var old = existing.GetComponent<Text>();
+            if (old != null) { _bagPageLabel = old; return; }
+            Destroy(existing.gameObject);
+        }
+        var tx = CreateTxt(bagPanelRoot, "BagPageLabel", "", 22, new Color(1f, 0.94f, 0.76f));
+        Set(tx.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, -250f, 176f, 140f, 40f);
+        GameFonts.ApplyToHierarchy(tx.transform);
+        _bagPageLabel = tx;
+    }
+
+    void RefreshBagPageLabel()
+    {
+        if (_bagPageLabel != null)
+            _bagPageLabel.text = $"第 {_bagPage + 1}/{BagPageCount()} 页";
+    }
+
     /// <summary>
-    /// 背包有效页数：只数「至少有一格未锁」的页。
-    /// 角色页 32 格（8 列 × 4 显示行，一个显示行折 2 个逻辑行）一页就铺到 8 个逻辑行，
-    /// 已经 ≥ BACKPACK_HEIGHT_MAX(4) → 16 个逻辑格一页全显示完，第 2 页起全是越界锁格 → 只有 1 页。
-    /// 返回值始终 >= 1，**绝不返回 0**。
+    /// 【2026-12-24 主人拍板】背包有效页数固定 3 页（每页 21 格，共 63 格）。
+    /// 翻页查看自由、不受解锁进度限制：哪怕第 1 页只开了一半，也能翻到第 2、3 页去看（那边格子全锁），
+    /// 只有「开格子」才按全局严格顺序（见 BackpackCellUnlockPopup.ShowHeroVaultSlot）。
+    /// 返回值恒为 GameConfig.HERO_VAULT_PAGE_COUNT(3)，绝不返回 0。
     /// </summary>
     int BagPageCount()
     {
-        if (backpackGrid == null) return 1;
-        int offsetRows = backpackGrid.LogicalRowsPerPage();    // 页间逻辑行偏移
-        if (offsetRows <= 0) return 1;
-
-        // 一页实际铺到的逻辑行数 = 显示行数 × 一个显示行折进去的逻辑行数
-        int perRowLogical = GameConfig.BACKPACK_HEIGHT_MAX / offsetRows;
-        if (perRowLogical <= 0) perRowLogical = 1;
-        int rowsPerPage = BagDisplayRowCount() * perRowLogical;
-        if (rowsPerPage <= 0) return 1;
-
-        int totalPages = Mathf.Max(1, Mathf.CeilToInt((float)GameConfig.BACKPACK_HEIGHT_MAX / rowsPerPage));
-        int unlockedRows = GameConfig.GetUnlockedBackpackRows(SaveSystem.Instance?.Data);
-        int count = 0;
-        for (int p = 0; p < totalPages; p++)
-        {
-            int rowStart = p * rowsPerPage;
-            if (rowStart >= GameConfig.BACKPACK_HEIGHT_MAX) break;   // 整页越界 → 全是锁格
-            if (rowStart >= unlockedRows) break;                     // 这页起已没有解锁行 → 全是锁格
-            count++;
-        }
-        return count > 0 ? count : 1;
+        return GameConfig.HERO_VAULT_PAGE_COUNT;
     }
 
     /// <summary>背包网格的显示行数（总格数 ÷ 显示列数）。</summary>
@@ -371,15 +378,16 @@ public partial class CharacterUI
     public void NextBagPage() => StepBagPage(1);
 
     /// <summary>
-    /// 2026-10-24 主人拍板：右上角「整理」按钮 = 排序开关（纯显示层重排，不动画、不动存档）。
-    /// 开：同类型聚拢成片、组内稀有度高的在前（装备也按稀有度降序）；
+    /// 右上角「整理」按钮 = 排序开关（纯显示层重排，不动画、不动存档）。
+    /// 【2026-12-24 主人拍板「按 1 种类 2 品质」】开：先按种类聚拢（装备在最前，其后本命碎片 / 职业徽记 /
+    /// 招募卷轴 / 日志碎片 / 其他道具），同类内按品质（稀有度）从高到低；
     /// 关：恢复默认获得顺序（同类物品先沾满前面的格子到 99，再按获得顺序往后占格）。
     /// </summary>
     void ToggleBagSort()
     {
         _bagSortedByRarity = !_bagSortedByRarity;
         HeroVaultSystem.SortByRarity = _bagSortedByRarity;
-        UIManager.Instance?.ShowToast(_bagSortedByRarity ? "已整理：同类聚拢，稀有度高的在前" : "已恢复获得顺序");
+        UIManager.Instance?.ShowToast(_bagSortedByRarity ? "已整理：按种类、品质排序" : "已恢复获得顺序");
         RefreshBag();
     }
 
@@ -403,5 +411,6 @@ public partial class CharacterUI
         _bagPage = next;
         if (backpackGrid is HeroVaultGrid bag) bag.page = next;
         RefreshBag();
+        RefreshBagPageLabel();
     }
 }

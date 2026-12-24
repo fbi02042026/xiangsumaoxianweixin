@@ -68,7 +68,9 @@ public partial class BattleManager
         RunStats.EnsureAlly(GetAllyMvpKey(merc), GetAllyMvpDisplayName(merc));
         float maxHp = merc.attr != null ? merc.attr.GetAttr(AttrType.MaxHp) : 100f;
         merc.currentHp = Mathf.Max(1f, maxHp * Mathf.Clamp01(hpRatio));
-        merc.Face(-1);
+        // 【2026-12-24 主人拍板】塔克不管玩家方向，生成即朝右（+1），配合从左侧场外向右冲进来的出场；
+        // 旧版 Face(-1) 是「落在右前方回头面向玩家」的历史口径，会让塔克倒着飞进来。
+        merc.Face(1);
         if (stunned)
             merc.SetTutorialStunned(true);
         ExtendCameraMaxX(pos.x + 6f);

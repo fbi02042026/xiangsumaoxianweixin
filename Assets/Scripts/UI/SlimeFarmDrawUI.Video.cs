@@ -40,6 +40,8 @@ public partial class SlimeFarmDrawUI
 
     // 视频兜底超时（秒）：防 OnEnded / OnError 因网络或系统策略迟迟不触发把流程卡死。
     const float VideoWatchdogSec = 60f;
+    // 【2026-12-24】点击跳过保护窗（秒）：视频刚起的这一小段忽略点击，避免点「抽奖」按钮那一下的余波误跳过。
+    const float VideoSkipGuardSec = 0.6f;
 
 #if UNITY_WECHATMINIGAME
     WXVideo _wxVideo;
@@ -52,6 +54,7 @@ public partial class SlimeFarmDrawUI
     Coroutine _videoWatchdogCo;
     Action _videoDoneCb;
     bool _videoCompleted;
+    float _videoSkipReadyAt;   // 保护窗结束时刻（unscaledTime）；此前忽略点击跳过
 
     /// <summary>本场奖励是否含「史诗」档（Tier≥2：史诗道具 Tier2 / 传说装备 Tier3；稀有 Tier1 归普通）。</summary>
     public static bool HasEpicPrizes(List<TownDrawPrize> prizes)
@@ -114,6 +117,7 @@ public partial class SlimeFarmDrawUI
         AbortDrawVideo();
         _videoCompleted = false;
         _videoDoneCb = onFinished;
+        _videoSkipReadyAt = Time.unscaledTime + VideoSkipGuardSec;
         if (!StartEditorVideo(local, ten, epic))
         {
             AbortDrawVideo();
@@ -128,6 +132,7 @@ public partial class SlimeFarmDrawUI
         AbortDrawVideo();
         _videoCompleted = false;
         _videoDoneCb = onFinished;
+        _videoSkipReadyAt = Time.unscaledTime + VideoSkipGuardSec;
 
         // 微信 createVideo 的宽高用逻辑像素（与 wx.getWindowInfo().windowWidth/Height 同系），
         // 全屏铺满 + objectFit="contain" 自适应高度、保比例不裁切（如需铺满可改 "cover"）。
@@ -269,12 +274,32 @@ public partial class SlimeFarmDrawUI
     }
 #endif
 
+    /// <summary>是否已过保护窗且本帧有点击 / 触摸按下（点击跳过视频）。</summary>
+    bool VideoSkipClicked()
+    {
+        if (_videoCompleted || Time.unscaledTime < _videoSkipReadyAt) return false;
+#if UNITY_EDITOR || UNITY_WECHATMINIGAME
+        if (Input.GetMouseButtonDown(0)) return true;
+        if (Input.touchCount > 0)
+        {
+            for (int i = 0; i < Input.touchCount; i++)
+                if (Input.GetTouch(i).phase == TouchPhase.Began) return true;
+        }
+#endif
+        return false;
+    }
+
     IEnumerator CoVideoWatchdog()
     {
         float t = 0f;
         while (t < VideoWatchdogSec)
         {
             if (_videoCompleted) yield break;
+            if (VideoSkipClicked())
+            {
+                FinishDrawVideoOnce("点击跳过");
+                yield break;
+            }
             t += Time.unscaledDeltaTime;
             yield return null;
         }

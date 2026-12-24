@@ -168,8 +168,8 @@ public class EquipQuickSlotUI
         frame.gameObject.SetActive(true);
         var img = frame.GetComponent<Image>();
         img.sprite = sp;
-        img.type = Image.Type.Simple;      // 150×150 无九宫格 border，禁 Sliced
-        img.preserveAspect = true;         // 铺满槽位 rect 内等比居中，不变形
+        img.type = Image.Type.Simple;      // 300×300 无九宫格 border，禁 Sliced
+        img.preserveAspect = true;         // 铺满内缩后的框 rect 内等比居中，不变形
     }
 
     static Transform FindFrame(Transform host)
@@ -189,8 +189,10 @@ public class EquipQuickSlotUI
         var rt = go.GetComponent<RectTransform>();
         rt.anchorMin = Vector2.zero;
         rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        // 每边内缩 EquipRarityFrame.SlotFrameInset（唯一真源，与角色装备栏统一）：只缩品质框外框，
+        // 让框收进主人手摆的装备栏底框之内；槽位 root 与 iconImage（装备图标）几何一律不动。
+        rt.offsetMin = new Vector2(EquipRarityFrame.SlotFrameInset, EquipRarityFrame.SlotFrameInset);
+        rt.offsetMax = new Vector2(-EquipRarityFrame.SlotFrameInset, -EquipRarityFrame.SlotFrameInset);
         var img = go.GetComponent<Image>();
         img.raycastTarget = false;         // 绝不吃点击（槽位的透明点击层/拖拽都在上层）
         go.transform.SetAsFirstSibling();  // 只在建时垫底一次：图标/角标/点击层全部在其上

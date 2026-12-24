@@ -21,6 +21,11 @@ public static class EquipRarityFrame
 {
     const string Dir = "UI/Battle/zhaungbeitihuan/";
 
+    /// <summary>【2026-12-24 主人拍板「框缩小点、装备大小不动」】运行时铺满槽位的装备栏品质框
+    /// 每边相对槽位内缩量（唯一真源；EquipQuickSlotUI / CharacterEquipBar 共用，保证战斗与角色装备栏框大小统一）。
+    /// 只缩外框，iconImage 装备图标与槽位几何一律不动；设为 0 即恢复铺满。</summary>
+    public const float SlotFrameInset = 10f;
+
     /// <summary>按装备稀有度取装备框图（五档映射唯一真源；别处禁止再私抄一份）。</summary>
     public static Sprite SpriteOf(Rarity r)
     {

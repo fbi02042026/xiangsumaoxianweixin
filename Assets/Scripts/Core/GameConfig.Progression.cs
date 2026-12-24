@@ -85,8 +85,26 @@ public static partial class GameConfig
     /// 底层网格按此上限分配；实际可用行数受 SaveData.backpackRows / 天赋 R_BAG 钳制到该上限。</summary>
     public const int BACKPACK_HEIGHT_MAX = 6;
     /// <summary>【2026-10-23 主人拍板】单格钻石解锁价格（**唯一出处**）：角色页点击锁格弹确认框，
-    /// 确认后扣此数钻石解锁该格；钻石不足 toast「钻石不足」、格子保持锁定（fail closed）。</summary>
+    /// 确认后扣此数钻石解锁该格；钻石不足 toast「钻石不足」、格子保持锁定（fail closed）。
+    /// 【2026-12-24 口径替换】角色页仓库已改为「3 页 × 21 格全局严格逐格解锁」新机制，
+    /// 本常量保留供旧弹窗入口向后兼容，新机制价格见 HERO_VAULT_UNLOCK_* 系列。</summary>
     public const int BACKPACK_CELL_UNLOCK_DIAMOND = 5;
+
+    // === 角色页随身仓库「3 页逐格解锁」新机制（2026-12-24 主人拍板，唯一出处）===
+    /// <summary>角色页仓库页数：3 页。</summary>
+    public const int HERO_VAULT_PAGE_COUNT = 3;
+    /// <summary>每页格数：7 列 × 3 行 = 21 格（与预制体一屏摆法一致）。</summary>
+    public const int HERO_VAULT_SLOTS_PER_PAGE = 21;
+    /// <summary>新档默认免费解锁格数：前 14 格（第 1 页上 2 行）。</summary>
+    public const int HERO_VAULT_FREE_SLOTS = 14;
+    /// <summary>全局总格数 = 3 × 21 = 63。</summary>
+    public const int HERO_VAULT_TOTAL_SLOTS = HERO_VAULT_PAGE_COUNT * HERO_VAULT_SLOTS_PER_PAGE;
+    /// <summary>第 1 页付费格（全局序号 14..20）每格金币价。</summary>
+    public const int HERO_VAULT_UNLOCK_PAGE0_GOLD = 300;
+    /// <summary>第 2 页（全局序号 21..41）每格金币价。</summary>
+    public const int HERO_VAULT_UNLOCK_PAGE1_GOLD = 500;
+    /// <summary>第 3 页（全局序号 42..62）每格钻石价。</summary>
+    public const int HERO_VAULT_UNLOCK_PAGE2_DIAMOND = 10;
     /// <summary>【2026-10-25 主人拍板】每日首次分享奖励钻石数（走局外账，ResourceWallet.Add 唯一出口）。</summary>
     public const int SHARE_REWARD_DIAMOND = 100;
     /// <summary>【待主人提供】TapTap 商店详情页链接（好评引导跳转用，唯一出处）。

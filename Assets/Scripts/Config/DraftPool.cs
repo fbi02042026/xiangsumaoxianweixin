@@ -266,13 +266,17 @@ public static class DraftPool
         return BuildPowerUpCard(0);
     }
 
-    /// <summary>概率公示的一行。<see cref="Section"/> 只有「类型」「品质」两种，弹窗按它分段。</summary>
+    /// <summary>概率公示的一行。<see cref="Section"/> 变化时弹窗分段；<see cref="SectionTitle"/> / <see cref="PercentText"/> 为可选覆盖项（空则走默认口径）。</summary>
     public struct OddsRow
     {
         public string Section;
         public string Label;
         public float Percent;
         public Color Color;
+        /// <summary>可选：本段小标题文案（空则沿用「抽到什么 / 什么品质」，供多池公示自定义段名）。</summary>
+        public string SectionTitle;
+        /// <summary>可选：百分比显示文案（空则按 <see cref="Percent"/> 格式化；用于「25~30%」这类区间口径）。</summary>
+        public string PercentText;
     }
 
     public const string SEC_TYPE = "类型";

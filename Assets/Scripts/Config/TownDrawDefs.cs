@@ -10,8 +10,10 @@ using UnityEngine;
 /// <para>奖励口径：每只带宝箱的史莱姆对应 1 份奖励（共 10 份）；特殊（稀有 / 史诗）按品质给：
 /// 稀有（紫）= 稀有+（装备 / 道具 / 技能）；史诗（金）= 史诗 / 传说（装备 / 道具 / 技能）；
 /// 其余用普通池补足（装备 55% / 技能 25% / 金币 12% / 钻石 8%）。</para>
-/// <para>保底：1 次十连保底稀有（保底 1 只稀有+史莱姆）；10 次十连保底史诗
-/// （计数落 SaveData.townDrawTenPity，出史诗清零）。保底奖励可以是装备也可以是道具。</para>
+/// <para>保底（2026-12-24 改按抽数）：1 次十连保底稀有（保底 1 只稀有+史莱姆）；
+/// 累计 <see cref="PityLegendPulls"/> 抽必出史诗（单抽 +1 / 十连 +10 / 免费抽 +1 都计数，落 SaveData.townDrawPityPulls，出史诗清零）。
+/// 历史累计 <see cref="SkipVideoUnlockPulls"/> 抽解锁「跳过抽奖视频」勾选框（落 SaveData.townDrawTotalPulls，永不清零）。
+/// 保底奖励可以是装备也可以是道具。</para>
 /// </summary>
 public static class TownDrawDefs
 {
@@ -33,24 +35,41 @@ public static class TownDrawDefs
     /// <summary>额外那只特殊史莱姆出史诗（否则稀有）的概率。</summary>
     public const float TenExtraLegendChance = 0.30f;
 
-    // ── 保底 ──
-    /// <summary>连续多少次十连必出史诗史莱姆（计数落 SaveData.townDrawTenPity，出史诗清零）。</summary>
+    // ── 保底 / 跳过视频解锁（2026-12-24 主人拍板：保底改按抽数，单抽 +1、十连 +10 都计数）──
+    /// <summary>【2026-12-24 停用】旧「连续 10 次十连保底史诗」，口径改为按抽数（见 PityLegendPulls），常量保留防外部引用断链。</summary>
     public const int TenPityLegendCount = 10;
+    /// <summary>累计抽满多少抽必出史诗（单抽 +1 / 十连 +10 / 免费抽 +1，计数落 SaveData.townDrawPityPulls，出史诗清零）。</summary>
+    public const int PityLegendPulls = 100;
+    /// <summary>历史累计抽满多少抽后出现「跳过抽奖视频」勾选框（落 SaveData.townDrawTotalPulls，永不清零）。</summary>
+    public const int SkipVideoUnlockPulls = 100;
     /// <summary>技能已全解锁时，技能档转金币。</summary>
     public const int SkillFallbackGold = 150;
 
-    // ── 普通史莱姆奖池大类权重（合计 100）──
-    // 【2026-12-23 主人拍板「抽奖不该抽出技能」】技能档整体移出史莱姆农场奖池，
-    // 原 25 权重全部让给装备（金币 12 / 钻石 8 权重不动，经济口径不变）。
-    const int WeightEquip = 80;
-    const int WeightGold = 12;
-    const int WeightDiamond = 8;
+    // ── 普通史莱姆主奖池大类权重（装备 / 道具 / 金币 / 钻石，合计 100）──
+    // 【2026-12-23 主人拍板「抽奖不该抽出技能」】技能档整体移出史莱姆农场奖池。
+    // 【2026-12-24 17:08 主人拍板】装备 55 / 道具 25 / 金币 15 / 钻石 5（合计 100）；
+    // 公示与掷奖同源：以下常量公开，概率公示弹窗直引，杜绝「看到的不是真概率」。
+    public const int WeightEquip = 55;
+    public const int WeightItem = 25;
+    public const int WeightGold = 15;
+    public const int WeightDiamond = 5;
+
+    // ── 装备档内品质权重（合计 100；RollEquipRarity 与概率公示同源）──
+    public const int EquipCommonWeight = 45;
+    public const int EquipUncommonWeight = 30;
+    public const int EquipRareWeight = 20;
+    public const int EquipLegendWeight = 5;
+
+    // ── 农场免费单抽（精简池）权重（合计 100；RollFreePrize 与概率公示同源）──
+    public const int FreeEquipWeight = 75;
+    public const int FreeItemWeight = 25;
 
     // ── 稀有 / 史诗史莱姆「品质奖」权重（装备 / 道具；技能档已移出）──
-    const int RareWeightEquip = 70;
-    const int RareWeightItem = 30;
-    const int LegendWeightEquip = 75;
-    const int LegendWeightItem = 25;
+    // 【2026-12-24】公示与掷奖同源：公开供概率公示直引，不写死第二份。
+    public const int RareWeightEquip = 70;
+    public const int RareWeightItem = 30;
+    public const int LegendWeightEquip = 75;
+    public const int LegendWeightItem = 25;
 
     public enum PrizeKind { Equip, Skill, Item, Gold, Diamond }
 
@@ -109,13 +128,14 @@ public static class TownDrawDefs
         return FpsIdle;
     }
 
-    /// <summary>掷普通史莱姆的奖池大类（装备 / 金币 / 钻石，无技能）。</summary>
+    /// <summary>掷普通史莱姆的奖池大类（装备 / 道具 / 金币 / 钻石，合计 100，无技能）。</summary>
     public static PrizeKind RollCategory()
     {
-        int total = WeightEquip + WeightGold + WeightDiamond;
+        int total = WeightEquip + WeightItem + WeightGold + WeightDiamond;
         int r = Random.Range(0, total);
         if (r < WeightEquip) return PrizeKind.Equip;
-        if (r < WeightEquip + WeightGold) return PrizeKind.Gold;
+        if (r < WeightEquip + WeightItem) return PrizeKind.Item;
+        if (r < WeightEquip + WeightItem + WeightGold) return PrizeKind.Gold;
         return PrizeKind.Diamond;
     }
 
@@ -137,9 +157,9 @@ public static class TownDrawDefs
     {
         if (forceLegend) return Rarity.Legendary;
         int r = Random.Range(0, 100);
-        Rarity rolled = r < 45 ? Rarity.Common
-            : r < 75 ? Rarity.Uncommon
-            : r < 95 ? Rarity.Rare
+        Rarity rolled = r < EquipCommonWeight ? Rarity.Common
+            : r < EquipCommonWeight + EquipUncommonWeight ? Rarity.Uncommon
+            : r < EquipCommonWeight + EquipUncommonWeight + EquipRareWeight ? Rarity.Rare
             : Rarity.Legendary;
         return atLeastRare && rolled < Rarity.Rare ? Rarity.Rare : rolled;
     }
@@ -227,12 +247,13 @@ public static class TownDrawDefs
         float goldEV = WeightGold / 100f * 115f;
         Debug.Log("[TownDraw] 单抽 " + SingleCostGold + " 金币 / 十连 " + TenCostGold + " 金币；"
             + "场上常驻普通史莱姆 " + AmbientSlimeCount + " 只；"
-            + "十连 = 普通 " + TenNormalCount + " 只 + 保底 1 只特殊（第 " + TenPityLegendCount + " 次十连为史诗）"
+            + "十连 = 普通 " + TenNormalCount + " 只 + 保底 1 只特殊"
             + " + " + (TenExtraSpecialChance * 100f).ToString("F0") + "% 额外 1 只特殊（其中 "
             + (TenExtraLegendChance * 100f).ToString("F0") + "% 史诗），最终奖励恒 " + TenRewardCount + " 件（宝箱+1 恒 "
             + TenRewardCount + " 个）；"
-            + "普通池 装备80/金币12/钻石8（无技能），装备档 普通45/优秀30/稀有20/传说5；"
+            + "普通池 装备55/道具25/金币15/钻石5（合计100，无技能），装备档 普通45/优秀30/稀有20/传说5；"
             + "金币回血期望≈" + goldEV.ToString("F1") + "/件；"
-            + "保底 每次十连必出稀有+ / 连续" + TenPityLegendCount + "次十连必出史诗");
+            + "保底 每" + PityLegendPulls + "抽必出史诗（单抽+1/十连+10/免费抽+1，出史诗清零）；"
+            + "历史累计" + SkipVideoUnlockPulls + "抽解锁跳过抽奖视频");
     }
 }

@@ -129,11 +129,11 @@ public partial class TutorialDirector
         }
         GameConfig.SetWorldPosition(merc.gameObject, new Vector3(toX, UnitBase.GROUND_Y, z));
 
-        // 【2026-10-12 主人拍板】「朝向和玩家一样」→ 取玩家当前朝向，不再写死 −1。
-        // 旧版写死 −1 是为了「塔克落在右前方时回头面向玩家」；落点已改到玩家同侧，
-        // 再回头就变成背对战场。跟玩家同向 = 并肩朝怪，而且 AI 自动寻敌也是同向，不会被翻回去。
-        // （Hero.facingDir 是 public，1 = 右 / −1 = 左，见 UnitBase.cs:163）
-        merc.Face(Hero.Instance != null ? Hero.Instance.facingDir : 1);
+        // 【2026-12-24 主人拍板】塔克不管玩家方向，默认始终朝右（+1）出场、始终冲向右边。
+        // 旧版「取玩家当前朝向」（2026-10-12）会让玩家朝左时塔克跟着背对战场；
+        // 塔克固定从左侧场外跳进来到玩家同侧、再向右冲到怪身后，全程朝右 = 与冲刺方向一致。
+        // （1 = 右 / −1 = 左，见 UnitBase.cs:163；生成时 BattleManager.Tutorial.cs 也已 Face(1)）
+        merc.Face(1);
 
         // ②【2026-10-13 主人拍板再改】落地 → 「躲在我后面。」→ 玩家「！」→ 塔克一道幻影闪到最后一只怪身后
         //   （朝向不变）→ 全场同时刀光 → 全体一起死。
@@ -143,9 +143,9 @@ public partial class TutorialDirector
         //   ⚠ 判死三件套：不飘字（suppressDamageText，去掉那一大片紫色暴击大数字）/
         //     不出受击闪光（showHitVfx=false，刀光已经够亮）/ 不记暴击（isCrit=false）。
         //     正式关走常规 TakeDamage 路径，这三个开关默认值零影响。
-        //   ⚠ 朝向：全程只有落地那一次 Face(玩家朝向)（2026-10-12 口径），此后一次都不翻 ——
+        //   ⚠ 朝向：全程固定朝右（落地那一次 Face(1)，2026-12-24 口径），此后一次都不翻 ——
         //     判死后到抽奖面板全程 UnitsCanAct=false，AI 在 Mercenary.cs:628 直接 return，
-        //     不会被待机逻辑（FollowHeroOrIdle 的 facingDir=1）翻向玩家。
+        //     不会被待机逻辑翻向。
         //   第 7 步「躲在我后面。」就放在这里（落地之后、起手之前）：主人定稿的顺序是
         //   「天降 → 丢话 → 清场」，先护住玩家再动手才顺 —— 调用方那一段里不再重复这句。
         if (talk != null)

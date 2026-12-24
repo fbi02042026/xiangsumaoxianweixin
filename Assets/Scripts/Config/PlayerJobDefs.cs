@@ -687,6 +687,8 @@ public static class PlayerJobDefs
             {
                 var rec = persistentPool[pi];
                 if (rec == null || rec.job != (int)job || rec.job < 0) continue;
+                // 【2026-12-24 显式穿戴体系】只注入穿戴件（tags:worn）；抽到但还在随身仓库的未穿戴件不带进战斗。
+                if (!TownEquipWearSystem.ShouldInjectToBattle(rec)) continue;
                 var inst = PersistentEquipConverter.FromPersistent(rec);
                 if (inst == null)
                 {

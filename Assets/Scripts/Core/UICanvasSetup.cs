@@ -34,6 +34,10 @@ public static class UICanvasSetup
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.referenceResolution = new Vector2(GameConfig.DESIGN_WIDTH, GameConfig.DESIGN_HEIGHT);
+        // 【2026-12-24 与 BattleViewportFit 口径统一】所有画布（含战斗）一律走 ResolveUiMatch：
+        // 瘦屏按宽匹配（逻辑宽恒 720、逻辑高拉长），与 FitBattleBottomPanel 的 720 逻辑宽缩放一致。
+        // 此前战斗画布曾钉成 match=1，导致下面板左右被裁、右侧超屏；若某路径在 BattleViewportFit.Apply
+        // 之后再调本方法，会把 match 改回 1 重新引发裁切，故这里统一收口，不再对战斗特判。
         scaler.matchWidthOrHeight = DesignAspectLetterbox.ResolveUiMatch();
 
         if (canvas.GetComponent<GraphicRaycaster>() == null)

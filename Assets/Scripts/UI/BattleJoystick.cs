@@ -7,17 +7,24 @@ using UnityEditor;
 #endif
 
 /// <summary>
-/// 战斗虚拟摇杆（<b>2026-12-24 主人拍板</b>：「放到下面面板」「当玩家操作的时候出现摇杆 松手摇杆消失」
-/// 「可以点击技能 操作摇杆时不能误点技能」「有弹窗或者引导什么的时候摇杆要先屏蔽掉」）。
+/// 战斗虚拟摇杆（<b>2026-12-24 晚 主人新口径</b>：「点击下面的面板时 只要是滑动操作应该都是摇杆，
+/// 单次点击是使用技能或者弹出对话框」）。
 ///
-/// <para>布局口径：
+/// <para>交互口径：
 /// <list type="bullet">
-///   <item>挂在 <c>BackpackPanel</c>（下面板）下，触控区 = 面板<b>最底部空白带</b>（装备槽下沿以下，全宽 × 约 66 本地 px），
-///     用面板内所有「可接射线」的子节点矩形实时量出，绝不压住技能槽 / 「自动」勾选 / 装备槽 / 佣兵头像 / 背包按钮。</item>
-///   <item>浮现式：平时<b>整个摇杆视觉隐藏</b>（只留透明触控带）；手指在底部带按下才出现底座 + 摇杆，松手立刻消失。
-///     触控带与技能栏/装备槽不相交，加上单指锁定（<c>_activePointerId</c>），操作摇杆时不会误点技能，点技能时不会误触摇杆。</item>
-///   <item>嵌套 Canvas 固定 order=120：高于 BackpackPanel(100)/zhuangshi(110) 保证底座可见，
-///     低于 BattlePopup(300)/SkillBar(301)/TutorialHint(302)，绝不压住技能与弹窗。</item>
+///   <item>摇杆视觉挂在 <c>BackpackPanel</c>（下面板）下，<b>不再自己接射线</b>（Image raycastTarget=false，
+///     不挂 GraphicRaycaster）：触摸判定统一交给下面板根上的 <see cref="BattleJoystickPanelDrag"/>。</item>
+///   <item>面板内任意位置<b>滑动</b>（超过 Unity 拖拽阈值）= 摇杆：按下点出现底座 + 摇杆，拖动改方向，松手消失。
+///     拖拽事件走 UGUI 原生冒泡（从命中的子控件沿父链找 IDragHandler）→ 下面板根收到；
+///     2026-12-24 起技槽不再挂调序用的 SkillOrderChip，技能槽上滑动同样直接冒泡到这里。</item>
+///   <item>面板内<b>单次点击</b>（未超过拖拽阈值）= 原控件照常生效：点技能槽施放/弹技能详情、点装备槽弹属性框、
+///     点「自动」/「背包」按钮等，全部走原生 Button/点击链路，本组件不拦截 PointerDown/Click。</item>
+///   <item>滑动开始瞬间 Unity 会向被按下的 Button 发 PointerUp 并取消 click（原生行为），所以滑动不会误触技能。</item>
+///   <item>多指：一根手指推摇杆（<c>_activePointerId</c> 锁定）时，另一根手指单击技能/按钮照常生效；
+///     第二根手指滑动不会抢摇杆。</item>
+///   <item>嵌套 Canvas 固定 order=<see cref="JoystickSortOrder"/>(32760，全项目最上层)：高于下面板(100)/zhuangshi(110)/SkillBar(301)/
+///     BattlePopup(300)/TutorialHint(302)/Toast(11000)/全屏特效(12000)/剧情(13000)/老虎机banner(32000)，
+///     摇杆图片永远压在其它 UI 之上可见（只做视觉，不接射线；被弹窗/剧情屏蔽时整组 alpha=0，不会盖弹窗）。</item>
 ///   <item>屏蔽时机（<see cref="IsBlockedByOverlay"/>）：非战斗中 / 冻场（UnitsCanAct=false）/ 抽奖整理 /
 ///     timeScale=0（设置弹窗、剧情暂停、三选一）/ 对话窗 / 头顶台词 / 硬引导 / 技能手动教学 / 点头像教学 /
 ///     各种战斗弹窗 / 背包抽屉打开 —— 一律先隐藏并释放手动移动；教学摇杆那一步是软引导，不受硬引导屏蔽。</item>
@@ -27,7 +34,7 @@ using UnityEditor;
 /// 松手走 <c>ClearManualMove</c> + <c>BeginAutoAcquireOnRelease</c>：勾了「自动」时短停顿后恢复自动追怪/推图；
 /// 没勾「自动」（或未通关第 5 关、引导局）时继续原地站定 + 自动普攻，不自动走。佣兵始终自动打怪，与本摇杆无关。</para>
 /// </summary>
-public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler
+public class BattleJoystick : MonoBehaviour
 {
     public static BattleJoystick Instance { get; private set; }
 
@@ -37,6 +44,8 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
     RectTransform _pad;
     RectTransform _stickBase;
     RectTransform _knob;
+    /// <summary>引导「手指滑动」演示区（与下面板同矩形，只给引导用；实际摇杆触控区也是整个下面板）。</summary>
+    RectTransform _swipeHintArea;
     CanvasGroup _group;
     CanvasGroup _stickGroup;
     Transform _gridContainer;
@@ -47,29 +56,34 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
     bool _pointerHeld;
     /// <summary>键盘（仅编辑器 WASD）是否正在驱动摇杆。字段不带 #if：ForceRelease 也要清它。</summary>
     bool _keyDriving;
-    /// <summary>按下点在触控带内的本地坐标：方向增量相对它算（底座视觉会被上移避开屏幕底边，不拿底座中心当零点）。</summary>
+    /// <summary>按下点在触控区内的本地坐标：方向增量相对它算（贴边时底座视觉内收，方向零点仍是按下点不白送方向）。</summary>
     Vector2 _pressLocal;
     public bool IsHeld => _held;
 
-    /// <summary>摇杆触控区（引导手指滑动的手势区域）。</summary>
-    public RectTransform PadArea => _pad;
+    /// <summary>引导手指滑动演示区（与下面板同矩形；玩家实际摇杆出现/拖动范围也是整个下面板）。</summary>
+    public RectTransform PadArea => _swipeHintArea != null ? _swipeHintArea : _pad;
 
-    const float MaxRadius = 60f;
+    // 【2026-12-24 主人拍板「摇杆的尺寸再放大一倍」】底座 150→300、摇杆球 72→144、推动行程 60→120 同步翻倍。
+    // 【2026-12-24 灵敏度回调主人反馈「不太灵敏/点不出来/滑一下就断」】死区 12→6：
+    // 原先 UGUI 拖拽阈值(5px) + DeadZone(12px) 叠加，手指要滑 17px 才出方向，主观迟钝；
+    // 6px 仍足以滤掉按住微抖，但轻推即走，不再「滑半天没反应」。MaxRadius/StickSize/KnobSize 不动。
+    const float MaxRadius = 120f;
     const float DeadZone = 6f;
-    const float StickSize = 150f;
-    const float KnobSize = 72f;
+    const float StickSize = 300f;
+    const float KnobSize = 144f;
     const float ActiveAlpha = 0.88f;
-    const int JoystickSortOrder = 120;   // > BackpackPanel(100)/zhuangshi(110)，< BattlePopup(300)/SkillBar(301)
+    /// <summary>【2026-12-24 主人拍板「摇杆层级在最上」】全项目最高层（现有最高为 SlotMachineAgainBanner 32000），
+    /// 摇杆图片永远压在所有 UI 之上可见；被弹窗/剧情/引导屏蔽时整组 alpha=0 不显示，不会盖住弹窗。</summary>
+    const int JoystickSortOrder = 32760;
 
-    // 触控区缓存：尺寸/位置变化才写 transform，避免每帧把 Canvas 标脏。
-    Vector2 _appliedPadPos;
-    Vector2 _appliedPadSize;
     bool _padRectApplied;
-    // 底部空白带高度缓存（每 2 秒或面板尺寸变化时重算，避免每帧扫子节点 Graphic）
-    float _bandH;
-    float _bandParentW;
-    float _bandParentH;
-    float _bandCacheAt;
+    /// <summary>屏蔽宽限截止时刻（unscaledTime）：瞬态屏蔽期间保住当前按住手势，不立刻 ForceRelease。</summary>
+    float _blockGraceUntil;
+    /// <summary>瞬态屏蔽宽限时长：比原 0.4s 放宽，减少掉落弹窗/头顶台词等一闪而过的打断。</summary>
+    const float BlockGraceSeconds = 1.0f;
+    /// <summary>最近一次指针屏幕坐标/相机：屏蔽解除或手指停住不动时据此重算方向（不依赖 OnDrag 每帧派发）。</summary>
+    Vector2 _lastPointerScreen;
+    Camera _lastPointerCam;
 
     /// <summary>进场预览（保留接口兼容旧调用）：平时隐藏，这里只保证不露出来。</summary>
     public void BeginIntroPreview()
@@ -103,14 +117,14 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
         go.transform.SetParent(parent, false);
         var pad = go.GetComponent<RectTransform>();
         pad.anchorMin = Vector2.zero;
-        pad.anchorMax = Vector2.zero;
+        pad.anchorMax = Vector2.one;
         pad.pivot = Vector2.zero;
-        pad.anchoredPosition = Vector2.zero;
-        pad.sizeDelta = new Vector2(200f, 60f);
+        pad.offsetMin = Vector2.zero;
+        pad.offsetMax = Vector2.zero;
 
         var img = go.GetComponent<Image>();
-        img.color = new Color(0f, 0f, 0f, 0f);   // 全透明纯接射线，不压暗面板
-        img.raycastTarget = true;
+        img.color = new Color(0f, 0f, 0f, 0f);   // 全透明纯视觉容器
+        img.raycastTarget = false;               // 不接射线：滑动判定挂在下面板根（BattleJoystickPanelDrag）
 
         var joy = go.AddComponent<BattleJoystick>();
         joy._pad = pad;
@@ -122,6 +136,7 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
         joy.SyncPadRect(true);
         joy.ResetStickIdle();
         joy.SetGroupVisible(false);
+        joy.EnsurePanelHooks(parent);
         return joy;
     }
 
@@ -130,6 +145,42 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
     {
         var panel = FindDeep(battleUiRoot, "BackpackPanel");
         return panel != null ? panel : battleUiRoot;
+    }
+
+    /// <summary>
+    /// 给下面板挂拖拽入口（滑动=摇杆）+ 建引导演示矩形。
+    /// 拖拽事件由 UGUI 从命中的子控件沿父链冒泡到这里（技能槽/装备槽/按钮自身均无拖拽处理器）。
+    /// </summary>
+    void EnsurePanelHooks(Transform panel)
+    {
+        if (panel == null) return;
+        if (panel.GetComponent<BattleJoystickPanelDrag>() == null)
+            panel.gameObject.AddComponent<BattleJoystickPanelDrag>();
+        EnsureSwipeHintArea(panel);
+    }
+
+    void EnsureSwipeHintArea(Transform panel)
+    {
+        if (panel == null) return;
+        // 每次确保演示区为底部横带（幂等，不早退以免旧实例残留铺满或旧尺寸）。
+        Transform existing = panel.Find("JoystickSwipeArea");
+        if (existing == null)
+        {
+            var go = new GameObject("JoystickSwipeArea", typeof(RectTransform));
+            go.transform.SetParent(panel, false);
+            existing = go.transform;
+        }
+        _swipeHintArea = existing as RectTransform;
+        if (_swipeHintArea == null) return;
+        // 【2026-12-24 主人拍板「引导框在面板上方、手指向下面板中间区域、这个时候不要只能操作摇杆」】
+        // 引导演示区与下面板同矩形（铺满整个 BackpackPanel）：手指中线落在下面板中间区域左右滑，
+        // 气泡按 PlaceBanner 落在面板顶边之上（targetTop=面板上沿 + 让位），与手指错开不重叠。
+        // 仅作引导目标，无 Graphic 不接射线；玩家实际按出摇杆的范围也是整个下面板。
+        _swipeHintArea.anchorMin = Vector2.zero;
+        _swipeHintArea.anchorMax = Vector2.one;
+        _swipeHintArea.pivot = new Vector2(0.5f, 0.5f);
+        _swipeHintArea.anchoredPosition = Vector2.zero;
+        _swipeHintArea.sizeDelta = Vector2.zero;
     }
 
     /// <summary>若面板被重建/换父，把摇杆重新挂回下面板并重新找背包抽屉。</summary>
@@ -147,11 +198,12 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
         {
             _gridContainer = FindDeep(parent, "GridContainer");
         }
+        EnsurePanelHooks(parent);
     }
 
     /// <summary>
-    /// 摇杆嵌套 Canvas：order 固定 <see cref="JoystickSortOrder"/>(120)，自带 GraphicRaycaster。
-    /// 高于下面板(100)/zhuangshi(110) 让底座压在装备槽之上可见；低于 SkillBar(301)/TutorialHint(302) 绝不挡技能与引导。
+    /// 摇杆嵌套 Canvas：order 固定 <see cref="JoystickSortOrder"/>(32760，全项目最上层)，只做视觉不挂 GraphicRaycaster。
+    /// 【2026-12-24 主人拍板「摇杆层级在最上」】摇杆图片压在所有 UI 之上（原 120 会被 SkillBar 301 等盖住）。
     /// </summary>
     void EnsureOverlayCanvas()
     {
@@ -168,14 +220,11 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
 
         var canvas = GetComponent<Canvas>();
         if (canvas == null) canvas = gameObject.AddComponent<Canvas>();
-        if (GetComponent<GraphicRaycaster>() == null)
-            gameObject.AddComponent<GraphicRaycaster>();
 
         canvas.overrideSorting = true;
         if (parentCanvas != null) canvas.sortingLayerName = parentCanvas.sortingLayerName;
-        // 【2026-12-24】嵌套 overrideSorting Canvas 必须显式带 worldCamera（与 BattleEntryDraftPanel.Flow /
-        // BattleResultScreen 同口径）：全 UI 走 Screen Space - Camera，worldCamera 为空时 GraphicRaycaster
-        // 会按 Overlay 口径算屏幕坐标 → 底部带点不中 / 点偏。
+        // 嵌套 overrideSorting Canvas 必须显式带 worldCamera（与 BattleEntryDraftPanel.Flow /
+        // BattleResultScreen 同口径），否则 Screen Space - Camera 下渲染坐标会错位。
         var uiCam = parentCanvas != null && parentCanvas.worldCamera != null
             ? parentCanvas.worldCamera
             : UICanvasSetup.ResolveUiCamera();
@@ -295,90 +344,44 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
     }
 
     /// <summary>
-    /// 触控区 = 下面板最底部空白带（面板本地坐标 (0,0) 起，宽 = 面板宽，高 = 最底部可点内容下沿 - 6，夹 40~140）。
-    /// 面板内所有可接射线子节点（装备槽 / 技能槽 / 自动勾选 / 佣兵头像 / 背包按钮…）的矩形实时量出来取最低下沿，
-    /// 所以永远不会和技能/装备/勾选抢点击。
+    /// 触控区 = 整个下面板（与 BackpackPanel 同 rect）：面板内任意位置滑动都能推摇杆。
+    /// 只做坐标换算与视觉容器，不接射线。
     /// </summary>
     void SyncPadRect(bool force = false)
     {
         if (_pad == null) return;
         var parent = _pad.parent as RectTransform;
         if (parent == null) return;
-
-        float pw = parent.rect.width;
-        float ph = parent.rect.height;
-        if (pw <= 1f || ph <= 1f) return;
-
-        // 底部空白带高度：面板尺寸变化或每 2 秒重算一次（子节点显隐变化不会每帧扫全树）
-        if (force || _bandH <= 0f
-            || Mathf.Abs(pw - _bandParentW) > 0.5f || Mathf.Abs(ph - _bandParentH) > 0.5f
-            || Time.unscaledTime - _bandCacheAt > 2f)
-        {
-            _bandH = ResolveBottomBandHeight(parent, ph);
-            _bandParentW = pw;
-            _bandParentH = ph;
-            _bandCacheAt = Time.unscaledTime;
-        }
-
-        Vector2 pos = Vector2.zero;   // pad 锚/pivot=(0,0) → (0,0) 即面板左下角
-        Vector2 size = new Vector2(pw, _bandH);
-        if (!force && _padRectApplied
-            && (pos - _appliedPadPos).sqrMagnitude < 0.25f
-            && (size - _appliedPadSize).sqrMagnitude < 0.25f)
-            return;
+        if (parent.rect.width <= 1f || parent.rect.height <= 1f) return;
+        if (_padRectApplied && !force) return;
 
         _pad.anchorMin = Vector2.zero;
-        _pad.anchorMax = Vector2.zero;
-        _pad.pivot = Vector2.zero;
-        _pad.anchoredPosition = pos;
-        _pad.sizeDelta = size;
-        _appliedPadPos = pos;
-        _appliedPadSize = size;
+        _pad.anchorMax = Vector2.one;
+        _pad.pivot = Vector2.zero;          // 本地坐标原点 = 面板左下角
+        _pad.offsetMin = Vector2.zero;
+        _pad.offsetMax = Vector2.zero;
         _padRectApplied = true;
 
         if (!_held) ResetStickToIdlePos();
     }
 
-    static readonly Vector3[] _cornerBuf = new Vector3[4];
-
-    float ResolveBottomBandHeight(RectTransform parent, float panelH)
-    {
-        float minBottom = panelH;   // 没有任何可点内容时用整面板高（夹到 140）
-        var graphics = parent.GetComponentsInChildren<Graphic>(false);
-        for (int i = 0; i < graphics.Length; i++)
-        {
-            var g = graphics[i];
-            if (g == null || !g.raycastTarget || !g.gameObject.activeInHierarchy) continue;
-            if (g.transform.IsChildOf(transform)) continue;      // 排除摇杆自己
-            var rt = g.rectTransform;
-            if (rt == null) continue;
-            rt.GetWorldCorners(_cornerBuf);
-            float bottom = float.MaxValue;
-            for (int k = 0; k < 4; k++)
-            {
-                float ly = parent.InverseTransformPoint(_cornerBuf[k]).y;
-                if (ly < bottom) bottom = ly;
-            }
-            if (bottom < minBottom) minBottom = bottom;
-        }
-        float band = minBottom - 6f;   // 与上方可点内容留 6 本地 px 间隙
-        return Mathf.Clamp(band, 40f, 140f);
-    }
-
-    void PlaceStickAtPointer(PointerEventData eventData)
+    void PlaceStickAt(Vector2 screenPos, Camera cam)
     {
         if (_pad == null || _stickBase == null) return;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                _pad, eventData.position, ResolveEventCamera(eventData), out Vector2 local))
+                _pad, screenPos, cam, out Vector2 local))
             return;
 
         // _pad pivot=(0,0) → local 范围就是 [0..w]×[0..h]
+        // 方向零点 = 实际按下点（绝不能取夹完后的底座圆心，否则底座放大后在贴边按下会白送一大截方向）。
         _pressLocal = local;
         float padW = _pad.rect.width;
+        float padH = _pad.rect.height;
         float half = StickSize * 0.5f;
+        // 【2026-12-24 主人拍板】整个 BackpackPanel 内按在哪底座就在哪出现；仅贴四边时把底座圆心往里夹，
+        // 避免放大一倍的底座在屏幕/面板边沿被裁掉太多。
         float x = Mathf.Clamp(local.x, Mathf.Min(half, padW * 0.5f), Mathf.Max(padW - half, padW * 0.5f));
-        // 底座整体上移到面板底部带上方（半透明盖在装备槽上），保证摇杆圈不被屏幕底边裁掉
-        float y = MaxRadius + KnobSize * 0.5f + 4f;
+        float y = Mathf.Clamp(local.y, Mathf.Min(half, padH * 0.5f), Mathf.Max(padH - half, padH * 0.5f));
         _stickBase.anchoredPosition = new Vector2(x, y);
         if (_knob != null) _knob.anchoredPosition = Vector2.zero;
         ShowStickVisual();
@@ -467,17 +470,48 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
 
         if (show) EnsureOverlayCanvas();
 
+        // 【2026-12-24 修「摇杆移动一下就消失」】按住期间若出现哪怕单帧的瞬态屏蔽（如某弹窗打开又立刻关、
+        // UnitsCanAct 一闪、timeScale 抖动），绝不能立刻 ForceRelease：UGUI 一次按下只发一次 OnBeginDrag，
+        // 清掉 _held 后这次按住手势就永久失效，玩家手指没抬却再也不会出摇杆 = "滑一下就消失"。
+        // 改为给 BlockGraceSeconds 实时宽限：屏蔽期间先收视觉让位弹窗，但保住 _held / _activePointerId，
+        // 宽限内恢复 show 就无缝续上；持续屏蔽超过宽限才真正 ForceRelease（真弹窗/剧情照常收）。
+        if (show)
+        {
+            _blockGraceUntil = 0f;
+            // 从瞬态屏蔽恢复时若手指仍按着，立刻用缓存的指针位置补一次方向 + 显示视觉，
+            // 不必等下一次 OnDrag（手指停住不动时 UGUI 根本不派发 OnDrag，否则就「接不上」）。
+            if (_held && _pointerHeld)
+            {
+                ShowStickVisual();
+                UpdateStick(_lastPointerScreen, _lastPointerCam);
+            }
+        }
+        else if (_held)
+        {
+            HideStickVisual();
+            if (_blockGraceUntil <= 0f)
+                _blockGraceUntil = Time.unscaledTime + BlockGraceSeconds;
+            else if (Time.unscaledTime >= _blockGraceUntil)
+                ForceRelease(false);
+        }
+
+        // 【2026-12-24 修「滑着滑着断」】不再用「OnDrag 超时」判失联 —— UGUI 的 ProcessDrag 有
+        // `if (!pointerEvent.IsMoving()) return`，手指推到某方向后按住不动就不发 OnDrag，
+        // 用时间戳会把「按住保持方向」误杀成断杆。改用保守的「屏幕上完全没有任何按下」兜底：
+        // 只有真的所有手指都离开（且 OnEndDrag 丢失）才释放；多指 / 任一手指仍按着都不会误判。
+        if (show && _held && _pointerHeld && Input.touchCount == 0 && !Input.GetMouseButton(0))
+            ForceRelease(false);
+
         if (_group.alpha == (show ? 1f : 0f)
             && _group.blocksRaycasts == show
             && _group.interactable == show)
             return;
 
-        if (!show && _held)
-            ForceRelease(false);
-
         SetGroupVisible(show);
-        if (show)
+        if (show && !_held)
         {
+            // 仅「未按着」时才复位到 idle 并隐藏；若瞬态屏蔽期间手指一直按着，
+            // 恢复后要保持摇杆跟手，不能把底座藏掉（否则又是一次"滑一下消失"）。
             ResetStickToIdlePos();
             HideStickVisual();
         }
@@ -523,7 +557,7 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
         if (CodexInfoPopupUI.Instance != null && CodexInfoPopupUI.Instance.IsOpen) return true;
         if (SkillObtainPopupUI.Instance != null && SkillObtainPopupUI.Instance.IsOpen) return true;
         if (PlayerNamingUI.Instance != null && PlayerNamingUI.Instance.IsOpen) return true;
-        // 背包抽屉打开（GridContainer 显形）：底部带会被格子占住，先收摇杆
+        // 背包抽屉打开（GridContainer 显形）：底部会被格子占住，先收摇杆
         if (_gridContainer != null && _gridContainer.gameObject.activeInHierarchy) return true;
         return false;
     }
@@ -536,7 +570,7 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
         _group.interactable = show;
     }
 
-    /// <summary>提到下面板最后面（sibling 兜底；真正绘制层级由嵌套 Canvas order=120 决定）。</summary>
+    /// <summary>提到下面板最后面（sibling 兜底；真正绘制层级由嵌套 Canvas order=<see cref="JoystickSortOrder"/> 决定）。</summary>
     public void RaiseAbovePanel()
     {
         if (transform.parent != null)
@@ -546,8 +580,8 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
     /// <summary>兼容旧调用名（组织阶段抬层已并入 RaiseAbovePanel）。</summary>
     public void RaiseOrganizeAbove() => RaiseAbovePanel();
 
-    /// <summary>兼容旧调用：引导若需要摇杆位置，直接给触控区（底座平时隐藏，不再为了指路强行显示）。</summary>
-    public RectTransform StickHighlight => _pad != null ? _pad : (_stickBase != null ? _stickBase : null);
+    /// <summary>兼容旧调用：引导若需要摇杆位置，给底部中央演示区（虚拟矩形，不接射线）。</summary>
+    public RectTransform StickHighlight => PadArea;
 
     public void ResetStickIdle() => ResetStickToIdlePos();
 
@@ -566,30 +600,81 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
         }
     }
 
-    public void OnPointerDown(PointerEventData eventData)
+    // ============================================================
+    // 下面板级滑动入口（由 BattleJoystickPanelDrag 调用；SkillOrderChip 停用后不再走它）
+    // ============================================================
+
+    /// <summary>该节点是否挂在摇杆宿主下面板（BackpackPanel）内。</summary>
+    public bool OwnsPanel(Transform t)
     {
-        // 已在推摇杆时忽略第二根手指：防止误触摇杆区把底座瞬移走或抢方向
-        if (_held) return;
-        if (BattleLootMode.Active) return;
+        return t != null && _pad != null && _pad.parent != null && t.IsChildOf(_pad.parent);
+    }
+
+    /// <summary>摇杆此刻是否可用（技能槽等自带拖拽的控件据此决定把滑动转交给摇杆）。</summary>
+    public bool CanCapturePanelDrag
+    {
+        get
+        {
+            if (_group == null || _group.alpha < 0.5f) return false;
+            return CanDriveNow();
+        }
+    }
+
+    bool CanDriveNow()
+    {
+        if (BattleLootMode.Active) return false;
         var bm = BattleManager.InstanceQuiet;
-        if (bm == null || !bm.UnitsCanAct) return;
-        if (IsBlockedByOverlay(bm)) return;
+        if (bm == null || !bm.isInBattle || !bm.UnitsCanAct) return false;
+        if (IsBlockedByOverlay(bm)) return false;
+        return true;
+    }
+
+    /// <summary>下面板内开始滑动（超过拖拽阈值）：在按下点浮现摇杆底座（夹在面板内）并立刻按当前手指位置给方向。</summary>
+    public void BeginPanelDrag(PointerEventData eventData)
+    {
+        if (eventData == null) return;
+        if (_held) return;                       // 已有一根手指在推摇杆，第二根手指不抢
+        // 【2026-12-24 修「点不出来」】不再因 OnBeginDrag 那一帧恰好撞上瞬态屏蔽（掉落弹窗/头顶台词/
+        // timeScale 抖动）就放弃接管：UGUI 一次按下只发一次 OnBeginDrag，放弃后这次手势永久作废，
+        // 手指一直按着滑却再也不出摇杆。改为照常接管 _held/_activePointerId/_pressLocal 并缓存指针，
+        // 只是方向/视觉由 CanDriveNow 与 TickAutoVisibility 的 show 统一把关（屏蔽期收视觉不驱动），
+        // 屏蔽一解除立刻按缓存位置续上，不再「点不出来」。
         _held = true;
         _pointerHeld = true;
+        _blockGraceUntil = 0f;
         _activePointerId = eventData.pointerId;
-        PlaceStickAtPointer(eventData);
-        UpdateStick(eventData);
+        var cam = ResolveEventCamera(eventData);
+        _lastPointerScreen = eventData.position;
+        _lastPointerCam = cam;
+        PlaceStickAt(eventData.pressPosition, cam);
+        if (CanDriveNow())
+            UpdateStick(eventData.position, cam);
+        else
+            HideStickVisual();
     }
 
-    public void OnDrag(PointerEventData eventData)
+    /// <summary>下面板内滑动中：更新摇杆方向（只认开始拖动的那根手指）。</summary>
+    public void DragPanel(PointerEventData eventData)
     {
-        if (!_held || eventData.pointerId != _activePointerId) return;
-        UpdateStick(eventData);
+        if (eventData == null) return;
+        if (!_held)
+        {
+            // 兜底：若因任何原因还没接管，借 OnDrag 补一次（正常已被 BeginPanelDrag 接管）
+            BeginPanelDrag(eventData);
+            return;
+        }
+        if (eventData.pointerId != _activePointerId) return;
+        var cam = ResolveEventCamera(eventData);
+        _lastPointerScreen = eventData.position;
+        _lastPointerCam = cam;
+        if (CanDriveNow())
+            UpdateStick(eventData.position, cam);
     }
 
-    public void OnPointerUp(PointerEventData eventData)
+    /// <summary>下面板内滑动结束：收起摇杆视觉、清手动移动、按自动开关恢复自动。</summary>
+    public void EndPanelDrag(PointerEventData eventData)
     {
-        if (!_held || eventData.pointerId != _activePointerId) return;
+        if (!_held || eventData == null || eventData.pointerId != _activePointerId) return;
         ForceRelease(true);
     }
 
@@ -598,6 +683,7 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
         _held = false;
         _pointerHeld = false;
         _keyDriving = false;
+        _blockGraceUntil = 0f;
         _activePointerId = int.MinValue;
         ResetStickToIdlePos();
         HideStickVisual();
@@ -606,13 +692,13 @@ public class BattleJoystick : MonoBehaviour, IPointerDownHandler, IPointerUpHand
             Hero.Instance?.BeginAutoAcquireOnRelease();
     }
 
-    void UpdateStick(PointerEventData eventData)
+    void UpdateStick(Vector2 screenPos, Camera cam)
     {
         if (_pad == null || _stickBase == null) return;
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
-            _pad, eventData.position, ResolveEventCamera(eventData), out Vector2 local);
+            _pad, screenPos, cam, out Vector2 local);
 
-        // 方向增量相对「按下点」算（底座视觉被上移避开屏幕底边，不拿底座中心当零点，按下瞬间不会误判方向）
+        // 方向增量相对「按下点」算（不随底座贴边内收而偏移，按下瞬间不会误判方向）
         Vector2 delta = local - _pressLocal;
         if (delta.magnitude > MaxRadius)
             delta = delta.normalized * MaxRadius;

@@ -80,6 +80,12 @@ public static class BattleViewportFit
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.referenceResolution = new Vector2(GameConfig.DESIGN_WIDTH, GameConfig.DESIGN_HEIGHT);
+        // 【2026-12-24 修「下面板不自适应，左上影森林/左下战斗力被裁、面板超右屏边」】
+        // 战斗画布必须与 FitBattleBottomPanel / ResolveUiLogicalWidth 的口径一致：瘦屏按宽匹配
+        // （ResolveUiMatch()=0，逻辑宽恒 720、逻辑高拉长）。上一轮一度钉成 match=1（按高匹配，
+        // 逻辑宽 590.77），但 FitBattleBottomPanel 仍按 720 逻辑宽缩放面板，两者打架 → 720 宽元素
+        // 被放大到 1316 屏幕像素 > 1080，左右各裁 118px。恢复按宽匹配后宽度自适应正常；
+        // map 底边与面板的缝隙改由 ParallaxBackground 向下延伸前景瓦片补（不写 map 变换，见 FitParallaxVerticalCover）。
         scaler.matchWidthOrHeight = DesignAspectLetterbox.ResolveUiMatch();
 
         if (rootCanvas.GetComponent<GraphicRaycaster>() == null)
@@ -114,8 +120,11 @@ public static class BattleViewportFit
     }
 
     /// <summary>
-    /// 长屏补缝（已停用，2026-10-27 主人拍板 map 按预制体大小显示不改缩放）：
-    /// 量「条带高」交给视差层的逻辑不再生效，ParallaxBackground.ApplyVerticalCoverToBand 为 no-op。
+    /// 长屏补缝（2026-12-24 恢复，用于「map 底边与下面板露缝」）：
+    /// 量出「BackpackPanel 顶边世界 Y」与「map/1 前景瓦片底边世界 Y」的差，
+    /// 交给 ParallaxBackground 只把前景瓦片向下延伸（顶边不动、不写 map 变换），
+    /// 前景图纵向拉伸时 map/walk 按同一比例等比跟随，保持角色站立线与视觉地面严丝合缝；
+    /// 延到面板顶边以下盖住露出的底层 Background。只在确实有缝时才延伸，无缝时还原为 0。
     /// </summary>
     static void FitParallaxVerticalCover(Transform battleUIRoot)
     {
@@ -123,19 +132,13 @@ public static class BattleViewportFit
         var parallax = Object.FindObjectOfType<ParallaxBackground>(true);
         if (parallax == null) return;
 
-        RectTransform mapRt = null;
-        for (int i = 0; i < battleUIRoot.childCount; i++)
-        {
-            var c = battleUIRoot.GetChild(i);
-            if (!UiLayoutStretch.IsStretchHorizontalName(c.name)) continue;
-            mapRt = c as RectTransform;
-            break;
-        }
-        if (mapRt == null) return;
-
-        float bandH = mapRt.rect.height;   // stretch 锚点下 rect 即条带真实高（自身缩放不影响）
-        if (bandH <= 1f) return;
-        parallax.ApplyVerticalCoverToBand(bandH);
+        var backpack = FindChild(battleUIRoot, "BackpackPanel") as RectTransform;
+        if (backpack == null) return;
+        // 【2026-12-24 修「Awake 早期算死数值致补缝失效」】不再在此一次性量面板顶边（Awake 时
+        // Canvas 尚未按最终屏幕布局，量到的是无效值且之后不重算）；改传 BackpackPanel 引用，
+        // 由 ParallaxBackground 在 LateUpdate 布局稳定后实时复量、幂等延伸前景瓦片。
+        // overlap 是世界坐标量（Screen Space Camera 下整屏高仅约 10~13 世界单位），不能用像素量级
+        parallax.ApplyVerticalCoverToBand(backpack, 0.15f);
     }
 
     /// <summary>

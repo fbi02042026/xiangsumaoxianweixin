@@ -284,6 +284,13 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
 
         // 先预掷一次（缓存进 session）：视频按普通/史诗选片，发奖与选片必须是同一份奖励。
         session.PreRolledPrizes = TownDrawSystem.Resolve(session);
+        // 【2026-12-24】勾选「跳过抽奖视频」：不弹视频，直接发奖 + 弹获得窗（复用视频收尾）。
+        if (ShouldSkipDrawVideo())
+        {
+            OnDrawVideoFinished(false);
+            UpdateHint();
+            return;
+        }
         bool epic = HasEpicPrizes(session.PreRolledPrizes);
         if (TryPlayDrawVideo(false, epic, () => OnDrawVideoFinished(false)))
         {
@@ -304,10 +311,21 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         if (_flowCo == null) _flowCo = StartCoroutine(CoResolveAndPopup(false));
     }
 
-    /// <summary>十连：开抽即预掷 → 有全屏视频则播 10 连普通/史诗片、播完发奖弹窗；无视频回退压扁流程。</summary>
+    /// <summary>十连：扣钱前先预检随身仓库空间（不足则提示、不扣钱不消耗次数）→ 预掷 → 有全屏视频则播 10 连普通/史诗片、播完发奖弹窗；无视频回退压扁流程。</summary>
     void OnTenClick()
     {
         if (_busy || _session != null) return;
+        // 【2026-12-24 主人拍板「背包空间不足 10 连要提示」】扣钱前预检，不足直接提示并阻止开抽
+        List<TownDrawPrize> preview;
+        int needCells, freeCells;
+        if (!TownDrawSystem.PreviewTen(out preview, out needCells, out freeCells))
+        {
+            StaminaConfirmPopup.ShowNotice("背包空间不足",
+                "随身仓库剩余 " + freeCells + " 格，本次十连预计需要 " + needCells + " 格。\n请先整理背包或解锁更多格子后再抽。",
+                "知道了", null);
+            return;
+        }
+
         TownDrawSession session;
         if (!TownDrawSystem.TryBegin(true, out session)) return;
 
@@ -315,7 +333,15 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         _busy = true;
         SetButtonsEnabled(false);
 
-        session.PreRolledPrizes = TownDrawSystem.Resolve(session);
+        // 预检与选片/发放同源：直接用预掷结果，避免二次掷奖导致「预检够、实发不够」
+        session.PreRolledPrizes = preview;
+        // 【2026-12-24】勾选「跳过抽奖视频」：不弹视频，直接发奖 + 弹获得窗（复用视频收尾）。
+        if (ShouldSkipDrawVideo())
+        {
+            OnDrawVideoFinished(true);
+            UpdateHint();
+            return;
+        }
         bool epic = HasEpicPrizes(session.PreRolledPrizes);
         if (TryPlayDrawVideo(true, epic, () => OnDrawVideoFinished(true)))
         {
@@ -722,6 +748,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         if (_btnTen != null) _btnTen.interactable = on;
     }
 
-    /// <summary>2026-12-20 主人拍板去掉顶部介绍文字；保留空实现，既有调用点无需逐处改动。</summary>
-    void UpdateHint() { }
+    /// <summary>2026-12-20 主人拍板去掉顶部介绍文字；保留壳，收尾统一刷新「跳过视频」勾选框显隐（2026-12-24）。</summary>
+    void UpdateHint() { RefreshSkipVideo(); RefreshPityProgress(); }
 }

@@ -434,6 +434,8 @@ public class Hero : UnitBase
     protected override bool UseLaneAlignTolerance => true;
 
     public bool IsManualMove => _manualMove;
+    /// <summary>摇杆手动方向 X（供佣兵无怪跟队时判断玩家是否正在向右推进，见 FollowHeroOrIdle）。</summary>
+    public float ManualDirX => _manualDir.x;
 
     public void SetManualMove(Vector2 dir)
     {
@@ -484,10 +486,21 @@ public class Hero : UnitBase
 
         // 装备掉落 / 替换期间定身：放在冲锋之后（冲锋协程独占行动权），
         // 自动追敌与手动位移都从这里返回，替换完由 PopEquipDropHold 放行。
+        // 【2026-12-24 修「玩家移动了一下不自动打身边的怪」】定身只禁移动，不冻结射程内自动普攻：
+        // 引导局推摇杆靠近怪自动普攻、打死第 2 只怪当场掉装备时，EquipDropHold 若连出手一起停，
+        // 主角就会站着挨打、看着身边的怪不打。这里补一次站立普攻判定（不追击、不改坐标）。
         if (EquipDropHold)
         {
             if (rb != null) rb.velocity = Vector2.zero;
             if (unitAnim != null) unitAnim.SetMove(false, facingDir);
+            var nearHold = FindNearestEnemyInDetectRange();
+            if (nearHold != null && IsInBasicAttackRange(nearHold)
+                && attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
+            {
+                FaceToward(nearHold);
+                Attack(nearHold);
+                attackCd = GetAttackCooldown();
+            }
             return;
         }
 
@@ -601,26 +614,75 @@ public class Hero : UnitBase
         }
 
         // 【2026-12-24 主人拍板】「自动」未勾选 / 未通关第 5 关 / 引导局：
-        // 主角不自动追怪、不自动推图，原地站定 + 射程内自动普攻（方向移动交给上面的摇杆分支）；
-        // 勾选自动后松摇杆的短冷却也走这一支（避免与手动抢方向），冷却完自动恢复自动打怪/行走。
+        // 主角不自动推图、不自动放技能，但寻敌范围内一旦有怪（含正在打自己的怪）就主动补位靠近并道去打，
+        // 不再「就差一步、敌人打自己、自己却原地不动」。摇杆方向始终优先（_manualMove 分支在上方直接 return）。
+        // 勾选自动后松摇杆的 0.25s 短冷却仅站定 + 射程内普攻，冷却完恢复自动打怪/行走。
         // PortalWalkMode 过场走位不拦截，放行原逻辑。
         bool autoWalk = PlayerSkillCastMode.IsAutoEnabled(BattleManager.InstanceQuiet);
         bool portalWalk = BattleManager.Instance != null && BattleManager.Instance.PortalWalkMode;
-        if (Time.time < _manualReleaseUntil || (!autoWalk && !portalWalk))
+        if (autoWalk && Time.time < _manualReleaseUntil)
         {
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
-            var nearHold = FindNearestEnemyInDetectRange();
-            // 松手冷却只禁止追怪，不冻结索敌；无合法候选时也要清掉旧目标
-            target = nearHold;
-            if (nearHold != null && IsInBasicAttackRange(nearHold)
+            var nearGrace = FindNearestEnemyInDetectRange();
+            target = nearGrace;
+            if (nearGrace != null && IsInBasicAttackRange(nearGrace)
                 && attackCd <= 0f
                 && (unitAnim == null || !unitAnim.InAttackLock))
             {
-                FaceToward(nearHold);
-                Attack(nearHold);
+                FaceToward(nearGrace);
+                Attack(nearGrace);
                 attackCd = GetAttackCooldown();
             }
             if (unitAnim != null) unitAnim.SetMove(false, facingDir);
+            if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
+                ClampToScreen();
+            ApplyLaneY(dt);
+            return;
+        }
+        if (!autoWalk && !portalWalk)
+        {
+            if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
+            var nearHold = FindNearestEnemyInDetectRange();
+            // 无合法候选时也要清掉旧目标；有怪则主动补位，不站桩挨打
+            target = nearHold;
+            bool standMoving = false;
+            if (nearHold != null)
+            {
+                FaceToward(nearHold);
+                // 近战车道没对齐会打不到（「差一步」的常见成因之一）：补并道
+                if (!ShouldHoldGround(nearHold) && UsesMeleeBasicAttack())
+                    AdjustLaneTowardTarget(nearHold, dt);
+
+                if (IsInBasicAttackRange(nearHold))
+                {
+                    if (rb != null) rb.velocity = Vector2.zero;
+                    if (attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
+                    {
+                        Attack(nearHold);
+                        attackCd = GetAttackCooldown();
+                    }
+                }
+                else
+                {
+                    // 寻敌范围内、还没够着（含敌人在打自己）：主动补这一步靠近，不追出屏
+                    float dx = GetCombatX(nearHold) - GetCombatX(this);
+                    if (Mathf.Abs(dx) > 0.12f)
+                    {
+                        int stepDir = dx > 0f ? 1 : -1;
+                        if (stepDir != facingDir)
+                        {
+                            facingDir = stepDir;
+                            ApplyFacing(facingDir);
+                        }
+                        if (rb != null)
+                            rb.velocity = new Vector2(stepDir * GetCombatMoveSpeed(), rb.velocity.y);
+                        standMoving = true;
+                    }
+                    else if (rb != null)
+                        rb.velocity = Vector2.zero;
+                }
+            }
+            if (unitAnim != null) unitAnim.SetMove(standMoving, facingDir);
             if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
                 ClampToScreen();
             ApplyLaneY(dt);

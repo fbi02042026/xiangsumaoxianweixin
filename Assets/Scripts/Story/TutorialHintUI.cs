@@ -138,6 +138,12 @@ public class TutorialHintUI : MonoBehaviour
     float _joystickSwipePhase;
     bool _joystickSwipeLoopStarted;
     /// <summary>
+    /// 【2026-12-24 主人拍板「这个时候不要只能操作摇杆」】一次性「不画软遮罩黑带」：
+    /// 教摇杆那一步只出气泡 + 手指，四周不压暗、不挖空，玩家可正常点技能/按钮/背包（软引导本就不挡射线，
+    /// 关掉纯视觉黑带免得看着像"只能操作摇杆"）。只作用于带此标志的一条 Show，Hide 自动还原。
+    /// </summary>
+    bool _noSoftDimOnce;
+    /// <summary>
     /// 【2026-11-16 主人需求】一次性「点击任意处立即收掉」：收尾对话小提示 / 技能排序软引导用。
     /// Hide 时清空，其余引导零影响；短时武装门限防弹窗关闭那一下的残余点击误关。
     /// </summary>
@@ -178,6 +184,12 @@ public class TutorialHintUI : MonoBehaviour
     public void SetJoystickSwipeOnce(bool on = true)
     {
         _joystickSwipeOnce = on;
+    }
+
+    /// <summary>【2026-12-24】一次性「不画软遮罩」：下一次 Show 生效，Hide 后自动还原。</summary>
+    public void SetNoSoftDimOnce(bool on = true)
+    {
+        _noSoftDimOnce = on;
     }
 
     /// <summary>一次性「点击任意处立即收掉」：下一次 Show 生效，Hide 后自动清空。on=false = 取消。</summary>
@@ -635,7 +647,9 @@ public class TutorialHintUI : MonoBehaviour
         // 【2026-12-22 主人拍板】带目标软引导也压暗：只有字/手指/目标亮，其余暗掉。
         // 判据 = 软引导(非 hard) + 有目标 + 非气泡底框（气泡自带尖角指路，不叠遮罩）。
         // 软遮罩只画视觉、不开射线（见下方 raycaster 仍 = hard），点哪都照常穿透，绝不影响操作。
-        _softDim = !hard && highlight != null && _bannerSpriteOverride == null;
+        // 【2026-12-24】教摇杆那一步关掉软遮罩黑带：只出气泡 + 手指，不压暗四周、不挖空，
+        // 玩家照常点技能/按钮/背包（软引导本就不挡射线，纯视觉黑带会让人误以为"只能操作摇杆"）。
+        _softDim = !hard && highlight != null && _bannerSpriteOverride == null && !_noSoftDimOnce;
         // 没有目标就不能上硬引导：否则全屏挡住点击又没有挖空，直接卡死
         _hard = hard && highlight != null;
         hard = _hard;
@@ -730,6 +744,7 @@ public class TutorialHintUI : MonoBehaviour
         _joystickSwipeOnce = false;     // 【2026-12-24】一次性摇杆区滑动手势同上
         _joystickSwipeLoopStarted = false;
         _joystickSwipePhase = 0f;
+        _noSoftDimOnce = false;         // 【2026-12-24】一次性不画软遮罩同上
         // 【2026-11-16】banner 的 localScale 由下方 636 行还原；文字补翻节点须在此显式还原，防串到下一条引导。
         if (_label != null) _label.rectTransform.localScale = Vector3.one;
         _tapToHideOnce = false;         // 【2026-11-16】一次性点击收掉同上：Hide 即失效

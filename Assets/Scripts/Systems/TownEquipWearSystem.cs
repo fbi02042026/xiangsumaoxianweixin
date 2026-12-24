@@ -1,0 +1,230 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 局外角色页「穿上 / 替换」穿戴系统（2026-12-24 主人拍板「抽到的装备先进背包，玩家点它决定装上或替换」）。
+///
+/// <para><b>不新增存档字段</b>：穿戴态复用 <see cref="EquipmentData.tags"/> 里的 <see cref="WornTag"/> 标记
+/// （tags 已是 JsonUtility 序列化字段，老档缺该 key 时保留默认空列表）。每个 (job, 逻辑槽) 至多一件 worn。</para>
+///
+/// <para><b>老档兼容</b>：<see cref="EnsureLegacyMigrated"/> 只在存档加载后 <see cref="SaveData.SyncRuntimeFromLists"/>
+/// 调一次——池里没有任何 worn 标记时，按旧语义「每槽最后一件 = 穿戴」给那几件打上 worn 并落盘。
+/// 之后新抽装备一律不带 worn → 进「随身仓库」不自动上身；玩家点背包装备弹「装上 / 替换」。</para>
+///
+/// <para><b>替换闭环</b>：点背包装备 X（未穿戴）→ 弹确认框 → 确认后：
+/// 同槽当前穿戴件 Y 按 <see cref="GameConfig.EquipScrapDraftCoin"/> 数值（整十、几十到几百）
+/// 折成金币并从池移除；X 打 worn 标记 → 从背包格消失、上装备栏、下局进战注入。
+/// 折金/刷新全部走项目既有出口，不造第二套。</para>
+/// </summary>
+public static class TownEquipWearSystem
+{
+    /// <summary>穿戴标记：写进 EquipmentData.tags 表示这件是当前该槽的穿戴件。</summary>
+    public const string WornTag = "worn";
+    /// <summary>体系初始化标记：写进 tags 表示这件是在「显式穿戴」体系下入池的，无需再按老档语义迁移。
+    /// 老档缺此标记 → 载入时按旧语义「每槽最后一件」补标 worn；新发放/带出件都带此标记 → 永不误迁移。</summary>
+    const string InitTag = "worninit";
+
+    static bool IsWorn(EquipmentData d)
+    {
+        return d != null && d.tags != null && d.tags.Contains(WornTag);
+    }
+
+    static void SetWorn(EquipmentData d, bool on)
+    {
+        if (d == null) return;
+        d.tags ??= new List<string>();
+        if (on)
+        {
+            if (!d.tags.Contains(WornTag)) d.tags.Add(WornTag);
+        }
+        else
+        {
+            d.tags.Remove(WornTag);
+        }
+    }
+
+    static void AddTag(EquipmentData d, string tag)
+    {
+        if (d == null) return;
+        d.tags ??= new List<string>();
+        if (!d.tags.Contains(tag)) d.tags.Add(tag);
+    }
+
+    static bool HasAnyInit(List<EquipmentData> pool)
+    {
+        if (pool == null) return false;
+        for (int i = 0; i < pool.Count; i++)
+            if (pool[i] != null && pool[i].tags != null && pool[i].tags.Contains(InitTag)) return true;
+        return false;
+    }
+
+    /// <summary>新发放/带出装备入池时打初始化标记（不带 worn → 进背包不自动上身）。</summary>
+    public static void MarkInitialized(EquipmentData rec) => AddTag(rec, InitTag);
+
+    /// <summary>
+    /// 老档一次性迁移（只在 <see cref="SaveData.SyncRuntimeFromLists"/> 调用）：
+    /// 池里没有任何 worninit 标记时，按旧口径「每个 (job, 逻辑槽) 取最后一件 = 穿戴」给那几件打 worn，
+    /// 并给所有记录打 worninit（幂等，重启不会重复迁移、也不会把新抽装备误标成穿戴）。
+    /// </summary>
+    public static void EnsureLegacyMigrated(SaveData data)
+    {
+        var pool = data?.legacyEquipPool;
+        if (pool == null || pool.Count == 0 || HasAnyInit(pool)) return;
+
+        // 复用旧 CharacterEquipBar 的槽判据：还原成 EquipInstance → ResolveLogicalSlot，每槽记最后一件下标
+        var lastBySlot = new Dictionary<string, int>();
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var rec = pool[i];
+            if (rec == null || rec.job < 0) continue;
+            var inst = PersistentEquipConverter.FromPersistent(rec);
+            if (inst == null) continue;
+            var slot = WeaponLoadoutRules.ResolveLogicalSlot(inst);
+            string key = rec.job + ":" + (int)slot;
+            lastBySlot[key] = i;   // 后者覆盖前者（与旧 BuildPersistentSlots 同口径）
+        }
+        for (int i = 0; i < pool.Count; i++)
+        {
+            AddTag(pool[i], InitTag);
+        }
+        foreach (var kv in lastBySlot) SetWorn(pool[kv.Value], true);
+        // 只改内存标记，不主动 Save（加载流程中避免重入）；后续任意一次 Save 自然落盘。
+        Debug.Log("[TownEquipWear] 老档穿戴标记迁移完成：穿戴 " + lastBySlot.Count + " 件 / 池 " + pool.Count + " 件");
+    }
+
+    /// <summary>装备栏数据出口：当前职业每槽的穿戴件（只认 worn 标记，还原失败 LogError 不静默兜底）。</summary>
+    public static Dictionary<EquipSlotType, EquipInstance> BuildWornSlots(PlayerJobId job)
+    {
+        var map = new Dictionary<EquipSlotType, EquipInstance>();
+        var pool = SaveSystem.Instance?.Data?.legacyEquipPool;
+        if (pool == null) return map;
+        int jobInt = (int)job;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var rec = pool[i];
+            if (rec == null || rec.job != jobInt || !IsWorn(rec)) continue;
+            var inst = PersistentEquipConverter.FromPersistent(rec);
+            if (inst == null) continue;
+            var slot = WeaponLoadoutRules.ResolveLogicalSlot(inst);
+            map[slot] = inst;   // 理论上每槽至多一件 worn；多件取最后一件兜底
+        }
+        return map;
+    }
+
+    /// <summary>池里指定记录是否为穿戴件（随身仓库据此决定铺不铺装备格：穿戴件只在装备栏显示）。</summary>
+    public static bool IsWornRecord(EquipmentData d) => IsWorn(d);
+
+    /// <summary>进战注入过滤：只把带 worn 标记的记录交给进战注入，未穿戴的背包装备不带进战斗。</summary>
+    public static bool ShouldInjectToBattle(EquipmentData d) => IsWorn(d);
+
+    /// <summary>
+    /// 带出装备写池后打 worn 标记（延续局内穿戴），并清掉同 (job, 逻辑槽) 的旧 worn 标记
+    /// （否则装备栏/进战注入同一槽会有两件 worn；带出件在池尾，自然覆盖旧件）。
+    /// </summary>
+    public static void MarkWornOnCarryOut(List<EquipmentData> pool, EquipmentData rec)
+    {
+        if (pool == null || rec == null || rec.job < 0) return;
+        var inst = PersistentEquipConverter.FromPersistent(rec);
+        if (inst == null) return;
+        var slot = WeaponLoadoutRules.ResolveLogicalSlot(inst);
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var d = pool[i];
+            if (d == null || d == rec || d.job != rec.job || !IsWorn(d)) continue;
+            var other = PersistentEquipConverter.FromPersistent(d);
+            if (other != null && WeaponLoadoutRules.ResolveLogicalSlot(other) == slot)
+                SetWorn(d, false);   // 旧穿戴件退回随身仓库（不折金，仅是带出新件顶替）
+        }
+        SetWorn(rec, true);
+        AddTag(rec, InitTag);
+    }
+
+    /// <summary>找同 (job, 逻辑槽) 当前穿戴件在池里的下标（最后一个 worn）；没有返回 -1。</summary>
+    static int FindWornIndexOfSlot(List<EquipmentData> pool, int job, EquipSlotType slot)
+    {
+        int found = -1;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var d = pool[i];
+            if (d == null || d.job != job || !IsWorn(d)) continue;
+            var inst = PersistentEquipConverter.FromPersistent(d);
+            if (inst != null && WeaponLoadoutRules.ResolveLogicalSlot(inst) == slot)
+                found = i;
+        }
+        return found;
+    }
+
+    /// <summary>点随身仓库里的装备格 → 弹「装上 / 替换」确认框（复用通用双按钮确认弹窗，不造新窗）。</summary>
+    public static void PromptEquip(int poolIndex)
+    {
+        var data = SaveSystem.Instance?.Data;
+        var pool = data?.legacyEquipPool;
+        if (pool == null || poolIndex < 0 || poolIndex >= pool.Count) return;
+        var rec = pool[poolIndex];
+        if (rec == null || IsWorn(rec)) return;
+
+        var inst = PersistentEquipConverter.FromPersistent(rec);
+        if (inst == null) return;
+        var slot = WeaponLoadoutRules.ResolveLogicalSlot(inst);
+        int oldIdx = FindWornIndexOfSlot(pool, rec.job, slot);
+        var oldRec = oldIdx >= 0 ? pool[oldIdx] : null;
+        var oldInst = oldRec != null ? PersistentEquipConverter.FromPersistent(oldRec) : null;
+
+        string newName = !string.IsNullOrEmpty(inst.equipName) ? inst.equipName : inst.templateId;
+        string body;
+        string okLabel;
+        string title;
+        int gold = oldInst != null ? GameConfig.EquipScrapDraftCoin(oldInst.rarity, slot) : 0;
+        if (oldInst != null)
+        {
+            string oldName = !string.IsNullOrEmpty(oldInst.equipName) ? oldInst.equipName : oldInst.templateId;
+            title = "替换装备";
+            okLabel = "替换";
+            body = "将装上「" + newName + "」\n替换当前穿戴的「" + oldName + "」\n旧装备折算 " + gold + " 金币";
+        }
+        else
+        {
+            title = "装上装备";
+            okLabel = "装上";
+            body = "将装上「" + newName + "」";
+        }
+
+        var capturedNew = inst;
+        StaminaConfirmPopup.ShowChoice(title, body, okLabel, "取消",
+            () => ApplyEquip(poolIndex, oldIdx, capturedNew, gold),
+            null);
+    }
+
+    /// <summary>确认装上 / 替换：旧穿戴件按品质折金并从池移除，新件打 worn → 上装备栏，落盘并刷新界面。</summary>
+    static void ApplyEquip(int poolIndex, int oldIdx, EquipInstance newInst, int scrapGold)
+    {
+        var data = SaveSystem.Instance?.Data;
+        var pool = data?.legacyEquipPool;
+        if (pool == null || poolIndex < 0 || poolIndex >= pool.Count) return;
+        if (oldIdx >= 0 && oldIdx < pool.Count)
+        {
+            var oldRec = pool[oldIdx];
+            if (oldRec != null)
+            {
+                if (scrapGold > 0) ResourceWallet.Add(ResourceWallet.ResourceType.Gold, scrapGold);
+                pool.RemoveAt(oldIdx);
+                if (poolIndex > oldIdx) poolIndex--;
+            }
+        }
+        var rec = pool[poolIndex];
+        SetWorn(rec, true);
+        SaveSystem.Instance?.Save();
+
+        // 刷新角色页：装备栏 + 随身仓库装备格 + 城镇 HUD
+        CharacterEquipBar.RefreshIfBound();
+        CharacterUI.RefreshBagIfOpen();
+        GuildHallUI.RefreshAllHudStatic();
+
+        string name = newInst != null && !string.IsNullOrEmpty(newInst.equipName)
+            ? newInst.equipName : (newInst != null ? newInst.templateId : "装备");
+        UIManager.Instance?.ShowToast(scrapGold > 0
+            ? "已替换「" + name + "」，旧装备折算 " + scrapGold + " 金币"
+            : "已装上「" + name + "」");
+        Debug.Log("[TownEquipWear] 装上/替换：" + name + "，旧件折金 " + scrapGold);
+    }
+}

@@ -80,6 +80,12 @@ public static partial class GameConfig
         /// </summary>
         public const int TownJobConfirm = TownPopup + 20;
         /// <summary>
+        /// 从城镇弹窗（如史莱姆农场 TownPopup=900）点「!」打开的抽奖概率公示弹窗（复用 DraftOddsPopup 预制体）：
+        /// 必须严格高于 TownJobConfirm(920)，否则被农场弹窗整片压住 / 点击射线被全屏 Dim 吃掉；低于 Toast(11000)。
+        /// 仅农场调用 <see cref="UI.DraftOddsPopupUI.ToggleWith"/> 传入本层；局内 / 酒馆公示仍走默认 DraftOddsPopup(310)。
+        /// </summary>
+        public const int TownOddsPopup = TownPopup + 25;
+        /// <summary>
         /// 战斗关卡图（BattleStageMapUI / 石墩地图，当前流程 dormant）：
         /// 【2026-12-13 战斗段下移】880 → 250，压过 HUD(130)/击败字(135)，低于抽奖面板(300)。
         /// ⚠ 与旧值相比有一处关系变更：原 880 低于 HUD(950)，现 250 高于 HUD(130) —— 关卡图是全屏选择界面，盖住 HUD 合理，实机验收确认。

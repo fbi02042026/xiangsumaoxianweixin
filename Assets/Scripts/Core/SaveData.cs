@@ -149,8 +149,14 @@ public class SaveData
     public int townDrawPity = 0;
     /// <summary>【2026-12-16 二次改版停用】旧「连续 10 抽无技能保底」计数：新口径只保留十连稀有 / 史诗保底，字段保留不删。</summary>
     public int townDrawNoSkill = 0;
-    /// <summary>【2026-12-16 局外史莱姆农场】连续未出史诗史莱姆的十连次数（满 10 次下一次十连必出史诗，出史诗清零）。</summary>
+    /// <summary>【2026-12-16 局外史莱姆农场】旧「连续 10 次十连保底」计数：口径改为按抽数（见 townDrawPityPulls），字段保留不删防旧档丢字段。</summary>
     public int townDrawTenPity = 0;
+    /// <summary>【2026-12-24 主人拍板】史莱姆农场保底抽数：单抽 +1 / 十连 +10，满 100 抽必出史诗（出史诗清零）。</summary>
+    public int townDrawPityPulls = 0;
+    /// <summary>【2026-12-24 主人拍板】史莱姆农场历史累计抽数（单抽 +1 / 十连 +10，永不清零）：满 100 抽解锁「跳过视频」勾选框。</summary>
+    public int townDrawTotalPulls = 0;
+    /// <summary>【2026-12-24 主人拍板】是否勾选「跳过抽奖视频，直接出结果」（累计抽满 100 抽后出现并持久化）。</summary>
+    public bool townDrawSkipVideo = false;
     /// <summary>【2026-12-20 史莱姆农场诱饵经营】农场当前攒着的史莱姆数（点史莱姆抽奖消耗；上限见 FarmBaitDefs.FarmCap）。</summary>
     public int farmSlimeCount = 0;
     /// <summary>【2026-12-20】下次可放诱饵的时刻（Unix 秒；0 = 随时可放）。冷却真源 = FarmBaitDefs.CooldownMin。</summary>
@@ -942,6 +948,14 @@ public class SaveData
     /// 独立于天赋：洗点不回收（格子解锁 = 行解锁 R_BAG OR 单格钻石解锁）。
     /// </summary>
     public List<int> backpackUnlockedCells;
+
+    /// <summary>
+    /// 【2026-12-24 主人拍板】角色页随身仓库「3 页 × 21 格严格逐格解锁」已解锁格数（连续前缀 N）。
+    /// 全局序号 0..N-1 解锁，N..62 锁定；默认 14 = 第 1 页上 2 行免费。
+    /// 判定 / 价格唯一出口见 GameConfig.GetHeroVaultUnlockedSlots / TryGetHeroVaultUnlockPrice。
+    /// JsonUtility 老档缺字段默认 0 → 出口回退为 14；与背包行天赋 R_BAG、战斗背包完全解耦。
+    /// </summary>
+    public int heroVaultUnlockedSlots = 0;
 
     // === 新手引导进度（2026-09-21 从 PlayerPrefs 迁入云存档）===
     /// <summary>首次软引导游标：下一个要跑的步骤下标（= 已完成步骤数）；7 = FirstRunGuide.GuideStep.Done，已走完。</summary>

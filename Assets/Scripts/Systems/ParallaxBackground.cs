@@ -73,9 +73,25 @@ public class ParallaxBackground : MonoBehaviour
     Vector3 _layerRootBaseScale = Vector3.one;
     bool _baseScaleCaptured;
     // 【2026-10-27 主人拍板：map 按预制体大小显示（map 节点 scale 1.13、图 2020×768），运行时不改缩放】
-    // 原视口缩放 _viewportZoomMul 与长屏 Y 补缝 _verticalCoverMul 已停用（ApplyViewportZoom /
-    // ApplyVerticalCoverToBand 均改为 no-op），层根只保留击杀镜头的临时缩放。
+    // 原视口缩放 _viewportZoomMul 已停用（ApplyViewportZoom 为 no-op），层根只保留击杀镜头的临时缩放。
     float _killCamZoomMul = 1f;
+
+    // 【2026-12-24 恢复长屏补缝】向下延伸前景瓦片（map/1）本地高度、顶边不动；
+    // 前景图被纵向拉伸时地面线等比例下移，故 map/walk（可行走地面真源）按同一比例等比跟随，保持对齐。
+    // 不写 map 本身的锚点/位置/缩放（铁律：map 变换归预制体）。
+    float _frontBaseHeight = -1f;          // 前景瓦片原始本地高（InitLayer 时记录）
+    RectTransform _coverPanelRt;           // BackpackPanel 引用：实时量其顶边，杜绝 Awake 早期算死数值
+    bool _coverRequested;
+    float _coverOverlapWorld;
+    float _coverAppliedH = -1f;            // 上次写回的本地高（幂等，避免每帧写 transform）
+    RectTransform _walkRt;                 // map/walk 可行走地面真源，随前景图同比缩放
+    float _walkBasePosY;                   // walk 原始 anchoredPosition.y
+    float _walkBaseH = -1f;                // walk 原始 sizeDelta.y（<0 表示未捕获）
+    float _walkAnchorLocalY;               // walk 锚点在 map 本地空间的 y（算等比缩放用）
+    float _frontTopLocalY;                 // 前景图顶边在 map 本地空间的 y（等比缩放的锚定基准）
+    int _coverCheckFrame;                  // LateUpdate 节流计数
+    int _coverDiagCount;                   // 补缝诊断日志计数
+    int _coverLastDiagFrame = -100;        // 上次打诊断的帧号
 
     public void SetLayerRoot(Transform root)
     {
@@ -125,6 +141,8 @@ public class ParallaxBackground : MonoBehaviour
 
         // 层就绪后应用击杀镜头缩放（视口缩放已于 2026-10-27 停用，见 ApplyCombinedScale）
         ApplyCombinedScale();
+        // 层建好后再补一次长屏 Y 延伸（BattleViewportFit.Apply 可能早于本 Start 执行）
+        ApplyFrontVerticalCover();
 
         Debug.Log($"[Parallax v18] root={LayerSearchRoot.name} ppu={_ppu:F1} tiles={TileCount} " +
                   $"w={frontLayer.width:F0} scale={frontLayer.baseScaleX:F2} step={EffectiveStep(frontLayer):F0}");
@@ -269,10 +287,22 @@ public class ParallaxBackground : MonoBehaviour
         }
 
         layer.initialX = src.anchoredPosition.x;
+        if (ReferenceEquals(layer, frontLayer))
+        {
+            _frontBaseHeight = src.rect.height;   // 记录前景瓦片原始本地高，补缝以此为真源幂等重算
+            CaptureWalkBaseline(src.parent as RectTransform, src);
+        }
         // 拼接单元（本体+镜像子图）整宽；子图挂在 rect 外侧，只量 rect.width 会步长减半
         layer.width = MeasureCompositeWidth(src);
         // 是否拼接单元：决定 PlaceLayerTiles 还要不要做旧版奇偶整片翻转
         layer.compositeUnit = HasNestedImage(src);
+
+        // 【2026-12-24 修「map 和下面面板还是有空隙」】镜像子图（map/1/1）预制体是中心锚点(0.5,0.5)+pivot.y=1，
+        // 补缝时本体被拉高，父级中心随之下移，中心锚点的子图整体被带偏 → 横向留缝。
+        // 这里把子图归一化为与本体一致的顶锚顶 pivot（保持顶边世界位置不变），
+        // 之后 ApplyFrontVerticalCover 用 ExtendTopAnchoredHeight 改 sizeDelta.y 即可让本体+子图同步向下延伸。
+        if (ReferenceEquals(layer, frontLayer))
+            NormalizeFrontMirrorChildrenToTopAnchor(src);
 
         layer.tiles = new RectTransform[TileCount];
         layer.images = new UnityEngine.UI.Image[TileCount];
@@ -481,6 +511,9 @@ public class ParallaxBackground : MonoBehaviour
     void LateUpdate()
     {
         if (!_layersInited) EnsureLayers();
+        // 【2026-12-24】补缝复量放在 Hero 判空之前，布局稳定后即使 Hero 未生成也要能补齐
+        if (_coverRequested && (++_coverCheckFrame % 10 == 0))
+            ApplyFrontVerticalCover();
         if (!_ready)
         {
             TryBindHeroOrigin();
@@ -575,11 +608,174 @@ public class ParallaxBackground : MonoBehaviour
     // ===== 长屏补缝（2026-10-17）→【2026-10-27 主人拍板停用】=====
 
     /// <summary>
-    /// 【2026-10-27 主人拍板：map 按预制体大小（map 节点 scale 1.13、图 2020×768），不改缩放】
-    /// 长屏 Y 向补缝停用——条带再高也不再放大视差层。保留接口避免调用方
-    /// （BattleViewportFit.FitParallaxVerticalCover）报错，实现置空。
+    /// 【2026-12-24 恢复长屏补缝】由 BattleViewportFit 传入 BackpackPanel 引用。
+    /// 只把前景瓦片（map/1 及其镜像子图）向下延伸到面板顶边以下，盖住 map 底与面板之间的露缝；
+    /// 顶边固定不动、不写 map 变换；map/walk 随前景图纵向拉伸等比缩放，保持地面真源与视觉地面对齐。
+    /// 面板顶边在 LateUpdate 里实时复量（布局稳定后），
+    /// 杜绝 Awake 早期 Canvas 尚未按最终屏幕布局时算出的死数值。无缝或更宽屏时还原为原始高度，幂等可逆。
     /// </summary>
-    public void ApplyVerticalCoverToBand(float bandHeight)
+    public void ApplyVerticalCoverToBand(RectTransform panelRt, float overlapWorld = 12f)
     {
+        _coverPanelRt = panelRt;
+        _coverOverlapWorld = overlapWorld;
+        _coverRequested = panelRt != null;
+        _coverAppliedH = -1f;              // 强制下一次重算
+        ApplyFrontVerticalCover();
+    }
+
+    /// <summary>兼容旧签名（只传条带高，无面板引用时按无操作处理）。</summary>
+    public void ApplyVerticalCoverToBand(float bandHeight) { }
+
+    void ApplyFrontVerticalCover()
+    {
+        if (!_coverRequested || !_layersInited || _coverPanelRt == null) return;
+        if (frontLayer.tiles == null || frontLayer.tiles.Length == 0 || frontLayer.tiles[0] == null) return;
+        if (_frontBaseHeight <= 1f) return;
+
+        var src = frontLayer.tiles[0];
+        Canvas.ForceUpdateCanvases();
+        var corners = new Vector3[4];
+        src.GetWorldCorners(corners);
+        float topWorldY = (corners[1].y + corners[2].y) * 0.5f;
+        float scaleY = Mathf.Abs(src.lossyScale.y);
+        if (scaleY < 0.0001f) return;
+
+        // 面板顶边世界 Y 必须实时量，且量前先刷新 Canvas 布局
+        var bpCorners = new Vector3[4];
+        _coverPanelRt.GetWorldCorners(bpCorners);
+        float panelTopWorldY = (bpCorners[1].y + bpCorners[2].y) * 0.5f;
+
+        // 需要延伸到的目标底边世界 Y = 面板顶边 - 重叠量；换算成瓦片本地高度
+        float wantWorldH = topWorldY - (panelTopWorldY - _coverOverlapWorld);
+        float wantLocalH = wantWorldH / scaleY;
+        float targetH = Mathf.Max(_frontBaseHeight, wantLocalH);
+
+        // 诊断日志不受幂等早退影响，按帧节流打印前 12 条，覆盖 Awake 早期与稳定后的真实值
+        if (_coverDiagCount < 12 && Time.frameCount - _coverLastDiagFrame >= 15)
+        {
+            _coverDiagCount++;
+            _coverLastDiagFrame = Time.frameCount;
+            var sd0 = src.sizeDelta;
+            string childInfo = "";
+            if (src.childCount > 0)
+            {
+                var c0 = src.GetChild(0) as RectTransform;
+                if (c0 != null)
+                {
+                    var cc = new Vector3[4];
+                    c0.GetWorldCorners(cc);
+                    childInfo = $" child[anchor=({c0.anchorMin.y:F2},{c0.anchorMax.y:F2}) pivotY={c0.pivot.y:F2} " +
+                                $"size=({c0.sizeDelta.x:F0},{c0.sizeDelta.y:F0}) topY={(cc[1].y + cc[2].y) * 0.5f:F2}]";
+                }
+            }
+            string walkInfo = _walkRt != null
+                ? $" walk[posY={_walkRt.anchoredPosition.y:F1}/{_walkBasePosY:F1} h={_walkRt.sizeDelta.y:F1}/{_walkBaseH:F1} k={(targetH / _frontBaseHeight):F3}]"
+                : " walk[none]";
+            Debug.Log($"[CoverFit] f={Time.frameCount} scr={Screen.width}x{Screen.height} " +
+                      $"panelTopY={panelTopWorldY:F2} tileTopY={topWorldY:F2} scaleY={scaleY:F4} " +
+                      $"baseH={_frontBaseHeight:F1} wantWorldH={wantWorldH:F2} wantLocalH={wantLocalH:F1} " +
+                      $"targetH={targetH:F1} appliedH={_coverAppliedH:F1} " +
+                      $"srcSize=({sd0.x:F0},{sd0.y:F0}) childCnt={src.childCount}{childInfo}{walkInfo}");
+        }
+
+        if (Mathf.Abs(targetH - _coverAppliedH) < 0.5f) return;
+        _coverAppliedH = targetH;
+
+        // walk（可行走地面真源）与前景图同属 map 子树：前景图被纵向拉伸 k 倍后，
+        // 地面线按距顶边比例下移，walk 必须等比例缩放才能继续贴住视觉地面，否则角色悬空/陷地。
+        // 全部从基准值重算、不累加，targetH 回落时天然还原。
+        if (_walkRt != null && _walkBaseH > 0f)
+        {
+            float k = targetH / _frontBaseHeight;
+            float newCenterLocalY = _frontTopLocalY + (_walkAnchorLocalY + _walkBasePosY - _frontTopLocalY) * k;
+            var ap = _walkRt.anchoredPosition;
+            ap.y = newCenterLocalY - _walkAnchorLocalY;
+            _walkRt.anchoredPosition = ap;
+            var wsd = _walkRt.sizeDelta;
+            wsd.y = _walkBaseH * k;
+            _walkRt.sizeDelta = new Vector2(wsd.x, wsd.y);
+        }
+
+        for (int i = 0; i < frontLayer.tiles.Length; i++)
+        {
+            var tile = frontLayer.tiles[i];
+            if (tile == null) continue;
+            ExtendTopAnchoredHeight(tile, targetH);
+            // 拼接单元里的镜像子图同样是顶锚（顶边与本体齐平），一并向下延伸，避免横向留缝
+            for (int k = 0; k < tile.childCount; k++)
+                ExtendTopAnchoredHeight(tile.GetChild(k) as RectTransform, targetH);
+        }
+    }
+
+    /// <summary>只延伸顶锚（anchor.y≈1、pivot.y≈1）节点的本地高度：顶边不动、底边下移；其余锚点形态跳过。</summary>
+    static void ExtendTopAnchoredHeight(RectTransform rt, float targetH)
+    {
+        if (rt == null) return;
+        if (Mathf.Abs(rt.anchorMin.y - 1f) > 0.02f || Mathf.Abs(rt.anchorMax.y - 1f) > 0.02f) return;
+        if (Mathf.Abs(rt.pivot.y - 1f) > 0.02f) return;
+        var sd = rt.sizeDelta;
+        if (Mathf.Abs(sd.y - targetH) < 0.5f) return;
+        rt.sizeDelta = new Vector2(sd.x, targetH);
+    }
+
+    /// <summary>
+    /// 在 InitLayer 捕获 walk 与前景图顶边的原始基准（map 本地空间），供补缝时按同一比例等比缩放。
+    /// map 本地坐标与屏幕分辨率/相机无关，故一次捕获即可全程幂等重算。
+    /// </summary>
+    void CaptureWalkBaseline(RectTransform mapRt, RectTransform front)
+    {
+        _walkRt = null;
+        _walkBaseH = -1f;
+        if (mapRt == null || front == null) return;
+
+        // 前景图顶边在 map 本地的 y：锚点 y + anchoredPosition.y + (1 - pivot.y) * 高
+        _frontTopLocalY = Mathf.Lerp(mapRt.rect.yMin, mapRt.rect.yMax, front.anchorMin.y)
+                          + front.anchoredPosition.y
+                          + (1f - front.pivot.y) * front.rect.height;
+
+        var walk = mapRt.Find("walk") as RectTransform;
+        if (walk == null) return;
+        _walkRt = walk;
+        _walkBasePosY = walk.anchoredPosition.y;
+        _walkBaseH = walk.sizeDelta.y;
+        _walkAnchorLocalY = Mathf.Lerp(mapRt.rect.yMin, mapRt.rect.yMax, walk.anchorMin.y);
+    }
+
+    /// <summary>
+    /// 把前景瓦片（map/1）内「中心锚点 + 顶 pivot」的镜像子图归一化为顶锚顶 pivot，
+    /// 保持顶边世界位置不变。这样本体被向下延伸时子图不再因父中心下移而错位，二者同步补缝。
+    /// 只处理明确符合该形态的子节点，不动其它结构。
+    /// </summary>
+    static void NormalizeFrontMirrorChildrenToTopAnchor(RectTransform src)
+    {
+        if (src == null) return;
+        Canvas.ForceUpdateCanvases();
+        var corners = new Vector3[4];
+        for (int k = 0; k < src.childCount; k++)
+        {
+            var child = src.GetChild(k) as RectTransform;
+            if (child == null) continue;
+            bool centerAnchor = Mathf.Abs(child.anchorMin.y - 0.5f) < 0.02f
+                             && Mathf.Abs(child.anchorMax.y - 0.5f) < 0.02f;
+            bool topPivot = Mathf.Abs(child.pivot.y - 1f) < 0.02f;
+            if (!centerAnchor || !topPivot) continue;
+
+            child.GetWorldCorners(corners);
+            float topBefore = (corners[1].y + corners[2].y) * 0.5f;
+
+            child.anchorMin = new Vector2(child.anchorMin.x, 1f);
+            child.anchorMax = new Vector2(child.anchorMax.x, 1f);
+            // pivot.y 已是 1，保持不变
+            Canvas.ForceUpdateCanvases();
+            child.GetWorldCorners(corners);
+            float topAfter = (corners[1].y + corners[2].y) * 0.5f;
+            float scaleY = Mathf.Abs(child.lossyScale.y);
+            if (scaleY > 0.0001f)
+            {
+                var ap = child.anchoredPosition;
+                ap.y += (topBefore - topAfter) / scaleY;
+                child.anchoredPosition = ap;
+            }
+        }
     }
 }

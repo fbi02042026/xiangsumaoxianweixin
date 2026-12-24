@@ -57,7 +57,7 @@ public partial class BattleManager
     /// <summary>
     /// 玩家技能能量 0~1，<b>每个技能槽各一条</b>（V6）。索引 = RunLoadout 的技能槽序。
     /// 只在盟友受击时按「伤害/最大生命」回充（见 AddCombatSkillEnergy），<b>冷却中的槽不充能</b> —— 这条是天然错峰的关键。
-    /// 槽序同时是自动释放优先级：SkillSystem.GetReadyPlayerSkill 取第一个「能量满且不在冷却」的技能。
+    /// 【2026-12-24 主人拍板「不要可调整顺序的设定了」】槽序不再代表释放优先级，技能满足自身条件（冷却/触发/蓝）即可释放。
     /// </summary>
     #endregion
     #region 关卡加载与波次执行

@@ -37,10 +37,6 @@ public class LevelUpDraftUI : MonoBehaviour
     const float CardGap = 16f;
     const float TagW = 178f;
     const float TagH = 182f;
-    // V6 排序条：已装备技能的横向条，拖拽调整自动释放优先级
-    const float OrderChipW = 132f;
-    const float OrderChipH = 56f;
-    const float OrderGap = 12f;
 
     static readonly Color BgDark = new Color(0.10f, 0.09f, 0.13f, 0.96f);
     static readonly Color CardBg = new Color(0.17f, 0.16f, 0.21f, 1f);
@@ -61,17 +57,13 @@ public class LevelUpDraftUI : MonoBehaviour
         }
         var ui = Ensure();
         if (ui == null) return null;
-        ui._useOrderConfirm = false;
-        ui._onOrderConfirmed = null;
         ui.Open(null, cards, null, title, onPick, onSkip, manageFreeze, timeoutSec);
         return ui;
     }
 
     /// <summary>
-    /// V6 教程专用：挑完卡<b>不立刻关弹层</b>，先进入「排序确认」阶段。
-    /// 进入排序阶段前会先调用 <paramref name="onPick"/> 让效果立即生效
-    /// —— 新技能必须先进 RunLoadout，顺序条上才看得到它。
-    /// 确认按钮回调 <paramref name="onConfirmed"/> 只调一次。
+    /// 【2026-12-24 停用「可调整技能顺序」】原教程专用「排序确认」入口保留签名，行为退化为普通三选一：
+    /// 选完立即生效并关闭弹层，随后回调 <paramref name="onConfirmed"/>（不再有排序阶段/确认顺序按钮）。
     /// </summary>
     public static LevelUpDraftUI ShowOrderConfirm(List<DraftCard> cards, string title,
         Action<DraftCard> onPick, Action onConfirmed, bool manageFreeze = true)
@@ -82,16 +74,12 @@ public class LevelUpDraftUI : MonoBehaviour
             onConfirmed?.Invoke();
             return null;
         }
-        var ui = Ensure();
-        if (ui == null)
+        Action<DraftCard> picked = c =>
         {
+            onPick?.Invoke(c);
             onConfirmed?.Invoke();
-            return null;
-        }
-        ui._useOrderConfirm = true;
-        ui._onOrderConfirmed = onConfirmed;
-        ui.Open(null, cards, null, title, onPick, null, manageFreeze);
-        return ui;
+        };
+        return Show(cards, title, picked, null, manageFreeze);
     }
 
     /// <summary>先选方向，再出该方向的三选一。</summary>
@@ -106,8 +94,6 @@ public class LevelUpDraftUI : MonoBehaviour
         }
         var ui = Ensure();
         if (ui == null) return null;
-        ui._useOrderConfirm = false;
-        ui._onOrderConfirmed = null;
         ui.Open(cats, null, cardProvider, title, onPick, null, manageFreeze);
         return ui;
     }
@@ -116,8 +102,8 @@ public class LevelUpDraftUI : MonoBehaviour
     // 教程专用：外部驱动（高亮 / 超时自动选 / 强制进下一步）
     // ============================================================
 
-    /// <summary>当前是否停在「排序确认」阶段（教程靠它判断要不要推玩家点确认）。</summary>
-    public bool InOrderPhase => _orderConfirmPhase;
+    /// <summary>排序确认阶段已停用（2026-12-24 主人拍板取消调序设定），恒为 false。</summary>
+    public bool InOrderPhase => false;
 
     /// <summary>当前卡面数量（教程轮询等待玩家选完时用）。</summary>
     public int CardCount => _cards != null ? _cards.Count : 0;
@@ -129,51 +115,28 @@ public class LevelUpDraftUI : MonoBehaviour
         return _cardRow.GetChild(index) as RectTransform;
     }
 
-    /// <summary>顺序条容器（教程拖不动时可高亮整条）。</summary>
-    public RectTransform OrderRowRect => _orderRow;
+    /// <summary>排序条已停用（2026-12-24 取消调序设定），恒为 null。</summary>
+    public RectTransform OrderRowRect => null;
 
-    /// <summary>确认顺序按钮（排序阶段高亮它）。</summary>
-    public RectTransform ConfirmRect =>
-        _confirmBtn != null ? _confirmBtn.GetComponent<RectTransform>() : null;
+    /// <summary>排序确认按钮已停用，恒为 null。</summary>
+    public RectTransform ConfirmRect => null;
 
     /// <summary>
     /// 教程超时兜底：按 index 直接替玩家选一张；不在选卡阶段返回 false。
-    /// 处于排序阶段时改为强制确认，保证引导不会卡死在这一屏。
     /// </summary>
     public bool TryAutoPick(int index)
     {
         if (!IsShowing || !gameObject.activeInHierarchy) return false;
 
-        if (_orderConfirmPhase)
-        {
-            ConfirmOrderPhase();
-            return true;
-        }
         if (_cards == null || _cards.Count == 0) return false;
         int i = Mathf.Clamp(index, 0, _cards.Count - 1);
         Pick(_cards[i]);
         return true;
     }
 
-    /// <summary>把指定技能拖到第一位（教程：没动手就替玩家把护盾排到 ①）。</summary>
-    /// <remarks>
-    /// 2026-10-06 主人拍板：玩家技能默认顺序 = **获得技能的先后顺序**（RunLoadout.TryAddSkill 追加到尾部）。
-    /// 本方法是这条默认规则的**唯一例外**——只在「教程三段抽且玩家没自己拖」时由引导程序强制置顶，
-    /// 除此之外任何地方都不许改动技能顺序（改序只走 RunLoadout.MoveSkill 这一个出口）。
-    /// </remarks>
+    /// <summary>【2026-12-24 停用「可调整技能顺序」】保留签名，不再改动技能顺序。</summary>
     public void ForceSkillToFront(string skillId)
     {
-        if (string.IsNullOrEmpty(skillId)) return;
-        if (!RunLoadout.HasSkill(skillId)) return;
-        int at = RunLoadout.SkillIds().IndexOf(skillId);
-        if (at <= 0) return;
-        RunLoadout.MoveSkill(at, 0);
-        RunLoadout.Save();
-        var dir = RunDraftDirector.Instance;
-        if (dir == null && BattleManager.Instance != null)
-            dir = RunDraftDirector.Ensure(BattleManager.Instance);
-        if (dir != null) dir.RebuildPlayerSkills();
-        RunSkillBarUI.Refresh();
     }
 
     static LevelUpDraftUI Ensure()
@@ -221,18 +184,9 @@ public class LevelUpDraftUI : MonoBehaviour
     RectTransform _panel;
     RectTransform _tagRow;
     RectTransform _cardRow;
-    /// <summary>V6：已装备技能的顺序条（拖拽调整释放优先级）。</summary>
-    RectTransform _orderRow;
-    Button _confirmBtn;
     Button _backBtn;
     Text _title;
     Text _hint;
-
-    /// <summary>排序确认阶段：挑完卡不立刻关，先让玩家定顺序再确认（教程用）。</summary>
-    bool _orderConfirmPhase;
-    bool _useOrderConfirm;
-    Action _onOrderConfirmed;
-    DraftCard _pendingCard;
 
     void BuildShell()
     {
@@ -281,23 +235,7 @@ public class LevelUpDraftUI : MonoBehaviour
         layout.childForceExpandWidth = false;
         layout.childForceExpandHeight = false;
 
-        // —— V6：已装备技能的顺序条（① = 最先释放）——
-        _orderRow = CreateRect("OrderRow", _panel);
-        Anchor(_orderRow, 0.5f, 1f, 0.5f, 1f, 0.5f, 1f, 0f, -76f, 620f, OrderChipH + 18f);
-        var orderLayout = _orderRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-        orderLayout.spacing = OrderGap;
-        orderLayout.childAlignment = TextAnchor.MiddleCenter;
-        orderLayout.childControlWidth = false;
-        orderLayout.childControlHeight = false;
-        orderLayout.childForceExpandWidth = false;
-        orderLayout.childForceExpandHeight = false;
-
-        // 排序确认按钮（仅排序确认阶段显示）
-        _confirmBtn = CreateButton("Confirm", _panel, "确认顺序", 22, new Color(1f, 0.92f, 0.72f));
-        Anchor(_confirmBtn.GetComponent<RectTransform>(), 1f, 0f, 1f, 0f, 1f, 0f, -24f, 20f, 180f, 46f);
-        _confirmBtn.onClick.AddListener(ConfirmOrderPhase);
-        _confirmBtn.gameObject.SetActive(false);
-
+        // 【2026-12-24 主人拍板「不要可调整顺序的设定了」】原 OrderRow 顺序条 + 「确认顺序」按钮整段移除。
         // 返回（只在两段式流程的第二层显示）
         _backBtn = CreateButton("Back", _panel, "← 返回方向", 20, new Color(0.78f, 0.76f, 0.72f));
         Anchor(_backBtn.GetComponent<RectTransform>(), 0f, 1f, 0f, 1f, 0f, 1f, 20f, -26f, 150f, 36f);
@@ -324,8 +262,6 @@ public class LevelUpDraftUI : MonoBehaviour
         _provider = provider;
         _onPick = onPick;
         _onSkip = onSkip;
-        _orderConfirmPhase = false;
-        _pendingCard = default;
 
         // 【2026-11-24 主人拍板】倒计时：0 = 不超时（现有调用点零变化）
         _timeoutEndAt = timeoutSec > 0f ? Time.unscaledTime + timeoutSec : 0f;
@@ -359,7 +295,6 @@ public class LevelUpDraftUI : MonoBehaviour
 
         _tagRow.gameObject.SetActive(true);
         _cardRow.gameObject.SetActive(false);
-        SetOrderRowVisible(false);
         if (_backBtn != null) _backBtn.gameObject.SetActive(false);
         if (_hint != null)
             _hint.text = "先定一个方向，再从该方向里挑 1 个（本局构筑，撤离/死亡即作废）";
@@ -388,137 +323,6 @@ public class LevelUpDraftUI : MonoBehaviour
         ClearChildren(_cardRow);
         for (int i = 0; i < cards.Count; i++)
             BuildCard(_cardRow, cards[i], i);
-
-        // V6：第二层同时展示「当前技能释放顺序」，可拖拽调整
-        SetOrderRowVisible(RunLoadout.SkillIds().Count > 0);
-        BuildOrderRow();
-    }
-
-    // ============================================================
-    // V6：技能顺序条（拖拽 → 释放优先级）
-    // ============================================================
-
-    void SetOrderRowVisible(bool on)
-    {
-        if (_orderRow != null) _orderRow.gameObject.SetActive(on && !_orderConfirmPhase);
-        if (!on && _confirmBtn != null) _confirmBtn.gameObject.SetActive(false);
-    }
-
-    /// <summary>按 RunLoadout 当前技能顺序重建顺序条。</summary>
-    void BuildOrderRow()
-    {
-        if (_orderRow == null) return;
-        ClearChildren(_orderRow);
-
-        var ids = RunLoadout.SkillIds();
-        var job = PlayerJobDefs.GetSelected();
-        for (int i = 0; i < ids.Count; i++)
-        {
-            string id = ids[i];
-            var def = PlayerSkillDefs.GetById(id);
-            string name = def != null ? def.displayName : id;
-            int star = RunLoadout.StarOf(id);
-            string label = $"{OrderMark(i)}{name}\n★{star}";
-
-            var img = CreateImage("OrderChip_" + i, _orderRow, new Color(0.20f, 0.19f, 0.25f, 1f));
-            img.rectTransform.sizeDelta = new Vector2(OrderChipW, OrderChipH);
-            var le = img.gameObject.AddComponent<LayoutElement>();
-            le.preferredWidth = OrderChipW;
-            le.preferredHeight = OrderChipH;
-
-            var tint = SkillRarityUtil.Tint(SkillDraftMeta.Rarity(id));
-            var text = CreateText("Label", img.transform, label, 18, tint);
-            Stretch(text.rectTransform);
-            text.alignment = TextAnchor.MiddleCenter;
-
-            var chip = img.gameObject.AddComponent<SkillOrderChip>();
-            chip.SkillId = id;
-            chip.SlotStep = OrderChipW + OrderGap;
-        }
-    }
-
-    static string OrderMark(int index)
-    {
-        switch (index)
-        {
-            case 0: return "①";
-            case 1: return "②";
-            case 2: return "③";
-            case 3: return "④";
-            default: return (index + 1) + ".";
-        }
-    }
-
-    /// <summary>
-    /// 把玩家拖动出来的顺序写回 RunLoadout（用单向 MoveSkill 逐步到位），
-    /// 再重建战斗技能（槽序 = SkillSystem.GetReadyPlayerSkill 的优先级）并刷新 HUD。
-    /// </summary>
-    void CommitReorder()
-    {
-        if (_orderRow == null) return;
-
-        var want = new List<string>();
-        for (int i = 0; i < _orderRow.childCount; i++)
-        {
-            var chip = _orderRow.GetChild(i).GetComponent<SkillOrderChip>();
-            if (chip != null && !string.IsNullOrEmpty(chip.SkillId)) want.Add(chip.SkillId);
-        }
-        if (want.Count < 2) return;
-
-        bool changed = false;
-        var cur = RunLoadout.SkillIds();
-        for (int target = 0; target < want.Count; target++)
-        {
-            int at = cur.IndexOf(want[target]);
-            if (at < 0 || at == target) continue;
-            if (RunLoadout.MoveSkill(at, target))
-            {
-                var moved = cur[at];
-                cur.RemoveAt(at);
-                cur.Insert(target, moved);
-                changed = true;
-            }
-        }
-        if (!changed) return;
-
-        RunLoadout.Save();
-        var dir = RunDraftDirector.Instance;
-        if (dir == null && BattleManager.Instance != null)
-            dir = RunDraftDirector.Ensure(BattleManager.Instance);
-        if (dir != null) dir.RebuildPlayerSkills();
-        RunSkillBarUI.Refresh();
-    }
-
-    /// <summary>进入排序确认阶段：卡已挑好，但不关弹层，先让玩家定顺序。</summary>
-    void EnterOrderPhase(DraftCard card)
-    {
-        _orderConfirmPhase = true;
-        _pendingCard = card;
-
-        if (_cardRow != null) _cardRow.gameObject.SetActive(false);
-        if (_tagRow != null) _tagRow.gameObject.SetActive(false);
-        if (_backBtn != null) _backBtn.gameObject.SetActive(false);
-        if (_orderRow != null) _orderRow.gameObject.SetActive(true);
-        if (_confirmBtn != null) _confirmBtn.gameObject.SetActive(true);
-
-        // 新技能已由调用方落进 RunLoadout，重建顺序条即可看到它
-        BuildOrderRow();
-        if (_hint != null)
-            _hint.text = "拖动调整技能顺序：① 最先释放，② ③ 是它的替补（能量各自累积）";
-        if (_title != null) _title.text = "调整释放顺序";
-    }
-
-    /// <summary>确认顺序 → 提交 → 关弹层 → 通知调用方。</summary>
-    void ConfirmOrderPhase()
-    {
-        _orderConfirmPhase = false;
-        CommitReorder();
-        _pendingCard = default;
-
-        var done = _onOrderConfirmed;
-        _onOrderConfirmed = null;
-        Close();
-        done?.Invoke();
     }
 
     void ClearChildren(RectTransform row)
@@ -680,20 +484,6 @@ public class LevelUpDraftUI : MonoBehaviour
 
     void Pick(DraftCard card)
     {
-        // 排序确认：先应用效果（新技能必须先进 RunLoadout，顺序条上才看得到它），
-        // 再进入排序阶段，此时不关弹层。
-        if (_useOrderConfirm && !_orderConfirmPhase)
-        {
-            var apply = _onPick;
-            _onPick = null;              // 只应用一次
-            apply?.Invoke(card);
-            EnterOrderPhase(card);
-            return;
-        }
-
-        // 玩家可能先在排序条上拖过 —— 落盘后才能关
-        CommitReorder();
-
         var cb = _onPick;
         Close();
         cb?.Invoke(card);
@@ -740,8 +530,6 @@ public class LevelUpDraftUI : MonoBehaviour
         IsShowing = false;
         ClearChildren(_cardRow);
         ClearChildren(_tagRow);
-        ClearChildren(_orderRow);
-        if (_confirmBtn != null) _confirmBtn.gameObject.SetActive(false);
 
         if (_restoreUnitsCanAct && BattleManager.Instance != null)
             BattleManager.Instance.UnitsCanAct = true;
@@ -749,10 +537,6 @@ public class LevelUpDraftUI : MonoBehaviour
         _cats = null;
         _cards = null;
         _provider = null;
-        _useOrderConfirm = false;
-        _orderConfirmPhase = false;
-        _onOrderConfirmed = null;
-        _pendingCard = default;
     }
 
     // ============================================================

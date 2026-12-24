@@ -27,15 +27,32 @@ public sealed class SkillCastService
     // ============================================================
 
     /// <summary>
-    /// 释放玩家技能。V6：技能能量改为<b>每槽一条</b>，所以要先找出「能量满且不在冷却」的槽，
-    /// 再只释放那一个、只清那一条能量。
+    /// 释放玩家技能（自动链唯一出口）。
+    /// 【2026-12-24 主人拍板「不要可调整顺序的设定了 技能满足条件就可以释放」】
+    /// 不再有「槽序=优先级」：按固定槽序逐个尝试所有满足条件的携带技能槽（冷却好 + 触发条件满足 + 蓝够），
+    /// 某个槽因场上无目标 / 治疗满血等被拒绝时继续试下一个，
+    /// 避免靠前的槽卡住后面已经满足条件的技能。任意两次释放仍受 PLAYER_SKILL_GCD 限制（每次只放一个）。
+    /// 【2026-12-24 主人拍板「职业技能也是玩家手动释放」】职业技能（槽 0）不进自动链，
+    /// 只由玩家点击技能栏槽 0（TryUsePlayerSkillSlot(slot, manual: true)）手动施放。
     /// </summary>
     public bool TryUsePlayerSkill()
     {
-        return TryUsePlayerSkillSlot(bm.FindReadySkillSlot());
+        var sys = SkillSystem.Instance;
+        if (sys == null) return false;
+        var skills = sys.GetPlayerSkills();
+        if (skills == null) return false;
+        int count = Mathf.Min(bm.playerSkillEnergy.Length, skills.Count);
+        for (int i = 0; i < count; i++)
+        {
+            var s = skills[i];
+            if (s != null && RunLoadout.IsCareerSkillId(s.skillId)) continue;
+            if (!bm.IsPlayerSkillSlotReady(i)) continue;
+            if (TryUsePlayerSkillSlot(i)) return true;
+        }
+        return false;
     }
 
-    /// <summary>释放指定技能槽的技能（slot 来自 BattleManager.FindReadySkillSlot）。</summary>
+    /// <summary>释放指定技能槽的技能（slot 来自 BattleManager.FindReadySkillSlot / IsPlayerSkillSlotReady）。</summary>
     public bool TryUsePlayerSkillSlot(int slot, bool manual = false)
     {
         // 【2026-11-18】读条期间施法独占：任何技能都点不动（防攻击技插队抢在奶前出特效/左侧条）。

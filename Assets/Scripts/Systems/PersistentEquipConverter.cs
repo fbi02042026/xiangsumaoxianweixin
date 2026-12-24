@@ -87,8 +87,9 @@ public static class PersistentEquipConverter
             enhanceLevel = d.enhanceLevel,
             baseAttrCount = d.baseAttrCount,
             requireLevel = d.requireLevel,
-            gridWidth = d.gridWidth > 0 ? d.gridWidth : t.gridWidth,
-            gridHeight = d.gridHeight > 0 ? d.gridHeight : t.gridHeight,
+            // 【2026-12-24 主人拍板】装备统一 1×1，老存档里可能残留的多格值不再还原
+            gridWidth = 1,
+            gridHeight = 1,
             slotType = (EquipSlotType)d.slotType,
             weaponType = (WeaponType)d.weaponType,
             weaponHand = (WeaponHandSlot)d.weaponHand,

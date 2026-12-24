@@ -178,6 +178,9 @@ public static class PlayerSkillPassive
     {
         if (string.IsNullOrEmpty(skillId)) return null;
         string resolvedId = PlayerSkillDefs.ResolveRealSkillId(skillId);
+        // 【2026-12-24 主人拍板「职业技能也是玩家手动释放」】覆盖 CSV useHint 旧的「攒满自动释放」文案
+        if (resolvedId == "career_charge" || resolvedId == "career_scatter" || resolvedId == "career_orb")
+            return "手动点击技能图标释放";
         if (!Triggers.TryGetValue(resolvedId, out var t)) return null;
         switch (t.kind)
         {
@@ -255,8 +258,8 @@ public static class PlayerSkillPassive
         if (CareerSkillExecutor.IsCharging) return;
         // 全局间隔没到：直接返回，省掉每帧的 FindReadySkillSlot 遍历（早退闸）
         if (!bm.IsPlayerSkillGcdReady) return;
-        // 槽序即释放优先级：多个技能同时就绪时取最靠前的那个（且已满足触发条件）。
-        // 本方法只负责触发，真正的释放、上冷却与上膛在 SkillCastService.TryUsePlayerSkillSlot。
+        // 【2026-12-24 主人拍板「不要可调整顺序的设定了 技能满足条件就可以释放」】不再有槽序优先级：
+        // 有任意技能满足条件就尝试释放，SkillCastService.TryUsePlayerSkill 会逐个试到能放出去的那个为止。
         if (bm.FindReadySkillSlot() < 0) return;
         bm.TryUsePlayerSkill();
     }

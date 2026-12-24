@@ -266,6 +266,8 @@ public class SaveSystem : Singleton<SaveSystem>
         // 留着旧值会让跨会话登录补发的日常经验被过期额度卡住（只入账不升级）；
         // 清 0 后 DailyTaskSystem.Settle 按「这笔最多升 1 级」重算（见该处注释）。
         data.stageLevelUpCapLevel = 0;
+        // 【2026-12-24 显式穿戴体系】老档穿戴标记一次性迁移（ tags:worn / worninit，零新增存档字段）。
+        TownEquipWearSystem.EnsureLegacyMigrated(data);
     }
 
     /// <summary>

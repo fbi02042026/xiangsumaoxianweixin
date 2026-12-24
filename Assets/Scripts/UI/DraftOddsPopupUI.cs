@@ -51,6 +51,8 @@ public class DraftOddsPopupUI : MonoBehaviour
     RectTransform _foot;
     /// <summary>根节点上的 Canvas（适配入口用；DDOL 跨场景后由 RefreshPopup 重绑相机 + 重套缩放）。</summary>
     Canvas _canvas;
+    /// <summary>本次打开的排序层（默认战斗段 DraftOddsPopup；从城镇弹窗打开时由调用方抬到 TownOddsPopup）。</summary>
+    int _sortOrder = GameConfig.UiSort.DraftOddsPopup;
 
     /// <summary>本次打开克隆出来的行，关掉时统一销毁（不销毁模板本身）。</summary>
     readonly List<GameObject> _spawned = new List<GameObject>();
@@ -59,6 +61,7 @@ public class DraftOddsPopupUI : MonoBehaviour
     {
         var ui = Ensure();
         if (ui == null) return;
+        ui._sortOrder = GameConfig.UiSort.DraftOddsPopup;   // 无参入口回到默认战斗段，避免残留城镇层
         // ⚠ 必须调实例方法 Close：静态 Hide() 用实例点出来会报 CS0176
         if (ui._root != null && ui._root.activeSelf) ui.Close();
         else ui.Open();
@@ -72,11 +75,13 @@ public class DraftOddsPopupUI : MonoBehaviour
     /// 【2026-10-28 主人拍板】note 非空时在概率行末尾追加一行说明文字（无百分比，
     /// 酒馆招募公示用来说明「已拥有的佣兵将转换成碎片」这类规则）。
     /// </summary>
-    public static void ToggleWith(List<DraftPool.OddsRow> rows, string note = null)
+    public static void ToggleWith(List<DraftPool.OddsRow> rows, string note = null,
+                                  int sortOrder = GameConfig.UiSort.DraftOddsPopup)
     {
         if (rows == null || rows.Count == 0) return;
         var ui = Ensure();
         if (ui == null) return;
+        ui._sortOrder = sortOrder;
         if (ui._root != null && ui._root.activeSelf) ui.Close();
         ui.OpenWith(rows, note);
     }
@@ -109,7 +114,7 @@ public class DraftOddsPopupUI : MonoBehaviour
         // 瘦长屏（1080×2400）逻辑宽只剩 576 < Panel 620 → 面板左右被切、关闭按钮被切；
         // 且 worldCamera 为空、sortOrder 因 OverrideSorting=0 不生效。
         // ApplyPopup 会按 DesignAspectLetterbox.ResolveUiMatch() 重设宽对齐 + 绑相机 + override 层级。
-        UICanvasSetup.ApplyPopup(go.GetComponent<Canvas>(), GameConfig.UiSort.DraftOddsPopup);
+        UICanvasSetup.ApplyPopup(go.GetComponent<Canvas>(), ui._sortOrder);
         return ui;
     }
 
@@ -178,10 +183,10 @@ public class DraftOddsPopupUI : MonoBehaviour
         // 【2026-10-24 主人拍板】每次打开重绑相机 + 重套缩放（与 EvacuateConfirmPopupUI.Open 同构）：
         // 场景来回切换后 RefreshDdolCanvases 只换 worldCamera 不重套缩放，不补这一手瘦长屏会退回预制体的高对齐。
         if (_canvas != null)
-            UICanvasSetup.RefreshPopup(_canvas, GameConfig.UiSort.DraftOddsPopup);
+            UICanvasSetup.RefreshPopup(_canvas, _sortOrder);
     }
 
-    /// <summary>外部口径打开（酒馆招募公示）：同一预制体，行数据由调用方传入；note 追加尾注行。</summary>
+    /// <summary>外部口径打开（酒馆招募公示 / 史莱姆农场公示）：同一预制体，行数据由调用方传入；note 追加尾注行。</summary>
     void OpenWith(List<DraftPool.OddsRow> rows, string note = null)
     {
         ClearSpawned();
@@ -194,7 +199,7 @@ public class DraftOddsPopupUI : MonoBehaviour
         _root.SetActive(true);
         // 【2026-10-24 主人拍板】同 Open()：DDOL 弹窗每次打开重绑相机 + 重套缩放。
         if (_canvas != null)
-            UICanvasSetup.RefreshPopup(_canvas, GameConfig.UiSort.DraftOddsPopup);
+            UICanvasSetup.RefreshPopup(_canvas, _sortOrder);
     }
 
     /// <summary>克隆模板行并填概率数字（Open / OpenWith 共用；段标题文案写死「抽到什么/什么品质」两段）。
@@ -225,7 +230,8 @@ public class DraftOddsPopupUI : MonoBehaviour
                 {
                     var ht = head.GetComponentInChildren<Text>();
                     if (ht != null)
-                        ht.text = r.Section == DraftPool.SEC_TYPE ? "抽到什么" : "什么品质";
+                        ht.text = !string.IsNullOrEmpty(r.SectionTitle) ? r.SectionTitle
+                            : (r.Section == DraftPool.SEC_TYPE ? "抽到什么" : "什么品质");
                     y -= head.sizeDelta.y;
                 }
             }
@@ -260,11 +266,14 @@ public class DraftOddsPopupUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 按内容收面板高度（2026-10-18 主人反馈「弹窗有点大 东西不多 空间很大」）：
-    /// 行数是活的（酒馆招募只有几行，战斗卡池行更多），固定高度必然有一头留大空腔。
-    /// 宽度 / 字号 / 上下留白仍归预制体管 —— 这里只把 Panel 高度收到「上下留白 + 内容」，
-    /// 页脚贴底距离保持不变；<b>只缩不涨</b>（内容比预制体原高还高时维持原高，行为与旧版一致）。
+    /// 按内容收/放面板高度（2026-10-18 主人反馈「弹窗有点大 东西不多 空间很大」）：
+    /// 行数是活的（酒馆招募只有几行，战斗卡池行更多，史莱姆农场分三池最多），固定高度必然有一头留大空腔或截断。
+    /// 宽度 / 字号 / 上下留白仍归预制体管 —— 这里只把 Panel 高度调到「上下留白 + 内容」，
+    /// 页脚贴底距离保持不变；上限 <see cref="MaxPanelH"/>（原 560 只缩不涨，2026-12-24 农场三段需增高，
+    /// 老调用点内容都小于原高，仍是只缩不涨，行为不变）。
     /// </summary>
+    const float MaxPanelH = 760f;
+
     void FitPanelHeight(float contentH)
     {
         var list = _listRoot as RectTransform;
@@ -273,7 +282,7 @@ public class DraftOddsPopupUI : MonoBehaviour
         float padTop = -list.offsetMax.y;    // 列表顶部留白（标题 / 副标题占位）
         float padBottom = list.offsetMin.y;  // 列表底部留白（页脚占位）
         float oldH = _panel.sizeDelta.y;
-        float newH = Mathf.Clamp(padTop + Mathf.Max(0f, contentH) + padBottom, 240f, oldH);
+        float newH = Mathf.Clamp(padTop + Mathf.Max(0f, contentH) + padBottom, 240f, Mathf.Max(oldH, MaxPanelH));
         if (Mathf.Approximately(newH, oldH)) return;
 
         _panel.sizeDelta = new Vector2(_panel.sizeDelta.x, newH);
@@ -299,7 +308,7 @@ public class DraftOddsPopupUI : MonoBehaviour
         }
         if (pt != null)
         {
-            pt.text = $"{r.Percent:0.0}%";
+            pt.text = !string.IsNullOrEmpty(r.PercentText) ? r.PercentText : $"{r.Percent:0.0}%";
             pt.color = r.Color;
         }
     }

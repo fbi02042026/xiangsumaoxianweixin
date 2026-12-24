@@ -11,6 +11,8 @@ public partial class SlimeFarmDrawUI
 {
     /// <summary>弹窗面板（农场底图 / 按钮 / 关闭钮都挂在它下面，统一随面板缩放）。</summary>
     Transform _panel;
+    /// <summary>右下角累计保底进度「保底 x/100」（单抽 +1 / 十连 +10 / 免费抽 +1 统一口径）。</summary>
+    Text _pityProgressText;
 
     // ── 史莱姆活动区（相对效果图容器中心，坐标已按效果图草地范围量过）──
     const float FieldMinX = -190f;
@@ -82,6 +84,8 @@ public partial class SlimeFarmDrawUI
         var title = MakeText(_panel, "Title", "史莱姆农场", 34, TextAnchor.MiddleCenter,
             new Vector2(0f, 472f), new Vector2(520f, 52f));
         title.color = RarityPalette.Get(Rarity.Legendary);
+        // 【2026-12-24 主人拍板】标题旁「!」图标：点开显示抽奖概率公示（留足与标题/关闭钮间距）
+        MakeInfoButton(_panel, new Vector2(138f, 472f), OnOddsInfoClicked);
         MakeCloseButton(_panel, new Vector2(PanelW * 0.5f - 52f, PanelH * 0.5f - 52f), Close);
 
         // 农场底图：已抠图的「农场奖励背景」，史莱姆挂在这张图的容器里走动
@@ -99,6 +103,12 @@ public partial class SlimeFarmDrawUI
 
         // 【2026-12-20 诱饵经营】农场底部两个图标按钮（农田升级 / 放置诱饵）
         BuildFarmButtons();
+
+        // 【2026-12-24】抽奖按钮下方「跳过抽奖视频」勾选框（累计抽满 100 抽才出现）
+        BuildSkipVideoRow();
+
+        // 【2026-12-24 主人拍板】右下角累计保底进度「保底 x/100」
+        BuildPityProgress();
 
         _root.SetActive(false);
     }
@@ -207,6 +217,31 @@ public partial class SlimeFarmDrawUI
         return btn;
     }
 
+    /// <summary>标题旁的「!」概率说明按钮（复用项目现成感叹号徽章图）。</summary>
+    Button MakeInfoButton(Transform parent, Vector2 pos, UnityEngine.Events.UnityAction onClick)
+    {
+        const string path = ExclaimPath;
+        var go = new GameObject("BtnOddsInfo", typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = new Vector2(46f, 46f);
+        var img = go.GetComponent<Image>();
+        var sp = Resources.Load<Sprite>(path);
+        if (sp == null) Debug.LogError("[SlimeFarmDrawUI] 感叹号徽章缺失：Resources/" + path);
+        else img.sprite = sp;
+        img.preserveAspect = true;
+        img.raycastTarget = true;
+        var btn = go.GetComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.targetGraphic = img;
+        btn.onClick.RemoveAllListeners();
+        btn.onClick.AddListener(onClick);
+        return btn;
+    }
+
     /// <summary>按钮美术单独叠图（底图已抠图且不带按钮）；preserveAspect 不拉伸。</summary>
     Button MakeArtButton(Transform parent, string name, string resPath, Vector2 pos, Vector2 size,
                          UnityEngine.Events.UnityAction onClick)
@@ -230,6 +265,23 @@ public partial class SlimeFarmDrawUI
         btn.onClick.RemoveAllListeners();
         btn.onClick.AddListener(onClick);
         return btn;
+    }
+
+    /// <summary>右下角累计保底进度「保底 x/100」（单抽 +1 / 十连 +10 / 免费抽 +1，出史诗清零）。</summary>
+    void BuildPityProgress()
+    {
+        _pityProgressText = MakeText(_panel, "PityProgress", "", 22, TextAnchor.MiddleRight,
+            new Vector2(248f, -500f), new Vector2(190f, 40f));
+        _pityProgressText.color = new Color(1f, 0.95f, 0.7f);
+        RefreshPityProgress();
+    }
+
+    void RefreshPityProgress()
+    {
+        if (_pityProgressText == null) return;
+        var data = SaveSystem.Instance?.Data;
+        int pity = data != null ? data.townDrawPityPulls : 0;
+        _pityProgressText.text = "保底 " + pity + "/" + TownDrawDefs.PityLegendPulls;
     }
 
     /// <summary>透明命中区（保留给后续需要精确盖图的场景；当前主界面按钮已改为单独叠图）。</summary>

@@ -29,6 +29,65 @@ public static class BackpackCellUnlockPopup
     }
 
     /// <summary>
+    /// 【2026-12-24 主人拍板】角色页「3 页 × 21 格严格逐格解锁」入口。
+    /// 全局序号 globalSlot（0..62）必须正好等于当前已解锁前缀 N 才能解锁下一个格：
+    /// ① 点更早的格（&lt; N）→ 已解锁、无操作；② 点更靠后的格（&gt; N）→ toast「请按顺序先解锁前面的格子」，
+    /// 不弹扣费框 —— 由此天然保证「按格子顺序开放」「上一页开完才能开下一页」（翻页查看不受此限制）。
+    /// 价格 / 货币唯一出口 GameConfig.TryGetHeroVaultUnlockPrice（第 1 页 300 金币 / 第 2 页 500 金币 / 第 3 页 10 钻）。
+    /// 复用同一个 StaminaConfirmPopup 确认皮，不新建弹窗。
+    /// </summary>
+    public static void ShowHeroVaultSlot(int globalSlot, Action onUnlocked)
+    {
+        var data = SaveSystem.Instance?.Data;
+        int n = GameConfig.GetHeroVaultUnlockedSlots(data);
+        if (globalSlot < n)
+        {
+            return;   // 已解锁格，格子本就不该绑点击，双保险
+        }
+        if (globalSlot != n)
+        {
+            UIManager.Instance?.ShowToast("请按顺序先解锁前面的格子", true);
+            return;
+        }
+        if (!GameConfig.TryGetHeroVaultUnlockPrice(globalSlot, out long price, out bool isDiamond))
+            return;
+
+        string unit = isDiamond ? "钻石" : "金币";
+        string body = $"是否花费 {price} {unit} 解锁下一个背包格子？";
+        StaminaConfirmPopup.Show("解锁背包格子", body, "确认解锁",
+            () => ConfirmHeroVaultSlot(globalSlot, price, isDiamond, onUnlocked));
+    }
+
+    static void ConfirmHeroVaultSlot(int globalSlot, long price, bool isDiamond, Action onUnlocked)
+    {
+        var save = SaveSystem.Instance;
+        var data = save?.Data;
+        if (data == null)
+        {
+            Debug.LogError("[BagCellUnlock] SaveData 为空，无法执行逐格解锁");
+            return;
+        }
+        // 二次校验顺序（防弹窗期间状态变化 / 重复点击），fail closed
+        if (globalSlot != GameConfig.GetHeroVaultUnlockedSlots(data))
+        {
+            UIManager.Instance?.ShowToast("请按顺序先解锁前面的格子", true);
+            return;
+        }
+        // 扣费唯一出口：金币 TrySpend(Gold) / 钻石 TrySpendDiamond（二次确认即本弹窗）；
+        // 不足时内部已 toast，直接 return，格子不动。
+        bool paid = isDiamond
+            ? ResourceWallet.TrySpendDiamond(price, "背包格子解锁", save: false)
+            : ResourceWallet.TrySpend(ResourceWallet.ResourceType.Gold, price, save: false);
+        if (!paid) return;
+
+        // 扣费成功 → 前缀推进 1 格 + 存档 + toast + 回调刷新
+        data.heroVaultUnlockedSlots = globalSlot + 1;
+        save.Save();
+        UIManager.Instance?.ShowToast("解锁成功", true);
+        onUnlocked?.Invoke();
+    }
+
+    /// <summary>
     /// 广告通道：核验通过（真看完）才落账；没看完 / 拉不起来一律不解锁、不扣钻，
     /// 玩家再点一次即可走钻石通道（Show 会按当时 Ready 重新选路）。
     /// </summary>

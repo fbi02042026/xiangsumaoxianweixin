@@ -289,8 +289,9 @@ public static class EndlessRiftCheckpoint
             enhanceLevel = s.enhanceLevel,
             baseAttrCount = s.baseAttrCount,
             requireLevel = s.requireLevel,
-            gridWidth = s.gridWidth > 0 ? s.gridWidth : t.gridWidth,
-            gridHeight = s.gridHeight > 0 ? s.gridHeight : t.gridHeight,
+            // 【2026-12-24 主人拍板】装备统一 1×1，老检查点里可能残留的多格值不再还原
+            gridWidth = 1,
+            gridHeight = 1,
             slotType = (EquipSlotType)s.slotType,
             weaponType = (WeaponType)s.weaponType,
             weaponHand = (WeaponHandSlot)s.weaponHand,

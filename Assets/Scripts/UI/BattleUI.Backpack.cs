@@ -546,9 +546,6 @@ public partial class BattleUI : MonoBehaviour
             }
         }
         UpdateBackpackGrid();
-        // 整理阶段才允许拖动技槽调序（战斗中不开放，避免误触改掉释放优先级）
-        RefreshSkillSlotDragState();
-        if (BattleLootMode.Active) MaybeShowSkillReorderHint();
         TickBattleMask();
         // 【2026-10-05 主人拍板「不要摇杆了」→ 整条链路停用，先注释不删】
         // 原每帧校正摇杆开关：
@@ -561,26 +558,14 @@ public partial class BattleUI : MonoBehaviour
         // }
     }
 
-    /// <summary>首次进入整理阶段且确实有得排（≥2 个技能）时提示一次，之后不再打扰。</summary>
-    const string SKILL_REORDER_HINT_KEY = "hint_skill_reorder_shown";
-
-    void MaybeShowSkillReorderHint()
-    {
-        var ids = RunLoadout.SkillIds();
-        if (ids == null || ids.Count < 2) return;      // 1 个技能没什么好排的
-        if (PlayerPrefs.GetInt(SKILL_REORDER_HINT_KEY, 0) != 0) return;
-        PlayerPrefs.SetInt(SKILL_REORDER_HINT_KEY, 1);
-        PlayerPrefs.Save();
-        UIManager.Instance?.ShowToast("整理阶段可拖动技能，调整自动释放顺序");
-    }
-
     public void EnsureBattleControls()
     {
         FocusMarkSystem.Ensure();
         TargetIndicator.Ensure();
-        // 【2026-12-24 主人拍板】摇杆挂下面板（BackpackPanel）最底部空白带，按下才出现、松手消失；
-        // 传 transform（BattleUI 根），EnsureOn 内部自己找 BackpackPanel 作父并量底部带，
-        // 触控带不压技能槽/装备槽/「自动」勾选；弹窗/硬引导/剧情期间由 BattleJoystick 自己屏蔽。
+        // 【2026-12-24 主人拍板】摇杆挂下面板（BackpackPanel）：面板内任意位置滑动=摇杆（按下出现、松手消失），
+        // 单次点击仍走原控件（点技能槽施放/弹详情、点装备槽弹属性框等）。
+        // 传 transform（BattleUI 根），EnsureOn 内部自己找 BackpackPanel 作父并挂拖拽入口；
+        // 弹窗/硬引导/剧情期间由 BattleJoystick 自己屏蔽。
         BattleJoystick.EnsureOn(transform);
         // 道具操作浮层挂在 BattleUI 下（保证在 Canvas 内且在最上层）
         BackpackItemActionUI.Ensure(transform);

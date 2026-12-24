@@ -674,9 +674,10 @@ public partial class TutorialDirector
     }
 
     /// <summary>
-    /// 进战后的开场：借读字空档教「在摇杆区按住滑动走位 + 自动普攻」，同时让第一波怪走进场。
-    /// 【2026-12-24 主人拍板】摇杆改挂下面板底部带、按下才出现松手消失；引导第一步改成
-    /// 「手指在摇杆区域左右滑动」演示（软提示不锁点击，玩家真按住摇杆即提前收尾，超时兜底放行）。
+    /// 进战后的开场：借读字空档教「在下面板滑动走位 + 自动普攻」，同时让第一波怪走进场。
+    /// 【2026-12-24 主人拍板】摇杆改挂下面板、面板内滑动即推摇杆、按下出现松手消失；引导第一步改成
+    /// 「引导框在面板上方、手指指向下面板中部左右滑动」演示（软提示、不画软遮罩、不锁点击，
+    /// 玩家此时照常可点技能/按钮/背包；真滑动面板即提前收尾，超时兜底放行）。
     /// </summary>
     /// <param name="preloadStep">&gt;0 时在技能提示之前先把这一波刷出来（让怪借读字时间进场）。</param>
     static IEnumerator CoTeachControls(BattleManager bm, TutorialHintUI hint, BattleUI ui, int preloadStep = 0)
@@ -687,17 +688,19 @@ public partial class TutorialDirector
 
         if (bm != null) bm.UnitsCanAct = true;
 
-        // 教摇杆走位：软提示 + 手指在摇杆底部触控带内左右滑动演示。
-        // 软提示 blocksRaycasts=false，玩家可直接在底部带按住拖动；一按住摇杆就提前收尾。
+        // 教摇杆走位：软提示 + 手指在下面板中部左右滑动演示，气泡落在面板顶边之上。
+        // 软提示 blocksRaycasts=false 且本步关掉软遮罩，玩家可在下面板任意位置滑动、也可点其它控件；
+        // 一开始滑动就提前收尾。
         var joyRoot = ui != null ? ui.transform
             : (BattleUI.Instance != null ? BattleUI.Instance.transform : null);
         var joy = BattleJoystick.EnsureOn(joyRoot);
         joy?.SetVisible(true);
-        yield return null;   // 等一帧让下面板布局 / 触控带量好再指过去
+        yield return null;   // 等一帧让下面板布局 / 演示区量好再指过去
         RectTransform padRt = joy != null ? joy.PadArea : null;
         const float TeachMaxWait = 5f;
         hint.SetJoystickSwipeOnce(true);
-        hint.Show("来，让我们来操作摇杆前进吧！按住下方摇杆滑动，靠近怪自动普攻，松手就停～", padRt, TeachMaxWait);
+        hint.SetNoSoftDimOnce(true);
+        hint.Show("来，让我们来操作摇杆前进吧！在下方区域按住滑动，靠近怪自动普攻，松手就停～", padRt, TeachMaxWait);
 
         // 2026-09-28 主人反馈「第一波的敌人出来的还是晚，再早点」：
         // 把第 1 波的刷怪提到技能提示之前，利用读字空档让怪走进场。
@@ -721,8 +724,11 @@ public partial class TutorialDirector
             yield return new WaitForSecondsRealtime(0.4f);
         hint.Hide();
 
-        if (bm != null) bm.UnitsCanAct = false;
-        HaltUnit(Hero.Instance);
+        // 【2026-12-24 修「摇杆只能滑一下就消失」】这里绝不写 UnitsCanAct=false + HaltUnit：
+        // 下方 BattleRoutine 紧接着就把 UnitsCanAct 改回 true，那两行只会把正在按住推摇杆的玩家
+        // 触发 BattleJoystick.TickAutoVisibility → ForceRelease 收掉摇杆并停住主角。
+        // 收掉演示气泡即可，玩家手指不松摇杆继续跟手，接下来清场阶段保持可操作。
+        if (bm != null) bm.UnitsCanAct = true;
     }
 
     /// <summary>清场后：教程内直接刷下一波，不播正式关的波次预告（避免剩最后一只怪时卡住感）。</summary>

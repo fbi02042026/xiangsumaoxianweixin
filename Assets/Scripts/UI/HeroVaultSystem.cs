@@ -17,98 +17,120 @@ using UnityEngine;
 public static class HeroVaultSystem
 {
     /// <summary>角色页网格的默认列数（兜底；实际值由 <see cref="ConfigureLayout"/> 按预制体 GridContainer 读入）。</summary>
-    public const int DefaultColumns = 8;
-    /// <summary>角色页网格的默认行数上限（兜底；实际值由 <see cref="ConfigureLayout"/> 按预制体格子数算入）。</summary>
-    public const int DefaultRowsMax = 4;
+    public const int DefaultColumns = 7;
+    /// <summary>角色页每页显示行数（兜底；实际值由预制体一屏格子数 ÷ 列数算入）。</summary>
+    public const int DefaultRowsPerPage = 3;
     /// <summary>默认解锁行数：2 行（底部余下显示行上锁）。</summary>
     public const int DefaultUnlockedRows = 2;
-    /// <summary>2026-12-20：当前显示列数 / 行数上限（真源 = 预制体 Content/BackpackPanel/GridContainer 实际摆的格子）。</summary>
+    /// <summary>2026-12-20：当前显示列数（真源 = 预制体 Content/BackpackPanel/GridContainer 实际摆的格子）。</summary>
     public static int Columns { get; private set; } = DefaultColumns;
-    public static int RowsMax { get; private set; } = DefaultRowsMax;
+    /// <summary>每页显示行数（= 一屏格子数 ÷ 列数）。</summary>
+    public static int RowsPerPage { get; private set; } = DefaultRowsPerPage;
+    /// <summary>全局逻辑行数上限 = 每页行数 × 页数（3 页 × 3 行 = 9，与 GameConfig.HERO_VAULT_TOTAL_SLOTS 同源）。</summary>
+    public static int RowsMax => RowsPerPage * GameConfig.HERO_VAULT_PAGE_COUNT;
+    /// <summary>总页数（唯一出处 GameConfig.HERO_VAULT_PAGE_COUNT）。</summary>
+    public static int PageCount => GameConfig.HERO_VAULT_PAGE_COUNT;
 
     /// <summary>
-    /// 2026-12-20：角色页网格布局按预制体实际摆法配置（列数 = GridLayoutGroup.constraintCount，
-    /// 行数上限 = 格子数 ÷ 列数）。铺格坐标 / 钻石解锁索引口径都跟着走，不再写死 8 列 × 4 行。
+    /// 2026-12-20 / 2026-12-24：角色页网格布局按预制体实际摆法配置（列数 = GridLayoutGroup.constraintCount，
+    /// 每页行数 = 一屏格子数 ÷ 列数）。铺格坐标口径跟着走，不再写死列数。
     /// </summary>
-    public static void ConfigureLayout(int columns, int rowsMax)
+    public static void ConfigureLayout(int columns, int rowsPerPage)
     {
         Columns = columns > 0 ? columns : DefaultColumns;
-        RowsMax = rowsMax > 0 ? rowsMax : DefaultRowsMax;
+        RowsPerPage = rowsPerPage > 0 ? rowsPerPage : DefaultRowsPerPage;
     }
 
-    /// <summary>已解锁显示行数 → 可用格数（1 行 = Columns 格，行数会被钳到 [1, RowsMax]）。</summary>
-    public static int Capacity(int unlockedRows)
+    /// <summary>已解锁格数（全局连续前缀 N，唯一出口 GameConfig.GetHeroVaultUnlockedSlots）。</summary>
+    public static int UnlockedSlots()
     {
-        return Mathf.Clamp(unlockedRows, 1, RowsMax) * Columns;
+        return GameConfig.GetHeroVaultUnlockedSlots(SaveSystem.Instance?.Data);
     }
 
-    /// <summary>
-    /// 2026-12-20：角色页真实可用格数 = 整行解锁格数 + 底部锁行里用钻石/广告单格解锁过的格子
-    /// （判定唯一出口 <see cref="GameConfig.IsBackpackCellUnlocked"/>，索引 gridY*Columns+gridX）。
-    /// </summary>
-    public static int UnlockedCellCount(int unlockedRows)
+    /// <summary>全局格序号 → 所在页索引（0 基）。</summary>
+    public static int PageOfSlot(int globalSlot)
     {
-        int rows = Mathf.Clamp(unlockedRows <= 0 ? DefaultUnlockedRows : unlockedRows, 1, RowsMax);
-        var data = SaveSystem.Instance?.Data;
-        int n = 0;
-        for (int y = 0; y < RowsMax; y++)
-            for (int x = 0; x < Columns; x++)
-                if (y < rows || GameConfig.IsBackpackCellUnlocked(data, x, y, rows, Columns))
-                    n++;
-        return n;
+        return globalSlot / (Columns * RowsPerPage);
     }
 
-    /// <summary>可放格掩码：行解锁 OR 单格钻石解锁；false 的格子在 Collect 里预先占住，不可放展示位。</summary>
-    static bool[,] BuildUnlockedMask(SaveData data, int rows)
+    /// <summary>可放格掩码：全局序号 &lt; 已解锁连续前缀 N；false 的格子在 Collect 里预先占住，不可放展示位。</summary>
+    static bool[,] BuildUnlockedMask(SaveData data)
     {
+        int n = GameConfig.GetHeroVaultUnlockedSlots(data);
         var mask = new bool[Columns, RowsMax];
         for (int y = 0; y < RowsMax; y++)
             for (int x = 0; x < Columns; x++)
-                mask[x, y] = y < rows || GameConfig.IsBackpackCellUnlocked(data, x, y, rows, Columns);
+                mask[x, y] = (y * Columns + x) < n;
         return mask;
     }
 
     /// <summary>
-    /// 【2026-10-24 主人拍板】背包排序开关（角色页「整理」按钮切换，纯显示层，不碰存档）：
+    /// 背包排序开关（角色页「整理」按钮切换，纯显示层，不碰存档）：
     /// false = 默认**获得顺序**（同类物品先沾满前面的格子到 99，再按获得顺序往后占格）；
-    /// true = **整理态**：同类型聚拢成片，组内稀有度高的在前（无稀有度的保持原相对顺序）。
+    /// true = **整理态**（2026-12-24 主人拍板「按 1 种类 2 品质」）：
+    ///   第一关键字「种类」升序聚拢（装备整体 = 种类 0 排最前，展示位按 DisplayEntry.category 0..4 依次排后），
+    ///   第二关键字「品质」降序（装备按 rarity、展示位按 rarityRank，同种类同品质按获得顺序稳定决胜）。
+    /// 装备段先铺、展示位段后铺的两段式，种类键天然把两者分开，等价于全仓库统一按「种类→品质」排序。
     /// </summary>
     public static bool SortByRarity;
 
+    /// <summary>随身仓库未穿戴装备 + 其在 legacyEquipPool 中的下标（点击回调据此定位穿戴）。</summary>
+    struct UnwornEquip
+    {
+        public EquipInstance eq;
+        public int poolIndex;
+    }
+
     /// <summary>
-    /// 按当前解锁行收纳装备，返回铺设清单。全程 try/catch 兜底：出错返回空列表，绝不把异常抛到 UI。
-    /// 坐标是角色页自己的 8 列网格坐标（行优先），由 HeroVaultGrid 负责翻译成格子的实际坐标。
+    /// 按全局解锁前缀（0..N-1）收纳装备与展示位，返回**当前页**的铺设清单。
+    /// 全程 try/catch 兜底：出错返回空列表，绝不把异常抛到 UI。
+    /// 坐标是全局 7 列 × 9 行坐标（行优先，globalSlot = y*Columns + x），
+    /// 只保留 y 落在本页 [page*RowsPerPage, (page+1)*RowsPerPage) 的条目；
+    /// 由 HeroVaultGrid 的 FindCellRect 按 (gridX, gridY) 匹配到对应格子。
     /// </summary>
-    public static List<BackpackGridVisual.ItemPlacement> Collect(int unlockedRows)
+    public static List<BackpackGridVisual.ItemPlacement> Collect(int page)
     {
         var result = new List<BackpackGridVisual.ItemPlacement>();
         try
         {
-            int rows = Mathf.Clamp(unlockedRows <= 0 ? DefaultUnlockedRows : unlockedRows, 1, RowsMax);
-            // 【2026-11-19 主人拍板】带出的装备只在角色页装备栏（CharacterEquipBar.BuildPersistentSlots）显示，
-            // 随身仓库不再铺装备格：legacyEquipPool 字段与老数据一条不清，进战注入照旧读凭证。
-            // 故这里取空装备列表，Collect 只铺道具/碎片/徽记/卷轴等展示位。
-            var equips = new List<EquipInstance>();
-            // 【2026-10-24 主人拍板】整理态：装备稀有度高的在前；同稀有度保持获得顺序（按下标决胜=稳定排序）
-            if (SortByRarity && equips != null && equips.Count > 1)
+            if (page < 0) page = 0;
+            if (page >= PageCount) return result;
+            // 【2026-12-24 主人拍板「抽到装备先进背包，玩家点它决定装上/替换」】推翻 11-19「随身仓库不铺装备格」：
+            // 随身仓库铺出「未穿戴」装备格（tags 无 worn 标记），穿戴件（worn）只在装备栏显示、不重复铺格。
+            // 点未穿戴装备格 → 弹「装上/替换」（TownEquipWearSystem.PromptEquip）；道具/展示位逻辑不变。
+            var equips = new List<UnwornEquip>();
+            var rawPool = SaveSystem.Instance?.Data?.legacyEquipPool;
+            if (rawPool != null)
+            {
+                for (int i = 0; i < rawPool.Count; i++)
+                {
+                    var d = rawPool[i];
+                    if (d == null || TownEquipWearSystem.IsWornRecord(d)) continue;
+                    var eq = TownBackpackGrid.ToEquipInstance(d);
+                    if (eq != null) equips.Add(new UnwornEquip { eq = eq, poolIndex = i });
+                }
+            }
+            // 【2026-12-24 主人拍板「1 种类 2 品质」】装备整体归为一个种类（排在最前，种类键 0），
+            // 段内无更细种类 → 第二关键字「品质」按稀有度降序；同品质按下标决胜=稳定排序。
+            if (SortByRarity && equips.Count > 1)
             {
                 var order = new List<int>(equips.Count);
                 for (int i = 0; i < equips.Count; i++) order.Add(i);
                 order.Sort((a, b) =>
                 {
-                    int ra = equips[a] != null ? (int)equips[a].rarity : -1;
-                    int rb = equips[b] != null ? (int)equips[b].rarity : -1;
+                    int ra = equips[a].eq != null ? (int)equips[a].eq.rarity : -1;
+                    int rb = equips[b].eq != null ? (int)equips[b].eq.rarity : -1;
                     if (ra != rb) return rb - ra;
                     return a - b;
                 });
-                var sorted = new List<EquipInstance>(equips.Count);
+                var sorted = new List<UnwornEquip>(equips.Count);
                 for (int i = 0; i < order.Count; i++) sorted.Add(equips[order[i]]);
                 equips = sorted;
             }
             var occupied = new bool[Columns, RowsMax];
             // 2026-12-20：未解锁格（含底部锁行里未单格解锁的）先标成已占，找空位时天然跳过；
             // 单格钻石解锁过的格子视同已解锁，可放展示位、计入容量。
-            bool[,] unlockedMask = BuildUnlockedMask(SaveSystem.Instance?.Data, rows);
+            bool[,] unlockedMask = BuildUnlockedMask(SaveSystem.Instance?.Data);
             for (int y = 0; y < RowsMax; y++)
                 for (int x = 0; x < Columns; x++)
                     if (!unlockedMask[x, y]) occupied[x, y] = true;
@@ -116,26 +138,22 @@ public static class HeroVaultSystem
             // 原来这里 equips.Count==0 直接返回，把下面的城镇道具/日志碎片/天赋石/徽记/卷轴
             // 展示位全部跳过（存档 legacyEquipPool=0 时整个仓库永远空白，且无任何告警）。
             // 现在：装备有就铺装备，没有就跳装备段，展示位照常铺设。
-            if (equips != null)
+            // 【2026-12-24 主人拍板「装备都按一个格占，没有占多格的设定了」】
+            // 装备统一 1×1，不再读 eq.gridWidth / eq.gridHeight、也不再有跨页/超宽裁剪。
+            for (int i = 0; i < equips.Count; i++)
             {
-                for (int i = 0; i < equips.Count; i++)
+                var eq = equips[i].eq;
+                if (eq == null) continue;
+                const int w = 1, h = 1;
+                int px, py;
+                if (!TryFindSlot(occupied, w, h, out px, out py)) continue;  // 放不下 → 跳过
+                MarkOccupied(occupied, px, py, w, h, true);
+                int capturedIndex = equips[i].poolIndex;
+                result.Add(new BackpackGridVisual.ItemPlacement
                 {
-                    var eq = equips[i];
-                    if (eq == null) continue;
-                    int w = eq.gridWidth > 0 ? eq.gridWidth : 1;
-                    int h = eq.gridHeight > 0 ? eq.gridHeight : 1;
-                    if (w > Columns || h > RowsMax) continue;      // 本身比整行还宽 / 比网格还高 → 跳过
-                    int px, py;
-                    if (!TryFindSlot(occupied, w, h, out px, out py)) continue;  // 放不下 → 跳过
-                    MarkOccupied(occupied, px, py, w, h, true);
-                    bool equipped = false;
-                    try { var sys = BattleBagSystem.Instance; if (sys != null) equipped = sys.IsEquipped(eq); }
-                    catch { equipped = false; }
-                    result.Add(new BackpackGridVisual.ItemPlacement
-                    {
-                        x = px, y = py, w = w, h = h, equip = eq, equipped = equipped
-                    });
-                }
+                    x = px, y = py, w = w, h = h, equip = eq, equipped = false,
+                    onClick = () => TownEquipWearSystem.PromptEquip(capturedIndex)
+                });
             }
 
             // 2026-10-21 主人需求：出战斗后在角色页也要能看到「战斗里获得的」东西——
@@ -158,7 +176,19 @@ public static class HeroVaultSystem
             LastOccupiedCells = 0;
             return new List<BackpackGridVisual.ItemPlacement>();
         }
-        return result;
+        // 铺格用全局 7×9 坐标；这里只挑出当前页、并把 y 换算成页内坐标（0..RowsPerPage-1），
+        // 与 HeroVaultGrid 的页内 cell.gridY 对齐（FindCellRect 命中）。
+        int pageStart = page * RowsPerPage;
+        int pageEnd = pageStart + RowsPerPage;
+        var pageResult = new List<BackpackGridVisual.ItemPlacement>();
+        for (int i = 0; i < result.Count; i++)
+        {
+            var p = result[i];
+            if (p.y < pageStart || p.y >= pageEnd) continue;
+            p.y -= pageStart;
+            pageResult.Add(p);
+        }
+        return pageResult;
     }
 
     /// <summary>
@@ -166,6 +196,14 @@ public static class HeroVaultSystem
     /// 只给 UI 读（容量文案 / 快满引导），不写存档。
     /// </summary>
     public static int LastOccupiedCells { get; private set; }
+
+    /// <summary>【2026-12-24 十连容量预检】当前随身仓库剩余可用格数（不写存档、不改显示）。
+    /// 内部跑一次 Collect 刷新全局 LastOccupiedCells，再以全局已解锁格数 N 相减。</summary>
+    public static int FreeCells()
+    {
+        Collect(0);
+        return Mathf.Max(0, UnlockedSlots() - LastOccupiedCells);
+    }
 
     /// <summary>展示位收集条目：先按获得顺序收集，再按需排序，最后统一铺格。</summary>
     struct DisplayEntry
@@ -322,8 +360,10 @@ public static class HeroVaultSystem
             });
         }
 
-        // 【2026-10-24 主人拍板】整理态：同类型聚拢成片（组号小的在前），组内稀有度高的在前；
-        // 同组同稀有度按下标决胜 = 稳定排序，保持获得顺序。默认态不排 = 纯获得顺序。
+        // 【2026-12-24 主人拍板「1 种类 2 品质」】整理态：第一关键字「种类」= category 升序聚拢成片
+        // （0 本命碎片 / 1 职业徽记 / 2 招募卷轴 / 3 日志碎片 / 4 其他道具），
+        // 第二关键字「品质」= rarityRank 降序；同种类同品质按下标决胜 = 稳定排序，保持获得顺序。
+        // 默认态不排 = 纯获得顺序。
         if (SortByRarity && entries.Count > 1)
         {
             var order = new List<int>(entries.Count);
@@ -467,33 +507,9 @@ public static class HeroVaultSystem
     }
 
     /// <summary>
-    /// 数据源：只读取存档全量装备池 legacyEquipPool（角色页 = 持久仓库视图）。
-    /// 【2026-10-24 主人拍板·去串味】只认 legacyEquipPool，**绝不**回退去读战斗背包 BattleBagSystem，
-    /// 两者彻底解耦（见类注释）。legacyEquipPool 为空就返回空列表 —— 不留兜底、不静默拉战斗背包凑数。
+    /// 行优先找第一个能放下 w × h 的空位（occupied 里已预占未解锁格，故只会在可放格里找）。
+    /// 2026-12-24：多格装备必须整件落在**同一页**内（不跨页），否则 Collect 按页过滤时会被裁断。
     /// </summary>
-    static List<EquipInstance> CollectSourceEquips()
-    {
-        var list = new List<EquipInstance>();
-        try
-        {
-            var pool = SaveSystem.Instance?.Data?.legacyEquipPool;
-            if (pool == null) return list;
-            for (int i = 0; i < pool.Count; i++)
-            {
-                var d = pool[i];
-                if (d == null) continue;
-                var eq = TownBackpackGrid.ToEquipInstance(d);   // 复用 TownBackpackGrid 的既有转换
-                if (eq != null) list.Add(eq);
-            }
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[HeroVaultSystem] 取数据源失败：" + e.Message);
-        }
-        return list;
-    }
-
-    /// <summary>行优先找第一个能放下 w × h 的空位（occupied 里已预占未解锁格，故只会在可放格里找）。</summary>
     static bool TryFindSlot(bool[,] occupied, int w, int h, out int px, out int py)
     {
         px = 0;
@@ -501,6 +517,7 @@ public static class HeroVaultSystem
         int maxY = occupied.GetLength(1), maxX = occupied.GetLength(0);
         for (int y = 0; y + h <= maxY; y++)
         {
+            if (h > 1 && y / RowsPerPage != (y + h - 1) / RowsPerPage) continue;  // 不跨页
             for (int x = 0; x + w <= maxX; x++)
             {
                 if (!IsFree(occupied, x, y, w, h)) continue;
