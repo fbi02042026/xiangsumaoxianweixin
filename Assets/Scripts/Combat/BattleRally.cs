@@ -5,6 +5,10 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
+/// 【2026-12-24 主人拍板】点地集结**先注释停用**（防与恢复后的常驻虚拟摇杆、点技能等多操作相互干扰）。
+/// 停用方式 = <see cref="FeatureEnabled"/> 置 false：Tick 首行即走清理并返回，不吃任何地面点击、不驱动移动；
+/// 主人「集结」旗子节点保持隐藏且关闭射线。要恢复只把 FeatureEnabled 改回 true 即可，下面原代码一行未删。
+///
 /// 【2026-11-09 主人拍板】战斗中「点击地点 → 我方全体集结」。
 /// 口径：战场 = 顶栏底边 ~ 底部面板顶边之间（UI 实时矩形）；落点 X 钳到当前相机视野、
 ///       Y 钳到 walk 可行走带；点击不推动相机 / 推图；引导期间禁点；
@@ -58,8 +62,13 @@ public static class BattleRally
     static float _markerAge;
     static float _markerShowSec = MARKER_SHOW_SEC;   // 本轮显示时长：跟主人动画 clip 的实际长度走
 
-    public static bool Active => _active;
+    public static bool Active => _active && FeatureEnabled;
     public static Vector3 Point => _point;
+
+    /// <summary>【2026-12-24 主人拍板】集结功能总开关：false = 先注释停用（防与摇杆/技能操作相互干扰）。</summary>
+    public const bool FeatureEnabled = false;
+
+    static BattleUI _offCleanedUi;
 
     /// <summary>清档 / 打断：清状态并让英雄立刻回到自动索敌。</summary>
     public static void Reset()
@@ -78,6 +87,43 @@ public static class BattleRally
         Debug.Log($"[BattleRally] Reset wasActive={wasActive} markerAge={_markerAge:F2} markerVisible={_markerVisible}");
     }
 
+    /// <summary>
+    /// 功能停用期间每帧只做空转早退（每场战斗清理一次）：撤掉旗子订阅回调、强制关掉「集结」节点并关其射线，
+    /// 保证地上不会残留旗子、不挡任何点击；_active 恒 false，不驱动 Hero 走位。
+    /// </summary>
+    static void TickDisabledCleanup()
+    {
+        _active = false;
+        _firstArriveAt = -1f;
+        _resumeAt = 0f;
+
+        if (_renderSubscribed)
+        {
+            Canvas.willRenderCanvases -= OnWillRenderCanvases;
+            _renderSubscribed = false;
+        }
+
+        var ui = BattleUI.Instance;
+        if (ui == _offCleanedUi && (_markerRoot == null || !_markerRoot.activeSelf))
+            return;
+
+        HideMarker();
+        if (ui != null)
+        {
+            Transform root = FindDeep(ui.transform, "集结");
+            if (root != null)
+            {
+                _markerRoot = root.gameObject;
+                _markerRootRt = root as RectTransform;
+                var imgs = root.GetComponentsInChildren<Image>(true);
+                for (int i = 0; i < imgs.Length; i++)
+                    imgs[i].raycastTarget = false;
+                root.gameObject.SetActive(false);
+            }
+            _offCleanedUi = ui;
+        }
+    }
+
     /// <summary>是否可以接受点击（引导 / 弹窗 / 冻场 / 结算一律挡）。</summary>
     static bool CanTap(BattleManager bm)
     {
@@ -91,6 +137,12 @@ public static class BattleRally
     /// <summary>每帧入口：先吃点击，再推进集结状态。由 BattleManager.Update 调用。</summary>
     public static void Tick()
     {
+        if (!FeatureEnabled)
+        {
+            TickDisabledCleanup();
+            return;
+        }
+
         var bm = BattleManager.InstanceQuiet;
         if (bm == null) return;
         EnsureMarkerNodes();   // 进战斗首帧就绑定并把「集结」组藏起来（内部只做一次）

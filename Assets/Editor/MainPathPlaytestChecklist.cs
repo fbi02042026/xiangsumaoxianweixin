@@ -36,10 +36,4 @@ public static class MainPathPlaytestChecklist
         EditorUtility.DisplayDialog("主路径验收 V0.3.5", Checklist, "好的");
         Debug.Log("[Checklist]\n" + Checklist);
     }
-
-    [MenuItem("Tools/Build/Android Release APK")]
-    public static void BuildRelease() => CliAndroidBuild.BuildReleaseApk();
-
-    [MenuItem("Tools/Build/Android Dev APK")]
-    public static void BuildDev() => CliAndroidBuild.BuildDevApk();
 }

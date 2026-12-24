@@ -139,19 +139,8 @@ public static class RewardedAdBridge
             return;
         }
 
-        // 【2026-10-26 修】只在安卓真机走真广告；编辑器/其它平台回落本地模拟。
-        // 原先 HasRealSdk=true 直接进 TapAdBridge，其 #else 分支当帧回调 false，
-        // 导致编辑器广告档 100% 失败，本类注释里的「回落模拟」实为死路。
-        if (HasRealSdk && TapAdBridge.IsRealAdPlatform)
-        {
-            _busy = true;
-            _busySince = Time.unscaledTime;
-            var guarded = Once(placement, onComplete);
-            Host.StartCoroutine(TimeoutGuard(placement, guarded));   // 超时兜底（SDK 丢回调时强收）
-            TapAdBridge.ShowRewarded(placement, guarded);
-            return;
-        }
-
+        // 【2026-12-24 清理】TapTap/安卓真广告已放弃，TapAdBridge 分支移除；
+        // 编辑器/开发包回落本地模拟，正式包按下方 #else 回调 false 不发奖。
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         Debug.Log($"[RewardedAdBridge] 模拟激励视频成功: {placement}");
         NotifySuccess(placement);   // 【2026-10-31】模拟成功同样广播（编辑器里活动累计链路才能验）

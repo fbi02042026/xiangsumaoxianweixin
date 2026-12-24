@@ -244,9 +244,9 @@ public static class PlayerSkillPassive
         // 【2026-12-14 主人拍板「让玩家手动点，不要自动释放」】引导教学拍强制手动：
         // 即使玩家勾了「自动」，这一拍也不自动放，等玩家自己点技能栏槽（标志由 TutorialDirector 置位）。
         if (TutorialDirector.ManualHealTutorialOpen) return;
-        // 【2026-11-24 主人拍板】技能栏「自动」取消勾选 = 手动：自动链整条停，
-        // 改由技能栏点头像释放（BattleManager.TryUsePlayerSkillAt）。勾选时行为与本版逐帧一致。
-        if (PlayerSkillCastMode.IsManual) return;
+        // 【2026-11-24 主人拍板；2026-12-24 与主角「自动」总开关统一】取消勾选 / 未通关第 5 关 / 引导局 = 手动：
+        // 自动链整条停，改由技能栏点头像释放（BattleManager.TryUsePlayerSkillAt）。勾选且已解锁时自动放技能。
+        if (!PlayerSkillCastMode.IsAutoEnabled()) return;
         var bm = BattleManager.Instance;
         if (bm == null || !bm.isInBattle || !bm.UnitsCanAct) return;
         if (BattleLootMode.Active) return;

@@ -128,6 +128,16 @@ public class TutorialHintUI : MonoBehaviour
     /// </summary>
     bool _horizontalPointerOnce;
     /// <summary>
+    /// 【2026-12-24 主人拍板「引导第一步用手在摇杆区域滑动」】一次性「摇杆区滑动」手势：
+    /// 手指指尖落在目标区域（摇杆底部触控带）内、手身朝上（不占屏幕底边），沿 X 轴在目标矩形内左右来回滑。
+    /// 只作用于带此标志的一条 Show，Hide 自动还原，其余引导零影响。
+    /// </summary>
+    bool _joystickSwipeOnce;
+    float _joystickSwipeLeftX;
+    float _joystickSwipeRightX;
+    float _joystickSwipePhase;
+    bool _joystickSwipeLoopStarted;
+    /// <summary>
     /// 【2026-11-16 主人需求】一次性「点击任意处立即收掉」：收尾对话小提示 / 技能排序软引导用。
     /// Hide 时清空，其余引导零影响；短时武装门限防弹窗关闭那一下的残余点击误关。
     /// </summary>
@@ -162,6 +172,12 @@ public class TutorialHintUI : MonoBehaviour
     public void SetHorizontalPointerOnce(bool on = true)
     {
         _horizontalPointerOnce = on;
+    }
+
+    /// <summary>【2026-12-24】一次性「摇杆区滑动」手势：下一次 Show 生效，Hide 后自动还原。</summary>
+    public void SetJoystickSwipeOnce(bool on = true)
+    {
+        _joystickSwipeOnce = on;
     }
 
     /// <summary>一次性「点击任意处立即收掉」：下一次 Show 生效，Hide 后自动清空。on=false = 取消。</summary>
@@ -533,6 +549,11 @@ public class TutorialHintUI : MonoBehaviour
     }
 
     public bool IsVisible => _group != null && _group.alpha > 0.05f && _label != null && !string.IsNullOrEmpty(_label.text);
+    /// <summary>
+    /// 【2026-12-24 主人拍板「有弹窗或者引导什么的时候摇杆要先屏蔽掉」】当前是否处于硬引导（带遮罩/接射线）。
+    /// 只认 <c>_hard</c>：软引导（Show + 目标高亮，不挡射线）不屏蔽摇杆——教摇杆那一步本身就是软引导，不能自锁。
+    /// </summary>
+    public bool IsHardGuideActive => _hard;
     public string CurrentHint => _label != null ? _label.text : "";
 
     /// <summary>
@@ -706,6 +727,9 @@ public class TutorialHintUI : MonoBehaviour
         _bannerNoTargetYRatioOnce = 0f; // 【2026-11-21】一次性无目标横幅高度比例：Hide 还原默认 0.32f
         _bubblePointUpOnce = false;     // 【2026-11-16】一次性尖角朝上同上
         _horizontalPointerOnce = false; // 【2026-11-25】一次性横指 + 左右循环同上
+        _joystickSwipeOnce = false;     // 【2026-12-24】一次性摇杆区滑动手势同上
+        _joystickSwipeLoopStarted = false;
+        _joystickSwipePhase = 0f;
         // 【2026-11-16】banner 的 localScale 由下方 636 行还原；文字补翻节点须在此显式还原，防串到下一条引导。
         if (_label != null) _label.rectTransform.localScale = Vector3.one;
         _tapToHideOnce = false;         // 【2026-11-16】一次性点击收掉同上：Hide 即失效
@@ -1006,7 +1030,25 @@ public class TutorialHintUI : MonoBehaviour
         // 上方模式旋转 180°，手身往上伸，不会盖住按钮；上方塞不下才退回下方朝上指。
         float handH = _pointerRt != null ? _pointerRt.sizeDelta.y : HandSize;
         const float gap = 10f;
-        if (_horizontalPointerOnce)
+        if (_joystickSwipeOnce)
+        {
+            // 【2026-12-24】摇杆区滑动：指尖落在目标矩形内（触控带中线），手身朝上（旋转 180°，不占屏幕底边），
+            // 左右界取目标矩形内缩 12%（再夹进屏内），UpdatePointerMotion 在两点之间平滑往返。
+            _pointerAbove = true;
+            float cy = Mathf.Clamp((minY + maxY) * 0.5f, bot + 12f, top - handH - 8f);
+            _pointerTarget = ClampPointerTarget(root, new Vector2(centerX, cy));
+            float halfHandW = (_pointerRt != null ? _pointerRt.sizeDelta.x : HandSize) * 0.5f;
+            float minBound = root.rect.xMin + halfHandW + 6f;
+            float maxBound = root.rect.xMax - halfHandW - 6f;
+            float inset = (maxX - minX) * 0.12f;
+            _joystickSwipeLeftX = Mathf.Clamp(minX + inset, minBound, maxBound);
+            _joystickSwipeRightX = Mathf.Clamp(maxX - inset, minBound, maxBound);
+            if (_joystickSwipeRightX < _joystickSwipeLeftX)
+                _joystickSwipeRightX = _joystickSwipeLeftX;
+            if (_pointerRt != null)
+                _pointerRt.localRotation = Quaternion.Euler(0f, 0f, 180f);
+        }
+        else if (_horizontalPointerOnce)
         {
             // 【2026-11-25】横指：手放到目标侧边（贴屏幕左的任务栏 → 手在右侧朝左指），
             // 指尖（pivot 在顶部）落在 anchoredPosition，旋转 ±90° 改指向。
@@ -1257,9 +1299,19 @@ public class TutorialHintUI : MonoBehaviour
         _pointerActive = true;
 
         var root = transform as RectTransform;
-        _swipeFrom = _hasPointerPos
-            ? _pointerRt.anchoredPosition
-            : new Vector2(root.rect.xMin + 80f, root.rect.center.y);
+        if (_joystickSwipeOnce)
+        {
+            // 【2026-12-24】摇杆区滑动：从目标区域左端入场，先滑到右端，再在左右界之间往返循环。
+            _swipeFrom = new Vector2(_joystickSwipeLeftX, _pointerTarget.y);
+            _joystickSwipeLoopStarted = false;
+            _joystickSwipePhase = 0f;
+        }
+        else
+        {
+            _swipeFrom = _hasPointerPos
+                ? _pointerRt.anchoredPosition
+                : new Vector2(root.rect.xMin + 80f, root.rect.center.y);
+        }
         _swipeT = 0f;
         _hasPointerPos = true;
     }
@@ -1273,7 +1325,22 @@ public class TutorialHintUI : MonoBehaviour
         {
             _swipeT = Mathf.Clamp01(_swipeT + Time.unscaledDeltaTime / SwipeDur);
             float e = 1f - Mathf.Pow(1f - _swipeT, 3f);
-            pos = Vector2.Lerp(_swipeFrom, _pointerTarget, e);
+            Vector2 dst = _joystickSwipeOnce
+                ? new Vector2(_joystickSwipeRightX, _pointerTarget.y)
+                : _pointerTarget;
+            pos = Vector2.Lerp(_swipeFrom, dst, e);
+        }
+        else if (_joystickSwipeOnce)
+        {
+            // 【2026-12-24】摇杆区滑动：滑到右端后接续往返（相位从 1 起 → 先滑回左端再折返）
+            if (!_joystickSwipeLoopStarted)
+            {
+                _joystickSwipeLoopStarted = true;
+                _joystickSwipePhase = 1f;
+            }
+            _joystickSwipePhase += Time.unscaledDeltaTime * 0.9f;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.PingPong(_joystickSwipePhase, 1f));
+            pos = new Vector2(Mathf.Lerp(_joystickSwipeLeftX, _joystickSwipeRightX, t), _pointerTarget.y);
         }
         else if (_horizontalPointerOnce)
         {

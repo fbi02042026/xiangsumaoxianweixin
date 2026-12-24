@@ -578,9 +578,10 @@ public partial class BattleUI : MonoBehaviour
     {
         FocusMarkSystem.Ensure();
         TargetIndicator.Ensure();
-        // 【2026-10-05 主人拍板「不要摇杆了」→ 整条链路停用，先注释不删】
-        // 摇杆就建在这里；注释掉 = 摇杆永远不会被创建，下面所有 BattleJoystick.Instance?. 都是空转。
-        // BattleJoystick.EnsureOn(transform);
+        // 【2026-12-24 主人拍板】摇杆挂下面板（BackpackPanel）最底部空白带，按下才出现、松手消失；
+        // 传 transform（BattleUI 根），EnsureOn 内部自己找 BackpackPanel 作父并量底部带，
+        // 触控带不压技能槽/装备槽/「自动」勾选；弹窗/硬引导/剧情期间由 BattleJoystick 自己屏蔽。
+        BattleJoystick.EnsureOn(transform);
         // 道具操作浮层挂在 BattleUI 下（保证在 Canvas 内且在最上层）
         BackpackItemActionUI.Ensure(transform);
         EnsureBattleMask();

@@ -12,6 +12,7 @@
 /// ├ 通关第 3 关 → 宠物（第 3 关营救剧情同关开；【2026-12-15】结算独立弹窗列「宠物」，指路气泡另挂）
 /// ├ 第 4 关（= 通关第 3 关）→ 每日登录（D1 送塔克，第 5 关数值墙前必须领了才打得过）
 /// ├ 第 5 关 → 小白剧情入队（H011 记已获得，**不占功能清单**）+ 史莱姆农场（金币抽奖 / 诱饵经营，2026-12-23 主人拍板）
+/// │            + 通关第 5 关解锁「自动」勾选（自动打怪 / 自动放技能 / 自动行走，2026-12-24 主人拍板）
 /// ├ 第 6 关 → 支线岛（按剧情提示，不占本清单）
 /// ├ 第 8 关 → 佣兵招募 / 羁绊 + 免费三选一（没招募就没羁绊对象，同批开）
 /// ├ 第 10 关 → 试炼场 / 进阶升星 / 徽记副本（升阶+徽记配对）
@@ -55,6 +56,12 @@ public static class FeatureUnlock
     /// 与第 5 关小白剧情入队同关开放，入口未达标整颗隐藏。</summary>
     public const int SLIME_FARM_CHAPTER = 1;
     public const int SLIME_FARM_SUB0 = 4;
+
+    /// <summary>「自动」勾选（自动打怪 + 自动放技能 + 自动行走）：**通关**全局第 5 关（第 1 章下标 0 基 4）。
+    /// 【2026-12-24 主人拍板】「当第5关通关以后勾选自动后可以自动打怪 自动放技能 自动行走」——
+    /// 是通关第 5 关（<c>HasStageCleared(1,4)</c>），不是进入第 5 关。</summary>
+    public const int AUTO_BATTLE_CHAPTER = 1;
+    public const int AUTO_BATTLE_SUB0 = 4;
 
     /// <summary>早档：通关第 6 关（第 1 章节下标 0 基 5）—— 现只有支线岛（按剧情提示）。</summary>
     public const int EARLY_GATE_SUB0 = 5;
@@ -143,6 +150,10 @@ public static class FeatureUnlock
     public static bool SlimeFarmOpen(SaveData data)
         => data != null && data.HasStageCleared(SLIME_FARM_CHAPTER, SLIME_FARM_SUB0);
 
+    /// <summary>「自动」勾选是否解锁：通关全局第 5 关（第 1 章下标 0 基 4）。判定唯一出口。</summary>
+    public static bool AutoBattleOpen(SaveData data)
+        => data != null && data.HasStageCleared(AUTO_BATTLE_CHAPTER, AUTO_BATTLE_SUB0);
+
     /// <summary>世界地图入口是否显示（入口已整体隐藏，判定保留供其它调用，不列进新开启文案）。</summary>
     public static bool WorldMapOpen(SaveData data) => MainGate(data);
 
@@ -216,6 +227,7 @@ public static class FeatureUnlock
     /// <summary>每日登录未开启提示：判定 = 通关第 3 关（第 4 关开启）。</summary>
     public static string DailyLoginLockHint() => "通关第 3 关后开启每日登录";
     public static string DailyLoginLockDesc() => "通关第 3 关开启";
+    public static string AutoBattleLockHint() => "通关第 5 关后开启自动战斗";
     public static string MercIntelLockHint() => "通关第 18 关后开启佣兵情报";
     public static string MercAscendLockHint() => "通关第 10 关后开启佣兵进阶";
     public static string MercBondLockHint() => "通关第 8 关后开启佣兵羁绊";
@@ -237,7 +249,7 @@ public static class FeatureUnlock
     ///    报了玩家也点不进去。支线岛/宠物按剧情提示，不列本清单。
     /// 【2026-12-15 重排】宠物已回到通关第 3 关开放：【2026-12-15 主人拍板「所有的功能开启都是单独的这个界面加文字」】
     /// 宠物也列本清单（独立弹窗显示「宠物」），指路气泡仍由 PetFeatureGuide 另挂、锚确定按钮不重叠；
-    /// 第 5 关只是小白剧情入队，不占「功能开启」清单。
+    /// 第 5 关通关开启「史莱姆农场 · 自动战斗」（2026-12-23 / 2026-12-24 主人拍板）。
     /// </summary>
     public static string NewlyUnlockedText(int chapter, int stageIndex0, int difficulty)
     {
@@ -248,8 +260,8 @@ public static class FeatureUnlock
             {
                 case 2:                         // 全局第 3 关：宠物（营救剧情同关开；引导气泡另挂）
                     return "宠物";
-                case SLIME_FARM_SUB0:           // 全局第 5 关：史莱姆农场
-                    return "史莱姆农场";
+                case SLIME_FARM_SUB0:           // 全局第 5 关：史莱姆农场 + 自动战斗勾选（2026-12-24）
+                    return "史莱姆农场 · 自动战斗";
                 case MERC_RECRUIT_SUB0:         // 全局第 8 关
                     return "佣兵招募 · 羁绊 · 免费三选一";
                 case MID_GATE_SUB0:             // 全局第 10 关

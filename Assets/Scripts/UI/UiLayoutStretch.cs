@@ -262,61 +262,14 @@ public static class UiLayoutStretch
         }
     }
 
-    /// <summary>在 battleUIRoot 下查找 map，横向拉满并尽量纵向撑满顶栏与背包之间。</summary>
+    /// <summary>
+    /// 【2026-12-24 主人拍板】map 改为顶锚点 (0.5,1) + pivot (0.5,1) + scale 1.15（预制体手摆），
+    /// 靠 CanvasScaler 自适应缩放与屏幕保持位置，不再由运行时代码改锚点 / 位置 / 尺寸。
+    /// 保留方法签名与调用点（<c>BattleViewportFit.FitBattleMapWidth</c>），仅不再写 transform。
+    /// </summary>
     public static void ApplyBattleMapWidth(Transform battleUIRoot)
     {
-        if (battleUIRoot == null) return;
-        RectTransform mapRt = null;
-        for (int i = 0; i < battleUIRoot.childCount; i++)
-        {
-            var c = battleUIRoot.GetChild(i);
-            if (!IsStretchHorizontalName(c.name)) continue;
-            mapRt = c as RectTransform;
-            break;
-        }
-        if (mapRt == null) return;
-
-        var top = FindNamed(battleUIRoot, "TopBar", "ResourceBar", "TopResourceBar", "HUDTop");
-        var backpack = FindNamed(battleUIRoot, "BackpackPanel", "Backpack", "EquipPanel");
-        var parent = mapRt.parent as RectTransform;
-
-        if (top == null && backpack == null)
-        {
-            ApplyStretchHorizontal(mapRt);
-            return;   // 没有背包就没有「被挡」这回事，不抬升
-        }
-
-        // 顶栏底 ~ 背包顶：纵向 stretch，左右拉满（仅 map 节点）
-        float topInset = 0f;
-        float botInset = 0f;
-        if (parent != null)
-        {
-            float parentH = Mathf.Max(1f, parent.rect.height);
-            if (top != null)
-            {
-                float topBot = GetWorldRectBottomInParent(top, parent);
-                topInset = Mathf.Clamp(parentH - topBot, 0f, parentH * 0.45f);
-            }
-            if (backpack != null)
-            {
-                float packTop = GetWorldRectTopInParent(backpack, parent);
-                botInset = Mathf.Clamp(packTop, 0f, parentH * 0.55f);
-            }
-            if (topInset + botInset > parentH * 0.85f)
-            {
-                // 锚点解析失败时退回仅横向
-                ApplyStretchHorizontal(mapRt);
-                return;
-            }
-        }
-
-        mapRt.anchorMin = new Vector2(0f, 0f);
-        mapRt.anchorMax = new Vector2(1f, 1f);
-        mapRt.pivot = new Vector2(0.5f, 0.5f);
-        mapRt.offsetMin = new Vector2(0f, botInset);
-        mapRt.offsetMax = new Vector2(0f, -topInset);
-        if (mapRt.localScale.sqrMagnitude < 0.0001f)
-            mapRt.localScale = Vector3.one;
+        // 不再重锚、不改 offset、不改 localScale：预制体里 map 的顶锚点/缩放就是唯一布局真源。
     }
 
     /// <summary>map 抬到背包面板上沿之上的净间隙（逻辑 px）。</summary>
@@ -409,10 +362,15 @@ public static class UiLayoutStretch
         }
         if (mapRt == null) return;
 
-        // map 当前中心 y（已由其 ApplyBattleMapWidth 撑满顶栏~背包之间），作为上下分界。
-        // 注：元素中心 y = 父级高/2 + anchoredPosition.y，map 中心同理含「父级高/2」，
-        // 二者比较时父级高/2 抵消，故该分界在任意屏高下等价于设计基准里的 pos.y 比较。
-        float splitY = GetRectCenterInParent(mapRt, parent).y;
+        // 【2026-12-24】map 改成 100×100 顶锚点后，map 自身中心贴近屏幕顶，不能再拿它当上下分界；
+        // 改取真正代表战场的 walk 中心在父级本地空间中的 Y（与 ApplyVerticalSplitCore 的 curMin/curMax 同尺：
+        // 两者都相对父级 pivot 原点）。找不到 walk 时回退 map 矩形中心。
+        float splitY;
+        var walkRt = mapRt.Find("walk") as RectTransform;
+        if (walkRt != null)
+            splitY = parent.InverseTransformPoint(walkRt.position).y;
+        else
+            splitY = GetRectCenterInParent(mapRt, parent).y;
         ApplyVerticalSplitCore(battleUIRoot, parent, splitY, mapRt);
     }
 

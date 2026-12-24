@@ -2231,7 +2231,10 @@ public partial class BattleManager
             BountyTick(Time.deltaTime);
 
         PlayerSkillPassive.TickAutoCast();
-        // 【2026-11-09】点击地点 → 我方全体集结（吃点击 + 推进 2 秒驻留）
+        // 【2026-12-24 主人拍板】羁绊主动改佣兵自己释放：CD 好了由存活佣兵自动放（不再手点羁绊槽）。
+        SquadBondActive.TickAutoRelease();
+        // 【2026-12-24 主人拍板】点地集结先停用（BattleRally.FeatureEnabled=false，防与摇杆/技能多操作干扰），
+        // Tick 内部只做空场清理并立即返回，不吃点击、不驱动走位。
         BattleRally.Tick();
         // 升级三选一：可行动时消费升级队列
         RunDraftDirector.Instance?.Tick();

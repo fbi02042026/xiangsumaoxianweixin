@@ -20,6 +20,13 @@ public class BondSkillBarUI : MonoBehaviour
     const float FillH = 6f;
     const float RetryInterval = 0.5f;
     const int MaxRetry = 20;
+    /// <summary>
+    /// 【2026-12-24 主人拍板「把羁绊技能改成佣兵自己释放」】战斗 HUD 不再挂两个羁绊槽：
+    /// ① 主动技已改佣兵自动释放，不需要手点槽；
+    /// ② 两个槽按 last+step 右移到 icon底3 右侧，正好压住「自动」勾选框并抢它的点击。
+    /// 置 false = 只建不显（整段代码保留便于回退）；说明弹窗入口 BondInfoPopupUI.Show 仍保留。
+    /// </summary>
+    const bool ShowHudSlots = false;
 
     RectTransform _bar;
     Image _passiveSlot;
@@ -268,7 +275,8 @@ public class BondSkillBarUI : MonoBehaviour
         }
 
         var def = SquadBondRuntime.Def;
-        bool show = def != null;
+        // 2026-12-24：HUD 羁绊槽停用（主动改佣兵自动放 + 避免右移压住「自动」勾选框）。
+        bool show = ShowHudSlots && def != null;
         if (_bar != null && _bar.gameObject.activeSelf != show) _bar.gameObject.SetActive(show);
         if (!show) { _shownCombo = SquadBondId.None; return; }
 

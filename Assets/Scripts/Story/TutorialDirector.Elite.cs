@@ -202,7 +202,7 @@ public partial class TutorialDirector
         try
         {
             ManualHealTutorialOpen = true;
-            hint.ShowHard("受伤了别慌。点一下右下角的技能图标，就能给自己回血，来试试。", ResolvePlayerSkillTarget(BattleUI.Instance));
+            hint.ShowHard("哎呀受伤了，别慌！点一下右下角的技能图标给自己回血，来试试～", ResolvePlayerSkillTarget(BattleUI.Instance));
 
             float t = 0f;
             const float wait = 8f;
@@ -217,7 +217,7 @@ public partial class TutorialDirector
 
             if (_sawPlayerSkillCast)
             {
-                hint.Show("就是这样，受伤时点技能给自己回血——你学会了。", null, 3f);
+                hint.Show("就是这样！受伤时点技能给自己回血——你学会啦～", null, 3f);
                 yield return new WaitForSecondsRealtime(1.2f);
             }
             hint.Hide();
@@ -242,7 +242,7 @@ public partial class TutorialDirector
         yield return EnsureTutorialStep(bm, 6);
         // 【2026-10-17 主人拍板】压轴波同样解锁：按距离打玩家/塔克，不全程锁英雄。
         bm.ClearMonsterForcedTargets();
-        hint.Show("撑不住就撤。活着，才能把东西带回去——这是命令。", null, 4f);
+        hint.Show("撑不住就赶紧撤！活着，才能把东西带回去——听我的，这是命令！", null, 4f);
 
         const float maxHold = 20f;
         const float hpBailRatio = 0.4f;

@@ -331,6 +331,22 @@ public partial class Mercenary : UnitBase
             return;
         }
 
+        // 【2026-12-24 主人拍板「佣兵全程自动，但有时间/距离约束，打完当前的怪后归队」】
+        // 拴绳（离玩家超 MERC_LEASH_RADIUS / 偏远交战超 MERC_AWAY_FIGHT_SEC）判定提到硬直早退之前：
+        // 否则持续受击（InDamagedRecovery 长期为真）或连续出手（InAttackLock）会把拴绳整段跳过，
+        // 佣兵被远程怪打断硬直定在远处一直不归队。本帧该回队就只走回队，不再出手。
+        if (UpdateHeroLeash(Time.deltaTime))
+        {
+            bool recallingMove = false;
+            FollowHeroOrIdle(ref recallingMove);
+            if (unitAnim != null)
+                unitAnim.SetMove(recallingMove, facingDir);
+            if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
+                ClampToScreen();
+            ApplyLaneY(Time.deltaTime);
+            return;
+        }
+
         // 【2026-11-15 定稿·硬直期间也要前压】这两个硬直早退排在索敌/移动之前，每帧清零速度就 return。
         // 远程怪站在自己射程边缘放箭时我方佣兵持续受击 → InDamagedRecovery 长期为真 → 整段交战 AI
         // （含下方 pressForward 前压分支）永远执行不到，观感就是「佣兵不上前、也不往前走」。
@@ -391,18 +407,7 @@ public partial class Mercenary : UnitBase
             _healWaitTimer = 0f;
         }
 
-        // 拴绳：离玩家太远 / 偏远交战过久 → 清目标回队
-        if (UpdateHeroLeash(Time.deltaTime))
-        {
-            bool recallingMove = false;
-            FollowHeroOrIdle(ref recallingMove);
-            if (unitAnim != null)
-                unitAnim.SetMove(recallingMove, facingDir);
-            if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
-                ClampToScreen();
-            ApplyLaneY(Time.deltaTime);
-            return;
-        }
+        // 拴绳（距离/偏远交战超时）已在硬直早退之前判定并执行（见上）。
 
         RefreshAcquireTarget();
 
@@ -559,7 +564,29 @@ public partial class Mercenary : UnitBase
         if (_recallingToHero)
         {
             ClearAcquireLock();
+            _lastEngagedTarget = null;
             return;
+        }
+
+        // 【2026-12-24 主人拍板「佣兵全程自动，但有时间/距离约束，打完当前的怪后归队」】
+        // 上一只目标死了 / 丢失 / 被换锁 → 刚打完当前这只怪：若此刻离玩家超过 MERC_STICK_RADIUS，
+        // 先回队（收队中本函数不索敌，回到 MERC_REJOIN_RADIUS 内再重新出发），不接着在远处连打下一只。
+        // 子类豁免（宠物护送 IgnoresHeroLeash）不参与：否则 _recallingToHero 无人清除会永久停手。
+        if (isAlly && !IgnoresHeroLeash && _lastEngagedTarget != null
+            && (_lastEngagedTarget.isDead
+                || _lastEngagedTarget.isAlly == isAlly
+                || !GameConfig.CanAcquireTarget(this, _lastEngagedTarget)
+                || _acquireLock != _lastEngagedTarget))
+        {
+            _lastEngagedTarget = null;
+            var leashHero = Hero.Instance;
+            if (leashHero != null && !leashHero.isDead
+                && Mathf.Abs(GetCombatX(this) - GetCombatX(leashHero)) > GameConfig.MERC_STICK_RADIUS)
+            {
+                BeginRecallToHero();
+                ClearAcquireLock();
+                return;
+            }
         }
 
         bool seekOnField = isAlly && HasAliveEnemyOnField();
@@ -602,6 +629,8 @@ public partial class Mercenary : UnitBase
         target = _acquireLock;
         if (target != null && target.isAlly == isAlly)
             ClearAcquireLock();
+        if (target != null)
+            _lastEngagedTarget = target;
     }
 
     /// <summary>

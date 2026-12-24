@@ -611,10 +611,11 @@ public partial class BattleManager
         else if (cat == DraftCategory.Skill)
         {
             icon = BattleUI.LoadRunSkillIcon(card.Id);
-            // 槽位参照系（2026-10-13 #2）：槽没满 → 「获得技能 n/4」；槽满走「技能升星」分支，不显示 4/4
+            // 槽位参照系（2026-10-13 #2）：槽没满 → 「获得技能 n/3」（2026-12-24 起携带槽 3 个，槽 0 是职业技能）；
+            // 槽满走「技能升星」分支，不显示 3/3
             kind = card.Kind == DraftCardKind.SkillUp || RunLoadout.IsSkillFull
                  ? "技能升星"
-                 : $"获得技能 {RunLoadout.SkillIds().Count}/{RunLoadout.MaxSkillSlots}";
+                 : $"获得技能 {RunLoadout.SkillIds().Count}/{RunLoadout.MaxCarriedSkillSlots}";
             rarityLabel = SkillRarityUtil.DisplayName(card.Rarity);
         }
         else if (cat == DraftCategory.Merc)

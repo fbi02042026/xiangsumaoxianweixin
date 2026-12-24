@@ -341,13 +341,13 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         var prizes = TownDrawSystem.Resolve(session);
         TownDrawSystem.GrantAll(prizes);
         _session = null;
-        _flowCo = StartCoroutine(CoVideoPopup(rebuildAmbient, prizes));
+        _flowCo = StartCoroutine(CoVideoPopup(rebuildAmbient, prizes, session.IsTen));
     }
 
-    IEnumerator CoVideoPopup(bool rebuildAmbient, List<TownDrawPrize> prizes)
+    IEnumerator CoVideoPopup(bool rebuildAmbient, List<TownDrawPrize> prizes, bool isTen)
     {
         bool popupClosed = false;
-        RewardPopupUI.Show(BuildEntries(prizes), () => popupClosed = true);
+        ShowDrawResultPopup(prizes, isTen, () => popupClosed = true);
         float guard = 0f;
         while (!popupClosed && guard < 120f)
         {
@@ -592,6 +592,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     IEnumerator CoResolveAndPopup(bool rebuildAmbient)
     {
         // 压扁只是等待过程：这里才一次性结算本场全部史莱姆，发一次奖。
+        bool isTen = _session != null && _session.IsTen;
         var prizes = TownDrawSystem.Resolve(_session);
         // 发放在弹横幅 / 获得窗之前做完：玩家看到奖励时装备已永久入库、技能已解锁、道具已进随身仓库。
         TownDrawSystem.GrantAll(prizes);
@@ -609,7 +610,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
 
         // ② 再出获得弹窗（展示本场 1 / 10 份奖励；关窗回调唤醒本协程）
         bool popupClosed = false;
-        RewardPopupUI.Show(BuildEntries(prizes), () => popupClosed = true);
+        ShowDrawResultPopup(prizes, isTen, () => popupClosed = true);
         // 兜底上限：弹窗被外部关掉等异常情况不把流程卡死（正常由「确定」立刻唤醒）
         float guard = 0f;
         while (!popupClosed && guard < 120f)
@@ -633,6 +634,19 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             EnsureAmbientCount();
         }
         UpdateHint();
+    }
+
+    /// <summary>
+    /// 【2026-12-24 主人拍板】十连（IsTen）走十连专属结果演出（RewardPopupUI.ShowTenDraw：一排 10 个、好货随机非首位、
+    /// 史诗漩涡→缩小 2s→放大图标砸地颤动+稀有度色旋转描边，演出时后续照 0.5s CD 继续出；稀有只换框）；单抽仍走普通 Show。
+    /// </summary>
+    void ShowDrawResultPopup(List<TownDrawPrize> prizes, bool isTen, System.Action onClosed)
+    {
+        var entries = BuildEntries(prizes);
+        if (isTen && RewardPopupUI.EnableTenDrawReveal)
+            RewardPopupUI.ShowTenDraw(entries, onClosed);
+        else
+            RewardPopupUI.Show(entries, onClosed);
     }
 
     /// <summary>把本场奖品转成获得弹窗条目（装备走稀有度框体 + 品质色；技能 / 道具 / 金币 / 钻石各自图标与颜色）。</summary>
@@ -685,6 +699,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             var e = new RewardPopupUI.Entry(icon, label);
             e.nameColor = nameColor;
             e.frameSprite = frame;
+            e.drawTier = p.Tier;   // 【2026-12-24】十连专属演出按品质分流（0 普通 / 1 稀有换框 / ≥2 史诗长演出）
             list.Add(e);
         }
         return list;

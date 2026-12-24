@@ -54,6 +54,8 @@ public class SkillObtainPopupUI : MonoBehaviour
     Coroutine _autoCo;
 
     public static SkillObtainPopupUI Instance => _instance;
+    /// <summary>【2026-12-24】是否开着（摇杆屏蔽判据用，与其它弹窗 IsOpen 同语义）。</summary>
+    public bool IsOpen => _root != null && _root.activeSelf;
 
     // ============================================================
     // 对外入口

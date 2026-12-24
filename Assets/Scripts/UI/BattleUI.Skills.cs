@@ -35,7 +35,8 @@ public partial class BattleUI : MonoBehaviour
         }
 
         var job = PlayerJobDefs.GetSelected();
-        var ids = RunLoadout.IsActive ? RunLoadout.SkillIds() : null;
+        // 【2026-12-24 主人拍板】底部 4 槽：槽 0 = 职业技能，槽 1~3 = 本局携带技能（RunLoadout.SkillBarIds 唯一出口）
+        var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
         for (int i = 0; i < runSkillSlots.Count; i++)
         {
             var slot = runSkillSlots[i];
@@ -60,7 +61,7 @@ public partial class BattleUI : MonoBehaviour
                 continue;
             }
 
-            var active = RunDraftDirector.BuildRunSkill(id, job);
+            var active = RunDraftDirector.BuildBarSkill(id, job);
             // 2026-12-13：等级数字不再显示，StarOf 的取值随之删除（避免留下未使用的局部变量）。
             // 2026-09-22：ActiveSkill.icon 从来没有赋值链路（SkillRegistry 不填），技槽因此一直空白。
             // 这里按 id 兜底加载（图在 Resources/Icons/SkillIcon/{id}.png，6 张玩家技能全齐）。
@@ -332,7 +333,7 @@ public partial class BattleUI : MonoBehaviour
         var chip = slotRoot != null ? slotRoot.GetComponent<SkillOrderChip>() : null;
         if (chip != null && chip.IsDragging) return;
 
-        var ids = RunLoadout.IsActive ? RunLoadout.SkillIds() : null;
+        var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
         string id = ids != null && index < ids.Count ? ids[index] : null;
         if (string.IsNullOrEmpty(id)) return;
 
@@ -401,9 +402,8 @@ public partial class BattleUI : MonoBehaviour
         btn.onClick.RemoveAllListeners();
         btn.onClick.AddListener(TogglePlayerSkillCastMode);
 
-        // 【2026-12-13 主人拍板】前期（引导局 + 1-1~1-4）不许点：恒灰，并强制**手动**；
-        // 第 5 关（1-5）起变亮可操作。锁定期若残留自动态，会一个技能都不等玩家点就自己放 ——
-        // 与「前期让玩家手动释放」相悖，直接掰回手动。
+        // 【2026-12-24 主人拍板】通关全局第 5 关以后「自动」勾选框才点亮；前期（引导局 + 1-1~1-5 未通关）恒灰并强制手动。
+        // 锁定期若残留自动态，会一个技能都不等玩家点就自己放 —— 与「前期手动放技能」相悖，直接掰回手动。
         bool unlocked = IsAutoCastUnlocked();
         if (!unlocked && !PlayerSkillCastMode.IsManual) PlayerSkillCastMode.SetManual(true);
         btn.interactable = unlocked;
@@ -411,7 +411,7 @@ public partial class BattleUI : MonoBehaviour
 
         RefreshAutoCastCheckmark(check);
 
-        // 【2026-12-13 主人拍板】前期教「手动点技能」，第 5 关放开自动后再告知一次。两条各自全局一次。
+        // 【2026-12-24 主人拍板】前期教「手动点技能」，通关第 5 关放开自动后再告知一次。两条各自全局一次。
         TryShowCastModeGuide(autoNode, unlocked);
     }
 
@@ -439,26 +439,24 @@ public partial class BattleUI : MonoBehaviour
 
     // ============================================================
     // 「自动」开关的解锁门槛
-    // 【2026-12-13 主人拍板】「前期可以把自动释放置灰，后期再开放」→ 放到第 5 关（1-5，下标 4）。
-    // 前期（引导局 + 1-1~1-4）恒灰不可点，且**强制手动**：默认手动（PlayerSkillCastMode 默认 1），
-    // 玩家必须自己点技能槽放技能 —— 这正是本期「引导时让玩家手动释放」的教学窗口。
-    // 第 5 关起变亮可切自动（与酒馆招募同一节奏）。
-    // 判据 = 篇内小关下标 ChapterManager.CurrentSubIndex0（0 起，1-5 即 4）：
-    // 它在篇内连续累加，不受「第 2 章第 1 关」这类章号重置影响。
+    // 【2026-12-24 主人拍板】「当第5关通关以后勾选自动后可以自动打怪 自动放技能 自动行走」——
+    // 门槛 = **通关**全局第 5 关（FeatureUnlock.AutoBattleOpen → HasStageCleared(1,4)），
+    // 不是进入第 5 关（旧的 CurrentSubIndex0 >= 4 在进入 1-5 时就亮了，已纠正）。
+    // 前期（引导局 + 第 5 关未通关）恒灰不可点且强制手动：手动走 + 自动普攻 + 手动点技能；
+    // 通关第 5 关后勾选自动 = 自动打怪 + 自动放技能 + 自动行走（摇杆仍可手动干预）。
+    // 判据统一走 FeatureUnlock.AutoBattleOpen（业务唯一门槛出口），不在这里另算章节下标。
     // ============================================================
 
-    const int AutoCastUnlockSub0 = 4;
-
-    /// <summary>「自动」开关是否已解锁（第 5 关起；引导局恒不解锁）。进度取不到时按未解锁 —— 宁灰不亮。</summary>
+    /// <summary>「自动」开关是否已解锁（通关全局第 5 关起；引导局恒不解锁）。进度取不到时按未解锁 —— 宁灰不亮。</summary>
     static bool IsAutoCastUnlocked()
     {
-        // 引导局（Rules.Active）恒灰 + 恒手动：这一场就是教「自己点技能放」的教学关，
-        // 哪怕老档章节进度早就过了第 5 关也不放开（否则重打引导会直接自动，教不了）。
+        // 引导局（Rules.Active / IsTutorialRun）恒灰 + 恒手动：这一场就是教「手动走 + 手动点技能放」的教学关，
+        // 哪怕老档章节进度早就过了第 5 关也不放开。
         var bm = BattleManager.Instance;
-        if (bm != null && bm.Rules != null && bm.Rules.Active) return false;
+        if (bm != null && (bm.IsTutorialRun || (bm.Rules != null && bm.Rules.Active))) return false;
 
-        var cm = ChapterManager.Instance;
-        return cm != null && cm.CurrentSubIndex0 >= AutoCastUnlockSub0;
+        var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+        return FeatureUnlock.AutoBattleOpen(data);
     }
 
     /// <summary>变灰要覆盖的可见 Graphic：zidong 文字 + AgreeToggle 的框与勾（节点都没有 Image 之外的装饰）。</summary>
@@ -542,8 +540,8 @@ public partial class BattleUI : MonoBehaviour
     /// <summary>① 文案：前期教手动点技能。</summary>
     const string ManualCastGuideText = "点技能图标手动释放";
 
-    /// <summary>② 文案：第 5 关起告知自动已开放。</summary>
-    const string AutoCastOpenGuideText = "已可点亮自动释放技能";
+    /// <summary>② 文案：通关第 5 关后告知自动已开放。</summary>
+    const string AutoCastOpenGuideText = "勾选自动：自动打怪推图";
 
     /// <summary>本条气泡专用版式：气泡本体允许出屏（尖角正对「自动」开关），文字单独补偿留屏内。</summary>
     static readonly TutorialHintUI.HintLayout ManualCastBubbleLayout = new TutorialHintUI.HintLayout
@@ -567,7 +565,8 @@ public partial class BattleUI : MonoBehaviour
     {
         if (!isActiveAndEnabled) return;
         // 先抽中技能再弹：没技能时教「怎么放」没有意义（抽中技能会刷技槽走这里）。
-        var skills = RunLoadout.SkillIds();
+        // 2026-12-24：职业技能固定占槽 0，技能栏恒有技能可点，第一关开局即满足。
+        var skills = RunLoadout.SkillBarIds();
         if (skills == null || skills.Count == 0) return;
         var target = autoNode as RectTransform;
         if (target == null) return;
@@ -779,7 +778,7 @@ public partial class BattleUI : MonoBehaviour
         // 玩家 4 个被动技槽
         if (runSkillSlots != null && runSkillSlots.Count > 0)
         {
-            var ids = RunLoadout.IsActive ? RunLoadout.SkillIds() : null;
+            var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
             var sys = SkillSystem.Instance;
             for (int i = 0; i < runSkillSlots.Count; i++)
             {
@@ -830,7 +829,7 @@ public partial class BattleUI : MonoBehaviour
     {
         if (runSkillSlots == null || runSkillSlots.Count == 0) return;
 
-        var ids = RunLoadout.IsActive ? RunLoadout.SkillIds() : null;
+        var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
         string key = ids == null ? "" : string.Join(",", ids);
         if (!string.Equals(key, _lastSkillKey))
         {
@@ -989,11 +988,13 @@ public partial class BattleUI : MonoBehaviour
     /// </summary>
     void OnSkillSlotReordered(int from, int to)
     {
+        // 【2026-12-24】槽 0 = 职业技能（固定不可拖）；槽 1..owned 对应 RunLoadout 下标 0..owned-1。
         var ids = RunLoadout.SkillIds();
         int owned = ids != null ? ids.Count : 0;
         if (owned < 2) return;
-        if (from < 0 || to < 0 || from >= owned || to >= owned) return;
-        if (!RunLoadout.MoveSkill(from, to)) return;
+        if (from < 1 || to < 1) return;
+        if (from > owned || to > owned) return;
+        if (!RunLoadout.MoveSkill(from - 1, to - 1)) return;
 
         RunLoadout.Save();
         var dir = RunDraftDirector.Instance;
@@ -1025,7 +1026,8 @@ public partial class BattleUI : MonoBehaviour
             if (av == null || av.root == null) continue;
             var chip = av.root.GetComponent<SkillOrderChip>();
             if (chip == null) continue;
-            chip.DragEnabled = allow && i < owned;
+            // 槽 0 = 职业技能固定不可拖；槽 1..owned 对应 RunLoadout 下标 0..owned-1。
+            chip.DragEnabled = allow && i >= 1 && i <= owned;
         }
     }
 }

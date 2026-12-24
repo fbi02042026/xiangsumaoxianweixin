@@ -31,6 +31,8 @@ public partial class Mercenary : UnitBase
     bool _recallingToHero;
     /// <summary>相对玩家偏远时持续交战计时。</summary>
     float _awayFightTimer;
+    /// <summary>【2026-12-24】上一只交战目标：它死亡 / 丢失时判「刚打完当前怪」→ 离玩家远就先归队（Mercenary.AI.RefreshAcquireTarget）。</summary>
+    UnitBase _lastEngagedTarget;
     /// <summary>【2026-10-20】牧师「站住等自动奶」已定身时长，超过 MERC_HEAL_WAIT_MAX_SEC 强制恢复跟队。</summary>
     float _healWaitTimer;
     /// <summary>【2026-11-18】本次交战已放弃「站定等奶」：蓝不足 / 表缺耗蓝导致技能放不出、CD 恒 ≤0 时，
@@ -260,6 +262,7 @@ public partial class Mercenary : UnitBase
     {
         base.ResetForReuse();
         _acquireLock = null;
+        _lastEngagedTarget = null;
         _healWaitTimer = 0f;
         _healWaitAbandoned = false;
         HealCastBar.Cancel(this);   // 切关/对象池复用：上一局没读完的奶条不许留到新关

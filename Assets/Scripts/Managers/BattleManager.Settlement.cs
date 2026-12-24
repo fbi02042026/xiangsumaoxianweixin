@@ -509,9 +509,6 @@ public partial class BattleManager
                                : SaveSystem.Instance.Data.HasTrulyClearedChapter(CurrentChapter));
         if (isBoss && chapterDone)
         {
-            // 【2026-10-25 主人拍板「做分享和推广（好评引导）」】章末通关 → 回城后弹一次好评引导
-            // （每日最多一次，判重/判链接在 TapTapRatePopup 内部；消费点 = TownHubController.Start）。
-            TapTapRatePopup.PendingPrompt = true;
             // 章节解锁（MarkChapterCleared）已在 ChapterManager 关卡落账时完成，
             // 回城后世界地图传送门 / 冒险页第二章即开放。
             // 【2026-10-24 主人拍板「只要打完就清」】章末【下一关】也 = 本局到此为止（覆盖 10-22 双钮口径）：

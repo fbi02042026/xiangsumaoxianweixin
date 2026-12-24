@@ -14,8 +14,11 @@ using UnityEngine;
 /// </summary>
 public static class CarriedSkills
 {
-    /// <summary>最多上阵几个（与底部玩家技能位 icon框0/1 对齐）。</summary>
-    public const int MaxCarried = 2;
+    /// <summary>
+    /// 最多上阵几个。【2026-12-24 主人拍板】2 → 3：底部 4 槽 = 槽 0 职业技能 + 槽 1~3 玩家携带技能，
+    /// 所以携带位放开到 3 个（与 <see cref="RunLoadout.MaxCarriedSkillSlots"/> 同值）。
+    /// </summary>
+    public const int MaxCarried = 3;
 
     /// <summary>默认自带技能：加血（治愈之泉）。</summary>
     public const string DefaultSkillId = "heal_spring";
@@ -89,6 +92,12 @@ public static class CarriedSkills
             hint = "未知技能";
             return false;
         }
+        // 【2026-12-24】职业技能固定占底部槽 0，不是「携带技能」，不允许上阵/取消。
+        if (RunLoadout.IsCareerSkillId(def.id))
+        {
+            hint = "职业技能固定占第一格，无需上阵";
+            return false;
+        }
         if (!PlayerSkillDefs.IsUnlocked(def, d))
         {
             hint = PlayerSkillDefs.FormatUnlockHint(def);
@@ -147,6 +156,7 @@ public static class CarriedSkills
         {
             string id = PlayerSkillDefs.ResolveRealSkillId(ids[i]);
             if (string.IsNullOrEmpty(id)) continue;
+            if (RunLoadout.IsCareerSkillId(id)) continue;   // 职业技能固定占槽 0，不进携带技能表
             var def = PlayerSkillDefs.GetById(id);
             if (def == null) continue;
             if (!def.hasCombat) continue;

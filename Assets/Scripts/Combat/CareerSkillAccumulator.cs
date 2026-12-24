@@ -9,6 +9,13 @@ using UnityEngine;
 /// </summary>
 public sealed class CareerSkillAccumulator
 {
+    /// <summary>
+    /// 【2026-12-24 主人拍板「4 个技能第一个为玩家职业技能」】职业技能已挪到底部槽 0，
+    /// 由 SkillSystem 统一走冷却 + 手动点击 / 自动释放（见 SkillCastService / PlayerSkillPassive），
+    /// 旧的「普攻攒槽满自动放」通道停用（置 false 即整段跳过；类保留便于回退）。
+    /// </summary>
+    public const bool AutoCastEnabled = false;
+
     string _skillId;
     PlayerJobId _job;
     int _need;
@@ -62,6 +69,8 @@ public sealed class CareerSkillAccumulator
 
     public void Tick()
     {
+        // 2026-12-24：职业技能改占底部槽 0，旧攒槽自动释放停用（见 AutoCastEnabled 注释）。
+        if (!AutoCastEnabled) return;
         if (_need <= 0 || string.IsNullOrEmpty(_skillId)) return;
         // 【2026-11-24 主人拍板】职业自带技能（剑盾冲锋/法师奥术弹/游侠弹幕等）保持原来的自动行为，
         // 不受技能栏「自动/手动」开关影响：两种模式下都按普攻攒槽→满了自动放。开关只控制 4 槽抽卡技能。

@@ -15,8 +15,8 @@ public class PlayerJobSelectUI : MonoBehaviour
     const string HintText = "请选择职业，踏入裂隙";
     const int HintFontSize = 30;
 
-    /// <summary>卡片小字统一字号（预制体烤死 18，运行时改这里一处即可同时覆盖预制体与白模两条路径）。
-    /// 属性行（血量/攻击/操控）与职业描述（Desc）共用，避免同语义两出口。</summary>
+    /// <summary>卡片属性行小字统一字号（预制体烤死 18，运行时改这里一处即可同时覆盖预制体与白模两条路径）。
+    /// 只管血量/攻击/操控三行；Desc 自 2026-12-24 改为「技能名 + 描述」后沿用预制体原 18 号（框窄，22 会截断）。</summary>
     const int CardTextFontSize = 22;
 
     public static PlayerJobSelectUI Instance { get; private set; }
@@ -50,6 +50,8 @@ public class PlayerJobSelectUI : MonoBehaviour
         public Button Button;
         public Image Frame;
         public Image Icon;
+        /// <summary>【2026-12-24】卡片内新加的技能图标（skillicon），按职业 CareerSkillId 加载对应图标。</summary>
+        public Image SkillIcon;
         public Text Name;
         public Text Desc;
         public Text HpStat;
@@ -445,6 +447,7 @@ public class PlayerJobSelectUI : MonoBehaviour
                 Button = cardTf.GetComponent<Button>() ?? cardTf.gameObject.AddComponent<Button>(),
                 Frame = FindImage(cardTf, "Frame") ?? cardTf.GetComponent<Image>(),
                 Icon = FindImage(cardTf, "Icon"),
+                SkillIcon = FindImage(cardTf, "skillicon"),
                 Name = FindText(cardTf, "Name"),
                 Desc = FindText(cardTf, "Desc"),
                 HpStat = FindStatLineText(cardTf, "血量"),
@@ -738,11 +741,23 @@ public class PlayerJobSelectUI : MonoBehaviour
                 if (c.AtkStat != null) { c.AtkStat.text = $"攻击 {def.AtkLabel}"; c.AtkStat.fontSize = CardTextFontSize; }
                 if (c.ControlStat != null) { c.ControlStat.text = $"操控 {def.DiffLabel}"; c.ControlStat.fontSize = CardTextFontSize; }
             }
+            // 【2026-12-24 主人拍板】Desc 由「职业描述」改为「自带技能的名字 + 描述」，
+            // 与左侧 skillicon 组成「技能图标 + 技能介绍」。真源 = player_skills 表按 CareerSkillId，
+            // 6 职业中当前只开放剑盾/游侠/法师，三者都有 CareerSkillId；无自带技能的职业回退原描述。
+            string careerSkillId = def.CareerSkillId;
+            PlayerSkillTable.Row skillRow = default;
+            bool hasCareerSkill = !string.IsNullOrEmpty(careerSkillId)
+                                  && PlayerSkillTable.TryGet(careerSkillId, out skillRow);
             if (c.Desc != null)
             {
-                string body = string.IsNullOrEmpty(def.LongDesc) ? def.Blurb : def.LongDesc;
-                c.Desc.text = body;
-                c.Desc.fontSize = CardTextFontSize;
+                if (hasCareerSkill)
+                    c.Desc.text = string.IsNullOrEmpty(skillRow.Desc)
+                        ? skillRow.DisplayName
+                        : skillRow.DisplayName + "\n" + skillRow.Desc;
+                else
+                    c.Desc.text = string.IsNullOrEmpty(def.LongDesc) ? def.Blurb : def.LongDesc;
+                // 94×96 的框装「技能名 + 描述」，22 号会截断，沿用预制体原 18 号。
+                c.Desc.fontSize = 18;
             }
             ApplyRecommendStars(c.RatingRoot, def.RecommendStars);
             // 推荐角标：预制体每张卡有一颗 tuijian（三颗星左边），默认常开 —— 这里按「星数是否并列最高」控制显隐。
@@ -761,6 +776,17 @@ public class PlayerJobSelectUI : MonoBehaviour
                     c.Icon.color = Color.white;
                 }
                 // 无 Resources 图时保留 prefab 已拖 Sprite，不刷色块
+            }
+            // 【2026-12-24】skillicon 按 CareerSkillId 走 Resources 路径加载（不依赖 prefab 里写死的 sprite guid，
+            // 三张卡预制体里目前暂挂同一张 career_charge 占位图，这里按职业覆盖成自己的技能图标）。
+            if (c.SkillIcon != null && hasCareerSkill)
+            {
+                string iconPath = "UI/Icons/SkillIcon/" + careerSkillId;
+                var sp = Resources.Load<Sprite>(iconPath);
+                if (sp != null)
+                    c.SkillIcon.sprite = sp;
+                else
+                    Debug.LogWarning("[PlayerJobSelectUI] 自带技能图标取不到：" + iconPath);
             }
             bool sel = hasSel && _selected.Value == _offer[i];
             // 【2026-11-23】换职业模式：当前职业那张卡不是候选（选它没意义），单独压暗 + 挂「当前」角标。

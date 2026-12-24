@@ -83,7 +83,6 @@ public class LoginUI : MonoBehaviour
         WireClicks();
         EnsureVersionLabel();
         EnsureSafeArea();
-        EnsureTapLoginRow();
     }
 
     void OnEnable()
@@ -95,7 +94,6 @@ public class LoginUI : MonoBehaviour
         WireClicks();
         EnsureVersionLabel();
         EnsureSafeArea();
-        EnsureTapLoginRow();
         EnsureAutoNotice();
         GameBgm.Play(GameBgm.Track.Login);
         AdKillSwitch.EnsureStarted();   // 【2026-10-28】登录界面出现即后台拉广告急停配置（幂等，不阻塞）
@@ -187,66 +185,7 @@ public class LoginUI : MonoBehaviour
         ApplyRightMenuLayout();
     }
 
-    /// <summary>
-    /// TapTap 登录按钮（2026-10-13 接入 TapTap 平台）。
-    /// 【2026-10-13 主人拍板】按钮节点 = 预制体 ActionPanel/TapLoginButton（主人手动添加，原名 StartButton (1)），
-    /// 代码只绑点击、排版贴图全权归预制体；游客继续按钮已整条删除（与「开始冒险」语义重复）。
-    /// </summary>
-    void EnsureTapLoginRow()
-    {
-        // 【2026-11-01 主人拍板】TapTap 端放弃：登录按钮直接收掉不出现（游客「开始冒险」即玩），
-        // 不再是「置灰可点」——它没有开放的那天，微信侧登录方案定了再另行设计入口。
-        if (TapLoginClosed)
-        {
-            var panelToHide = transform.Find("ActionPanel") as RectTransform;
-            var tapRow = panelToHide != null ? panelToHide.Find(LoginTapRowBuilder.TapButtonName) : null;
-            if (tapRow != null) tapRow.gameObject.SetActive(false);
-            return;
-        }
-        var panel = transform.Find("ActionPanel") as RectTransform;
-        if (panel == null)
-        {
-            Debug.LogError("[LoginUI] 未找到 ActionPanel，TapTap 登录按钮无法挂载");
-            return;
-        }
-        LoginTapRowBuilder.Ensure(panel, OnClickTapLogin);
-    }
 
-    /// <summary>【2026-11-06 主人拍板】项目回归仅安卓端（11-06「只推 origin」同日拍板），
-    /// 11-01「TapTap 端放弃、转微信小游戏」的前提已不存在，登录入口重新开放。</summary>
-    const bool TapLoginClosed = !SdkFeatures.TapTapEnabled;
-
-    void OnClickTapLogin()
-    {
-        // 【2026-11-01 主人拍板】TapTap 端放弃、转微信小游戏：登录入口保留可点，点击提示未开放；
-        // 接微信登录方案（P2-B）定了再改这里。const 开关编译期剪枝，无不可达代码警告。
-        if (TapLoginClosed)
-        {
-            if (!EnsureAgreed()) return;
-            ShowTip("暂未开放");
-            return;
-        }
-        if (!EnsureAgreed()) return;
-        TapTapBootstrap.Ensure().TapLogin((ok, msg) =>
-        {
-            if (ok)
-            {
-                GameAnalytics.ReportAppLaunch();
-                // 【2026-10-17 主人拍板】登录成功后按钮互换：TapTap 登录按钮消失、「开始冒险」出现，
-                // 两个按钮任何时刻不同时出现；进游戏仍走「开始冒险」（OnClickStart）这一条路。
-                SetActivePath($"ActionPanel/{LoginTapRowBuilder.TapButtonName}", false);
-                if (startButton != null) startButton.gameObject.SetActive(true);
-                else SetActivePath("ActionPanel/StartButton", true);
-                // 【2026-10-18 修「欢迎语换行别扭」】昵称后显式换行，避免 Toast 按宽度硬折行截断「开始冒险」
-                ShowTip($"欢迎回来，{TapTapBootstrap.Instance.Nickname}，\n点「开始冒险」进入游戏");
-                Debug.Log("[LoginUI] TapTap 登录成功，已换出「开始冒险」按钮");
-            }
-            else
-            {
-                ShowTip($"TapTap 登录失败：{msg}");
-            }
-        });
-    }
 
     void OnRectTransformDimensionsChange()
     {
@@ -271,20 +210,9 @@ public class LoginUI : MonoBehaviour
         SetActivePath("RightMenu", true);
         SetActivePath("RightMenu/SettingsButton", true);
 
-        // 【2026-10-17 主人拍板】真机包只留 TapTap 登录：「开始冒险」是游客入口
-        // （LoginTapRowBuilder 头注：TapTap 大陆区要求无游客模式入口），编辑器保留便于调试。
-        // 【2026-11-01 主人拍板】TapTap 端放弃：登录按钮收掉，「开始冒险」在所有平台常显（即点即玩）；
-        // 微信侧登录方案定了再改这里。
-        if (TapLoginClosed)
-        {
-            if (startButton != null) startButton.gameObject.SetActive(true);
-            else SetActivePath("ActionPanel/StartButton", true);
-        }
-        else if (!Application.isEditor)
-        {
-            SetActivePath("ActionPanel/StartButton", false);
-            if (startButton != null) startButton.gameObject.SetActive(false);
-        }
+        // 【2026-11-01 主人拍板】TapTap 端放弃：「开始冒险」在所有平台常显（即点即玩）。
+        if (startButton != null) startButton.gameObject.SetActive(true);
+        else SetActivePath("ActionPanel/StartButton", true);
 
         if (guestButton != null) guestButton.gameObject.SetActive(false);
         if (userCenterButton != null) userCenterButton.gameObject.SetActive(false);
@@ -567,9 +495,6 @@ public class LoginUI : MonoBehaviour
         // 【2026-12-13 修「点开始冒险有两声」】这里不再手动补点击音，只留全局 UiClickSfx 那一声。
         // 12-10 补它是因为当时 UiClickSfx 走 PlaySfx、会被 Loading mute 掐断；
         // 12-13 两条路径都改走豁免静音的 PlayUiClick 后，变成同一 clip 同帧叠两遍，故删此处。
-        // 2026-10-13：TapTap 接入后，游客也视为已选择身份（本地 UUID），
-        // TapTapBootstrap.Ensure() 幂等，未初始化时在此兜一次初始化。
-        TapTapBootstrap.Ensure();
         GlobalToastUI.Hide();
         // 2026-10-04 主人拍板：从点「开始游戏」这一刻起就停登录 BGM，不等 Loading 出现才静音。
         // 用 Stop（只淡出、不置 _loadingMuted）—— 若走 GameSceneManager 那条

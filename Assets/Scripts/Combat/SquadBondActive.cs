@@ -2,9 +2,11 @@ using UnityEngine;
 
 /// <summary>
 /// 小队羁绊的「主动技」（2026-12-13 定稿：蓄能制整体废弃，改纯 CD 制）。
-/// <para>八队各配一招现有佣兵技能（<see cref="SquadBondDef.ActiveSkillId"/>），互不相同；玩家手动点羁绊主动槽释放。
-/// CD 由本类独立计时（按羁绊配方认账，不与 SkillSystem 按 skillId 的裸 CD 串味），CD 中点击无效、结束可点。</para>
-/// <para>🔴 施法载体 = 任一存活佣兵（<see cref="PickLivingCaster"/>）：与个体存活解耦 —— 玩家死、单个佣兵死照常可点，
+/// <para>八队各配一招现有佣兵技能（<see cref="SquadBondDef.ActiveSkillId"/>），互不相同。
+/// 【2026-12-24 主人拍板「把羁绊技能改成佣兵自己释放」】改为<b>佣兵自动释放</b>：
+/// CD 好了由存活佣兵自己放（<see cref="TickAutoRelease"/>，由 BattleManager.Update 每帧驱动），不再要玩家手点。
+/// CD 由本类独立计时（按羁绊配方认账，不与 SkillSystem 按 skillId 的裸 CD 串味）。</para>
+/// <para>🔴 施法载体 = 任一存活佣兵（<see cref="PickLivingCaster"/>）：与个体存活解耦 —— 玩家死、单个佣兵死照常可放，
 /// 只有佣兵小队全灭才不可放。技能走 <see cref="SkillCastService.TryCastMercActiveSkill"/> 的 bondCast 出口，
 /// 绕过稀有度门槛（白卡队也能放 SK003/SK008/SK013）、数值锁定技能表原值、不写 SkillSystem 裸 CD。</para>
 /// <para>总开关 <see cref="Enabled"/>：置 false 等于羁绊主动未上线（IsReady 恒 false）。</para>
@@ -13,6 +15,9 @@ public static class SquadBondActive
 {
     /// <summary>总开关（整体回退用）。</summary>
     public const bool Enabled = true;
+
+    /// <summary>羁绊主动自动释放总开关（2026-12-24 主人拍板改佣兵自己放；置 false 回到手点口径）。</summary>
+    public const bool AutoCastEnabled = true;
 
     static float _cdUntil = -1f;
     static float _cdTotal;
@@ -63,8 +68,30 @@ public static class SquadBondActive
         }
     }
 
-    /// <summary>手动释放：点羁绊主动槽走这里。返回是否真的放出去了。</summary>
+    /// <summary>手动释放（兼容保留；2026-12-24 起 HUD 主动槽已隐藏，正常走 <see cref="TickAutoRelease"/>）。</summary>
     public static bool TryReleaseManually()
+    {
+        return TryReleaseCore(manual: true);
+    }
+
+    /// <summary>
+    /// 【2026-12-24 主人拍板】羁绊主动改为佣兵自己释放：CD 好了自动由存活佣兵放一次。
+    /// 由 BattleManager.Update 每帧调用（与 PlayerSkillPassive.TickAutoCast 相邻）。
+    /// 闸门：开关开 / 战斗中 / UnitsCanAct / 非抽奖整理 / timeScale&gt;0（剧情暂停不抢跑）/ 玩家技全局闸已过。
+    /// </summary>
+    public static void TickAutoRelease()
+    {
+        if (!Enabled || !AutoCastEnabled) return;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || !bm.UnitsCanAct) return;
+        if (BattleLootMode.Active) return;
+        if (Time.timeScale <= 0f) return;                 // 弹窗 / 剧情暂停 / 抽奖：不抢跑
+        if (!bm.IsPlayerSkillGcdReady) return;            // 与玩家技共用 1 秒全局释放闸
+        if (!IsReady) return;
+        TryReleaseCore(manual: false);
+    }
+
+    static bool TryReleaseCore(bool manual)
     {
         if (!IsReady) return false;
 
@@ -74,7 +101,7 @@ public static class SquadBondActive
         if (caster == null || bm == null) return false;
 
         // 走现有技能管线（bondCast：绕过稀有度 / 锁定表值 / 不写 SkillSystem 裸 CD）
-        bool fired = bm.SkillCast.TryCastMercActiveSkill(caster, def.ActiveSkillId, manual: true, bondCast: true);
+        bool fired = bm.SkillCast.TryCastMercActiveSkill(caster, def.ActiveSkillId, manual: manual, bondCast: true);
         if (!fired) return false;   // 空放（目标全灭等）不进 CD：与玩家攻击技同口径
 
         float cd = CooldownOf(def);
@@ -82,7 +109,7 @@ public static class SquadBondActive
         _cdUntil = Time.time + cd;
         // 【2026-12-13 主人拍板】玩家技与羁绊技共用同一 1 秒全局释放闸（PLAYER_SKILL_GCD 2.4→1）
         bm.ArmPlayerSkillGcd();
-        Debug.Log($"[SquadBond] 羁绊主动「{def.ActiveText}」释放（{def.ActiveSkillId}，CD {cd:0.#}s，载体 {caster.DisplayName}）");
+        Debug.Log($"[SquadBond] 羁绊主动「{def.ActiveText}」{(manual ? "手动" : "佣兵自动")}释放（{def.ActiveSkillId}，CD {cd:0.#}s，载体 {caster.DisplayName}）");
         return true;
     }
 

@@ -74,6 +74,22 @@ public sealed class SkillCastService
         // 查表（耗蓝/触发/冷却）一律用真 id，只有下面 PlaySkillVfx 继续用别名。
         string realId = PlayerSkillDefs.ResolveRealSkillId(skill.skillId);
 
+        // 【2026-12-24 主人拍板】槽 0 = 玩家职业技能（career_charge / career_scatter / career_orb）：
+        // 演出与伤害走 CareerSkillExecutor（不走通用 UseSkill，否则破阵冲锋/散射/大法球会退化成普通 AOE）；
+        // 冷却按真 id 注册进 SkillSystem，供底部槽倒计时遮罩与 FindReadySkillSlot 的 IsOnCooldown 共用。
+        var jobDef = PlayerJobDefs.Get(PlayerJobDefs.GetSelected());
+        if (!string.IsNullOrEmpty(jobDef.CareerSkillId) && realId == jobDef.CareerSkillId)
+        {
+            if (CareerSkillExecutor.IsCharging) return false;
+            if (!CareerSkillExecutor.Cast(hero, jobDef.Id, realId)) return false;
+            if (SkillSystem.Instance != null)
+                SkillSystem.Instance.RegisterCooldown(realId, skill.cooldown);
+            bm.ArmPlayerSkillGcd();
+            TutorialDirector.Instance?.NotifyPlayerSkillUsed();
+            Debug.Log($"[BattleManager] 职业技能释放: {skill.skillName} ({realId})");
+            return true;
+        }
+
         // 【2026-11-28 主人拍板「所有技能都走 CD」】玩家技能同样只走冷却：
         // 不再查耗蓝、不再因蓝不足拒绝释放（原 MpCostOf + TrySpendPlayerMp 两道闸整段删除）。
         UnitBase healTarget = null;

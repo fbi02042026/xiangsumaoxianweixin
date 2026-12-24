@@ -74,7 +74,7 @@ public static class DraftPool
     {
         bool full = RunLoadout.IsSkillFull;
         int slotCount = RunLoadout.SkillIds().Count;
-        int maxSlot = RunLoadout.MaxSkillSlots;
+        int maxSlot = RunLoadout.MaxCarriedSkillSlots;
         var newSkills = full ? new List<WeightedCard>() : CollectNewSkills();
         var upSkills = CollectUpgradableSkills();
 
@@ -143,8 +143,8 @@ public static class DraftPool
         {
             case DraftCategory.Skill:
                 return RunLoadout.IsSkillFull
-                    ? $"技能 {RunLoadout.SkillIds().Count}/{RunLoadout.MaxSkillSlots} 已满 · 升星强化"
-                    : $"技能 {RunLoadout.SkillIds().Count}/{RunLoadout.MaxSkillSlots} 槽";
+                    ? $"技能 {RunLoadout.SkillIds().Count}/{RunLoadout.MaxCarriedSkillSlots} 已满 · 升星强化"
+                    : $"技能 {RunLoadout.SkillIds().Count}/{RunLoadout.MaxCarriedSkillSlots} 槽";
             case DraftCategory.Merc:
                 return $"佣兵 {RunLoadout.Mercs().Count}/{RunLoadout.MaxRunMercs} 位";
             default:

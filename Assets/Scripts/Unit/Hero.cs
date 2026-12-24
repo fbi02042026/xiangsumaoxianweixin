@@ -534,16 +534,9 @@ public class Hero : UnitBase
                 }
             }
             float spd = GetCombatMoveSpeed();
-            // 【2026-11-12 修滑步 · 根因】HERO_MANUAL_MOVE_X_MUL(1.8) 是「摇杆左右手感」专用倍率，
-            // 集结借道手动通道时误吃了这个倍率：位移 1.8 倍，而 MOVE 动画播放速率是固定常量
-            // （UnitAnimation.MOVE_ANIM_SPEED_SCALE，按基础移速 0.96 标定，全工程无第二处按速度联动）
-            // → 脚频只有位移的 1/1.8，看起来就是滑步。
-            // 【2026-11-12 主人拍板「摇杆先注释，不要删」】摇杆自 2026-10-05 起整条链路停用
-            // （BattleUI.Backpack.EnsureBattleControls 里 BattleJoystick.EnsureOn 已注释，Instance 恒 null），
-            // 这条 manual 通道现在只剩「集结」一个使用者，1.8 倍已无任何合法入口 → 原式注释留档、不删：
-            // float vx = _manualDir.x * spd * GameConfig.HERO_MANUAL_MOVE_X_MUL;
-            // 恢复摇杆那天：放开上面那行、删掉下面这行，本文件其它不用动。
-            float vx = _manualDir.x * spd;
+            // 【2026-12-24 恢复虚拟摇杆】HERO_MANUAL_MOVE_X_MUL(1.8) 只给摇杆手动左右用；
+            // 集结（BattleRally.Active）借道手动通道时仍用 1 倍，保住 11-12「集结不滑步」的修复。
+            float vx = _manualDir.x * spd * (BattleRally.Active ? 1f : GameConfig.HERO_MANUAL_MOVE_X_MUL);
 
             if (Mathf.Abs(_manualDir.x) > 0.05f)
             {
@@ -607,8 +600,13 @@ public class Hero : UnitBase
             return;
         }
 
-        // 松摇杆短冷却：不追怪，避免与手动抢方向；进距仍可普攻
-        if (Time.time < _manualReleaseUntil)
+        // 【2026-12-24 主人拍板】「自动」未勾选 / 未通关第 5 关 / 引导局：
+        // 主角不自动追怪、不自动推图，原地站定 + 射程内自动普攻（方向移动交给上面的摇杆分支）；
+        // 勾选自动后松摇杆的短冷却也走这一支（避免与手动抢方向），冷却完自动恢复自动打怪/行走。
+        // PortalWalkMode 过场走位不拦截，放行原逻辑。
+        bool autoWalk = PlayerSkillCastMode.IsAutoEnabled(BattleManager.InstanceQuiet);
+        bool portalWalk = BattleManager.Instance != null && BattleManager.Instance.PortalWalkMode;
+        if (Time.time < _manualReleaseUntil || (!autoWalk && !portalWalk))
         {
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
             var nearHold = FindNearestEnemyInDetectRange();

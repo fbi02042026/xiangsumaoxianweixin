@@ -726,7 +726,8 @@ public class RunDraftDirector : MonoBehaviour
     // ============================================================
 
     /// <summary>
-    /// 按 RunLoadout 当前技能顺序重建 SkillSystem。
+    /// 按「底部 4 槽顺序」重建 SkillSystem：槽 0 = 职业技能（<see cref="RunLoadout.SkillBarIds"/> 槽 0），
+    /// 槽 1~3 = 本局携带技能（按 RunLoadout 顺序）。
     /// 对外：V6 拖拽排序（LevelUpDraftUI / 构筑面板）改完顺序后要立刻刷新释放优先级。
     /// </summary>
     public void RebuildPlayerSkills()
@@ -735,14 +736,27 @@ public class RunDraftDirector : MonoBehaviour
         if (sys == null) return;
 
         var job = PlayerJobDefs.GetSelected();
-        var ids = RunLoadout.SkillIds();
+        var ids = RunLoadout.SkillBarIds();
         var list = new List<SkillSystem.ActiveSkill>(ids.Count);
         for (int i = 0; i < ids.Count; i++)
         {
-            var sk = BuildRunSkill(ids[i], job);
+            var sk = BuildBarSkill(ids[i], job);
             if (sk != null) list.Add(sk);
         }
         sys.SetPlayerSkills(list);
+    }
+
+    /// <summary>
+    /// 底部技能栏单个槽的运行时技能：职业技能直接取技能表原值（不吃星级/亲和/流派势能，
+    /// 与旧 CareerSkillAccumulator 的 CD 口径一致，伤害与演出由 CareerSkillExecutor 自己读表）；
+    /// 其余携带技能走 <see cref="BuildRunSkill"/>（星级 + 势能 + 亲和）。
+    /// </summary>
+    public static SkillSystem.ActiveSkill BuildBarSkill(string skillId, PlayerJobId job)
+    {
+        if (string.IsNullOrEmpty(skillId)) return null;
+        if (RunLoadout.IsCareerSkillId(skillId))
+            return SkillRegistry.Instance != null ? SkillRegistry.Instance.GetActiveSkill(skillId) : null;
+        return BuildRunSkill(skillId, job);
     }
 
     /// <summary>星级 + 流派势能 + 职业亲和 → 本局实际技能数值。</summary>

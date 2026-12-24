@@ -111,6 +111,14 @@ public static class RunLoadout
 
     /// <summary>本局最多携带的主动技能数（含职业初始技）。V6：3 → 4。</summary>
     public const int MaxSkillSlots = 4;
+    /// <summary>
+    /// 【2026-12-24 主人拍板「4 个技能第一个为玩家职业技能，剩下三个改成玩家携带的技能」】
+    /// 底部 4 槽构成 = 槽 0 职业技能（<see cref="PlayerJobDefs.Def.CareerSkillId"/>，不占构筑）
+    /// + 槽 1~3 本局携带技能（= <see cref="SkillIds"/>，上限 3）。
+    /// <see cref="MaxSkillSlots"/> 仍是底部总槽数（玩家技能能量数组长度按它建），
+    /// 构筑「技能满没满」一律按本常量判。
+    /// </summary>
+    public const int MaxCarriedSkillSlots = MaxSkillSlots - 1;
     /// <summary>本局最多同时出战的佣兵数（不受酒馆等级限制）。战斗 UI 现有 3 张佣兵卡（MercSlot1~3），故上限 3。</summary>
     public const int MaxRunMercs = 3;
 
@@ -431,6 +439,41 @@ public static class RunLoadout
         return list;
     }
 
+    /// <summary>
+    /// 【2026-12-24 主人拍板】底部 4 槽的技能 id 顺序（唯一出口）：
+    /// 槽 0 = 当前职业技能（PlayerJobDefs.GetSelected().CareerSkillId），槽 1~3 = 本局携带技能（<see cref="SkillIds"/>）。
+    /// <para>🔴 下标与 SkillSystem._playerSkills / BattleUI.runSkillSlots 一一对应；
+    /// 战斗 HUD 图标、点击释放、冷却遮罩、拖拽调序（只拖 1~3 槽）、引导目标解析全部走这里，
+    /// 不要再直接拿 <see cref="SkillIds"/> 当槽位表（那里面不含职业技能）。</para>
+    /// </summary>
+    public static List<string> SkillBarIds()
+    {
+        var list = new List<string>(MaxSkillSlots);
+        string career = PlayerJobDefs.Get(PlayerJobDefs.GetSelected()).CareerSkillId;
+        if (!string.IsNullOrEmpty(career)) list.Add(career);
+        if (_data?.skills != null)
+        {
+            for (int i = 0; i < _data.skills.Count && list.Count < MaxSkillSlots; i++)
+            {
+                var s = _data.skills[i];
+                if (s == null || string.IsNullOrEmpty(s.id)) continue;
+                if (s.id == career) continue;
+                list.Add(s.id);
+            }
+        }
+        return list;
+    }
+
+    /// <summary>是否是职业技能 id（三职业任一 <see cref="PlayerJobDefs.Def.CareerSkillId"/>）。</summary>
+    public static bool IsCareerSkillId(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
+        var all = PlayerJobDefs.All;
+        for (int i = 0; i < all.Length; i++)
+            if (all[i].CareerSkillId == id) return true;
+        return false;
+    }
+
     public static bool HasSkill(string id)
     {
         if (string.IsNullOrEmpty(id) || _data?.skills == null) return false;
@@ -467,7 +510,7 @@ public static class RunLoadout
     /// </summary>
     public static bool HasAnySkill => _data?.skills != null && _data.skills.Count > 0;
 
-    public static bool IsSkillFull => _data?.skills != null && _data.skills.Count >= MaxSkillSlots;
+    public static bool IsSkillFull => _data?.skills != null && _data.skills.Count >= MaxCarriedSkillSlots;
 
     /// <summary>获得新技能；槽位满或已拥有则失败。</summary>
     public static bool TryAddSkill(string id)

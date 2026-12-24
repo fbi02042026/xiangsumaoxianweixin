@@ -121,7 +121,6 @@ public class TownHubController : MonoBehaviour
         ConsumePendingAdventure();
         ConsumePendingCharacter();   // 【2026-11-28】失败界面「去提升」→ 回城直接开角色页（排在冒险页之后，盖住它）
         PetFeatureGuide.TryConsumeOnTown();   // 1-3 首通宠物功能引导（回城后开冒险页阶段，引导内部等预热完成）
-        TapTapRatePopup.ConsumePendingPrompt();   // 章末通关回城后弹好评引导（2026-10-25 主人拍板，每日最多一次）
         ArenaPopupUI.ConsumePendingOpen();        // 竞技场战斗返回 → 回到竞技场界面（2026-10-31 主人拍板）
         MercFavorUI.ConsumePendingOpen();         // 【T11】羁绊副本返回 → 回到好感界面，不跳冒险页
         StartCoroutine(CoWarmupPages());

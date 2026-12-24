@@ -49,6 +49,10 @@ public class RewardPopupUI : MonoBehaviour
         public Color? nameColor;
         /// <summary>【2026-11-11 主人拍板「以后装备必走稀有度框体 统一下」】装备条目框体换装备框三档图（唯一出口 EquipRarityFrame）；null=框不动。</summary>
         public Sprite frameSprite;
+        /// <summary>【2026-12-24 十连专属】品质档：0 普通 / 1 稀有 / 2 史诗 / 3 传说；-1 = 非十连（或普通流程，不启用史诗演出）。</summary>
+        public int drawTier;
+        /// <summary>【2026-12-24 十连专属】特殊演出描边/光效颜色；null 时按 drawTier 从 RarityPalette 取。</summary>
+        public Color? fxColor;
 
         public Entry(Sprite icon, string label)
         {
@@ -59,6 +63,8 @@ public class RewardPopupUI : MonoBehaviour
             fragHireId = null;
             nameColor = null;
             frameSprite = null;
+            drawTier = -1;
+            fxColor = null;
         }
 
         /// <summary>碎片条目：rarity 决定底框，hireId（或 assetId）决定头像。</summary>
@@ -142,6 +148,84 @@ public class RewardPopupUI : MonoBehaviour
     /// 面板 localScale 恒 1、alpha 恒 1，不再跑任何协程（动画本身也只动 scale / alpha）。
     /// </summary>
     public static bool EnableImpactAnim = true;
+
+    /// <summary>
+    /// 【2026-12-24 主人拍板】多个奖励逐个出现：间隔 0.5s 一个，第一个在中间，
+    /// 每新增一个，已出现的格子平滑让位、整体重新居中排布（2 个偏左右、3 个左中右、以此类推）。
+    /// 关掉即回到一次性全部出现（与改动前完全一致）。
+    /// </summary>
+    public static bool EnableSequentialReveal = true;
+    const float REVEAL_INTERVAL = 0.5f;   // 每个奖励间隔（秒，真实时间，不受 timeScale 影响）
+    const float REVEAL_MOVE_TIME = 0.25f; // 已有格子让位 / 新格子弹入的过渡时长
+    const float REVEAL_POP_FROM = 0.55f;  // 新格子弹入起始缩放
+    Coroutine _revealCo;
+
+    /// <summary>
+    /// 【2026-12-24 主人拍板】十连抽结果专属演出（走 <see cref="ShowTenDraw"/> 入口才生效，普通 Show 不受影响）：
+    /// 一排固定槽位、0.5s 一个依次出；好货（Tier≥2 史诗/传说）随机落位且不在第 1 个；
+    /// 史诗走「漩涡出现→慢慢缩小（合计约 2s）→瞬间放大图标+光柱→砸地缩小颤动→常驻稀有度色旋转描边」，
+    /// 演出期间后续奖励按同样 0.5s CD 继续出（不互相卡）。稀有只换道具框，普通不变。
+    /// 置 false 即完全退回普通逐个出现。
+    /// </summary>
+    public static bool EnableTenDrawReveal = true;
+    static bool _pendingTenDrawMode;
+    bool _tenDrawMode;
+    readonly List<GameObject> _tenSlots = new List<GameObject>();
+    readonly List<Coroutine> _tenCos = new List<Coroutine>();
+
+    const float TEN_CD = 0.5f;                // 十连出物间隔（秒）
+    const float TEN_FIRST_DELAY = 0.2f;       // 面板入场站稳后再出第 1 个
+    const float EPIC_SWIRL_GROW = 0.45f;      // 漩涡展开时长
+    const float EPIC_SWIRL_SHRINK = 1.55f;    // 漩涡慢慢缩小时长（展开+缩小 = 2.0s）
+    const float EPIC_SWIRL_SHRINK_TO = 0.24f; // 缩小到的比例
+    const float EPIC_POP_SCALE = 2.35f;       // 2 秒时瞬间出现的放大倍数（相对缩放后槽内格子的倍数）
+    const float EPIC_SLAM_DOWN = 0.07f;       // 瞬间砸地时长
+    const float EPIC_SLAM_SHAKE = 0.40f;      // 砸地后颤动恢复时长
+    const float EPIC_BEAM_TIME = 0.70f;       // 瞬间光柱淡出时长
+    const int TEN_COLS = 5;                   // 十连每行 5 个（2 行 × 5 列方形格 + 序列帧流光框描边）
+    const float TEN_CELL_SCALE = 1.0f;        // 格子保持主人原尺寸（主人拍板：1 个物品这么大，10 个把底框放大，不缩物品）
+    const float TEN_PANEL_W = 712f;           // 十连目标面板底框宽度（原宽 500 → 10 个物品放大底框容纳 5 列原尺寸格；下次普通弹窗自动还原 500）
+    const float TEN_COL_PITCH = 136f;         // 理想列距：格宽 109 + 27 间隙（Label 原宽 130 单行不折行、不压邻格）
+    const float TEN_SIDE_MARGIN = 26f;        // 十连最外列距放大后底框内沿的安全边距
+    const string FlameFrameSheetTex = "VFX/UITenDraw/FlameFrameSheet";  // 主人提供参考序列帧（火焰流光方框 10 帧图集，白 RGB 保留 alpha）
+    const int SHEET_COLS = 5, SHEET_ROWS = 2, SHEET_FRAMES = 10;        // 序列帧图集排布：5 列 × 2 行共 10 帧
+    const float SHEET_FPS = 14f;              // 流光框序列帧播放帧率
+    const float SHEET_FRAME_MUL = 1.50f;      // 序列帧方框显示倍数：实测亮框中心半径=0.3476×显示宽，1.50 时约 56.8px 正好落在格框外沿(54.5)之外
+
+    static readonly Dictionary<string, Sprite> _fxSpriteCache = new Dictionary<string, Sprite>();
+    static readonly Dictionary<string, Texture2D> _fxTexCache = new Dictionary<string, Texture2D>();
+
+    static Texture2D LoadFxTexture(string resPath)
+    {
+        if (_fxTexCache.TryGetValue(resPath, out var cached) && cached != null) return cached;
+        var tex = Resources.Load<Texture2D>(resPath);
+        if (tex == null)
+        {
+            Debug.LogError("[RewardPopup] 十连序列帧贴图缺失：Resources/" + resPath + "（不造图，关闭该光效）");
+            return null;
+        }
+        tex.filterMode = FilterMode.Bilinear;
+        _fxTexCache[resPath] = tex;
+        return tex;
+    }
+
+    RawImage MakeFxRawImage(Transform parent, string name, string texPath, Vector2 size, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+        var rt = go.GetComponent<RectTransform>();
+        rt.SetParent(parent, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = size;
+        rt.anchoredPosition = Vector2.zero;
+        rt.localScale = Vector3.one;
+        var raw = go.GetComponent<RawImage>();
+        raw.raycastTarget = false;   // 纯特效：绝不挡确定按钮 / 遮罩点击
+        raw.texture = LoadFxTexture(texPath);
+        if (raw.texture == null) { raw.enabled = false; return raw; }
+        raw.color = color;
+        return raw;
+    }
 
     /// <summary>整体缩放系数（2026-09-26 主人拍板缩小 30% → 0.7；2026-10-24 主人拍板放大到 0.85 并保留瘦屏 FitScale 适配）。关掉开关即回到预制体原始大小。</summary>
     public const float OverallScale = 0.85f;
@@ -308,6 +392,21 @@ public class RewardPopupUI : MonoBehaviour
             onClosed?.Invoke();   // 没有奖励可展示也不能把后续弹窗链卡死
             return;
         }
+        Ensure().Open(items, null, onClosed);
+    }
+
+    /// <summary>
+    /// 【2026-12-24 主人拍板】十连抽专用结果入口（史莱姆十连走这里）：一排固定槽位逐个揭示 + 史诗长演出 + 稀有度色旋转描边。
+    /// 与 <see cref="Show(List{Entry}, Action)"/> 共用同一弹窗、同一关闭回调；关 <see cref="EnableTenDrawReveal"/> 即退回普通逐个出现。
+    /// </summary>
+    public static void ShowTenDraw(List<Entry> items, Action onClosed)
+    {
+        if (items == null || items.Count == 0)
+        {
+            onClosed?.Invoke();   // 与 Show(items, onClosed) 同口径：空清单也不能卡死上游流程
+            return;
+        }
+        _pendingTenDrawMode = true;
         Ensure().Open(items, null, onClosed);
     }
 
@@ -587,6 +686,8 @@ public class RewardPopupUI : MonoBehaviour
         }
         _onClosed = onClosed;
         gameObject.SetActive(true);
+        _tenDrawMode = _pendingTenDrawMode;
+        _pendingTenDrawMode = false;
         // DDOL 弹窗每次 Show 重新绑一次相机（切场景后旧相机会失效）
         var cv = GetComponent<Canvas>();
         if (cv != null) UICanvasSetup.RefreshPopup(cv, GameConfig.UiSort.RewardPopup);
@@ -632,12 +733,7 @@ public class RewardPopupUI : MonoBehaviour
 
         _adBtnRt.gameObject.SetActive(true);
         _adBtnRt.SetAsLastSibling();
-        // 每次 Show 重摆一次：行数不同时「确定」位置会变，广告钮必须跟着走（不能只在建的时候摆一次）
-        if (_confirmRt != null)
-        {
-            float h = _confirmRt.rect.height > 0f ? _confirmRt.rect.height : 60f;
-            _adBtnRt.anchoredPosition = _confirmRt.anchoredPosition + new Vector2(0f, h + AdButtonGap);
-        }
+        RepositionAdDoubleButton();
         if (_adBtnText != null) _adBtnText.text = "看广告 · 金币×2";
         if (_adBtn != null)
         {
@@ -645,6 +741,14 @@ public class RewardPopupUI : MonoBehaviour
             _adBtn.onClick.RemoveAllListeners();
             _adBtn.onClick.AddListener(OnAdDoubleClicked);
         }
+    }
+
+    /// <summary>广告加倍按钮跟着「确定」走：每次 Show / 每次逐个出现重排几何后都调一次。</summary>
+    void RepositionAdDoubleButton()
+    {
+        if (_adBtnRt == null || !_adBtnRt.gameObject.activeSelf || _confirmRt == null) return;
+        float h = _confirmRt.rect.height > 0f ? _confirmRt.rect.height : 60f;
+        _adBtnRt.anchoredPosition = _confirmRt.anchoredPosition + new Vector2(0f, h + AdButtonGap);
     }
 
     /// <summary>克隆预制体里的「确定」按钮，摆在它正上方一格（间距 = 按钮高 + 10）。</summary>
@@ -710,6 +814,8 @@ public class RewardPopupUI : MonoBehaviour
     {
         if (!gameObject.activeSelf) return;         // 幂等：同帧被确定按钮 / 整屏点击多处调用只生效一次
         ResetImpact();          // B12: 关掉前把动画状态清干净，避免下次打开带着旧进度
+        if (_revealCo != null) { StopCoroutine(_revealCo); _revealCo = null; }
+        ClearTenDraw();
         _onAdDouble = null;     // 【2026-10-31】关窗即解绑，防下次打开残留上一次的加倍回调
         _adPending = false;
         gameObject.SetActive(false);
@@ -855,7 +961,40 @@ public class RewardPopupUI : MonoBehaviour
 
         if (!RespectPrefabGeometry) { LayoutLegacy(items); return; }
 
-        int perRow = Mathf.Min(PER_ROW_MAX, n);
+        // 【2026-12-24】十连专属：一排固定槽位逐个揭示 + 史诗长演出（好货随机位置且不在第 1 个）
+        if (_tenDrawMode && EnableTenDrawReveal && n > 1)
+        {
+            LayoutTenDraw(items);
+            return;
+        }
+
+        // 面板几何按**最终** n 一次定好（逐个出现过程中面板/标题/按钮全程稳定，只有格子逐个弹出并让位）
+        var ctx = BuildLayoutContext(n);
+        ApplyPanelGeometry(ctx);
+
+        // 整体缩放在几何算完后施加；随后 PlayImpact 会在同一基准上叠加缩放动画
+        ApplyPanelScale();
+
+        // 【2026-12-24 主人拍板】多个奖励逐个出现：每 0.5s 一个，先居中，再来一个就把已有格平滑让位重新居中
+        if (EnableSequentialReveal && n > 1)
+        {
+            _revealCo = StartCoroutine(CoSequentialReveal(items, ctx));
+            return;
+        }
+        BuildAllCells(items, ctx);
+    }
+
+    /// <summary>排版几何上下文：全部从 _base 与最终奖励数 n 推出，立即/逐个两条路径共用同一套坐标公式。</summary>
+    struct LayoutCtx
+    {
+        public int perRow;
+        public float cellW, cellH, panelW, labelW, rowStep, half, baseY;
+        public Vector2 cellAnchor, cellPivot, cellSize;
+    }
+
+    LayoutCtx BuildLayoutContext(int n, int perRowOverride = 0)
+    {
+        int perRow = perRowOverride > 0 ? Mathf.Min(perRowOverride, n) : Mathf.Min(PER_ROW_MAX, n);
         int rows = Mathf.Max(1, Mathf.CeilToInt((float)n / (float)perRow));
 
         // B2：格子尺寸一律取自 base（主人定版 109×108）；行距/列距按「Label 实际几何」算，保证字不压邻格/邻行
@@ -882,13 +1021,25 @@ public class RewardPopupUI : MonoBehaviour
         if (btnH <= 0f && _confirmRt != null) btnH = _confirmRt.rect.height;
         float adExtra = (_adButtonWanted && RespectPrefabGeometry) ? (btnH + AdButtonGap) : 0f;
         float grow = (rows - 1) * rowStep + adExtra * 2f;   // >4 个才 >0：框体上下拉伸的总量
-        float half = grow * 0.5f;            // 面板是居中对称拉伸的，上下各分一半
+        return new LayoutCtx
+        {
+            perRow = perRow,
+            cellW = cellW, cellH = cellH, panelW = panelW, labelW = labelW,
+            rowStep = rowStep, half = grow * 0.5f,
+            baseY = _base.Cell.Has ? _base.Cell.AnchoredPos.y : FB_CELL_Y,   // 主人原值 -55
+            cellAnchor = _base.Cell.Has ? _base.Cell.AnchorMin : new Vector2(0.5f, 0.5f),
+            cellPivot = _base.Cell.Has ? _base.Cell.Pivot : new Vector2(0.5f, 0.5f),
+            cellSize = _base.Cell.Has ? _base.Cell.SizeDelta : new Vector2(FB_CELL_W, FB_CELL_H),
+        };
+    }
 
+    void ApplyPanelGeometry(LayoutCtx c)
+    {
         // 面板：只改高度（九宫格 m_Type=1，中间被拉伸、边框不变形）；宽度永远是 base 的 720
         var prt = _panel.transform as RectTransform;
         if (prt != null && _base.Panel.Has)
         {
-            prt.sizeDelta = new Vector2(_base.Panel.SizeDelta.x, _base.Panel.SizeDelta.y + grow);
+            prt.sizeDelta = new Vector2(_base.Panel.SizeDelta.x, _base.Panel.SizeDelta.y + c.half * 2f);
             // 【2026-11-10 主人拍板「弹窗升高30 特效不动」】只抬 Panel：标题飘带/装饰/确定/奖励格都是它的子节点，
             // 一起上移；root 下平级的 ItemSparkleYellow / effect 两个特效节点不在子树里 → 原地不动。
             // 从 base 重算（每次 Show 都重来），不写死坐标、不累积、不碰 prefab。
@@ -899,61 +1050,646 @@ public class RewardPopupUI : MonoBehaviour
         if (_titleRt != null)
         {
             _base.Title.Apply(_titleRt);
-            _titleRt.anchoredPosition = _base.Title.AnchoredPos + new Vector2(0f, half);
+            _titleRt.anchoredPosition = _base.Title.AnchoredPos + new Vector2(0f, c.half);
         }
         if (_decorRt != null)
         {
             _base.Decor.Apply(_decorRt);
-            _decorRt.anchoredPosition = _base.Decor.AnchoredPos - new Vector2(0f, half);
+            _decorRt.anchoredPosition = _base.Decor.AnchoredPos - new Vector2(0f, c.half);
         }
         if (_confirmRt != null)
         {
             _base.Confirm.Apply(_confirmRt);
-            _confirmRt.anchoredPosition = _base.Confirm.AnchoredPos - new Vector2(0f, half);
+            _confirmRt.anchoredPosition = _base.Confirm.AnchoredPos - new Vector2(0f, c.half);
         }
+        RepositionAdDoubleButton();
+    }
 
-        Vector2 cellAnchor = _base.Cell.Has ? _base.Cell.AnchorMin : new Vector2(0.5f, 0.5f);
-        Vector2 cellPivot = _base.Cell.Has ? _base.Cell.Pivot : new Vector2(0.5f, 0.5f);
-        Vector2 cellSize = _base.Cell.Has ? _base.Cell.SizeDelta : new Vector2(FB_CELL_W, FB_CELL_H);
-        float baseY = _base.Cell.Has ? _base.Cell.AnchoredPos.y : FB_CELL_Y;   // 主人原值 -55
+    /// <summary>第 i 个格子在「当前可见 visibleCount 个」时的目标坐标：每一行按该行此刻可见数居中对称。</summary>
+    static Vector2 CellTargetPos(int i, int visibleCount, LayoutCtx c)
+    {
+        int row = i / c.perRow;
+        int col = i - row * c.perRow;
+        int rowStart = row * c.perRow;
+        int inRow = Mathf.Clamp(visibleCount - rowStart, 0, c.perRow);
+        float rowPitch = RowPitch(inRow, c.panelW, c.cellW, c.labelW);
+        float x = (col - (inRow - 1) * 0.5f) * (rowPitch > 0f ? rowPitch : (c.cellW + COL_GAP));
+        float y = c.baseY + c.half - row * c.rowStep;
+        return new Vector2(x, y);
+    }
 
+    static float CellWrapWidth(int i, int visibleCount, LayoutCtx c)
+    {
+        int row = i / c.perRow;
+        int rowStart = row * c.perRow;
+        int inRow = Mathf.Clamp(visibleCount - rowStart, 0, c.perRow);
+        float rowPitch = RowPitch(inRow, c.panelW, c.cellW, c.labelW);
+        return rowPitch > 0f ? Mathf.Min(c.labelW, rowPitch - 8f) : c.labelW;
+    }
+
+    /// <summary>一次性生成全部格子（单个奖励 / 关掉逐个出现开关时走这条，行为与改动前完全一致）。</summary>
+    void BuildAllCells(List<Entry> items, LayoutCtx c)
+    {
+        int n = items.Count;
         for (int i = 0; i < n; i++)
         {
-            int row = i / perRow;
-            int col = i % perRow;
+            var cell = CreateCell(i, CellTargetPos(i, n, c), c);
+            FillCell(cell.transform, items[i], CellWrapWidth(i, n, c));
+        }
+    }
+
+    GameObject CreateCell(int i, Vector2 pos, LayoutCtx c)
+    {
+        // B3：格子挂到 **Panel** 下（不再挂 Grid —— Grid 零高且贴在 Panel 顶边，
+        // 挂过去 y 会从「面板中心−55」变成「面板顶边−55」，整整上飘约 268 像素压住标题）。
+        // 因为 Panel 与 root 一样是居中的，锚点 (0.5,0.5) 下 y=−55 的屏幕位置与主人预制体完全一致。
+        var cell = Instantiate(_cellTemplate.gameObject, _panel.transform, false);
+        cell.name = "Cell_" + (i + 1);
+        cell.SetActive(true);
+        _cells.Add(cell);
+        var crt = cell.transform as RectTransform;
+        crt.anchorMin = c.cellAnchor;
+        crt.anchorMax = c.cellAnchor;
+        crt.pivot = c.cellPivot;
+        crt.sizeDelta = c.cellSize;   // 主人定版 109×108，一个像素都不改
+        crt.anchoredPosition = pos;
+        return cell;
+    }
+
+    /// <summary>
+    /// 【2026-12-24 主人拍板】逐个出现协程：每 REVEAL_INTERVAL 秒生成下一个格子。
+    /// 第 1 个在正中；每来一个，已出现的格子在 REVEAL_MOVE_TIME 内平滑 Lerp 到「按当前可见数重新居中」的新坐标，
+    /// 新格子本身在目标位置弹出（scale + alpha）。用真实时间，不吃 timeScale / 暂停。
+    /// </summary>
+    System.Collections.IEnumerator CoSequentialReveal(List<Entry> items, LayoutCtx c)
+    {
+        int n = items.Count;
+        for (int k = 1; k <= n; k++)
+        {
+            int idx = k - 1;
+            Vector2 target = CellTargetPos(idx, k, c);
+            var cell = CreateCell(idx, target, c);
+            FillCell(cell.transform, items[idx], CellWrapWidth(idx, k, c));
+            // 协程里延迟创建的格子不在 Open 末尾那次 ApplyToHierarchy 覆盖范围内，各自刷一次字体
+            GameFonts.ApplyToHierarchy(cell.transform);
+
+            // 新格：目标位置弹出（scale + alpha），不参与横向平移；缩放基于模板原始值，不覆盖预制体
+            var cellBaseScale = cell.transform.localScale;
+            var grp = cell.GetComponent<CanvasGroup>();
+            if (grp == null) grp = cell.AddComponent<CanvasGroup>();
+            cell.transform.localScale = cellBaseScale * REVEAL_POP_FROM;
+            grp.alpha = 0f;
+
+            // 已有格：记录起点与新目标，平滑让位；同步刷新 Label 折行宽（4 格一行时列距变窄）
+            int prev = k - 1;
+            var starts = new Vector2[prev];
+            var ends = new Vector2[prev];
+            for (int i = 0; i < prev; i++)
+            {
+                var prt = _cells[i].transform as RectTransform;
+                starts[i] = prt != null ? prt.anchoredPosition : Vector2.zero;
+                ends[i] = CellTargetPos(i, k, c);
+                SetCellLabelWrap(_cells[i].transform, CellWrapWidth(i, k, c));
+            }
+
+            float t = 0f;
+            while (t < REVEAL_MOVE_TIME)
+            {
+                t += Time.unscaledDeltaTime;
+                float p = Mathf.Clamp01(t / REVEAL_MOVE_TIME);
+                float e = 1f - (1f - p) * (1f - p);   // easeOutQuad
+                for (int i = 0; i < prev; i++)
+                {
+                    var prt = _cells[i].transform as RectTransform;
+                    if (prt != null) prt.anchoredPosition = Vector2.Lerp(starts[i], ends[i], e);
+                }
+                cell.transform.localScale = cellBaseScale * Mathf.Lerp(REVEAL_POP_FROM, 1f, e);
+                grp.alpha = p;
+                yield return null;
+            }
+            for (int i = 0; i < prev; i++)
+            {
+                var prt = _cells[i].transform as RectTransform;
+                if (prt != null) prt.anchoredPosition = ends[i];
+            }
+            cell.transform.localScale = cellBaseScale;
+            grp.alpha = 1f;
+
+            // 等满 0.5s 再出下一个（最后一个不等，动画跑完即结束）
+            if (k < n)
+            {
+                float rest = REVEAL_INTERVAL - REVEAL_MOVE_TIME;
+                if (rest > 0f) yield return new WaitForSecondsRealtime(rest);
+            }
+        }
+        _revealCo = null;
+    }
+
+    static void SetCellLabelWrap(Transform cell, float wrapW)
+    {
+        var lblT = FindChild(cell, "Label") as RectTransform;
+        if (lblT != null && wrapW > 0f && Mathf.Abs(lblT.sizeDelta.x - wrapW) > 0.01f)
+            lblT.sizeDelta = new Vector2(wrapW, lblT.sizeDelta.y);
+    }
+
+    // ============================================================
+    // 【2026-12-24 主人拍板】十连抽专属结果演出（只由 ShowTenDraw 触发，普通 Show 不走这里）
+    // ============================================================
+
+    const string FxTexRoot = "VFX/Skills/_Deps/Textures/";   // 项目现有特效贴图（Default 纹理，运行时 Sprite.Create，不改 .meta）
+
+    static bool IsEpicTenTier(int tier) => tier >= 2;   // 2 史诗 / 3 传说 走史诗长演出；1 稀有只换框；0 普通不变
+
+    static Color FxCol(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
+    static Color TenFxColorOf(Entry item)
+    {
+        if (item.fxColor.HasValue) return item.fxColor.Value;
+        return item.drawTier >= 3 ? RarityPalette.Legendary : RarityPalette.Epic;   // 色源唯一出口 RarityPalette
+    }
+
+    /// <summary>
+    /// 十连排版（参考第二张图）：每行 5 个、2 行 × 5 列固定槽位（2 个/4 个等不足 5 的行各自居中），
+    /// 格子保持主人原尺寸与原 Label 字号，面板高度/标题/确定钮沿用现有行数几何自动让位；位置固定不再让位。
+    /// </summary>
+    void LayoutTenDraw(List<Entry> items)
+    {
+        int n = items.Count;
+        int perRow = Mathf.Min(TEN_COLS, n);
+        int rows = Mathf.Max(1, Mathf.CeilToInt((float)n / perRow));
+        var ctx = BuildLayoutContext(n, TEN_COLS);
+        ApplyPanelGeometry(ctx);
+        ApplyPanelScale();
+
+        // 【2026-12-24 主人拍板】1 个物品时底框原大小（500 宽）；10 个物品把底框放大装下 5 列原尺寸格，物品不许超出底框。
+        // 只改运行时实例 Panel.sizeDelta.x（九宫格边框不变形），下次普通弹窗走 ApplyPanelGeometry/RestoreBase 从 _base 自动还原。
+        float basePanelW = _base.Panel.Has ? _base.Panel.SizeDelta.x : FB_PANEL_W;
+        float scaledCellW = ctx.cellW * TEN_CELL_SCALE;
+        float desiredW = (perRow > 1 ? (perRow - 1) * TEN_COL_PITCH : 0f) + scaledCellW + TEN_SIDE_MARGIN * 2f;
+        float screenLimitW = GameConfig.DESIGN_WIDTH / Mathf.Max(0.05f, PanelTargetScale().x) - 12f;
+        float panelW = Mathf.Max(basePanelW, Mathf.Min(Mathf.Max(TEN_PANEL_W, desiredW), Mathf.Max(basePanelW, screenLimitW)));
+        var prt = _panel != null ? _panel.transform as RectTransform : null;
+        if (prt != null) prt.sizeDelta = new Vector2(panelW, prt.sizeDelta.y);
+
+        // 列距按放大后底框内宽均匀算：5 列恰好落在底框内、左右各留 TEN_SIDE_MARGIN
+        float colPitch = perRow > 1
+            ? Mathf.Max(1f, (panelW - TEN_SIDE_MARGIN * 2f - scaledCellW) / (perRow - 1))
+            : 0f;
+        int[] itemOfSlot = AssignTenSlots(items);
+        var slotRts = new List<RectTransform>(n);
+        var wrapWs = new float[n];
+        for (int s = 0; s < n; s++)
+        {
+            int row = s / perRow;
+            int col = s - row * perRow;
             int inRow = (row == rows - 1) ? (n - row * perRow) : perRow;
+            float x = (col - (inRow - 1) * 0.5f) * (colPitch > 0f ? colPitch : scaledCellW);
+            float y = ctx.baseY + ctx.half - row * ctx.rowStep;
+            // Label 反向抵消格子缩放保持原视觉字号，因此这里直接传视觉折行宽
+            wrapWs[s] = colPitch > 0f ? Mathf.Min(ctx.labelW, colPitch - 6f) : ctx.labelW;
 
-            // B3：格子挂到 **Panel** 下（不再挂 Grid —— Grid 零高且贴在 Panel 顶边，
-            // 挂过去 y 会从「面板中心−55」变成「面板顶边−55」，整整上飘约 268 像素压住标题）。
-            // 因为 Panel 与 root 一样是居中的，锚点 (0.5,0.5) 下 y=−55 的屏幕位置与主人预制体完全一致。
-            var cell = Instantiate(_cellTemplate.gameObject, _panel.transform, false);
-            cell.name = "Cell_" + (i + 1);
-            cell.SetActive(true);
-            _cells.Add(cell);
-
-            var crt = cell.transform as RectTransform;
-            crt.anchorMin = cellAnchor;
-            crt.anchorMax = cellAnchor;
-            crt.pivot = cellPivot;
-            crt.sizeDelta = cellSize;   // 主人定版 109×108，一个像素都不改
-
-            // 【2026-12-16】列距按本行实际个数算（末行 2 个也能撑开），不再固定 121：
-            // 2/3 个图标 → 列距 = Label 宽 130 + 16 = 146（整行放得下，字不再互叠）；4 个 → 按面板可用宽封顶。
-            float rowPitch = RowPitch(inRow, panelW, cellW, labelW);
-            float x = (col - (inRow - 1) * 0.5f) * (rowPitch > 0f ? rowPitch : (cellW + COL_GAP));
-            // 面板对称拉伸后，格子块同步上移半程，最后一行才不会压到确定按钮；
-            // rows==1 时 half=0，y 就是主人的原始 −55（「≤4 个整体保持原样」）。
-            float y = baseY + half - row * rowStep;
-            crt.anchoredPosition = new Vector2(x, y);
-
-            // 4 格一行时面板放不下 130 宽 Label 的间距 → 同步把该行 Label 的折行宽收窄到 pitch-8，
-            // 长名折成两行（不溢出压到邻格）；2/3 格一行时收窄值 ≥ 原宽 130，等于不动。
-            float wrapW = rowPitch > 0f ? Mathf.Min(labelW, rowPitch - 8f) : labelW;
-            FillCell(cell.transform, items[i], wrapW);
+            var go = new GameObject("TenSlot_" + (s + 1), typeof(RectTransform));
+            var rt = go.GetComponent<RectTransform>();
+            rt.SetParent(_panel.transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = ctx.cellSize;
+            rt.localScale = Vector3.one;
+            rt.anchoredPosition = new Vector2(x, y);
+            _tenSlots.Add(go);
+            slotRts.Add(rt);
         }
 
-        // 整体缩放在几何算完后施加；随后 PlayImpact 会在同一基准上叠加缩放动画
-        ApplyPanelScale();
+        _tenCos.Add(StartCoroutine(CoTenDrawSchedule(items, itemOfSlot, slotRts, ctx, wrapWs)));
+    }
+
+    /// <summary>
+    /// 好货（Tier≥2）随机分到「非 0 号」槽位（用户：好的物品可以在随机位置出来，只要不是第一个），
+    /// 其余普通/稀有按原顺序填剩余空槽（含 0 号）。返回 itemOfSlot[s] = 槽位 s 对应的 item 下标。
+    /// </summary>
+    static int[] AssignTenSlots(List<Entry> items)
+    {
+        int n = items.Count;
+        int[] slotOfItem = new int[n];
+        for (int i = 0; i < n; i++) slotOfItem[i] = -1;
+
+        // 非 0 号槽位随机洗牌，依次分给好货
+        var pool = new List<int>(n);
+        for (int s = 1; s < n; s++) pool.Add(s);
+        for (int i = pool.Count - 1; i > 0; i--)
+        {
+            int j = UnityEngine.Random.Range(0, i + 1);
+            int tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+        }
+
+        var goodIdx = new List<int>();
+        for (int i = 0; i < n; i++) if (IsEpicTenTier(items[i].drawTier)) goodIdx.Add(i);
+        int cursor = 0;
+        foreach (int i in goodIdx)
+        {
+            if (cursor >= pool.Count) break;   // 理论上 n-1 ≥ 好货数不可能占满全部时兜底，下面统一处理
+            slotOfItem[i] = pool[cursor++];
+        }
+
+        // 未分配到槽位的（含好货超额的兜底与普通/稀有）按原顺序填剩余空槽（升序，保证槽 0 优先给普通/稀有）
+        bool[] used = new bool[n];
+        for (int i = 0; i < n; i++) if (slotOfItem[i] >= 0) used[slotOfItem[i]] = true;
+        var free = new List<int>(n);
+        for (int s = 0; s < n; s++) if (!used[s]) free.Add(s);
+
+        int f = 0;
+        for (int i = 0; i < n; i++)
+            if (slotOfItem[i] < 0 && f < free.Count) slotOfItem[i] = free[f++];
+
+        int[] itemOfSlot = new int[n];
+        for (int i = 0; i < n; i++)
+            if (slotOfItem[i] >= 0 && slotOfItem[i] < n) itemOfSlot[slotOfItem[i]] = i;
+        return itemOfSlot;
+    }
+
+    /// <summary>总调度协程：只负责按 0.5s CD 把每个槽位的演出「点着」，绝不等史诗演出跑完（后续照 CD 一直出）。</summary>
+    System.Collections.IEnumerator CoTenDrawSchedule(
+        List<Entry> items, int[] itemOfSlot, List<RectTransform> slotRts, LayoutCtx ctx, float[] wrapWs)
+    {
+        float d = TEN_FIRST_DELAY;
+        while (d > 0f) { d -= Time.unscaledDeltaTime; yield return null; }
+
+        int n = items.Count;
+        for (int s = 0; s < n && s < itemOfSlot.Length; s++)
+        {
+            int idx = itemOfSlot[s];
+            if (slotRts[s] != null)
+                SpawnTenSlotItem(slotRts[s], items[idx], ctx, wrapWs[s]);
+
+            float t = 0f;
+            while (t < TEN_CD) { t += Time.unscaledDeltaTime; yield return null; }
+        }
+    }
+
+    static RectTransform NewFxGroup(Transform parent, string name)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        var rt = go.GetComponent<RectTransform>();
+        rt.SetParent(parent, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero;
+        rt.localScale = Vector3.one;
+        return rt;
+    }
+
+    void SpawnTenSlotItem(RectTransform slot, Entry item, LayoutCtx ctx, float wrapW)
+    {
+        bool isEpic = IsEpicTenTier(item.drawTier);
+        Color col = TenFxColorOf(item);
+
+        // ① 底特效层（在格子之下，光柱/漩涡从框后透出，不盖图标）；整体按 TEN_CELL_SCALE 与格子视觉尺寸对齐
+        var fxUnder = NewFxGroup(slot, "FxUnder");
+        fxUnder.sizeDelta = ctx.cellSize;
+        fxUnder.localScale = Vector3.one * TEN_CELL_SCALE;
+
+        // ② 奖励格子
+        var cell = Instantiate(_cellTemplate.gameObject, slot, false);
+        cell.name = "Cell_" + (_cells.Count + 1);
+        cell.SetActive(true);
+        _cells.Add(cell);
+        var crt = cell.transform as RectTransform;
+        crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0.5f);
+        crt.pivot = new Vector2(0.5f, 0.5f);
+        crt.sizeDelta = ctx.cellSize;
+        crt.anchoredPosition = Vector2.zero;
+        crt.localScale = Vector3.one * TEN_CELL_SCALE;
+
+        // 稀有品质：不走特殊流程，只把道具框换成稀有框（唯一出口 EquipRarityFrame）
+        if (item.drawTier == 1)
+        {
+            item.frameSprite = EquipRarityFrame.SpriteOf(Rarity.Rare);
+            item.nameColor = item.nameColor ?? RarityPalette.Get(Rarity.Rare);
+        }
+
+        FillCell(cell.transform, item, wrapW);
+        GameFonts.ApplyToHierarchy(cell.transform);   // Label 字号保持主人预制体原值（FillCell 已设）
+        // Label 反向抵消格子缩放：视觉字号仍为预制体 22 号、折行宽=wrapW（避免字被缩成 0.72 倍太小）
+        var lblRt = FindChild(cell.transform, "Label") as RectTransform;
+        if (lblRt != null) lblRt.localScale = Vector3.one * (1f / TEN_CELL_SCALE);
+
+        // 史诗/传说：图标现身时也换对应品质框（金框 / 装备自带框）
+        if (isEpic)
+        {
+            var cellImg = cell.GetComponent<Image>();
+            var rimSp = item.drawTier >= 3 ? EquipRarityFrame.SpriteOf(Rarity.Legendary)
+                     : (item.frameSprite != null ? item.frameSprite : EquipRarityFrame.SpriteOf(Rarity.Epic));
+            if (cellImg != null && rimSp != null)
+            {
+                cellImg.sprite = rimSp;
+                cellImg.type = Image.Type.Simple;
+                cellImg.preserveAspect = true;
+            }
+        }
+
+        var cg = cell.GetComponent<CanvasGroup>();
+        if (cg == null) cg = cell.gameObject.AddComponent<CanvasGroup>();
+
+        // ③ 前景特效层（在格子之上：星芒/冲击波/旋涡星点）
+        var fxOver = NewFxGroup(slot, "FxOver");
+        fxOver.sizeDelta = ctx.cellSize;
+        fxOver.localScale = Vector3.one * TEN_CELL_SCALE;
+
+        if (isEpic) _tenCos.Add(StartCoroutine(CoEpicReveal(cell, crt, cg, fxUnder, fxOver, ctx, col)));
+        else _tenCos.Add(StartCoroutine(CoSimplePop(crt, cg)));
+    }
+
+    /// <summary>普通 / 稀有：0.2s 轻弹入（稀有只多了框不一样）。</summary>
+    System.Collections.IEnumerator CoSimplePop(RectTransform crt, CanvasGroup cg)
+    {
+        float t = 0f;
+        const float dur = 0.20f;
+        Vector3 baseScale = Vector3.one * TEN_CELL_SCALE;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / dur);
+            float e = 1f - (1f - p) * (1f - p);
+            crt.localScale = baseScale * Mathf.Lerp(0.65f, 1f, e);
+            cg.alpha = Mathf.Clamp01(p * 1.4f);
+            yield return null;
+        }
+        crt.localScale = baseScale;
+        cg.alpha = 1f;
+    }
+
+    /// <summary>
+    /// 史诗/传说长演出（独立协程并行跑，不卡总调度 CD）：
+    /// 漩涡出现 0.45s → 慢慢缩小 1.55s（到第 2.0s）→ 瞬间出现放大的奖励图标 + 品质色竖光柱 + 星芒
+    /// → 0.07s 砸地缩小 → 0.40s 阻尼颤动恢复 → 常驻稀有度色旋转描边光环。
+    /// </summary>
+    System.Collections.IEnumerator CoEpicReveal(
+        GameObject cell, RectTransform crt, CanvasGroup cg, RectTransform fxUnder, RectTransform fxOver, LayoutCtx ctx, Color col)
+    {
+        Vector2 cellSize = ctx.cellSize;
+        Vector3 restScale = Vector3.one * TEN_CELL_SCALE;
+        cg.alpha = 0f;                       // 前 2s 先不露奖励本体，只放漩涡特效
+        crt.localScale = restScale;
+        crt.anchoredPosition = Vector2.zero;
+
+        // 漩涡组（FxUnder 下）
+        var swirlRoot = NewFxGroup(fxUnder, "SwirlRoot");
+        swirlRoot.sizeDelta = cellSize;
+        var glowBg = MakeFxImage(swirlRoot, "GlowBg", "glow", cellSize * 3.0f, FxCol(col, 0.55f));
+        var ringOuter = MakeFxImage(swirlRoot, "RingOuter", "ring", cellSize * 2.2f, FxCol(col, 0.85f));
+        var swirlA = MakeFxImage(swirlRoot, "SwirlA", "circlecurve", cellSize * 2.45f, FxCol(col, 1f));
+        var swirlB = MakeFxImage(swirlRoot, "SwirlB", "circlecurve", cellSize * 1.85f, FxCol(Color.Lerp(col, Color.white, 0.35f), 0.9f));
+
+        // 阶段 1：漩涡展开（0.45s）
+        float t = 0f;
+        while (t < EPIC_SWIRL_GROW)
+        {
+            float dt = Time.unscaledDeltaTime;
+            t += dt;
+            float p = Mathf.Clamp01(t / EPIC_SWIRL_GROW);
+            float e = 1f - (1f - p) * (1f - p) * (1f - p);
+            swirlRoot.localScale = Vector3.one * Mathf.Lerp(0.25f, 1.06f, e);
+            swirlRoot.localRotation = Quaternion.Euler(0f, 0f, swirlRoot.localEulerAngles.z + (220f + 140f * p) * dt);
+            swirlB.rectTransform.localRotation = Quaternion.Euler(0f, 0f, swirlB.rectTransform.localEulerAngles.z - 380f * dt);
+            if (glowBg != null) glowBg.color = FxCol(col, Mathf.Lerp(0f, 0.55f, p));
+            yield return null;
+        }
+
+        // 阶段 2：漩涡慢慢缩小蓄势（1.55s，合计到 2.0s），越缩转速越快
+        t = 0f;
+        while (t < EPIC_SWIRL_SHRINK)
+        {
+            float dt = Time.unscaledDeltaTime;
+            t += dt;
+            float p = Mathf.Clamp01(t / EPIC_SWIRL_SHRINK);
+            float k = Mathf.SmoothStep(0f, 1f, p);
+            swirlRoot.localScale = Vector3.one * Mathf.Lerp(1.06f, EPIC_SWIRL_SHRINK_TO, k);
+            swirlRoot.localRotation = Quaternion.Euler(0f, 0f, swirlRoot.localEulerAngles.z + Mathf.Lerp(300f, 760f, p) * dt);
+            swirlB.rectTransform.localRotation = Quaternion.Euler(0f, 0f, swirlB.rectTransform.localEulerAngles.z - Mathf.Lerp(420f, 900f, p) * dt);
+            yield return null;
+        }
+
+        // 阶段 3：瞬间出现放大的奖励图标（同时漩涡炸开消散 + 品质色竖光柱 + 星芒外散）
+        cg.alpha = 1f;
+        crt.localScale = restScale * EPIC_POP_SCALE;
+        crt.anchoredPosition = new Vector2(0f, 16f);   // 放大图标略悬高，准备往下砸
+        _tenCos.Add(StartCoroutine(CoSwirlBurstOut(swirlRoot, glowBg, ringOuter, swirlA, swirlB)));
+
+        var beam = MakeFxImage(fxUnder, "Beam", "lightray2", new Vector2(cellSize.y * 6.5f, cellSize.x * 1.15f), FxCol(col, 0.95f));
+        if (beam != null) beam.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 90f);   // 横光束转成竖光柱
+        var beamCore = MakeFxImage(fxUnder, "BeamCore", "lightray2", new Vector2(cellSize.y * 6.5f, cellSize.x * 0.55f), FxCol(Color.Lerp(col, Color.white, 0.4f), 0.95f));
+        if (beamCore != null) beamCore.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+
+        _tenCos.Add(StartCoroutine(CoBeamFade(beam, cellSize.x * 1.15f)));
+        _tenCos.Add(StartCoroutine(CoBeamFade(beamCore, cellSize.x * 0.55f)));
+        _tenCos.Add(StartCoroutine(CoSparkleBurst(fxOver, cellSize, Color.Lerp(col, Color.white, 0.35f), 8)));
+
+        // 阶段 4：瞬间砸地缩小（0.07s 从 2.15 砸到 0.88，位置落回格心）
+        t = 0f;
+        while (t < EPIC_SLAM_DOWN)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / EPIC_SLAM_DOWN);
+            float s = Mathf.Lerp(EPIC_POP_SCALE, 0.88f, p * p);
+            crt.localScale = restScale * s;
+            crt.anchoredPosition = new Vector2(0f, Mathf.Lerp(16f, -4f, p));
+            yield return null;
+        }
+
+        // 砸地冲击波环 + 阻尼颤动恢复（缩小颤一下）
+        _tenCos.Add(StartCoroutine(CoShockRing(fxOver, cellSize, col)));
+        t = 0f;
+        while (t < EPIC_SLAM_SHAKE)
+        {
+            float dt = Time.unscaledDeltaTime;
+            t += dt;
+            float damp = Mathf.Exp(-t * 10.5f);
+            float osc = Mathf.Sin(t * 48f);
+            crt.localScale = restScale * (1f + 0.18f * damp * osc);
+            crt.anchoredPosition = new Vector2(0f, -5f * damp * Mathf.Abs(osc));
+            yield return null;
+        }
+
+        // 复位 + 常驻稀有度色流光框描边（不受后续格子出现影响，转到关窗）
+        crt.localScale = restScale;
+        crt.anchoredPosition = Vector2.zero;
+        cg.alpha = 1f;
+        BuildPersistentRim(cell.transform, cellSize, col);
+    }
+
+    /// <summary>
+    /// 常驻好货表现（2026-12-24 主人拍板：去掉竖光柱，序列帧流光框放在边框的上一层）：
+    /// ① 美术序列帧火焰流光方框（10 帧循环、随稀有度变色），位于格子边框 Image 与 Icon 之上；
+    ///    插在 Label 之前 → 道具名字仍在最上层，不被流光边压住。
+    /// ② 3 颗沿框外沿公转的品质色星点（半径收在格框与邻格之间，不扫邻格）。
+    /// </summary>
+    void BuildPersistentRim(Transform cellT, Vector2 cellSize, Color col)
+    {
+        var root = NewFxGroup(cellT, "PersistentRim");
+        root.sizeDelta = cellSize;
+        // cell 自身 Image（边框） → Icon → PersistentRim → Label：在边框上一层，同时不盖图标与文字
+        var labelT = cellT.Find("Label");
+        if (labelT != null) root.SetSiblingIndex(labelT.GetSiblingIndex());
+        var loop = root.gameObject.AddComponent<TenDrawFxLoop>();
+
+        // ① 美术序列帧流光方框描边（非程序画框）：10 帧循环火苗流光跑动，稀有度变色，随机相位不同步
+        var sheetRaw = MakeFxRawImage(root, "FlameFrameSheet", FlameFrameSheetTex, cellSize * SHEET_FRAME_MUL, FxCol(Color.Lerp(col, Color.white, 0.25f), 0.95f));
+        if (sheetRaw != null && sheetRaw.texture != null)
+        {
+            loop.AddSheetAnim(sheetRaw, SHEET_COLS, SHEET_ROWS, SHEET_FRAMES, SHEET_FPS, UnityEngine.Random.Range(0f, 1f));
+            loop.AddBreath(sheetRaw, 0.94f, 0.06f, 4.2f);
+        }
+
+        // ② 沿发光框外沿公转的星点（美术贴图 sparkle；无竖光柱、不加大柔光盖住图标）
+        Color starCol = Color.Lerp(col, Color.white, 0.45f);
+        float radius = cellSize.x * 0.62f;
+        for (int i = 0; i < 3; i++)
+        {
+            var sp = MakeFxImage(root, "OrbitStar_" + i, "sparkle", new Vector2(cellSize.x * 0.18f, cellSize.y * 0.18f), FxCol(starCol, 0.95f));
+            if (sp != null) loop.AddOrbit(sp.rectTransform, radius, i * 120f, 95f, 0.28f);
+        }
+    }
+
+    System.Collections.IEnumerator CoSwirlBurstOut(RectTransform root, params Image[] imgs)
+    {
+        if (root == null) yield break;
+        Vector3 startS = root.localScale;
+        float[] startA = new float[imgs != null ? imgs.Length : 0];
+        for (int i = 0; i < startA.Length; i++) startA[i] = imgs[i] != null ? imgs[i].color.a : 0f;
+        float t = 0f;
+        const float dur = 0.34f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / dur);
+            root.localScale = Vector3.Lerp(startS, startS * 5.5f, p);
+            root.localRotation = Quaternion.Euler(0f, 0f, root.localEulerAngles.z + 600f * Time.unscaledDeltaTime);
+            for (int i = 0; i < startA.Length; i++)
+                if (imgs[i] != null) imgs[i].color = FxCol(imgs[i].color, startA[i] * (1f - p));
+            yield return null;
+        }
+        if (root != null) Destroy(root.gameObject);
+    }
+
+    System.Collections.IEnumerator CoBeamFade(Image beam, float baseWidth)
+    {
+        if (beam == null) yield break;
+        Color baseC = beam.color;
+        RectTransform rt = beam.rectTransform;
+        Vector2 baseSize = rt.sizeDelta;
+        float t = 0f;
+        while (t < EPIC_BEAM_TIME)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / EPIC_BEAM_TIME);
+            float fade = (1f - p) * (1f - p);
+            var c = baseC; c.a = baseC.a * fade; beam.color = c;
+            // 先快速变宽一点再收窄，模拟光柱冲闪
+            float wMul = p < 0.18f ? Mathf.Lerp(0.5f, 1.25f, p / 0.18f) : Mathf.Lerp(1.25f, 0.15f, (p - 0.18f) / 0.82f);
+            rt.sizeDelta = new Vector2(baseSize.x, baseWidth * wMul);
+            yield return null;
+        }
+        if (beam != null) Destroy(beam.gameObject);
+    }
+
+    System.Collections.IEnumerator CoShockRing(Transform parent, Vector2 cellSize, Color col)
+    {
+        var ring = MakeFxImage(parent, "ShockRing", "ring", cellSize * 1.6f, FxCol(col, 0.95f));
+        if (ring == null) yield break;
+        Color bc = ring.color;
+        float t = 0f;
+        const float dur = 0.38f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / dur);
+            ring.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.8f, 2.7f, 1f - (1f - p) * (1f - p));
+            ring.color = FxCol(bc, bc.a * (1f - p));
+            yield return null;
+        }
+        if (ring != null) Destroy(ring.gameObject);
+    }
+
+    System.Collections.IEnumerator CoSparkleBurst(Transform parent, Vector2 cellSize, Color col, int count)
+    {
+        var stars = new List<RectTransform>();
+        var dirs = new List<Vector2>();
+        for (int i = 0; i < count; i++)
+        {
+            float ang = (360f / count) * i + UnityEngine.Random.Range(-12f, 12f);
+            float rad = ang * Mathf.Deg2Rad;
+            var img = MakeFxImage(parent, "BurstStar_" + i, "sparkle", cellSize * 0.34f, FxCol(col, 1f));
+            if (img == null) continue;
+            stars.Add(img.rectTransform);
+            dirs.Add(new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)));
+        }
+        Color baseC = Color.Lerp(col, Color.white, 0.2f);
+        float t = 0f;
+        const float dur = 0.50f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / dur);
+            float dist = cellSize.x * Mathf.Lerp(0.3f, 2.2f, 1f - (1f - p) * (1f - p));
+            for (int i = 0; i < stars.Count; i++)
+            {
+                if (stars[i] == null) continue;
+                stars[i].anchoredPosition = dirs[i] * dist;
+                stars[i].localRotation = Quaternion.Euler(0f, 0f, p * 180f);
+                stars[i].localScale = Vector3.one * Mathf.Lerp(1.1f, 0.4f, p);
+                var im = stars[i].GetComponent<Image>();
+                if (im != null) im.color = FxCol(baseC, 1f - p);
+            }
+            yield return null;
+        }
+        for (int i = 0; i < stars.Count; i++) if (stars[i] != null) Destroy(stars[i].gameObject);
+    }
+
+    Image MakeFxImage(Transform parent, string name, string texName, Vector2 size, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        var rt = go.GetComponent<RectTransform>();
+        rt.SetParent(parent, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = size;
+        rt.anchoredPosition = Vector2.zero;
+        rt.localScale = Vector3.one;
+        var img = go.GetComponent<Image>();
+        img.raycastTarget = false;   // 纯特效：绝不挡确定按钮 / 遮罩点击
+        var sp = LoadFxSprite(texName);
+        if (sp == null) { img.enabled = false; return img; }   // 缺图只 LogError 并关图，不画白方块兜底
+        img.sprite = sp;
+        img.type = Image.Type.Simple;
+        img.color = color;
+        return img;
+    }
+
+    static Sprite LoadFxSprite(string texName)
+    {
+        string path = FxTexRoot + texName;
+        if (_fxSpriteCache.TryGetValue(path, out var cached) && cached != null) return cached;
+        var tex = Resources.Load<Texture2D>(path);
+        if (tex == null)
+        {
+            Debug.LogError("[RewardPopup] 十连特效贴图缺失：Resources/" + path + "（不造图，关闭该光效）");
+            return null;
+        }
+        tex.filterMode = FilterMode.Bilinear;   // 旋转柔光图用线性过滤，减少像素锯齿
+        var sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        _fxSpriteCache[path] = sp;
+        return sp;
+    }
+
+    /// <summary>停掉十连所有协程并销毁全部槽位（格子挂在槽位下一起销毁；幂等，可重复调用）。</summary>
+    void ClearTenDraw()
+    {
+        for (int i = 0; i < _tenCos.Count; i++)
+            if (_tenCos[i] != null) StopCoroutine(_tenCos[i]);
+        _tenCos.Clear();
+        for (int i = 0; i < _tenSlots.Count; i++)
+            if (_tenSlots[i] != null) Destroy(_tenSlots[i]);
+        _tenSlots.Clear();
     }
 
     /// <summary>
@@ -1144,6 +1880,8 @@ public class RewardPopupUI : MonoBehaviour
 
     void ClearCells()
     {
+        if (_revealCo != null) { StopCoroutine(_revealCo); _revealCo = null; }
+        ClearTenDraw();
         for (int i = 0; i < _cells.Count; i++)
             if (_cells[i] != null) Destroy(_cells[i]);
         _cells.Clear();

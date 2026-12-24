@@ -722,24 +722,10 @@ public partial class BattleEntryDraftPanel
     /// </summary>
     void ApplyMapState(float k)
     {
-        // 【2026-11-24 主人拍板「战场单位要和地图一起放大缩小，相对位置不要变」】
-        // 缩放基准必须是【屏幕中心】，不是 map 自己的中心：map 铺满 BattleUI、pivot 0.5，
-        // 它的中心离屏幕中心有 MapExpandedPosY（255px）那么远。只乘 scale 不搬位置的话，
-        // 地图会以自己中心为轴缩，和以屏幕中心为轴缩的世界单位必然错位。
-        // 让 Y 也乘同一个倍率，等于把 map 中心搬到 Y0*f → 屏幕中心那颗像素原地不动，
-        // 与摄像机 ortho 的世界缩放严格同基准。
-        float f = MapFormationFactor();
-        // 【2026-12-14 主人拍板「面板不动，按分辨率把 map 上下调整，让 walk 落在面板上方」】
-        // 抬升量必须加在【这里】：WriteMapTransform 是 map 位置的唯一出口，每帧「目标 − 当前」拉回，
-        // 在 UiLayoutStretch.ApplyBattleMapWidth 里改会被它下一帧拽回 255（实测 offset 写进去又变回来）。
-        // × k：收起态（k=0）不加，免得 map 藏进面板时又被顶出去；展开态（战斗中 k=1）加满。
-        // 【2026-12-15 修反馈震荡】传给抬升查询的是【基准中心 Y】（不含 lift），不是 map 当前位；
-        // 否则 lift 读当前位→写回当前位→下帧又读到，1080×1920 下每帧在 255↔419 弹、单位跟着瞬移。
-        float baseY = Mathf.Lerp(MapCollapsedPosY, MapExpandedPosY, k) * f;
-        float liftY = UiLayoutStretch.ResolveMapLiftAboveBackpack(_mapRt, baseY);
-        WriteMapTransform(
-            baseY + liftY * k,
-            MapScaleAt(Mathf.Lerp(MapScaleMulCollapsed, MapScaleMulExpanded, k)));
+        // 【2026-12-24 主人拍板】map 位置与缩放交还预制体（顶锚点 (0.5,1)/pivot(0.5,1)/scale 1.15）
+        // + CanvasScaler 自适应缩放；本类不再每帧把 map 拉回旧的 220/255、1.4，
+        // 也不再写 localScale（避免和 ParallaxBackground 击杀镜头缩放抢同一个值）。
+        // 保留方法签名与全部调用点（两态/恒终态/协程），统一为 no-op。
     }
 
     /// <summary>
@@ -753,29 +739,8 @@ public partial class BattleEntryDraftPanel
     /// </summary>
     void WriteMapTransform(float targetY, float scale)
     {
-        if (_mapRt == null) return;
-
-        float d = targetY - _mapRt.anchoredPosition.y;
-        if (Mathf.Abs(d) > 0.01f)
-        {
-            if (!Mathf.Approximately(_mapRt.anchorMin.y, _mapRt.anchorMax.y))
-            {
-                _mapRt.offsetMin = new Vector2(_mapRt.offsetMin.x, _mapRt.offsetMin.y + d);
-                _mapRt.offsetMax = new Vector2(_mapRt.offsetMax.x, _mapRt.offsetMax.y + d);
-            }
-            else
-            {
-                _mapRt.anchoredPosition = new Vector2(_mapRt.anchoredPosition.x, targetY);
-            }
-        }
-        // 【2026-11-11 主人拍板「进场场景在抽奖时又变动位置」】恒终态下每帧写回必须幂等：
-        // 位置上面已有差值闸门，scale 原来却无条件写。面板常驻后 LateUpdate 每帧
-        // ApplyMapState(1f) 会把 map 一直标脏 → 每帧触发 Canvas 重建，揭幕后头一帧
-        // 就是主人看到的「背景卡一下」。只在真值变化时落笔：255/1.4 终态、
-        // WriteMapTransform 单一出口、11-09「map 恒终态」口径一个字不动。
-        var want = Vector3.one * scale;
-        if ((_mapRt.localScale - want).sqrMagnitude > 1e-8f)
-            _mapRt.localScale = want;
+        // 【2026-12-24 主人拍板】不再由运行时代码写 map 的位置 / 锚点偏移 / 缩放，
+        // map 恒按预制体顶锚点与 CanvasScaler 自适应显示（见 ApplyMapState 注释）。
     }
 
     /// <summary>
