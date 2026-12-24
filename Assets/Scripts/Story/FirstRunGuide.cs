@@ -468,7 +468,9 @@ public class FirstRunGuide : MonoBehaviour
         // 【2026-11-23 修「本末倒置」】此时玩家已经过完起名 + 赛琳报备职业（她本人早登场说过话），
         // 到主界面再喊「欢迎来到《像素冒险：裂隙之刃》…第一次来？」＝重复且顺序倒置。
         // 这一步的枚举序号进存档（GuideStep.Welcome=0），不能删/不能挪，改成承接职业报备的带路话。
-        const string text = "职业报备好了，那就走吧——这几步跟着本小姐，我带你认认路。";
+        // 【2026-12-24 主人拍板】选完职业后不再重复寒暄（赛琳 todayWrap 已说过「先熟悉下公会大厅」），
+        //   一句「接下来带你熟悉一下别的功能」直接引出后续引导。
+        const string text = "接下来带你熟悉一下别的功能";
 
         yield return CoPoint(text, null, null, true, 0f);   // 【2026-11-04】不自动走，等玩家点
         FinishStep(GuideStep.Welcome, "欢迎页");
@@ -528,14 +530,17 @@ public class FirstRunGuide : MonoBehaviour
             // 【2026-10-22 修复】点完引导洞立刻判成，不等 CharacterPageOpen 的 0.5s 防抖：
             // 防抖只防「进镇预热闪现一帧」的假阳性，玩家亲手点中洞时不存在该场景，
             // 原样等防抖会让「点天赋」的下一条引导框晚半秒才弹（主人报「有延迟」）。
-            yield return CoPoint("回来了！点「角色」用金币点天赋～",
+            // 【2026-12-24 主人拍板】「回来了！」是旧流程（打完第一关回城再点天赋）残留，删；
+            // 天赋段开场先点明「天赋界面＝提升自身属性的主要途径」，具体点角色/点天赋/点节点由下面几拍承接。
+            yield return CoPoint("接下来看看天赋界面 这是提升自身属性的主要途径哦",
                 () => NavRect(MainNavTab.Character), () => _holeTriggered || CharacterPageOpen(), false, 0f);   // 【2026-11-04】不自动走
         }
 
         if (TalentUI.Instance == null || !TalentUI.Instance.IsOpen)
         {
             // ② 角色页里的「天赋」按钮
-            yield return CoPoint("点「天赋」，属性马上生效～",
+            // 【2026-12-24 主人反馈】此步只是打开天赋界面，属性生效是下一步点节点的事，别说「属性马上生效」。
+            yield return CoPoint("点「天赋」，打开天赋界面～",
                 TalentButtonRect, TalentPageOpen, false, 0f);   // 【2026-11-04】不自动走
         }
 
@@ -629,7 +634,8 @@ public class FirstRunGuide : MonoBehaviour
         AdventureLogUI.Instance?.RefreshMainForGuide();   // 轻量：只重建主线行表，不跑 ShowPage 整套
         yield return null;                      // 等一帧：行重建 + 领奖按钮激活
 
-        yield return CoPoint("点「可领取」拿第一份委托奖励～哼，才不是特意留的。",
+        // 【2026-12-24 主人反馈】去掉傲娇尾巴「哼，才不是特意留的」，只留操作提示。
+        yield return CoPoint("点「可领取」拿第一份委托奖励～",
             ClaimButtonRect,
             () => _holeTriggered || QuestRewardClaim.IsClaimedMain("C1_Q0"),
             false, 0f);

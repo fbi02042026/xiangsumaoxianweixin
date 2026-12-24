@@ -16,8 +16,13 @@ public class PlayerJobSelectUI : MonoBehaviour
     const int HintFontSize = 30;
 
     /// <summary>卡片属性行小字统一字号（预制体烤死 18，运行时改这里一处即可同时覆盖预制体与白模两条路径）。
-    /// 只管血量/攻击/操控三行；Desc 自 2026-12-24 改为「技能名 + 描述」后沿用预制体原 18 号（框窄，22 会截断）。</summary>
+    /// 只管血量/攻击/操控三行；技能信息（名字 / 描述）字号见下方两个常量。</summary>
     const int CardTextFontSize = 22;
+
+    /// <summary>【2026-12-24 主人拍板】职业卡自带技能：技能名按品质色且比技能说明更大，说明本身也放大。
+    /// 两者共用预制体 Desc 一个 Text，靠富文本 &lt;size&gt; / &lt;color&gt; 分层；框同步扩容免得放大后截断。</summary>
+    const int SkillNameFontSize = 26;
+    const int SkillDescFontSize = 22;
 
     public static PlayerJobSelectUI Instance { get; private set; }
 
@@ -750,14 +755,30 @@ public class PlayerJobSelectUI : MonoBehaviour
                                   && PlayerSkillTable.TryGet(careerSkillId, out skillRow);
             if (c.Desc != null)
             {
+                // 预制体 Desc 是 94.38×96.57、18 号字，放「技能名 + 描述」太挤；
+                // 运行时扩到 skillicon 右侧至卡边的空档（不动预制体），名字/描述字号与颜色在此统一设。
+                var drt = c.Desc.rectTransform;
+                drt.anchorMin = drt.anchorMax = new Vector2(0.5f, 0.5f);
+                drt.pivot = new Vector2(0.5f, 0.5f);
+                drt.anchoredPosition = new Vector2(34f, -166f);
+                drt.sizeDelta = new Vector2(114f, 116f);
+                c.Desc.supportRichText = true;
+                c.Desc.horizontalOverflow = HorizontalWrapMode.Wrap;
+                c.Desc.verticalOverflow = VerticalWrapMode.Truncate;
+                c.Desc.fontSize = SkillDescFontSize;
                 if (hasCareerSkill)
+                {
+                    // 技能名色值唯一出口：SkillDraftMeta.Rarity → SkillRarityUtil.Tint → RarityPalette。
+                    string nameHex = ColorUtility.ToHtmlStringRGB(
+                        SkillRarityUtil.Tint(SkillDraftMeta.Rarity(careerSkillId)));
+                    string name = string.IsNullOrEmpty(skillRow.DisplayName) ? "自带技能" : skillRow.DisplayName;
+                    // 描述不带 <size>/<color>，继承 c.Desc.fontSize 与预制体深棕字色。
                     c.Desc.text = string.IsNullOrEmpty(skillRow.Desc)
-                        ? skillRow.DisplayName
-                        : skillRow.DisplayName + "\n" + skillRow.Desc;
+                        ? $"<size={SkillNameFontSize}><color=#{nameHex}>{name}</color></size>"
+                        : $"<size={SkillNameFontSize}><color=#{nameHex}>{name}</color></size>\n{skillRow.Desc}";
+                }
                 else
                     c.Desc.text = string.IsNullOrEmpty(def.LongDesc) ? def.Blurb : def.LongDesc;
-                // 94×96 的框装「技能名 + 描述」，22 号会截断，沿用预制体原 18 号。
-                c.Desc.fontSize = 18;
             }
             ApplyRecommendStars(c.RatingRoot, def.RecommendStars);
             // 推荐角标：预制体每张卡有一颗 tuijian（三颗星左边），默认常开 —— 这里按「星数是否并列最高」控制显隐。
