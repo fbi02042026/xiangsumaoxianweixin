@@ -59,3 +59,8 @@
 - 怪物图一律用 `Resources/Config/MonsterSpriteRegistry/{章}/` 这套原版像素画（8章×12 + 金币3 + 徽记3 = 102 张），**不 AI 重绘、不换画风**；新增/改怪物图沿用同规格：64×64（原 32px 最近邻 ×2）、`spritePixelsToUnits 200`、pivot (0.5, 0)、Point 过滤、**不压缩**（`textureCompression 0` / `textureFormat -1`，禁 ASTC 6x6 压糊）。
 - 兜底 `Sprite.Create` 的 PPU 写死 200f（`Monster.Init.cs`、`AdventureUI.Detail.cs`）。
 - 待办（主人未拍板）：`MonsterSpriteRegistry.asset` 96 个 sprite 引用为旧 hex32 guid，与现 56 字符 meta 不匹配，运行时走路径兜底；是否重连待定。
+
+## 怪物小队战术 AI（2026-12-25「AI 进化」，随 86cde0b2 入库）
+- 架构：静态协调器 `Combat/MonsterSquadAI.cs`（近战/远程各 2 枚攻击令牌、5s 全局气泡喊话、放水/惊慌广播、`ResetForBattle` 由 `WavePlanner.BuildCombatWaves` 调）+ 单位侧 `Unit/Monster.Tactics.cs`（外围徘徊+Y 向分离、普攻前摇快慢刀、情绪后撤、头顶「! / !!」TextMesh）；开关与全部数值在 `GameConfig.MONSTER_SQUAD_*`。
+- 🔴 边界：只对「正式战斗 `bm.isInBattle && !IsTutorialRun` 的普通怪」生效；引导局/精英/Boss/强盗佣兵/竞技场零变化。08 放水例外（精英/Boss 普攻也能触发一次）。
+- 红线：分离只推 `LaneY` 不推 X、不改 `UnitCrowd` 重叠口径、不碰 `Monster.Init.cs` 的前摇逻辑（回池靠 `ResetForReuse`+`TacticsGen` 双清）；喊话唯一出口 `TryCallout` 不另建气泡 Canvas。待实机验收清单见 `Docs/怪物AI进化_小队战术10招_待办任务清单.md`。
