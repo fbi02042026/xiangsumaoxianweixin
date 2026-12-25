@@ -504,7 +504,7 @@ public partial class AdventureUI
         if (sprite != null) return sprite;
         var tex = Resources.Load<Texture2D>(path);
         if (tex == null) return null;
-        return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 200f); // 怪物图 2026-12-25 重置为 64×64，PPU 同步 200
     }
 
     void ShowMonsterTip(MonsterConfig cfg, RectTransform iconAnchor = null)

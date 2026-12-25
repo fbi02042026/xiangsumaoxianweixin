@@ -176,6 +176,8 @@ public partial class Monster : UnitBase
 
     protected override void Update()
     {
+        // 【2026-12-25】眩晕打断普攻前摇：读条中被控不再「醒来照砍」
+        if (IsStunned && _windupUntil > 0f) CancelBasicAttackWindup();
         // 狂暴重判定：存档恢复后本帧按当前血量立即进入（不持久化，重建即重置）
         if (!isDead && _isBossUnit) TryBeginEnrage();
         // 【2026-10-20 修复「Boss 打到一半僵直」】二阶段切换每帧重查：预警中跨线不置位、解警后补起手
@@ -358,6 +360,9 @@ public partial class Monster : UnitBase
 
         HideStackLabel();
         HideAffixHeadLabel();   // 【2026-11-05】死亡同步藏头顶词条（同叠怪标签口径）
+        // 【2026-12-25】小队战术：收掉前摇预警 + 通知附近普通怪惊慌后撤（07）
+        CancelBasicAttackWindup();
+        MonsterSquadAI.NotifyMonsterDied(this);
         base.Die(isCritKill);
         BattleBossHpBar.RefreshFromField();
     }
@@ -399,6 +404,8 @@ public partial class Monster : UnitBase
         ApplyEliteRingVisible(false);
         // 【2026-12-18 悬赏狂潮】清客串悬赏身份/金币皮/赏金，防池化复用串到下一只普通怪
         ClearBountyRuntimeFields();
+        // 【2026-12-25】小队战术：清前摇/令牌/情绪/喊话状态（池化复用不串场）
+        ResetTacticsState();
     }
 
     /// <summary>

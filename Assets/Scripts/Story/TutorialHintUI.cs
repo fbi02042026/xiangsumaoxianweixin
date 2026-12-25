@@ -138,6 +138,11 @@ public class TutorialHintUI : MonoBehaviour
     float _joystickSwipePhase;
     bool _joystickSwipeLoopStarted;
     /// <summary>
+    /// 【2026-12-25 主人拍板「显示滑杆，手指画圈移动」】一次性「引导手指贴演示摇杆球画圈」：
+    /// 手指落点每帧取 BattleJoystick.DemoFingerScreenPos，与摇杆球严格同源；只作用于带此标志的一条 Show，Hide 自动还原。
+    /// </summary>
+    bool _joystickCircleOnce;
+    /// <summary>
     /// 【2026-12-24 主人拍板「这个时候不要只能操作摇杆」】一次性「不画软遮罩黑带」：
     /// 教摇杆那一步只出气泡 + 手指，四周不压暗、不挖空，玩家可正常点技能/按钮/背包（软引导本就不挡射线，
     /// 关掉纯视觉黑带免得看着像"只能操作摇杆"）。只作用于带此标志的一条 Show，Hide 自动还原。
@@ -184,6 +189,12 @@ public class TutorialHintUI : MonoBehaviour
     public void SetJoystickSwipeOnce(bool on = true)
     {
         _joystickSwipeOnce = on;
+    }
+
+    /// <summary>【2026-12-25】一次性「手指贴演示摇杆球画圈」：下一次 Show 生效，Hide 后自动还原。</summary>
+    public void SetJoystickCircleOnce(bool on = true)
+    {
+        _joystickCircleOnce = on;
     }
 
     /// <summary>【2026-12-24】一次性「不画软遮罩」：下一次 Show 生效，Hide 后自动还原。</summary>
@@ -744,6 +755,7 @@ public class TutorialHintUI : MonoBehaviour
         _joystickSwipeOnce = false;     // 【2026-12-24】一次性摇杆区滑动手势同上
         _joystickSwipeLoopStarted = false;
         _joystickSwipePhase = 0f;
+        _joystickCircleOnce = false;    // 【2026-12-25】一次性画圈手势同上
         _noSoftDimOnce = false;         // 【2026-12-24】一次性不画软遮罩同上
         // 【2026-11-16】banner 的 localScale 由下方 636 行还原；文字补翻节点须在此显式还原，防串到下一条引导。
         if (_label != null) _label.rectTransform.localScale = Vector3.one;
@@ -1045,7 +1057,16 @@ public class TutorialHintUI : MonoBehaviour
         // 上方模式旋转 180°，手身往上伸，不会盖住按钮；上方塞不下才退回下方朝上指。
         float handH = _pointerRt != null ? _pointerRt.sizeDelta.y : HandSize;
         const float gap = 10f;
-        if (_joystickSwipeOnce)
+        if (_joystickCircleOnce)
+        {
+            // 【2026-12-25】画圈演示：手身朝上（旋转 180°，指尖落在 anchoredPosition），
+            // 落点由 UpdatePointerMotion 每帧贴住演示摇杆球，这里先给目标区域中心作初始位。
+            _pointerAbove = true;
+            _pointerTarget = ClampPointerTarget(root, new Vector2(centerX, (minY + maxY) * 0.5f));
+            if (_pointerRt != null)
+                _pointerRt.localRotation = Quaternion.Euler(0f, 0f, 180f);
+        }
+        else if (_joystickSwipeOnce)
         {
             // 【2026-12-24】摇杆区滑动：指尖落在目标矩形内（触控带中线），手身朝上（旋转 180°，不占屏幕底边），
             // 左右界取目标矩形内缩 12%（再夹进屏内），UpdatePointerMotion 在两点之间平滑往返。
@@ -1314,6 +1335,14 @@ public class TutorialHintUI : MonoBehaviour
         _pointerActive = true;
 
         var root = transform as RectTransform;
+        if (_joystickCircleOnce)
+        {
+            // 【2026-12-25】画圈演示：跳过入场缓动，直接进逐帧贴合摇杆球
+            _pointerRt.anchoredPosition = _pointerTarget;
+            _swipeT = 1f;
+            _hasPointerPos = true;
+            return;
+        }
         if (_joystickSwipeOnce)
         {
             // 【2026-12-24】摇杆区滑动：从目标区域左端入场，先滑到右端，再在左右界之间往返循环。
@@ -1334,6 +1363,27 @@ public class TutorialHintUI : MonoBehaviour
     void UpdatePointerMotion()
     {
         if (!_pointerActive || _pointerRt == null) return;
+
+        if (_joystickCircleOnce)
+        {
+            // 【2026-12-25】手指贴着演示摇杆球画圈：球心屏幕坐标 → 引导画布本地坐标，两处严格同源
+            var hintRoot = transform as RectTransform;
+            var joy = BattleJoystick.Instance;
+            if (joy != null && joy.DemoActive)
+            {
+                var canvas = GetComponent<Canvas>();
+                Camera cam = canvas != null ? canvas.worldCamera : UICanvasSetup.ResolveUiCamera();
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                        hintRoot, joy.DemoFingerScreenPos, cam, out var local))
+                {
+                    _pointerRt.anchoredPosition = ClampPointerTarget(hintRoot, local);
+                    return;
+                }
+            }
+            // 演示已收（玩家开始自己推摇杆）就原地轻微浮动，不再乱追
+            _pointerRt.anchoredPosition = ClampPointerTarget(hintRoot, _pointerTarget);
+            return;
+        }
 
         Vector2 pos;
         if (_swipeT < 1f)

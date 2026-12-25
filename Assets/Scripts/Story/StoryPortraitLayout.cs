@@ -261,6 +261,28 @@ public static class StoryPortraitLayout
     public const float TallScreenScaleBoost = 0.5f;
 
     /// <summary>
+    /// 【2026-12-25 主人「可以再把立绘放大一点」】剧情立绘统一放大系数（标准屏与瘦屏同乘，
+    /// 作用于 StoryPortraitPresenter.ResolvePortraitScale 的最终返回）。
+    /// 1.1 = 在「按整图分辨率」口径上整体再放大 10%；想再大/再小只改这一个数（建议步进 0.05）。
+    /// </summary>
+    public const float PortraitGlobalScale = 1.1f;
+
+    /// <summary>
+    /// 【2026-12-25 主人「连脚底的位置都没对齐」】按整图分辨率显示时的脚底对齐基准：
+    /// 底部透明留白占整图高的比例（前台站姿实测 26/1345）。
+    /// 只用于纯位置补偿（不缩放尺寸），抵消各图底部留白差异，让脚底与对话框裁切位对齐。
+    /// </summary>
+    public const float FootBaselineBelowFrac = 26f / 1345f;
+
+    /// <summary>
+    /// 【2026-12-25 主人「还是小，我要视觉上跟以前一样大」】站立立绘在「按整图分辨率」口径上的额外放大系数。
+    /// 只作用于站立立绘的半身构图定位（StoryPortraitPresenter.standingBust），坐姿两图不乘，保持原大小。
+    /// 1.48 × PortraitGlobalScale(1.1) ≈ 1.63，把 1024 上限压缩后的站姿人物放大回旧半身构图的视觉体量；
+    /// 尺寸仍严格按整图分辨率等比缩放，不做内容包围盒归一化。想再大/再小只改这一个数（步进 0.05）。
+    /// </summary>
+    public const float StandingResolutionBustScale = 1.48f;
+
+    /// <summary>
     /// 瘦屏立绘自适应上移（设计 1280 基准像素）：bottomY += (k-1) × 此值。
     /// 440 → 20:9 屏（k=1.25）上移 110px。标准屏 k=1 恒 0。调参只改这一个数。
     /// </summary>
@@ -342,10 +364,12 @@ public static class StoryPortraitLayout
     /// TutorialDeskLiftPx）一律不动。表外立绘 1 = 不缩。
     /// 【2026-11-06 主人再要求小 10%】0.8 × 0.9 = 0.72；遮罩/位置旋钮仍一律不动。
     /// 【2026-12-12 主人「引导前台小姐和会长缩小10%」】0.72 × 0.9 = 0.648；遮罩/位置旋钮仍一律不动。
+    /// 【2026-12-25 主人「这个会长这么小，最少要放大一倍」】会长坐姿单独提到 1.6（≈ 0.648 × 2.47，
+    /// 按整图分辨率口径放大后可见高度约翻倍）；前台坐姿仍保持 0.648，互不影响。位置旋钮一律不动。
     /// </summary>
     public static readonly Dictionary<string, float> PortraitExtraScale = new Dictionary<string, float>
     {
-        { StoryPortraits.GuildMasterSitting, 0.648f },
+        { StoryPortraits.GuildMasterSitting, 1.6f },
         { StoryPortraits.ReceptionistSitting, 0.648f },
     };
 

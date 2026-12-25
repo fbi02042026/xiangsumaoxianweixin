@@ -889,7 +889,7 @@ public partial class Monster
             if (tex != null)
             {
                 sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
-                    new Vector2(0.5f, 0f), 100f);
+                    new Vector2(0.5f, 0f), 200f); // 怪物图 2026-12-25 重置为 64×64，PPU 同步 200 保持世界尺寸不变
             }
         }
 

@@ -613,9 +613,9 @@ public class Hero : UnitBase
             return;
         }
 
-        // 【2026-12-24 主人拍板】「自动」未勾选 / 未通关第 5 关 / 引导局：
-        // 主角不自动推图、不自动放技能，但寻敌范围内一旦有怪（含正在打自己的怪）就主动补位靠近并道去打，
-        // 不再「就差一步、敌人打自己、自己却原地不动」。摇杆方向始终优先（_manualMove 分支在上方直接 return）。
+        // 【2026-12-24 主人拍板 / 2026-12-25 收口】「自动」未勾选 / 未通关第 5 关 / 引导局：
+        // 主角不自动推图、不自动放技能、不自动追怪——玩家没操作就原地等，让怪自己走过来；
+        // 只保留「原地站定 + 射程内自动普攻」。摇杆方向始终优先（_manualMove 分支在上方直接 return）。
         // 勾选自动后松摇杆的 0.25s 短冷却仅站定 + 射程内普攻，冷却完恢复自动打怪/行走。
         // PortalWalkMode 过场走位不拦截，放行原逻辑。
         bool autoWalk = PlayerSkillCastMode.IsAutoEnabled(BattleManager.InstanceQuiet);
@@ -641,48 +641,20 @@ public class Hero : UnitBase
         }
         if (!autoWalk && !portalWalk)
         {
+            // 【2026-12-25 主人拍板】玩家没操作就原地等、让怪自己走过来：
+            // 不再自动走向屏幕内的怪、也不自动并道；只保留「原地站定 + 射程内自动普攻」。
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
             var nearHold = FindNearestEnemyInDetectRange();
-            // 无合法候选时也要清掉旧目标；有怪则主动补位，不站桩挨打
+            // 无合法候选时也要清掉旧目标；有怪且已在普攻射程内才转身出手
             target = nearHold;
-            bool standMoving = false;
-            if (nearHold != null)
+            if (nearHold != null && IsInBasicAttackRange(nearHold)
+                && attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
             {
                 FaceToward(nearHold);
-                // 近战车道没对齐会打不到（「差一步」的常见成因之一）：补并道
-                if (!ShouldHoldGround(nearHold) && UsesMeleeBasicAttack())
-                    AdjustLaneTowardTarget(nearHold, dt);
-
-                if (IsInBasicAttackRange(nearHold))
-                {
-                    if (rb != null) rb.velocity = Vector2.zero;
-                    if (attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
-                    {
-                        Attack(nearHold);
-                        attackCd = GetAttackCooldown();
-                    }
-                }
-                else
-                {
-                    // 寻敌范围内、还没够着（含敌人在打自己）：主动补这一步靠近，不追出屏
-                    float dx = GetCombatX(nearHold) - GetCombatX(this);
-                    if (Mathf.Abs(dx) > 0.12f)
-                    {
-                        int stepDir = dx > 0f ? 1 : -1;
-                        if (stepDir != facingDir)
-                        {
-                            facingDir = stepDir;
-                            ApplyFacing(facingDir);
-                        }
-                        if (rb != null)
-                            rb.velocity = new Vector2(stepDir * GetCombatMoveSpeed(), rb.velocity.y);
-                        standMoving = true;
-                    }
-                    else if (rb != null)
-                        rb.velocity = Vector2.zero;
-                }
+                Attack(nearHold);
+                attackCd = GetAttackCooldown();
             }
-            if (unitAnim != null) unitAnim.SetMove(standMoving, facingDir);
+            if (unitAnim != null) unitAnim.SetMove(false, facingDir);
             if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
                 ClampToScreen();
             ApplyLaneY(dt);

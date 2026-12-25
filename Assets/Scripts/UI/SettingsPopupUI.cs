@@ -49,6 +49,8 @@ public class SettingsPopupUI : MonoBehaviour
     public Button primaryButton;
     public Button confirmButton;
     public Button clearDataButton;
+    /// <summary>【2026-12-25】设置弹窗底部「用户协议和隐私政策」链接（点击打开 AgreementPopupUI）。</summary>
+    public Button agreementLinkButton;
     public Text primaryLabel;
     public Transform toggleList;
 
@@ -370,6 +372,49 @@ public class SettingsPopupUI : MonoBehaviour
             new Color(0.55f, 0.18f, 0.16f, 1f));
     }
 
+    /// <summary>
+    /// 【2026-12-25 主人拍板】设置弹窗底部加一行「用户协议和隐私政策」，点一下打开游戏内协议弹窗。
+    /// 文字颜色/描边与登录页《用户协议》《隐私政策》按钮一致（浅绿 0.662,1,0.451,1 + 黑描边 0.5 / 2,-1）。
+    /// 运行时补节点（幂等，二次 Bind 走 FindButton 命中已有节点）；挂在 Panel 底部、确定/取消键下方。
+    /// </summary>
+    Button EnsureAgreementLink()
+    {
+        var panel = FindDeep(transform, "Panel") as RectTransform;
+        if (panel == null) return null;
+
+        var host = new GameObject("AgreementLink", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        host.transform.SetParent(panel, false);
+        var rt = host.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0f);
+        rt.anchorMax = new Vector2(0.5f, 0f);
+        rt.pivot = new Vector2(0.5f, 0f);
+        // 确定/取消键底边距 Panel 底 61（键中心 y=115、高 108）；这行字放 14~48，留 13 空隙不压键
+        rt.anchoredPosition = new Vector2(0f, 14f);
+        rt.sizeDelta = new Vector2(500f, 34f);
+
+        var hit = host.GetComponent<Image>();
+        hit.color = new Color(0f, 0f, 0f, 0f);   // 透明热区（同登录页协议按钮：Image alpha 0 + Button）
+        hit.raycastTarget = true;
+
+        var btn = host.AddComponent<Button>();
+        btn.targetGraphic = hit;
+        btn.transition = Selectable.Transition.ColorTint;
+
+        var label = CreateText(host.transform, "Text", "用户协议和隐私政策", 22, TextAnchor.MiddleCenter);
+        label.color = new Color(0.66166735f, 1f, 0.45098042f, 1f);   // 与登录页《用户协议》文字同色
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        var outline = label.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
+        outline.effectDistance = new Vector2(2f, -1f);
+        Stretch(label.rectTransform);
+        return btn;
+    }
+
+    void OpenAgreement()
+    {
+        AgreementPopupUI.Open();
+    }
+
     void OnClearDataClicked()
     {
         StaminaConfirmPopup.Show("清除数据",
@@ -538,6 +583,8 @@ public class SettingsPopupUI : MonoBehaviour
         // 清除数据按钮：预制体没有就运行时补一个（幂等，二次 Bind 走 FindButton 命中已有节点）
         // 2026-10-19：主人在预制体里手摆了一个「删除数据」按钮，优先按名字接上，避免运行时重复生成
         clearDataButton = FindButton("ClearDataButton") ?? FindButton("删除数据") ?? EnsureClearDataButton();
+        // 底部协议链接：预制体没有就运行时补（幂等，二次 Bind 走 FindButton 命中已有节点）
+        agreementLinkButton = FindButton("AgreementLink") ?? EnsureAgreementLink();
         if (primaryLabel == null && primaryButton != null)
             primaryLabel = primaryButton.GetComponentInChildren<Text>(true);
 
@@ -624,6 +671,7 @@ public class SettingsPopupUI : MonoBehaviour
         WireOnce(audioToggleButton, OnToggleAudio);
         WireOnce(evacuateButton, OnEvacuate);
         WireOnce(clearDataButton, OnClearDataClicked);
+        WireOnce(agreementLinkButton, OpenAgreement);
         WireExtraToggles();
     }
 

@@ -300,6 +300,7 @@ public partial class Monster
     void RunForcedCombat()
     {
         if (_isEnteringMap) return;
+        EnsureTacticsGen();   // 【2026-12-25】小队战术：换场次懒重置前摇/令牌/情绪/喊话状态
         if (_skillTelegraphing)
         {
             if (rb != null) rb.velocity = Vector2.zero;
@@ -330,7 +331,15 @@ public partial class Monster
             return;
         }
 
+        // 【2026-12-25】07 情绪反应：同伴阵亡惊慌 / 自身残血后撤（优先于令牌与站桩）
+        if (TryRunEmotionalRetreat(target))
+            return;
+
         if (TryHoldDuringAttack())
+            return;
+
+        // 【2026-12-25】03/06 普攻前摇：快刀/重刀读条中站定等结算（落空由走位躲开）
+        if (TickBasicAttackWindup())
             return;
 
         // 【2026-10-20 主人拍板】远程专属反应技「瞬移遁走」：被玩家/佣兵贴脸时压扁消失、
@@ -341,6 +350,13 @@ public partial class Monster
         // 【2026-10-20 主人拍板】远程精英/Boss 双弹幕技：扇形弹幕 / 追踪弹幕（各 20s 冷却，进射程才放）
         if (TryCastRangedVolleySkill(target))
             return;
+
+        // 【2026-12-25】01/02/04 小队战术：没拿到攻击令牌的普通怪不贴脸，在外围散开徘徊助威
+        if (!MonsterSquadAI.CanEngage(this))
+        {
+            RunSquadHover(target);
+            return;
+        }
 
         float distance = Mathf.Abs(GetCombatX(this) - GetCombatX(target));
         float attackRange = GetEffectiveAttackRange();
@@ -384,6 +400,9 @@ public partial class Monster
                 FaceToward(target);
             if (attackCd <= 0 && (unitAnim == null || !unitAnim.InAttackLock))
             {
+                // 【2026-12-25】03/06 近战普通怪先起前摇（头顶预警），到点才落刀；其余走原立刻出手
+                if (TryStartBasicAttackWindup(target, melee))
+                    return;
                 Attack(target);
                 attackCd = GetAttackCooldown();
                 if (affix != null) affix.NotifyAttackForKite();

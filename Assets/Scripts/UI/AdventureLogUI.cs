@@ -211,17 +211,24 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
 
     void SetLogChrome(bool logOpen)
     {
-        if (_logChromeOpen == logOpen) return;
+        bool changed = _logChromeOpen != logOpen;
         _logChromeOpen = logOpen;
 
         var hall = GuildHallUI.Instance;
         if (hall == null) return;
 
-        TavernUI.SetGuildHallOverlayMode(logOpen);
+        if (changed)
+            TavernUI.SetGuildHallOverlayMode(logOpen);
 
-        Transform top = TownSharedChrome.FindDeep(hall.transform, "TopBar");
-        if (top != null && top.gameObject.activeSelf != !logOpen)
-            top.gameObject.SetActive(!logOpen);
+        // 【2026-12-25 主人拍板「冒险日志界面不要资源条」】
+        // 旧写法 FindDeep("TopBar") 会命中 AdventureUI 内层同名节点，且 _logChromeOpen 幂等早退
+        // 会让 ShowPage 前面的 RaiseSharedChrome 把大厅真顶条重新点亮 → 金币/钻石/体力又冒出来。
+        // 改用与 RaiseSharedChrome 同一缓存（大厅根直系 TopBar）的 SetTopBarVisible：
+        // 开日志每次都强制收整条顶条（连同 ResourceStrip 归还顶条），关日志只在真实开→关切换时还原（防预热 HidePage 误点亮别页顶条）。
+        if (logOpen)
+            ResourceStrip.Release();
+        if (logOpen || changed)
+            TownSharedChrome.SetTopBarVisible(hall.transform, !logOpen);
     }
 
     void Awake()
@@ -763,6 +770,30 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             ebtn.onClick.RemoveAllListeners();
             ebtn.onClick.AddListener(OpenMileageShop);
             // 【2026-12-22 主人拍板】引导期商店可用，只是显示暗 → 强制亮 + 可点
+            //
+            // 【2026-12-25 取证说明 · 供手动验证参考（以下仅注释，未改运行逻辑）】
+            // 1) 为什么 12-22 这次调整没根治「图标发暗」：
+            //    - 本方法 WireButtons() 只被 BindPrefab() 调一次（受 `_bound` 守卫），
+            //      下面这行 `emblemImg.color = Color.white` 也只在首次绑定那一刻写一次；
+            //      之后运行时若有别的逻辑改颜色，没有任何代码把它拉回来。
+            //    - `ebtn.transition = Selectable.Transition.None` 只保证 Button 状态色不再染色，
+            //      管不到 `Image.color` 被别处赋值、父/自身 `CanvasGroup.alpha`、材质或上层盖图。
+            // 2) 已排查排除的项（离线实例化 + Play 模式实测）：
+            //    - 预制体本体：Emblem Image.color=(1,1,1,1)、材质=Default UI Material(UI/Default)、
+            //      无子物体、无自定义 BaseMeshEffect、父链无 CanvasGroup；
+            //    - 兜底环境下实机渲染图标是亮的（Play 抓屏图标亮部均值 RGB≈221,210,107）。
+            //    - 用户暗图截图与亮图精确配准（NCC≈0.96）：图标四周木底 RGB 误差≤0.05（完全没变），
+            //      说明不是全屏/侧栏黑遮罩或引导四条黑带压暗；只有图标矩形内被暖色调暗（B 掉得比 R 多）。
+            // 3) 手动验证时若图标仍暗，请在 Play 中选中节点
+            //    `Root/Frame/Sidebar/Emblem` 现场看 Inspector（对比它是怎么变的）：
+            //    ① `Image → Color` 是否变成非白（注意 RGB 和 A 是否小于 1）；
+            //    ② `CanvasRenderer` 实际色 / 是否新冒出 `CanvasGroup`（看 alpha）或子物体 Image；
+            //    ③ `Button` 是否被别的通用脚本改回 ColorTint（transition != None）或被按压反馈残留颜色；
+            //    ④ 若 Inspector 全白但仍暗 → 在 Frame Debugger / 层级里找盖在图标上方的透明 Image 或材质。
+            // 4) 位置覆盖注意：主人 12-24 已在预制体手调 Emblem 为
+            //    anchor y=0、anchoredPosition=(9,39)、pivot=(0.5,0)、scale=1.3；
+            //    但下面 3 行代码每次首绑仍会把它覆盖回 anchor y=0.15、pos=(9,0)。
+            //    验证预制体位置是否生效时，可先临时注释掉下面 anchor/anchoredPosition 赋值。
             ebtn.interactable = true;
             var emblemImg = emblem.GetComponent<Image>();
             if (emblemImg != null) emblemImg.color = Color.white;

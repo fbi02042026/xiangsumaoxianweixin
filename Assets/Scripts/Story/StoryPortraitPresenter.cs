@@ -147,31 +147,23 @@ public static class StoryPortraitPresenter
             img.rectTransform.sizeDelta = new Vector2(w, h);
         }
 
-        // 【2026-10-15 主人报「人物现在大小不一致」「玩家的形象偏小偏下」】
-        // 上面按「整张 sprite 像素」定尺寸，但各图透明留白不同：留白多的图角色就偏小、偏下。
-        // 这里按实测内容包围盒把角色高统一到 PortraitTargetCharHeightPx，并把脚底对齐到同一基准线。
-        // 仅 ctx.NormalizeSize 开启时生效（情报对话），主线剧情一律走原逻辑。
+        // 【2026-12-25 主人拍板】剧情立绘一律按「整张图片分辨率（sprite 原图像素 × 屏幕系数）」显示，
+        // 不按图内角色形象的内容包围盒拉到统一高；归一化分支停用（代码留档供回退）。
+        // 所有调用点传入的 normalizePortraitSize 随之失效，统一以此为准。
+        // fit 仅用于半身构图的定位反解（belowFrac / charHeightFrac），不参与任何尺寸归一化。
         float footAdjustPx = 0f;
         StoryPortraitLayout.PortraitContentFit fit = default;
-        bool hasFit = ctx.NormalizeSize && StoryPortraitLayout.TryGetContentFit(portraitId, out fit);
-        if (hasFit)
-        {
-            float rawH = sp.rect.height;
-            float k = StoryPortraitLayout.GetTargetCharHeightPx(portraitId) / Mathf.Max(1f, rawH * fit.charHeightFrac);
-            w *= k;
-            h *= k;
-            img.rectTransform.sizeDelta = new Vector2(w, h);
-            footAdjustPx = StoryPortraitLayout.PortraitFootBaselinePx * scale - fit.belowFrac * h;
-        }
+        bool hasFit = false;   // 内容包围盒归一化开关（留档恒 false，见下方旧分支）
+        bool hasFitData = StoryPortraitLayout.TryGetContentFit(portraitId, out fit);
 
         float clipFrac = StoryPortraitLayout.GetClipHeightFrac(portraitId);
-        // 【2026-12-17 半身像】站立表内立绘的半身模式要在 EnsureClipMask 之前把 w/h 缩小：
-        // 裁切窗尺寸与后面 footFromClipBottom 都吃这个 h。坐姿 / 表外 / 关开关时 standingBust=false，尺寸原样。
-        bool standingBust = hasFit && clipFrac < 0.99f && StoryPortraitLayout.StandingBustFramingEnabled;
+        // 【2026-12-25 主人「还是小，我要视觉上跟以前一样大」】站立立绘在按整图分辨率定尺寸后，
+        // 再乘 StandingResolutionBustScale 放大回旧半身构图视觉体量；坐姿不命中、尺寸完全不变。
+        // 裁切窗尺寸与 bustImgY 都吃这个 h，须在 EnsureClipMask 之前应用。
+        bool standingBust = hasFitData && clipFrac < 0.99f && StoryPortraitLayout.StandingBustFramingEnabled;
         if (standingBust)
         {
-            float bustScale = StoryPortraitLayout.StandingBustScale
-                              * (1f + bustTallK * StoryPortraitLayout.TallScreenBustScaleBoost);
+            float bustScale = StoryPortraitLayout.StandingResolutionBustScale;
             w *= bustScale;
             h *= bustScale;
             img.rectTransform.sizeDelta = new Vector2(w, h);
@@ -218,9 +210,8 @@ public static class StoryPortraitPresenter
             // 图片锚点/pivot 在裁切窗顶 (0.5,1)。脚底相对窗底的距离 =
             // h*(clipFrac - 1 + belowFrac) + imgY；要求脚底在裁切线下方 cropBody*charH
             // （即裁切线落在身高 cropBody 处）→ 反解 imgY 覆盖前面的 +50 站立上抬。
-            float bustScale = StoryPortraitLayout.StandingBustScale
-                              * (1f + bustTallK * StoryPortraitLayout.TallScreenBustScaleBoost);
-            float charH = StoryPortraitLayout.GetTargetCharHeightPx(portraitId) * scale * bustScale;
+            // 角色内容高 = 放大后的整图高 × 实测内容比例，不做内容包围盒归一化（保持按图片分辨率口径）
+            float charH = h * fit.charHeightFrac;
             // 【2026-12-20】瘦屏裁切位下移（cropBody 减小＝露出更多＝头顶更高）；标准屏恒 0。
             float cropBody = Mathf.Clamp01(StoryPortraitLayout.StandingBustCropBodyFrac
                                            - bustTallK * StoryPortraitLayout.TallScreenBustCropReduce);
@@ -264,6 +255,11 @@ public static class StoryPortraitPresenter
             bottomY = ResolveBottomY(hostRt, profile, ctx, portraitId);
             bottomY += StoryPortraitLayout.GetTutorialDeskLiftPx(portraitId);
             bottomY += footAdjustPx;
+            // 【2026-12-25 主人「连脚底的位置都没对齐」】按整图分辨率显示、不缩放尺寸，
+            // 但各图底部透明留白不同（前台 26px vs 玩家 67px），整图底边同线会让脚底与对话框裁切错位；
+            // 这里只按实测 belowFrac 做纯位置补偿，把角色脚底对齐到同一条线（坐姿 clipFrac=1 不参与）。
+            if (clipFrac < 0.99f && StoryPortraitLayout.TryGetContentFit(portraitId, out var footFit))
+                bottomY += h * (StoryPortraitLayout.FootBaselineBelowFrac - footFit.belowFrac);
         }
         hostRt.anchoredPosition = new Vector2(0f, bottomY);
         ctx.PlaceBehindDialogueBox?.Invoke(hostRt);
@@ -281,6 +277,7 @@ public static class StoryPortraitPresenter
     /// 更宽/更矮屏钳回 1，只放大不缩小。裁切窗用缩放后的尺寸，比例关系不变。
     /// 瘦屏再叠一层自适应放大（StoryPortraitLayout.TallScreenScaleBoost，按 k-1 线性，
     /// 2026-10-19 主人：大分辨率手机立绘偏下 → 放大+上移试试水）；标准屏 k=1 该层恒为 0。
+    /// 最后统一乘 StoryPortraitLayout.PortraitGlobalScale（2026-12-25 全局放大旋钮）。
     /// </summary>
     static float ResolvePortraitScale(Context ctx)
     {
@@ -289,7 +286,7 @@ public static class StoryPortraitPresenter
         float k = canvasH / Mathf.Max(1f, GameConfig.DESIGN_HEIGHT);
         if (k > 1f)
             k *= 1f + (k - 1f) * StoryPortraitLayout.TallScreenScaleBoost;
-        return Mathf.Max(1f, k);
+        return Mathf.Max(1f, k) * StoryPortraitLayout.PortraitGlobalScale;
     }
 
     static void ApplyNativePixelSize(Image img, float scale, out float w, out float h)
@@ -358,7 +355,10 @@ public static class StoryPortraitPresenter
         float kLift = canvasH / Mathf.Max(1f, GameConfig.DESIGN_HEIGHT);
         float lift = kLift > 1f ? (kLift - 1f) * StoryPortraitLayout.TallScreenLiftPx : 0f;
         desired += lift;
-        top += Mathf.Min(lift, StoryPortraitLayout.GetTopMaxLiftPx(portraitId, ResolvePortraitScale(ctx)));
+        // 【2026-12-25 主人拍板「按图片分辨率、不按形象内容」】封顶不再按各图头顶透明留白个体化：
+        // 同分辨率的两张图（引导第一幕前台/玩家均 1171×1345）必须同尺寸、同位置、同裁切线；
+        // GetTopMaxLiftPx 按留白分叉会让前台被压低、玩家相对抬高/裁切错位。统一用 TallScreenTopMaxLiftPx 兜底。
+        top += Mathf.Min(lift, StoryPortraitLayout.TallScreenTopMaxLiftPx);
         float maxY = top - hostRt.sizeDelta.y;
         // 只封顶（顶边不入屏顶 24px 安全区），放开 0 下限：整图高度可超画布，
         // 底部允许垂到画布外/对话框后面；保留 0 下限会把超高立绘整体压到 y=0、顶边反被屏幕裁掉。

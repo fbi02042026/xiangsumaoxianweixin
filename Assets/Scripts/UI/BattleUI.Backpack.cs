@@ -116,6 +116,12 @@ public partial class BattleUI : MonoBehaviour
     // ===== 战斗遮罩（BackpackPanel/zhezhao）=====
     GameObject _battleMask;
     bool _battleMaskOn = true;   // 初始与预制体 m_IsActive:1 对齐，首帧 Tick 会纠正
+    /// <summary>
+    /// 【2026-12-25 主人拍板「引导滑杆时把下面面板加个遮罩然后显示滑杆」】
+    /// 引导摇杆那一步临时压暗下面板：复用预制体已有的 BackpackPanel/zhezhao，
+    /// 显隐仍由 TickBattleMask 独家管；只做视觉压暗，不关技能槽射线（12-24「这个时候不要只能操作摇杆」口径不变）。
+    /// </summary>
+    public static bool GuidePanelMaskOn;
 
     void EnsureBattleMask()
     {
@@ -189,14 +195,16 @@ public partial class BattleUI : MonoBehaviour
         //   bool on = bm != null && bm.isInBattle && !BattleLootMode.Active
         //             && !BattleEntryDraftPanel.IsLotteryOpen;
         //   遮罩恒关 → 下面 SetGraphicsRaycast(skillSlotRoot, !on) 会把技槽射线恢复成可点。
-        bool on = false;
+        bool on = GuidePanelMaskOn;
         if (on != _battleMaskOn)
         {
             _battleMaskOn = on;
             _battleMask.SetActive(on);
             // 【2026-10-05 主人拍板「不要摇杆了」→ 整条链路停用，先注释不删】
             // if (on) BattleJoystick.Instance?.RaiseOrganizeAbove();
-            SetGraphicsRaycast(skillSlotRoot, !on);
+            // 引导压暗只做视觉（zhezhao 自带 raycastTarget=0）：不关技能槽射线，玩家可照常点技能/按钮。
+            if (!GuidePanelMaskOn)
+                SetGraphicsRaycast(skillSlotRoot, true);
         }
         // 每帧幂等保证：prefab 重导入 / 别的代码动过 sibling 顺序也能立即纠正，
         // 避免技能栏再次被遮罩盖掉（只比较 index，无 GC，代价可忽略）。

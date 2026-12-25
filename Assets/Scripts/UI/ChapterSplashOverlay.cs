@@ -266,7 +266,10 @@ public class ChapterSplashOverlay : MonoBehaviour
             bodyText.alignment = TextAnchor.MiddleCenter;
             bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
             bodyText.verticalOverflow = VerticalWrapMode.Overflow;
-            bodyText.fontSize = 28;
+            // 【2026-12-25 主人拍板「正式关黑幕中间和下面的字小」】28 → 36（引言 26 → 34，层次比不变）。
+            // 按 720 逻辑宽、正文区宽 576、最长单行 20 字核算：36 字号下最多折 2 行/原文行，
+            // 总计最多 4 行 × 36 × 1.3 行距 ≈ 187 < 正文区高 307，不越界不压引言。
+            bodyText.fontSize = 36;
             // 2026-10-11 主人拍板：正文两行贴在一起看不出分行 → 套全项目统一行距下限。
             // 与本局其它多行字同一个出口（GameFonts.MinLineSpacing），不在这里另立数值。
             bodyText.lineSpacing = GameFonts.MinLineSpacing;
@@ -299,7 +302,9 @@ public class ChapterSplashOverlay : MonoBehaviour
             quoteText.alignment = TextAnchor.MiddleCenter;
             quoteText.horizontalOverflow = HorizontalWrapMode.Wrap;
             quoteText.verticalOverflow = VerticalWrapMode.Overflow;
-            quoteText.fontSize = 26;
+            // 【2026-12-25 主人拍板「正式关黑幕中间和下面的字小」】26 → 34。
+            // 引言最长 20 字，34 字号下最多 2 行 × 34 × 1.3 ≈ 88 < 引言区高 179，不越界。
+            quoteText.fontSize = 34;
             quoteText.fontStyle = FontStyle.Italic;
             quoteText.color = new Color(1f, 1f, 1f, 0.85f); // 纯白，略低于正文以区分层次
             quoteText.raycastTarget = false;

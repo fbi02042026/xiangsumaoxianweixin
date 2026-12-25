@@ -16,6 +16,6 @@ thunder_verdict,天雷裁决,Aoe,召唤天雷轰击目标区域。,造成 80% �
 heavy_cleave,重斩,Aoe,凝聚全身力量向下重斩。,造成 80% 攻击的范围伤害（小范围高伤）,18,0,身边有敌人时自动释放,0,ally_heavy_cleave,AOE,None,0.8,0,4.5,1,12,Attack,0,0,0,0,1,0,0,3,0.1
 whirlwind,风龙卷,Aoe,召唤风龙卷向前漂移卷过敌人。,龙卷向怪群漂移，路径上每个敌人造成 65% 攻击伤害（各最多 1 次）,21,0,身边有敌人时自动释放,0,ally_whirlwind,MoveAoe,None,0.65,0,7,1,12,Attack,0,0,0,0,1,0,0,3,0.1
 starfall,星落,Aoe,召唤星辉在大范围坠落。,造成 65% 攻击的大范围伤害,21,0,身边有敌人时自动释放,0,ally_starfall,AOE,None,0.65,0,9,1,12,Attack,0,0,0,0,1,0,0,5,0.1
-career_charge,破阵冲锋,Aoe,高速冲向敌人并撞散怪群。,造成 40% 攻击的范围伤害 并击退,2.5,0,攒满自动释放,0,ally_career_charge,AOE,MeleeSlash,0.4,0,2.25,1,12,Attack,0,0,0,0,1,0,0,3,0.1
-career_scatter,散射箭,Aoe,一次射出多支箭覆盖扇形区域。,每支箭造成 35% 攻击伤害 单体最多吃 2 箭,2.5,0,攒满自动释放,0,ally_career_scatter,AOE,Bow,0.35,0,1.4,5,12,Attack,0,0,0,0,1,0,0,0,0.1
-career_orb,大法球,Aoe,凝聚巨型法球砸向怪群。,造成 120% 攻击的范围伤害 并击退,4,0,攒满自动释放,0,ally_career_orb,AOE,Orb,1.2,0,6,1,12,Attack,0,0,0,0,1,0,0,4,0.1
+career_charge,破阵冲锋,Aoe,高速冲锋，撞散怪群。,造成 40% 攻击的范围伤害 并击退,2.5,0,手动点击释放,0,ally_career_charge,AOE,MeleeSlash,0.4,0,2.25,1,12,Attack,0,0,0,0,1,0,0,3,0.1
+career_scatter,散射箭,Aoe,射出多箭，覆盖扇形。,每支箭造成 35% 攻击伤害 单体最多吃 2 箭,2.5,0,手动点击释放,0,ally_career_scatter,AOE,Bow,0.35,0,1.4,5,12,Attack,0,0,0,0,1,0,0,0,0.1
+career_orb,大法球,Aoe,凝聚法球，砸向怪群。,造成 120% 攻击的范围伤害 并击退,4,0,手动点击释放,0,ally_career_orb,AOE,Orb,1.2,0,6,1,12,Attack,0,0,0,0,1,0,0,4,0.1

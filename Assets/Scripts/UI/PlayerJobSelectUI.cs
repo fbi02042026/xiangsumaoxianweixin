@@ -20,9 +20,22 @@ public class PlayerJobSelectUI : MonoBehaviour
     const int CardTextFontSize = 22;
 
     /// <summary>【2026-12-24 主人拍板】职业卡自带技能：技能名按品质色且比技能说明更大，说明本身也放大。
-    /// 两者共用预制体 Desc 一个 Text，靠富文本 &lt;size&gt; / &lt;color&gt; 分层；框同步扩容免得放大后截断。</summary>
+    /// 【2026-12-25 主人拍板】技能名拆成独立节点（下移 + 加描边），说明只放描述并再往下挪一点；
+    /// 名字 / 说明各自定位，描边只作用于技能名（合在一个 Text 里会把说明一起描糊）。</summary>
     const int SkillNameFontSize = 26;
     const int SkillDescFontSize = 22;
+
+    /// <summary>【2026-12-25】技能区两段共用框宽与 X：卡片中心锚局部坐标，x=34 正好落在左侧 skillicon 右边。</summary>
+    const float SkillBoxX = 34f;
+    const float SkillBoxWidth = 114f;
+    /// <summary>技能名框中心 Y（原整块 Desc 中心 -166、首行顶 -108；下移到中心 -134，避开上方属性行）。</summary>
+    const float SkillNameY = -134f;
+    const float SkillNameBoxHeight = 34f;
+    /// <summary>技能说明框中心 Y（框顶 -156，比原来跟着名字的下移约 26 单位；两行 22 号字，底边不压星级行）。</summary>
+    const float SkillDescY = -186f;
+    const float SkillDescBoxHeight = 60f;
+    /// <summary>技能名描边粗细（颜色走 RarityPalette.Outline，与名牌描边同一真源）。</summary>
+    const float SkillNameOutlineSize = 2f;
 
     public static PlayerJobSelectUI Instance { get; private set; }
 
@@ -59,6 +72,8 @@ public class PlayerJobSelectUI : MonoBehaviour
         public Image SkillIcon;
         public Text Name;
         public Text Desc;
+        /// <summary>【2026-12-25】技能名独立节点（带描边，与说明 Desc 分开定位；无自带技能的职业隐藏）。</summary>
+        public Text SkillName;
         public Text HpStat;
         public Text AtkStat;
         public Text ControlStat;
@@ -455,6 +470,7 @@ public class PlayerJobSelectUI : MonoBehaviour
                 SkillIcon = FindImage(cardTf, "skillicon"),
                 Name = FindText(cardTf, "Name"),
                 Desc = FindText(cardTf, "Desc"),
+                SkillName = FindText(cardTf, "SkillName"),
                 HpStat = FindStatLineText(cardTf, "血量"),
                 AtkStat = FindStatLineText(cardTf, "攻击"),
                 ControlStat = FindStatLineText(cardTf, "操控"),
@@ -468,6 +484,9 @@ public class PlayerJobSelectUI : MonoBehaviour
                 if (legacy != null) bind.HpStat = legacy;
             }
             EnsureCardSelectFx(ref bind, cardTf);
+            // 【2026-12-25】技能名独立节点（带描边）：预制体里没有，缺了就建一个，之后每次刷新只改文字/位置。
+            if (bind.SkillName == null)
+                bind.SkillName = CreateSkillNameNode(cardTf);
             // 基准 = 预制体里 JobCard 的原始缩放；后续选中/置灰只写「基准 × 倍率」，
             // 主人改预制体卡片大小后，选中放大/置灰缩小都跟着整体变。
             var bs = cardTf.localScale;
@@ -749,6 +768,7 @@ public class PlayerJobSelectUI : MonoBehaviour
             // 【2026-12-24 主人拍板】Desc 由「职业描述」改为「自带技能的名字 + 描述」，
             // 与左侧 skillicon 组成「技能图标 + 技能介绍」。真源 = player_skills 表按 CareerSkillId，
             // 6 职业中当前只开放剑盾/游侠/法师，三者都有 CareerSkillId；无自带技能的职业回退原描述。
+            // 【2026-12-25 主人拍板】名字拆到独立 SkillName 节点（往下 + 描边），Desc 只放说明并再往下挪一点。
             string careerSkillId = def.CareerSkillId;
             PlayerSkillTable.Row skillRow = default;
             bool hasCareerSkill = !string.IsNullOrEmpty(careerSkillId)
@@ -756,29 +776,53 @@ public class PlayerJobSelectUI : MonoBehaviour
             if (c.Desc != null)
             {
                 // 预制体 Desc 是 94.38×96.57、18 号字，放「技能名 + 描述」太挤；
-                // 运行时扩到 skillicon 右侧至卡边的空档（不动预制体），名字/描述字号与颜色在此统一设。
+                // 运行时扩到 skillicon 右侧至卡边的空档（不动预制体），字号/颜色/位置在此统一设。
                 var drt = c.Desc.rectTransform;
                 drt.anchorMin = drt.anchorMax = new Vector2(0.5f, 0.5f);
                 drt.pivot = new Vector2(0.5f, 0.5f);
-                drt.anchoredPosition = new Vector2(34f, -166f);
-                drt.sizeDelta = new Vector2(114f, 116f);
                 c.Desc.supportRichText = true;
                 c.Desc.horizontalOverflow = HorizontalWrapMode.Wrap;
                 c.Desc.verticalOverflow = VerticalWrapMode.Truncate;
                 c.Desc.fontSize = SkillDescFontSize;
                 if (hasCareerSkill)
                 {
-                    // 技能名色值唯一出口：SkillDraftMeta.Rarity → SkillRarityUtil.Tint → RarityPalette。
-                    string nameHex = ColorUtility.ToHtmlStringRGB(
-                        SkillRarityUtil.Tint(SkillDraftMeta.Rarity(careerSkillId)));
-                    string name = string.IsNullOrEmpty(skillRow.DisplayName) ? "自带技能" : skillRow.DisplayName;
-                    // 描述不带 <size>/<color>，继承 c.Desc.fontSize 与预制体深棕字色。
-                    c.Desc.text = string.IsNullOrEmpty(skillRow.Desc)
-                        ? $"<size={SkillNameFontSize}><color=#{nameHex}>{name}</color></size>"
-                        : $"<size={SkillNameFontSize}><color=#{nameHex}>{name}</color></size>\n{skillRow.Desc}";
+                    // 说明：只放技能描述纯文本（名字已拆走），整块比原位置再往下挪一点。
+                    drt.anchoredPosition = new Vector2(SkillBoxX, SkillDescY);
+                    drt.sizeDelta = new Vector2(SkillBoxWidth, SkillDescBoxHeight);
+                    c.Desc.text = string.IsNullOrEmpty(skillRow.Desc) ? "" : skillRow.Desc;
+                    // 技能名：独立节点，下移到说明上方，品质色 + 描边（只描名字，不描说明）。
+                    if (c.SkillName != null)
+                    {
+                        c.SkillName.gameObject.SetActive(true);
+                        var nrt = c.SkillName.rectTransform;
+                        nrt.anchorMin = nrt.anchorMax = new Vector2(0.5f, 0.5f);
+                        nrt.pivot = new Vector2(0.5f, 0.5f);
+                        nrt.anchoredPosition = new Vector2(SkillBoxX, SkillNameY);
+                        nrt.sizeDelta = new Vector2(SkillBoxWidth, SkillNameBoxHeight);
+                        c.SkillName.fontSize = SkillNameFontSize;
+                        c.SkillName.alignment = TextAnchor.MiddleCenter;
+                        c.SkillName.horizontalOverflow = HorizontalWrapMode.Overflow;
+                        c.SkillName.verticalOverflow = VerticalWrapMode.Overflow;
+                        c.SkillName.supportRichText = false;
+                        // 技能名色值唯一出口：SkillDraftMeta.Rarity → SkillRarityUtil.Tint → RarityPalette。
+                        c.SkillName.color = SkillRarityUtil.Tint(SkillDraftMeta.Rarity(careerSkillId));
+                        c.SkillName.text = string.IsNullOrEmpty(skillRow.DisplayName) ? "自带技能" : skillRow.DisplayName;
+                        var ol = c.SkillName.GetComponent<Outline>();
+                        if (ol == null) ol = c.SkillName.gameObject.AddComponent<Outline>();
+                        ol.effectColor = RarityPalette.Outline;
+                        ol.effectDistance = new Vector2(SkillNameOutlineSize, -SkillNameOutlineSize);
+                        ol.useGraphicAlpha = true;
+                        ol.enabled = true;
+                    }
                 }
                 else
+                {
+                    // 无自带技能：回退旧行为（整块 Desc 放职业描述），隐藏技能名节点。
+                    if (c.SkillName != null) c.SkillName.gameObject.SetActive(false);
+                    drt.anchoredPosition = new Vector2(SkillBoxX, -166f);
+                    drt.sizeDelta = new Vector2(SkillBoxWidth, 116f);
                     c.Desc.text = string.IsNullOrEmpty(def.LongDesc) ? def.Blurb : def.LongDesc;
+                }
             }
             ApplyRecommendStars(c.RatingRoot, def.RecommendStars);
             // 推荐角标：预制体每张卡有一颗 tuijian（三颗星左边），默认常开 —— 这里按「星数是否并列最高」控制显隐。
@@ -888,7 +932,8 @@ public class PlayerJobSelectUI : MonoBehaviour
 
     /// <summary>建一颗右上角「建议」小角标：金边红底图 + 金字、短条，锚死卡片右上角（与 LastPickBadge 同位置，互斥出现）。
     /// 【2026-11-20 主人拍板】参考每日登录「限定」角标：底条缩短、字改金黄 20 号。
-    /// 【2026-11-21 主人拍板】底图改用每日登录「限定字底」原图；底图为原图时 Image 必须 Color.white，不再叠红 tint。</summary>
+    /// 【2026-11-21 主人拍板】底图改用每日登录「限定字底」原图；底图为原图时 Image 必须 Color.white，不再叠红 tint。
+    /// 【2026-12-25 主人拍板】整颗放大一倍（64×34 → 128×68，字 20 → 40 号）并往下挪一点（-2 → -12）。</summary>
     static Transform CreateSuggestBadge(Transform card)
     {
         var go = new GameObject("SuggestBadge", typeof(RectTransform), typeof(Image));
@@ -896,17 +941,39 @@ public class PlayerJobSelectUI : MonoBehaviour
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
         rt.pivot = new Vector2(1f, 1f);
-        rt.anchoredPosition = new Vector2(-2f, -2f);
-        rt.sizeDelta = new Vector2(64f, 34f);   // 缩短：112×36 → 对齐「限定」角标 64×34（不动）
+        rt.anchoredPosition = new Vector2(-2f, -12f);
+        rt.sizeDelta = new Vector2(128f, 68f);
         var img = go.GetComponent<Image>();
         img.sprite = Resources.Load<Sprite>("UI/Art/每日登录/每日登录_0003_限定字底");
         img.color = Color.white;   // 底图自带颜色，叠红 tint 会染脏金边
         img.raycastTarget = false;
 
-        var t = CreateText(go.transform, "Label", "建议", 20, TextAnchor.MiddleCenter);
+        var t = CreateText(go.transform, "Label", "建议", 40, TextAnchor.MiddleCenter);
         Stretch(t.rectTransform);
         t.color = new Color(1f, 0.9f, 0.5f, 1f);   // 金黄字（同「限定」角标）
         return go.transform;
+    }
+
+    /// <summary>【2026-12-25】职业卡技能名独立节点：只建节点（带描边），文字 / 品质色 / 位置由 RefreshCardsVisual 每次刷新写入。
+    /// 建在卡片最后（画在最上层），不挡射线；无自带技能的职业保持隐藏。</summary>
+    static Text CreateSkillNameNode(Transform card)
+    {
+        if (card == null) return null;
+        var t = CreateText(card, "SkillName", "", SkillNameFontSize, TextAnchor.MiddleCenter);
+        t.supportRichText = false;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        var rt = t.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(SkillBoxX, SkillNameY);
+        rt.sizeDelta = new Vector2(SkillBoxWidth, SkillNameBoxHeight);
+        var ol = t.gameObject.AddComponent<Outline>();
+        ol.effectColor = RarityPalette.Outline;
+        ol.effectDistance = new Vector2(SkillNameOutlineSize, -SkillNameOutlineSize);
+        ol.useGraphicAlpha = true;
+        t.gameObject.SetActive(false);
+        return t;
     }
 
     /// <summary>

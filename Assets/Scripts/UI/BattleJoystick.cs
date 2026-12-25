@@ -75,8 +75,23 @@ public class BattleJoystick : MonoBehaviour
     /// <summary>【2026-12-24 主人拍板「摇杆层级在最上」】全项目最高层（现有最高为 SlotMachineAgainBanner 32000），
     /// 摇杆图片永远压在所有 UI 之上可见；被弹窗/剧情/引导屏蔽时整组 alpha=0 不显示，不会盖住弹窗。</summary>
     const int JoystickSortOrder = 32760;
+    /// <summary>引导演示期把引导画布抬到摇杆之上（手指盖在摇杆球上）；仅引导那一步用，Hide 自动还原。</summary>
+    public const int HintOverlaySortOrder = JoystickSortOrder + 2;
 
     bool _padRectApplied;
+    /// <summary>
+    /// 【2026-12-25 主人拍板「引导滑杆时…显示滑杆，用手指画圈移动」】
+    /// 引导演示态：下面板遮罩由 BattleUI.GuidePanelMaskOn 复用 zhezhao 负责，
+    /// 这里只在面板中央显示摇杆并让球画圈（纯视觉，不驱动主角）；玩家一按就收掉让位。
+    /// </summary>
+    bool _demoActive;
+    float _demoAngle;
+    float _demoRadius;
+    Vector2 _demoFingerScreen;
+    /// <summary>演示态是否正在播放（引导手指据此贴合摇杆球）。</summary>
+    public bool DemoActive => _demoActive;
+    /// <summary>演示态下摇杆球当前屏幕坐标。</summary>
+    public Vector2 DemoFingerScreenPos => _demoFingerScreen;
     /// <summary>屏蔽宽限截止时刻（unscaledTime）：瞬态屏蔽期间保住当前按住手势，不立刻 ForceRelease。</summary>
     float _blockGraceUntil;
     /// <summary>瞬态屏蔽宽限时长：比原 0.4s 放宽，减少掉落弹窗/头顶台词等一闪而过的打断。</summary>
@@ -408,9 +423,57 @@ public class BattleJoystick : MonoBehaviour
     void Update()
     {
         TickAutoVisibility();
+        TickDemoStick();
 #if UNITY_EDITOR
         TickKeyboardJoystick();
 #endif
+    }
+
+    /// <summary>
+    /// 【2026-12-25】引导演示：下面板中央显示摇杆底座与球，球沿圆周循环移动（纯视觉，不调 Hero.SetManualMove）。
+    /// 引导手指直接读 <see cref="DemoFingerScreenPos"/> 贴住球心，两处运动天然同源、不会错位。
+    /// </summary>
+    public void ShowDemoStick()
+    {
+        if (_pad == null) SyncPadRect(true);
+        if (_pad == null || _stickBase == null) return;
+        EnsureOverlayCanvas();
+        _demoActive = true;
+        _demoAngle = -Mathf.PI * 0.5f;   // 从正上方起手，顺时针画圈
+        float padW = _pad.rect.width;
+        float padH = _pad.rect.height;
+        // 行程取 MaxRadius 的 90%（不超过面板高的 30%），保证球和底座都完整留在下面板内
+        _demoRadius = Mathf.Min(MaxRadius * 0.9f, padH * 0.3f);
+        _stickBase.anchoredPosition = new Vector2(padW * 0.5f, padH * 0.5f);
+        if (_knob != null) _knob.anchoredPosition = Vector2.zero;
+        SetGroupVisible(true);
+        ShowStickVisual();
+        TickDemoStick();   // 首帧即给出手指落点，避免第一帧手指停在默认位
+    }
+
+    /// <summary>收掉引导演示摇杆（玩家真按下时也会自动调，由真实摇杆接管）。</summary>
+    public void HideDemoStick()
+    {
+        if (!_demoActive) return;
+        _demoActive = false;
+        if (!_held)
+        {
+            HideStickVisual();
+            ResetStickToIdlePos();
+        }
+    }
+
+    void TickDemoStick()
+    {
+        if (!_demoActive) return;
+        _demoAngle += Time.unscaledDeltaTime * 2.4f;   // 约 2.6 秒一圈
+        Vector2 offset = new Vector2(Mathf.Cos(_demoAngle), Mathf.Sin(_demoAngle)) * _demoRadius;
+        if (_knob != null) _knob.anchoredPosition = offset;
+        var canvas = GetComponent<Canvas>();
+        Camera cam = canvas != null && canvas.worldCamera != null
+            ? canvas.worldCamera : UICanvasSetup.ResolveUiCamera();
+        if (cam != null && _knob != null)
+            _demoFingerScreen = RectTransformUtility.WorldToScreenPoint(cam, _knob.position);
     }
 
 #if UNITY_EDITOR
@@ -468,6 +531,9 @@ public class BattleJoystick : MonoBehaviour
         bool show = bm.isInBattle && !BattleLootMode.Active && bm.UnitsCanAct && !IsBlockedByOverlay(bm);
         if (_group == null) return;
 
+        // 引导演示期间若突然被弹窗/冻场挡住，立刻收掉演示，别盖在弹窗上
+        if (_demoActive && !show) HideDemoStick();
+
         if (show) EnsureOverlayCanvas();
 
         // 【2026-12-24 修「摇杆移动一下就消失」】按住期间若出现哪怕单帧的瞬态屏蔽（如某弹窗打开又立刻关、
@@ -508,9 +574,9 @@ public class BattleJoystick : MonoBehaviour
             return;
 
         SetGroupVisible(show);
-        if (show && !_held)
+        if (show && !_held && !_demoActive)
         {
-            // 仅「未按着」时才复位到 idle 并隐藏；若瞬态屏蔽期间手指一直按着，
+            // 仅「未按着且非引导演示」时才复位到 idle 并隐藏；若瞬态屏蔽期间手指一直按着，
             // 恢复后要保持摇杆跟手，不能把底座藏掉（否则又是一次"滑一下消失"）。
             ResetStickToIdlePos();
             HideStickVisual();
@@ -590,6 +656,8 @@ public class BattleJoystick : MonoBehaviour
         bool show = on && !BattleLootMode.Active;
         if (!show && _held)
             ForceRelease(false);
+        if (!show)
+            HideDemoStick();
         SetGroupVisible(show);
         if (show)
         {
@@ -634,6 +702,7 @@ public class BattleJoystick : MonoBehaviour
     {
         if (eventData == null) return;
         if (_held) return;                       // 已有一根手指在推摇杆，第二根手指不抢
+        HideDemoStick();                         // 玩家真开始滑动 → 收掉演示，由真实按下点接管
         // 【2026-12-24 修「点不出来」】不再因 OnBeginDrag 那一帧恰好撞上瞬态屏蔽（掉落弹窗/头顶台词/
         // timeScale 抖动）就放弃接管：UGUI 一次按下只发一次 OnBeginDrag，放弃后这次手势永久作废，
         // 手指一直按着滑却再也不出摇杆。改为照常接管 _held/_activePointerId/_pressLocal 并缓存指针，

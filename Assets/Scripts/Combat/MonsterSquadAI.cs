@@ -1,0 +1,318 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 怪物小队战术 AI（2026-12-25「AI 进化」）—— 把参考视频的 10 招落到本作横版车道战斗：
+///   01 分离排斥：外围怪按 X/Y 邻域互相推开，站成扇形不叠肉球（Monster.Tactics.RunSquadHover）
+///   02 攻击令牌：同一时刻只放 2 只近战 + 2 只远程普通怪贴身输出，其余在外围徘徊助威
+///   03 装瞎延迟：近战普攻不再贴脸秒结算，先冒头顶预警再落刀（Monster.Tactics.TickBasicAttackWindup）
+///   04 职责站位：近战令牌怪顶正面并道，远程/无令牌怪保持站距、被推离目标正后方走侧翼
+///   05 战术喊话：绕侧翼 / 残血催促 / 同伴阵亡 / 外围让位 / 重刀 / 放水，纯演出不改行为
+///   06 快慢刀：每第 3 刀为重刀（长前摇 + 红光「!!」+ 高伤害），快刀短前摇；读招走位可让重刀落空
+///   07 情绪反应：同伴阵亡 → 附近小怪惊慌后撤；自身残血 → 后撤一次（带冷却）
+///   08 暗中放水：主角残血时本场第一次普攻故意打偏（不结算伤害），只一次
+///   09 记忆盲区：本作无墙体/遮挡；远程弹已锁「发射瞬间落点」、走位可躲（PROJECTILE_IMPACT_MISS_DIST），口径已有
+///   10 Boss 二阶段：已有（75% 阶段切换红圈 + 40% 狂暴），本次不动
+///
+/// 作用范围：只影响「正式战斗里的普通怪物」；引导局（IsTutorialRun）、精英、Boss 全部走原逻辑。
+/// 协调器为静态类，每场战斗由 WavePlanner.BuildCombatWaves 调 ResetForBattle() 重置；
+/// 总开关 GameConfig.MONSTER_SQUAD_AI_ENABLED，数值全部在 GameConfig.MONSTER_SQUAD_*。
+/// </summary>
+public static class MonsterSquadAI
+{
+    /// <summary>场次代号：每次 ResetForBattle +1，怪物用 TacticsGen 懒判自己是否换场次（防池化复用串状态）。</summary>
+    public static int Generation { get; private set; }
+
+    static float _lastTickTime = -999f;
+    const float TickInterval = 0.12f;
+
+    // 令牌持有者（只记普通怪；精英/Boss 免令牌）
+    static readonly List<Monster> _meleeHolders = new List<Monster>(4);
+    static readonly List<Monster> _rangedHolders = new List<Monster>(4);
+    static readonly List<Monster> _candidates = new List<Monster>(16);
+
+    // 08 暗中放水
+    static float _mercyArmedAt;
+    static bool _mercyUsed;
+    const float MercyArmWindowSec = 8f;
+    const float MercyLineGapSec = 2f;
+
+    // 05 战术喊话：全局冷却 + 每类一次
+    static float _nextCalloutTime;
+    static bool _saidHeroLow;
+    static bool _saidFlank;
+    static bool _saidWait;
+
+    /// <summary>每场战斗开始（铺波时）重置：清令牌、清喊话去重、清放水状态。</summary>
+    public static void ResetForBattle()
+    {
+        for (int i = 0; i < _meleeHolders.Count; i++)
+            if (_meleeHolders[i] != null) _meleeHolders[i].SquadSetToken(false);
+        for (int i = 0; i < _rangedHolders.Count; i++)
+            if (_rangedHolders[i] != null) _rangedHolders[i].SquadSetToken(false);
+        _meleeHolders.Clear();
+        _rangedHolders.Clear();
+        _candidates.Clear();
+        Generation++;
+        _lastTickTime = -999f;
+        _nextCalloutTime = 0f;
+        _mercyArmedAt = 0f;
+        _mercyUsed = false;
+        _saidHeroLow = false;
+        _saidFlank = false;
+        _saidWait = false;
+    }
+
+    /// <summary>总开关 + 正式战斗（非引导）才生效。引导局整条小队 AI 不介入。</summary>
+    public static bool IsSquadBattle()
+    {
+        if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return false;
+        var bm = BattleManager.Instance;
+        return bm != null && bm.isInBattle && !bm.IsTutorialRun;
+    }
+
+    /// <summary>该怪此刻是否允许贴身交战（持有令牌）。精英/Boss/非正式战斗恒 true。</summary>
+    public static bool CanEngage(Monster m)
+    {
+        if (m == null) return true;
+        if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return true;
+        if (m.IsBossUnit || m.IsEliteWave) return true;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return true;
+        EnsureTick();
+        return m.SquadHasToken;
+    }
+
+    /// <summary>节流协调：补发/回收令牌、检查主角残血（放水 / 喊话）。</summary>
+    public static void EnsureTick()
+    {
+        if (Time.time - _lastTickTime < TickInterval) return;
+        _lastTickTime = Time.time;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return;
+        if (!bm.UnitsCanAct) return;   // 抽卡 / 剧情冻场期间令牌保持不变
+        UpdateTokens(bm, false, _meleeHolders, GameConfig.MONSTER_SQUAD_MELEE_TOKENS);
+        UpdateTokens(bm, true, _rangedHolders, GameConfig.MONSTER_SQUAD_RANGED_TOKENS);
+        UpdateHeroState(bm);
+    }
+
+    static void UpdateTokens(BattleManager bm, bool ranged, List<Monster> holders, int cap)
+    {
+        for (int i = holders.Count - 1; i >= 0; i--)
+        {
+            var h = holders[i];
+            if (IsValidHolder(h, ranged)) continue;
+            if (h != null) h.SquadSetToken(false);
+            holders.RemoveAt(i);
+        }
+        if (cap <= 0 || holders.Count >= cap) return;
+
+        _candidates.Clear();
+        var list = bm.monsters;
+        if (list == null) return;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!(list[i] is Monster m)) continue;
+            if (m.isDead || !m.gameObject.activeInHierarchy || m.IsEnteringMap) continue;
+            if (m.IsBossUnit || m.IsEliteWave) continue;
+            if (m.IsRangedStyle != ranged) continue;
+            if (m.SquadHasToken) continue;
+            m.EnsureTacticsGen();
+            if (m.IsRetreating) continue;
+            _candidates.Add(m);
+        }
+        if (_candidates.Count == 0) return;
+
+        // 按「离目标（或主角）的距离」升序，小表插入排序（零分配）
+        for (int a = 1; a < _candidates.Count; a++)
+        {
+            var key = _candidates[a];
+            float kd = CandidateKey(key);
+            int b = a - 1;
+            while (b >= 0 && CandidateKey(_candidates[b]) > kd)
+            {
+                _candidates[b + 1] = _candidates[b];
+                b--;
+            }
+            _candidates[b + 1] = key;
+        }
+        for (int i = 0; i < _candidates.Count && holders.Count < cap; i++)
+        {
+            var m = _candidates[i];
+            m.SquadSetToken(true);
+            holders.Add(m);
+        }
+    }
+
+    static float CandidateKey(Monster m)
+    {
+        var t = m.CurrentTarget;
+        if (t != null && !t.isDead) return UnitBase.GetCombatDist(m, t);
+        var hero = Hero.Instance;
+        return hero != null && !hero.isDead ? UnitBase.GetCombatDist(m, hero) : 0f;
+    }
+
+    static bool IsValidHolder(Monster h, bool ranged)
+    {
+        if (h == null || h.isDead || !h.gameObject.activeInHierarchy) return false;
+        if (h.TacticsGen != Generation) return false;
+        if (h.IsEnteringMap || h.IsRetreating) return false;
+        if (h.IsRangedStyle != ranged) return false;
+        var t = h.CurrentTarget;
+        if (t == null || t.isDead) return false;
+        if (UnitBase.GetCombatDist(h, t) > 6f) return false;   // 被击飞/目标瞬移过远：令牌让给近处的
+        return true;
+    }
+
+    static void UpdateHeroState(BattleManager bm)
+    {
+        var hero = bm.hero != null ? bm.hero : Hero.Instance;
+        if (hero == null || hero.isDead || hero.attr == null) return;
+        float maxHp = hero.attr.GetAttr(AttrType.MaxHp);
+        if (maxHp <= 0f) return;
+        float ratio = hero.currentHp / maxHp;
+
+        // 08 暗中放水：主角残血 → 武装一次「打偏」，8 秒内没用到或回血后解除武装（本场仍只放一次）
+        if (!_mercyUsed)
+        {
+            if (_mercyArmedAt <= 0f)
+            {
+                if (ratio <= GameConfig.MONSTER_SQUAD_MERCY_HP_RATIO)
+                    _mercyArmedAt = Time.time;
+            }
+            else if (Time.time - _mercyArmedAt > MercyArmWindowSec || ratio > GameConfig.MONSTER_SQUAD_MERCY_HP_RATIO + 0.05f)
+            {
+                _mercyArmedAt = 0f;
+            }
+        }
+
+        // 05 喊话：主角残血催攻（每场一次）
+        if (!_saidHeroLow && ratio <= 0.30f)
+        {
+            var speaker = PickSpeaker(bm, false);
+            if (speaker != null && TryCallout(speaker, "他快没血了，上啊！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP))
+                _saidHeroLow = true;
+        }
+        // 05 喊话：远程拿到令牌绕侧翼（每场一次）
+        if (!_saidFlank)
+        {
+            Monster flank = null;
+            for (int i = 0; i < _rangedHolders.Count; i++)
+            {
+                var h = _rangedHolders[i];
+                if (h != null && !h.isDead) { flank = h; break; }
+            }
+            if (flank != null && TryCallout(flank, "绕他侧翼！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP))
+                _saidFlank = true;
+        }
+    }
+
+    static UnitBase PickSpeaker(BattleManager bm, bool ranged)
+    {
+        var holders = ranged ? _rangedHolders : _meleeHolders;
+        for (int i = 0; i < holders.Count; i++)
+        {
+            var h = holders[i];
+            if (h != null && !h.isDead && h.gameObject.activeInHierarchy) return h;
+        }
+        var list = bm.monsters;
+        if (list == null) return null;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!(list[i] is Monster m) || m.isDead || !m.gameObject.activeInHierarchy) continue;
+            if (m.IsBossUnit || m.IsEliteWave || m.IsEnteringMap) continue;
+            return m;
+        }
+        return null;
+    }
+
+    // ===== 08 暗中放水 =====
+
+    /// <summary>
+    /// 主角残血后的本场第一次敌方普攻命中判定：返回 true = 故意打偏（调用方不结算伤害，只飘闪避字）。
+    /// 只放一次，只对 Hero 生效；引导局/非正式战斗不生效。
+    /// </summary>
+    public static bool TryConsumeMercyMiss(UnitBase attacker, UnitBase victim)
+    {
+        if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return false;
+        if (_mercyUsed || _mercyArmedAt <= 0f) return false;
+        if (attacker == null || attacker.isAlly) return false;
+        if (!(victim is Hero)) return false;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return false;
+        if (Time.time - _mercyArmedAt > MercyArmWindowSec)
+        {
+            _mercyArmedAt = 0f;
+            return false;
+        }
+        _mercyUsed = true;
+        _mercyArmedAt = 0f;
+        return true;
+    }
+
+    /// <summary>放水触发后：攻击者吐槽一句（纯演出）。</summary>
+    public static void NotifyMercyMiss(UnitBase attacker)
+    {
+        if (attacker is Monster m && !m.IsBossUnit && !m.IsEliteWave)
+            TryCallout(attacker, "咦，打偏了？", MercyLineGapSec);
+    }
+
+    // ===== 07 情绪反应 =====
+
+    /// <summary>普通怪阵亡时由 Monster.Die 调：附近普通怪惊慌后撤一小步，并喊一句。</summary>
+    public static void NotifyMonsterDied(Monster dead)
+    {
+        if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return;
+        if (dead == null || dead.IsBossUnit || dead.IsEliteWave) return;
+        var list = bm.monsters;
+        if (list == null) return;
+        float radius = GameConfig.MONSTER_SQUAD_PANIC_RADIUS;
+        float deadX = UnitBase.GetCombatX(dead);
+        float deadY = UnitBase.GetCombatY(dead);
+        Monster speaker = null;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!(list[i] is Monster m) || m == dead || m.isDead) continue;
+            if (m.IsBossUnit || m.IsEliteWave || m.IsEnteringMap) continue;
+            float dx = Mathf.Abs(UnitBase.GetCombatX(m) - deadX);
+            float dy = Mathf.Abs(UnitBase.GetCombatY(m) - deadY);
+            if (dx > radius || dy > 1.2f) continue;
+            m.EnsureTacticsGen();
+            m.SquadBeginPanic(GameConfig.MONSTER_SQUAD_PANIC_SEC);
+            if (speaker == null) speaker = m;
+        }
+        if (speaker != null)
+            TryCallout(speaker, "大哥倒了！退后！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP);
+    }
+
+    // ===== 05 战术喊话 =====
+
+    /// <summary>外围待命怪喊一句「先让你上！」（每场一次）。</summary>
+    public static void TrySayWait(Monster m)
+    {
+        if (_saidWait) return;
+        if (TryCallout(m, "先让你上！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP))
+            _saidWait = true;
+    }
+
+    /// <summary>
+    /// 统一喊话出口：正式战斗 + 非引导 + 非裂隙 + 非冻场 + 气泡空闲 + 全局冷却。
+    /// 与剧情/佣兵/词缀吐槽共用 BattleHeadTalkUI，正在显示时一律不抢（返回 false，调用方保留「未说」可下次再试）。
+    /// </summary>
+    public static bool TryCallout(UnitBase speaker, string line, float minGap)
+    {
+        if (!GameConfig.MONSTER_SQUAD_CALLOUT_ENABLED) return false;
+        if (string.IsNullOrEmpty(line)) return false;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || bm.IsTutorialRun || bm.IsEndlessRift || !bm.UnitsCanAct) return false;
+        if (speaker == null || speaker.isDead || !speaker.gameObject.activeInHierarchy) return false;
+        if (Time.unscaledTime < _nextCalloutTime) return false;
+        if (BattleHeadTalkUI.Instance != null && BattleHeadTalkUI.Instance.IsShowing) return false;
+        if (EquipReplaceConfirmUI.IsOpen) return false;
+        _nextCalloutTime = Time.unscaledTime + Mathf.Max(1f, minGap);
+        BattleHeadTalkUI.Ensure().PlayLine(speaker, line, 1.5f);
+        return true;
+    }
+}

@@ -4,7 +4,7 @@ using UnityEngine.UI;
 /// <summary>
 /// 登录页《用户协议与隐私政策》弹窗（2026-12-17）。
 /// 内容 = 小游戏自有协议全文（原腾讯文档《像素冒险：裂隙之刃 用户协议与隐私政策》内嵌文本，不走任何外链）。
-/// 入口：登录页「用户协议」「隐私政策」两个按钮。
+/// 入口：登录页「用户协议」「隐私政策」两个按钮；【2026-12-25】设置弹窗底部「用户协议和隐私政策」链接。
 /// 背景：微信小游戏端 Application.OpenURL 不可用，外链（TapTap 渠道页 / 腾讯文档）在游戏内点不动；
 ///       改为游戏内自绘可滚动文本，全平台通用。
 /// </summary>
@@ -85,7 +85,11 @@ public class AgreementPopupUI : MonoBehaviour
         if (_instance == this) _instance = null;
     }
 
-    /// <summary>打开协议弹窗。已有实例就复用，不重复 Instantiate。</summary>
+    /// <summary>
+    /// 打开协议弹窗。已有实例就复用，不重复 Instantiate。
+    /// 层级用 TownConfirm(910)：【2026-12-25】新增设置弹窗入口后，必须严格高于设置弹窗(TownPopup=900)，
+    /// 否则同层排序不定会被设置弹窗的 Dim 盖住/吃射线（同 StaminaConfirmPopup 口径）。
+    /// </summary>
     public static AgreementPopupUI Open()
     {
         if (_instance == null)
@@ -93,7 +97,7 @@ public class AgreementPopupUI : MonoBehaviour
         if (_instance == null)
             return null;
         _instance.gameObject.SetActive(true);
-        UICanvasSetup.RefreshPopup(_instance._canvas, GameConfig.UiSort.TownPopup);
+        UICanvasSetup.RefreshPopup(_instance._canvas, GameConfig.UiSort.TownConfirm);
         return _instance;
     }
 
@@ -107,7 +111,8 @@ public class AgreementPopupUI : MonoBehaviour
         var root = new GameObject("AgreementPopupUI", typeof(RectTransform));
         var canvas = root.AddComponent<Canvas>();
         // 项目红线：所有界面 Canvas 一律走摄像机模式，禁止裸 Overlay。
-        UICanvasSetup.ApplyPopup(canvas, GameConfig.UiSort.TownPopup, UICanvasSetup.ResolveUiCamera());
+        // 层级 TownConfirm(910)：须高于设置弹窗(TownPopup=900)，见 Open() 注释。
+        UICanvasSetup.ApplyPopup(canvas, GameConfig.UiSort.TownConfirm, UICanvasSetup.ResolveUiCamera());
 
         var ui = root.AddComponent<AgreementPopupUI>();
 

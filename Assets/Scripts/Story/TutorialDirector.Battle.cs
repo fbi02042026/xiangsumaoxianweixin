@@ -675,9 +675,8 @@ public partial class TutorialDirector
 
     /// <summary>
     /// 进战后的开场：借读字空档教「在下面板滑动走位 + 自动普攻」，同时让第一波怪走进场。
-    /// 【2026-12-24 主人拍板】摇杆改挂下面板、面板内滑动即推摇杆、按下出现松手消失；引导第一步改成
-    /// 「引导框在面板上方、手指指向下面板中部左右滑动」演示（软提示、不画软遮罩、不锁点击，
-    /// 玩家此时照常可点技能/按钮/背包；真滑动面板即提前收尾，超时兜底放行）。
+    /// 【2026-12-25 主人拍板】引导第一步：复用下面板已有 zhezhao 压暗面板 → 面板中央显示摇杆 →
+    /// 手指贴着摇杆球画圈演示；软提示不锁点击，玩家真滑动面板即提前收尾，超时兜底放行。
     /// </summary>
     /// <param name="preloadStep">&gt;0 时在技能提示之前先把这一波刷出来（让怪借读字时间进场）。</param>
     static IEnumerator CoTeachControls(BattleManager bm, TutorialHintUI hint, BattleUI ui, int preloadStep = 0)
@@ -688,9 +687,6 @@ public partial class TutorialDirector
 
         if (bm != null) bm.UnitsCanAct = true;
 
-        // 教摇杆走位：软提示 + 手指在下面板中部左右滑动演示，气泡落在面板顶边之上。
-        // 软提示 blocksRaycasts=false 且本步关掉软遮罩，玩家可在下面板任意位置滑动、也可点其它控件；
-        // 一开始滑动就提前收尾。
         var joyRoot = ui != null ? ui.transform
             : (BattleUI.Instance != null ? BattleUI.Instance.transform : null);
         var joy = BattleJoystick.EnsureOn(joyRoot);
@@ -698,31 +694,42 @@ public partial class TutorialDirector
         yield return null;   // 等一帧让下面板布局 / 演示区量好再指过去
         RectTransform padRt = joy != null ? joy.PadArea : null;
         const float TeachMaxWait = 5f;
-        hint.SetJoystickSwipeOnce(true);
+        BattleUI.GuidePanelMaskOn = true;
+        joy?.ShowDemoStick();
+        hint.SetJoystickCircleOnce(true);
         hint.SetNoSoftDimOnce(true);
+        hint.SetSortOrderOnce(BattleJoystick.HintOverlaySortOrder);   // 引导手指盖在摇杆球之上
         hint.Show("来，让我们来操作摇杆前进吧！在下方区域按住滑动，靠近怪自动普攻，松手就停～", padRt, TeachMaxWait);
 
-        // 2026-09-28 主人反馈「第一波的敌人出来的还是晚，再早点」：
-        // 把第 1 波的刷怪提到技能提示之前，利用读字空档让怪走进场。
-        if (preloadStep > 0)
-            yield return EnsureTutorialStep(bm, preloadStep);
-
-        // 玩家真推摇杆就提前结束演示（再留 0.4 秒让他走两步），没推满 TeachMaxWait 兜底放行。
-        bool tried = false;
-        float waited = 0f;
-        while (waited < TeachMaxWait)
+        try
         {
-            if (BattleJoystick.Instance != null && BattleJoystick.Instance.IsHeld)
+            // 2026-09-28 主人反馈「第一波的敌人出来的还是晚，再早点」：
+            // 把第 1 波的刷怪提到技能提示之前，利用读字空档让怪走进场。
+            if (preloadStep > 0)
+                yield return EnsureTutorialStep(bm, preloadStep);
+
+            // 玩家真推摇杆就提前结束演示（再留 0.4 秒让他走两步），没推满 TeachMaxWait 兜底放行。
+            bool tried = false;
+            float waited = 0f;
+            while (waited < TeachMaxWait)
             {
-                tried = true;
-                break;
+                if (BattleJoystick.Instance != null && BattleJoystick.Instance.IsHeld)
+                {
+                    tried = true;
+                    break;
+                }
+                waited += Time.unscaledDeltaTime;
+                yield return null;
             }
-            waited += Time.unscaledDeltaTime;
-            yield return null;
+            if (tried)
+                yield return new WaitForSecondsRealtime(0.4f);
         }
-        if (tried)
-            yield return new WaitForSecondsRealtime(0.4f);
-        hint.Hide();
+        finally
+        {
+            BattleUI.GuidePanelMaskOn = false;
+            joy?.HideDemoStick();
+            hint.Hide();
+        }
 
         // 【2026-12-24 修「摇杆只能滑一下就消失」】这里绝不写 UnitsCanAct=false + HaltUnit：
         // 下方 BattleRoutine 紧接着就把 UnitsCanAct 改回 true，那两行只会把正在按住推摇杆的玩家

@@ -39,7 +39,7 @@ public partial class DialogueUI
         bool soloCentered = false,
         string initiatorPortraitId = null,
         string otherPortraitId = null,
-        bool normalizePortraitSize = true,   // 【2026-11-04 主人拍板「剧情立绘统一 968」】默认改 true：主线剧情与情报对话同样归一化；显式传参者（情报对话=true）行为不变
+        bool normalizePortraitSize = false,  // 【2026-12-25 主人拍板】剧情立绘按整图分辨率显示、不按形象内容包围盒归一化；Presenter 已统一收口，本参数保留兼容旧调用
         bool animateEntrance = false)   // 【2026-12-18 主人拍板】剧情开播首拍出入场动画
     {
         _initiatorName = initiatorName ?? "";

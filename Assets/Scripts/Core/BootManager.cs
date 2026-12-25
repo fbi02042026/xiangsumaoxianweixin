@@ -52,10 +52,22 @@ public class BootManager : MonoBehaviour
         WeChatMiniGameConfig.EnsureDesignResolution();
         Analytics.Init(); // 埋点：会话开始（内部记 session_start）
         if (!GameSceneGate.IsBoot) return;
+
+#if UNITY_WECHATMINIGAME && !UNITY_EDITOR
+        // 【2026-12-25 主人拍板】微信小游戏端点开即玩：不播厂标、健康忠告、登录视频、登录界面，
+        // Boot 加载完直接进游戏（EnterTown → 新档 Loading → 引导关黑幕「暮影森林/试炼场」→ 引导战；老档 → Loading → 城镇）。
+        // 仅微信小游戏真机包生效，编辑器/其它平台保留完整启动链可测。
+        // AdKillSwitch 原在 LoginUI.OnEnable 启动（幂等），跳过登录后在此补上；黑幕在 Loading 拉起的同一帧撤掉。
+        GamePerf.Log("[Boot] 微信小游戏：跳过厂标/健康忠告/登录视频/登录界面，直接进入游戏");
+        AdKillSwitch.EnsureStarted();
+        HideBootVeil();
+        EnterTown();
+#else
         LoginIntroSplash.Prewarm(); // 黑屏优化：厂标+健康忠告展示期间后台 Prepare 登录视频，点掉忠告即刻出画面
         StudioLogoSplash.Present(() =>
             HealthNoticeUI.Present(() =>
                 LoginIntroSplash.Present(ShowLogin)));
+#endif
     }
 
     static GameObject _bootVeil;

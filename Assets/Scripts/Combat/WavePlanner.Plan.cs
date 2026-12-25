@@ -101,6 +101,8 @@ public partial class WavePlanner
         _lastWaveSprites.Clear();
         // 【2026-10-26 词缀怪】每关重置吐槽去重：每关每种词缀介绍一次、荆棘吐槽一次
         MonsterAffixBanter.ResetForStage();
+        // 【2026-12-25】小队战术 AI：每场战斗重置令牌/喊话去重/放水状态（引导局内部自行跳过）
+        MonsterSquadAI.ResetForBattle();
         float startX = GetStageStartX();
         var points = GetSpawnPointsSortedByX();
         var usable = new List<Transform>();

@@ -73,6 +73,50 @@ public static partial class GameConfig
     /// </summary>
     public const float BOSS_TARGET_SHIFT_INTERVAL = 10f;
 
+    // ========================================================================
+    // 怪物小队战术 AI（2026-12-25「AI 进化」；实现见 Combat/MonsterSquadAI.cs + Unit/Monster.Tactics.cs）
+    // 只作用于正式战斗的普通怪：引导局 / 精英 / Boss 一律走原逻辑。
+    // 关总开关 = 整套回到旧行为；数值全在这里，方便手感调优。
+    // ========================================================================
+    /// <summary>总开关：false = 分离/令牌/前摇/情绪/喊话/放水整套停用（旧 AI）。</summary>
+    public const bool MONSTER_SQUAD_AI_ENABLED = true;
+    /// <summary>02 攻击令牌：同一时刻最多几只近战普通怪贴身输出（其余外围徘徊）。</summary>
+    public const int MONSTER_SQUAD_MELEE_TOKENS = 2;
+    /// <summary>02 攻击令牌：同一时刻最多几只远程普通怪可开火。</summary>
+    public const int MONSTER_SQUAD_RANGED_TOKENS = 2;
+    /// <summary>01/04 外围怪保持的额外站距（叠在普攻射程之上）。</summary>
+    public const float MONSTER_SQUAD_HOVER_GAP = 0.9f;
+    /// <summary>外围徘徊移速倍率（相对自身 MoveSpeed）。</summary>
+    public const float MONSTER_SQUAD_HOVER_SPEED_MUL = 0.85f;
+    /// <summary>01 分离排斥：X 邻域（世界单位），此范围内且 Y 差小于 SEP_DY 的怪互相推开。</summary>
+    public const float MONSTER_SQUAD_SEP_DX = 0.95f;
+    /// <summary>01 分离排斥：Y 邻域（世界单位）；也是外围怪之间的目标最小车道差。</summary>
+    public const float MONSTER_SQUAD_SEP_DY = 0.42f;
+    /// <summary>03 快刀前摇（秒）：头顶黄色「!」，到点仍在射程内才落刀。</summary>
+    public const float MONSTER_SQUAD_FAST_WINDUP = 0.28f;
+    /// <summary>06 重刀前摇（秒）：头顶红色「!!」，给玩家读招走位窗口。</summary>
+    public const float MONSTER_SQUAD_HEAVY_WINDUP = 0.80f;
+    /// <summary>06 重刀伤害倍率（走 UnitBase.Attack 的 GetBasicAttackDamageMul 钩子）。</summary>
+    public const float MONSTER_SQUAD_HEAVY_DAMAGE_MUL = 1.5f;
+    /// <summary>06 每第 N 刀为重刀（快-快-重循环）；0 = 不加重刀、全快刀。</summary>
+    public const int MONSTER_SQUAD_HEAVY_EVERY = 3;
+    /// <summary>07 同伴阵亡惊慌后撤时长（秒）。</summary>
+    public const float MONSTER_SQUAD_PANIC_SEC = 0.7f;
+    /// <summary>07 同伴阵亡惊慌的波及半径（X，世界单位）。</summary>
+    public const float MONSTER_SQUAD_PANIC_RADIUS = 2.2f;
+    /// <summary>07 自身残血后撤触发线（当前血量比例）。</summary>
+    public const float MONSTER_SQUAD_SELF_RETREAT_HP_RATIO = 0.3f;
+    /// <summary>07 自身残血后撤时长（秒）。</summary>
+    public const float MONSTER_SQUAD_SELF_RETREAT_SEC = 1.0f;
+    /// <summary>07 自身残血后撤冷却（秒）。</summary>
+    public const float MONSTER_SQUAD_SELF_RETREAT_CD = 8f;
+    /// <summary>08 暗中放水：主角血量比例低于此值时武装一次「打偏」（每场只放一次）。</summary>
+    public const float MONSTER_SQUAD_MERCY_HP_RATIO = 0.12f;
+    /// <summary>05 战术喊话总开关（纯演出；关掉不影响其它战术行为）。</summary>
+    public const bool MONSTER_SQUAD_CALLOUT_ENABLED = true;
+    /// <summary>05 喊话全局最小间隔（秒），与气泡 1.5s 停留配套防刷屏。</summary>
+    public const float MONSTER_SQUAD_CALLOUT_GAP = 5f;
+
     /// <summary>像素 → 世界单位（对齐数值表「攻击范围(像素)」）</summary>
     public static float PixelsToUnits(float pixels) => pixels / PIXEL_PER_UNIT;
 

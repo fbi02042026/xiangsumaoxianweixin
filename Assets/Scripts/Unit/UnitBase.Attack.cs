@@ -198,6 +198,8 @@ public partial class UnitBase
 
         // 2026-09-26：魔法伤害单位（法师/牧师、法球怪）用魔法攻击力起手
         float damage = DamageFormula.BuildAttackRaw(attr, out bool isCrit, GetLowHpCritRateBonus(), IsMagicDamageDealer());
+        // 【2026-12-25】小队战术 06 快慢刀：重刀伤害倍率（默认 1；仅 Monster 前摇重刀覆写）
+        damage *= GetBasicAttackDamageMul();
         // 友方「降低目标攻击」类减益（如 SK018 威慑凝视 -20%）：数值已在 MercPassiveRunner 里按表实现，
         // 之前没有任何调用点，等于白放。这里在普攻出伤害前消费一次。
         damage = ApplyAllyAttackDebuffs(damage);
@@ -373,9 +375,21 @@ public partial class UnitBase
             BattleVFXSystem.Instance.PlayAttackKit(kit, faction, firePos, hitPos, facingDir, hitTf, isCrit, this);
     }
 
+    /// <summary>【2026-12-25】普攻伤害倍率钩子（默认 1）。仅怪物小队战术的重刀前摇覆写，不写 attr。</summary>
+    protected virtual float GetBasicAttackDamageMul() => 1f;
+
     void ResolveBasicAttackHit(UnitBase target, float damage, bool isCrit, bool openingHit)
     {
         if (target == null || target.isDead || target.attr == null) return;
+
+        // 【2026-12-25】小队战术 08 暗中放水：主角残血后本场第一次敌方普攻故意打偏（只一次，不结算伤害）
+        if (!isAlly && target is Hero && MonsterSquadAI.TryConsumeMercyMiss(this, target))
+        {
+            DamageTextSystem.Instance?.SpawnDodgeText(target.GetHitPosition(), target.isAlly);
+            OnAttack?.Invoke(target, 0f, false);
+            MonsterSquadAI.NotifyMercyMiss(this);
+            return;
+        }
 
         float dodgeChance = target.attr.GetAttr(AttrType.Dodge);
         if (dodgeChance > 0 && Random.value < dodgeChance)

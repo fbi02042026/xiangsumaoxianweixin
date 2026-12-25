@@ -3,7 +3,10 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 切场景 Loading（Resources/Prefabs/Loading/LoadingUI）。
-/// 布局以用户手改预制体为准；运行时不改坐标/锚点，只设 Canvas/字体并写百分比文案。
+/// 布局以用户手改预制体为准；运行时只设 Canvas/字体、写百分比文案，另做两处合规/排版调整（2026-12-25 主人拍板）：
+/// ① 底部补「健康游戏忠告 + 12+ 适龄提示图」（微信端跳过登录页后由 Loading 承接，位置与登录页一致；
+///   忠告字号 21 比登录页 16 大一点——2026-12-25 主人「可以大一点」，登录页不受影响）；
+/// ②「加载中 + 百分比」由右下角挪到右上角（避让安全区顶部与微信胶囊）。
 /// 跨场景时绑定持久 UI 相机，避免 Camera 随场景销毁导致黑屏。
 /// </summary>
 public class LoadingUI : MonoBehaviour
@@ -15,6 +18,34 @@ public class LoadingUI : MonoBehaviour
     public Text tipText;
     public Text labelText;
     public Text percentText;
+
+    // ===== 合规角标：健康游戏忠告 + 适龄提示（2026-12-25 主人拍板）=====
+    // 微信小游戏端已跳过厂标/健康忠告页/登录页，这两样改挂 Loading 底部，位置沿用登录页
+    // （底距 20 + 安全区、右距 18、图标 70×89）；忠告字号加大到 21、文字区 606×112（2 行忠告 + 可选第 3 行备案号）。
+    const string HealthNoticeText =
+        "抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。\n" +
+        "适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。";
+    /// <summary>适龄提示图（12+）：与登录页同一张，按 Resources 路径加载（不走 prefab guid）。</summary>
+    const string AgeRatingResourcePath = "UI/Art/Login/登录界面_0003_12适龄";
+
+    // 【2026-12-25 主人「可以大一点」】Loading 忠告字号 21（登录页仍 16，互不影响）。
+    // 每行 28 字 × 21 ≈ 588，文字区同步加宽到 606（左距 12、与适龄图间距 12）保证两行不折行。
+    const int HealthNoticeFontSize = 21;
+    const float HealthNoticeLineSpacing = 1.5f;
+    /// <summary>
+    /// 备案编号（微信端小程序备案号，MP 后台「小程序备案」下发）。
+    /// 非空时作为忠告第三行「备案号：xxx」居中显示；留空则不显示该行。
+    /// 【2026-12-25 主人提供】冀ICP备2026055876号。
+    /// </summary>
+    const string FilingNumber = "冀ICP备2026055876号";
+
+    /// <summary>右上角「加载中 + 百分比」距右 / 距顶（距顶还要叠加安全区与微信胶囊预留）。</summary>
+    const float CornerSidePad = 24f;
+    const float CornerTopPad = 16f;
+
+    RectTransform _healthNoticeRt;
+    RectTransform _ageRatingRt;
+    RectTransform _progressCornerRt;
 
     public void PrepareCanvas()
     {
@@ -40,6 +71,11 @@ public class LoadingUI : MonoBehaviour
         if (tipText != null)
             tipText.font = GameFonts.GetChinese();
 
+        // 【2026-12-25】底部合规角标（忠告 + 适龄图）+ 进度角标挪右上角
+        EnsureComplianceFooter();
+        ApplyComplianceLayout();
+        ApplyProgressCornerLayout();
+
         // 【2026-10-22 诊断】真机 loading「整体放大」排查（编辑器 1240x2772 正常、真机放大）。
         // 只打日志不改任何行为，定位后删除。对照四个嫌疑点：
         // ① Screen 尺寸瞬态（真机冷启动宽高颠倒）→ match 判定错；
@@ -60,6 +96,116 @@ public class LoadingUI : MonoBehaviour
 
     /// <summary>兼容旧调用。</summary>
     public void PrepareOverlay() => PrepareCanvas();
+
+    void OnRectTransformDimensionsChange()
+    {
+        // 画布尺寸变化（首帧量好 / 分辨率变化）时重算：底部角标与右上角进度（幂等，未建节点时早退）
+        if (_healthNoticeRt == null && _ageRatingRt == null && _progressCornerRt == null) return;
+        ApplyComplianceLayout();
+        ApplyProgressCornerLayout();
+    }
+
+    /// <summary>运行时补底部合规角标：健康忠告文本 + 12+ 适龄图（幂等；预制体没有就建）。</summary>
+    void EnsureComplianceFooter()
+    {
+        if (_healthNoticeRt == null)
+            _healthNoticeRt = transform.Find("HealthNotice") as RectTransform;
+        if (_healthNoticeRt == null)
+        {
+            var go = new GameObject("HealthNotice", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            go.transform.SetParent(transform, false);
+            var t = go.GetComponent<Text>();
+            t.font = GameFonts.GetChinese();
+            t.color = Color.white;           // 与登录页忠告一致
+            t.alignment = TextAnchor.LowerCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false;
+            _healthNoticeRt = go.GetComponent<RectTransform>();
+        }
+        var noticeText = _healthNoticeRt.GetComponent<Text>();
+        if (noticeText != null)
+        {
+            noticeText.fontSize = HealthNoticeFontSize;
+            noticeText.lineSpacing = HealthNoticeLineSpacing;
+            noticeText.text = BuildComplianceText();
+        }
+
+        if (_ageRatingRt == null)
+            _ageRatingRt = transform.Find("AgeRating") as RectTransform;
+        if (_ageRatingRt == null)
+        {
+            var go = new GameObject("AgeRating", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(transform, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = Resources.Load<Sprite>(AgeRatingResourcePath);
+            if (img.sprite == null)
+                Debug.LogError("[LoadingUI] 缺少适龄提示图 Resources/" + AgeRatingResourcePath);
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            _ageRatingRt = go.GetComponent<RectTransform>();
+        }
+    }
+
+    /// <summary>忠告全文 +（填了备案编号时）第三行「备案号：xxx」。</summary>
+    static string BuildComplianceText()
+    {
+        return string.IsNullOrEmpty(FilingNumber)
+            ? HealthNoticeText
+            : HealthNoticeText + "\n备案号：" + FilingNumber;
+    }
+
+    /// <summary>底部忠告 + 适龄图排版：适龄图位置与登录页一致（右下角）；忠告字号加大后文字区略加宽、可容纳第三行备案号。</summary>
+    void ApplyComplianceLayout()
+    {
+        var rootRt = transform as RectTransform;
+        float bottomPad = 20f + SafeAreaFitter.BottomInsetUnits(rootRt);
+        const float sidePad = 18f;
+        const float leftPad = 12f;
+        const float gap = 12f;
+        const float ageW = 70f;
+        const float ageH = 89f;
+        const float noticeHeight = 112f;   // 2 行忠告（字号 21）约 74；加备案号第三行约 110，向上溢出也不碰 zibg（底边约 179）
+        const float maxNoticeWidth = 606f;
+
+        float canvasW = rootRt != null && rootRt.rect.width > 1f ? rootRt.rect.width : 720f;
+        float textW = Mathf.Min(maxNoticeWidth, canvasW - leftPad - sidePad - ageW - gap);
+
+        if (_ageRatingRt != null)
+        {
+            _ageRatingRt.anchorMin = new Vector2(1f, 0f);
+            _ageRatingRt.anchorMax = new Vector2(1f, 0f);
+            _ageRatingRt.pivot = new Vector2(1f, 0f);
+            _ageRatingRt.sizeDelta = new Vector2(ageW, ageH);
+            _ageRatingRt.anchoredPosition = new Vector2(-sidePad, bottomPad);
+        }
+
+        // 文案居中，整体略向左偏半个图标宽，与右侧 12+ 形成视觉平衡且不重叠（同登录页）
+        if (_healthNoticeRt != null)
+        {
+            _healthNoticeRt.anchorMin = new Vector2(0.5f, 0f);
+            _healthNoticeRt.anchorMax = new Vector2(0.5f, 0f);
+            _healthNoticeRt.pivot = new Vector2(0.5f, 0f);
+            _healthNoticeRt.sizeDelta = new Vector2(textW, noticeHeight);
+            // 在「左距 12 ~ 适龄图左侧再让 12」的区间内水平居中（720 宽下中心 x=316，即屏中心 -44）
+            _healthNoticeRt.anchoredPosition = new Vector2((leftPad - sidePad - ageW - gap) * 0.5f, bottomPad);
+        }
+    }
+
+    /// <summary>「加载中 + 百分比」挪到右上角（2026-12-25）；避让安全区顶部与微信胶囊，非微信端只算安全区。</summary>
+    void ApplyProgressCornerLayout()
+    {
+        if (_progressCornerRt == null)
+            _progressCornerRt = transform.Find("ProgressCorner") as RectTransform;
+        if (_progressCornerRt == null) return;
+
+        var rootRt = transform as RectTransform;
+        float topPad = CornerTopPad + SafeAreaFitter.TopInsetUnits(rootRt) + SafeAreaFitter.CapsuleReserveUnits(rootRt);
+        _progressCornerRt.anchorMin = new Vector2(1f, 1f);
+        _progressCornerRt.anchorMax = new Vector2(1f, 1f);
+        _progressCornerRt.pivot = new Vector2(1f, 1f);
+        _progressCornerRt.anchoredPosition = new Vector2(-CornerSidePad, -topPad);
+    }
 
     public void SetProgress(float progress01)
     {
@@ -185,10 +331,11 @@ public class LoadingUI : MonoBehaviour
         var corner = new GameObject("ProgressCorner", typeof(RectTransform));
         corner.transform.SetParent(transform, false);
         var cornerRt = corner.GetComponent<RectTransform>();
-        cornerRt.anchorMin = new Vector2(1f, 0f);
-        cornerRt.anchorMax = new Vector2(1f, 0f);
-        cornerRt.pivot = new Vector2(1f, 0f);
-        cornerRt.anchoredPosition = new Vector2(-36f, 48f);
+        // 【2026-12-25】进度角标默认建在右上角（实际位置由 ApplyProgressCornerLayout 叠加安全区/胶囊后写）
+        cornerRt.anchorMin = new Vector2(1f, 1f);
+        cornerRt.anchorMax = new Vector2(1f, 1f);
+        cornerRt.pivot = new Vector2(1f, 1f);
+        cornerRt.anchoredPosition = new Vector2(-CornerSidePad, -CornerTopPad);
         cornerRt.sizeDelta = new Vector2(160f, 40f);
 
         var label = CreateTxt(corner.transform, "Label", "加载中", 24, Color.white,
@@ -211,6 +358,9 @@ public class LoadingUI : MonoBehaviour
 
         AutoBind();
         GameFonts.ApplyToHierarchy(transform);
+        EnsureComplianceFooter();
+        ApplyComplianceLayout();
+        ApplyProgressCornerLayout();
     }
 
     static Image CreateImg(Transform p, string n, Color c)
