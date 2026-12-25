@@ -51,7 +51,7 @@ public partial class CharacterUI
 
         var img = CreateImg(bagPanelRoot, "BagFullHint", new Color(0.35f, 0.12f, 0.10f, 0.88f));
         var rt = img.rectTransform;
-        // 面板顶部空白区（GridContainer 顶边在面板局部 y≈332，面板顶 409.8），贴顶居中不盖格子
+        // 面板顶部空白区（2026-12-25：面板 715×476，GridContainer 顶边在面板局部 y≈411），贴顶居中不盖格子
         rt.anchorMin = new Vector2(0.5f, 1f);
         rt.anchorMax = new Vector2(0.5f, 1f);
         rt.pivot = new Vector2(0.5f, 1f);

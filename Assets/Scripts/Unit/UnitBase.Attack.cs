@@ -413,5 +413,7 @@ public partial class UnitBase
 
         target.TakeDamage(damage, isCrit, openingHit, true, vfxDir, this);
         OnAttack?.Invoke(target, damage, isCrit);
+        // 【2026-12-25】小队战术 04 还手：我方普攻命中外围待命的普通怪 → 给它一个短时还手窗口（不算令牌）
+        if (isAlly) MonsterSquadAI.NotifyBasicAttackHitOnMonster(target, this);
     }
 }

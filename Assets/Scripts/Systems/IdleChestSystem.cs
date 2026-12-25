@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 挂机宝箱系统（2026-12-19 建，小游戏端）。
-/// <para>职责只有一件：累积挂机时长 → 满 15 分钟可领 → 领取发六类资源。</para>
+/// <para>职责只有一件：累积挂机时长 → 攒满 30 分钟可领（领取后重新攒半小时）→ 领取发六类资源。</para>
 /// <para>纯静态逻辑类：不碰 MonoBehaviour、不碰 BattleManager、不进战斗场景。
 /// 累积速率由当前主线章节决定（k = 1 + 0.3×(chapter−1)，金币/经验随 k 缩放）。</para>
 /// <para>数值全部读 IdleConfig（唯一真源），本文件不写死任何数值。</para>
@@ -31,30 +31,31 @@ public static partial class IdleChestSystem
     /// <summary>上次收取时间（Unix 秒），冷却判定用。</summary>
     public static long LastClaimTimeUtc { get; private set; }
 
-    /// <summary>是否冷却中（收取后冷却未结束）。</summary>
-    public static bool IsCoolingDown
+    /// <summary>【2026-12-25】本轮挂机已累计秒数（0~OfflineCapSeconds 最大挂机 8 小时，领取成功后归零重计）。</summary>
+    public static long AccumulatedSeconds { get; private set; }
+
+    /// <summary>是否已达最大挂机时长（8 小时），到顶后在线/离线都不再累积。</summary>
+    public static bool IsMaxIdleReached => AccumulatedSeconds >= IdleConfig.OfflineCapSeconds;
+
+    /// <summary>【2026-12-25 主人拍板】是否还在攒奖励（收取后需重新攒满 ChestReadyMin 半小时）。</summary>
+    public static bool IsCoolingDown => !HasReward;
+
+    /// <summary>距离下次可领还剩多少秒（未就绪时有意义，就绪为 0）。</summary>
+    public static long CoolingDownRemainSec => HasReward ? 0 : RewardReadyRemainSec;
+
+    /// <summary>距离攒满半小时还剩多少秒。</summary>
+    public static long RewardReadyRemainSec
     {
         get
         {
-            if (ClaimCount == 0 || LastClaimTimeUtc == 0) return false;
-            long cooldown = ClaimCount == 1 ? IdleConfig.QuickCooldownSec : IdleConfig.FullCooldownSec;
-            return NowUtc < LastClaimTimeUtc + cooldown;
+            float ratioLeft = Mathf.Clamp01(1f - Progress / IdleConfig.ChestProgressMax);
+            return Mathf.CeilToInt(ratioLeft * IdleConfig.ChestReadySeconds);
         }
     }
 
-    /// <summary>冷却剩余秒数（仅 IsCoolingDown=true 时有意义）。</summary>
-    public static long CoolingDownRemainSec
-    {
-        get
-        {
-            if (!IsCoolingDown) return 0;
-            long cooldown = ClaimCount == 1 ? IdleConfig.QuickCooldownSec : IdleConfig.FullCooldownSec;
-            return LastClaimTimeUtc + cooldown - NowUtc;
-        }
-    }
-
-    /// <summary>是否有奖励可领（进度满 + 未收完 + 不在冷却中）。</summary>
-    public static bool HasReward => Progress >= IdleConfig.ChestProgressMax && ClaimCount < IdleConfig.MaxClaimCount && !IsCoolingDown;
+    /// <summary>【2026-12-25 主人拍板】只要有攒满的奖励就可以领（不限次数、不收钻石、无独立冷却）；
+    /// 领取后 Progress 归零，需重新攒满 30 分钟才有下一份奖励。</summary>
+    public static bool HasReward => Progress >= IdleConfig.ChestProgressMax;
 
     /// <summary>上次累积时间（Unix 秒），离线补算用。</summary>
     public static long LastTickUtc { get; private set; }
@@ -90,25 +91,41 @@ public static partial class IdleChestSystem
         LastTickUtc = NowUtc;
     }
 
+    /// <summary>金币每小时产出（与领取金币同源：GoldPerMin×60×k，供面板「+X/小时」公示）。</summary>
+    public static int GoldPerHour => Mathf.RoundToInt(IdleConfig.GoldPerMin * 60f * K);
+
+    /// <summary>经验池每小时产出（与实际每秒 tick 的 ExpPerSecond×3600 完全同源，不虚标）。</summary>
+    public static int ExpPerHour => ExpPerSecond * 3600;
+
     /// <summary>
     /// 在线一秒 tick（IdleDriver 调用）：进度 + 经验 + 概率项累积。
     /// 装备累积单独走 AccumulateEquip（受产能窗口约束，间隔 ≥ EquipSpacingSec）。
+    /// 【2026-12-25】累计满最大挂机时长（8 小时）后停止累积，并刷新 LastTickUtc 防离线重复补算。
     /// </summary>
     public static void TickOnline()
     {
+        if (IsMaxIdleReached)
+        {
+            LastTickUtc = NowUtc;
+            return;
+        }
         AddProgress(PerSecond, ExpPerSecond);
         AccumulateProbabilistic();
+        AccumulatedSeconds = System.Math.Min(IdleConfig.OfflineCapSeconds, AccumulatedSeconds + 1);
     }
 
     /// <summary>
-    /// 离线补算：按离线秒数累积进度与经验（封顶 8 小时）。
+    /// 离线补算：按离线秒数累积进度与经验（本轮累计封顶 8 小时，含离线前已累计的部分）。
     /// 由 IdleDriver 进场景时调用（微信小游戏切后台/杀进程的兜底真源 = LastTickUtc）。
     /// </summary>
     public static void CatchUpOffline(long offlineSeconds)
     {
         if (offlineSeconds <= 0) return;
-        long capped = System.Math.Min(offlineSeconds, IdleConfig.OfflineCapSeconds);
+        long room = System.Math.Max(0L, IdleConfig.OfflineCapSeconds - AccumulatedSeconds);
+        long capped = System.Math.Min(offlineSeconds, room);
+        AccumulatedSeconds += capped;
         AddProgress(PerSecond * capped, ExpPerSecond * (int)capped);
+        LastTickUtc = NowUtc;   // capped=0（已满8h）时也要推进时间戳，避免重进反复补算同一批离线秒数
     }
 
     /// <summary>

@@ -166,8 +166,12 @@ public partial class CharacterUI : MonoBehaviour, ITownPage
     const int WideBackpackColumns = 8;
     /// <summary>角色页背包网格显示的解锁行数：4 显示行里下 2 行上锁。</summary>
     const int WideBackpackUnlockedRows = 2;
-    /// <summary>翻页按钮在 BackpackPanel 内的纵坐标（GridContainer 下方那条空档）。</summary>
-    const float BagPageButtonY = -184f;
+    /// <summary>
+    /// 翻页按钮（◀/▶）与体力药水条目在 BackpackPanel 内的纵坐标（居中锚点）。
+    /// 2026-12-25：面板上移并拉高（预制体 715×476，底边 160），箭头压在格子和下边框之间的空档：
+    /// 格区底 y=101、箭头占 44~88（上留 13）、底边框九宫格 32 厚（下留 12）。
+    /// </summary>
+    const float BagPageButtonY = -172f;
 
     void Awake()
     {

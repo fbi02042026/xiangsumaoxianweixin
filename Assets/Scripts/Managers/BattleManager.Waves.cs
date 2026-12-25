@@ -217,6 +217,11 @@ public partial class BattleManager
         // 进关即写一次中断存档（后续由 BattleStateSaver 心跳续写退出时刻）
         BattleStateSaver.Instance?.SaveBattleState();
 
+        // 【2026-12-25】小队战术 AI：每关一次统一重置（令牌/喊话去重/放水状态）。
+        // 放这里覆盖全部关卡类型（普通/精英/Boss/支线岛/裂隙/竞技场/执照）；原先只在 BuildCombatWaves 里，
+        // SetupBossWave 不走 BuildCombatWaves → Boss 关不重置，上一关的放水/喊话去重与旧令牌名单会串场。
+        MonsterSquadAI.ResetForBattle();
+
         if (Mode != null && Mode.Id == BattleModeId.Arena)
         {
             // 竞技场（2026-10-30 主人拍板「竞技场真战斗」）：不规划常规怪波——
@@ -2231,6 +2236,9 @@ public partial class BattleManager
             BountyTick(Time.deltaTime);
 
         PlayerSkillPassive.TickAutoCast();
+        // 【2026-12-25】小队战术 AI：主角状态每帧轮询（放水武装 / 残血喊话 / 绕侧翼喊话）。
+        // 不再挂在普通怪 CanEngage→EnsureTick 上：纯 Boss/精英波、普通怪全在攻击锁/前摇/后撤时也照常生效。
+        MonsterSquadAI.TickHeroState();
         // 【2026-12-24 主人拍板】羁绊主动改佣兵自己释放：CD 好了由存活佣兵自动放（不再手点羁绊槽）。
         SquadBondActive.TickAutoRelease();
         // 【2026-12-24 主人拍板】点地集结先停用（BattleRally.FeatureEnabled=false，防与摇杆/技能多操作干扰），

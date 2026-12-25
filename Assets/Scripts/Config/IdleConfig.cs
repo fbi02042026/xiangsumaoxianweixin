@@ -85,8 +85,8 @@ public static class IdleConfig
     // 五、满箱 / 离线 / tick
     // ============================================================
 
-    /// <summary>宝箱可领取时长（分钟，满 15 分钟即可领）。</summary>
-    public const float ChestReadyMin = 15f;
+    /// <summary>【2026-12-25 主人拍板】攒满 30 分钟才有一次可领奖励（领取一次后重新攒半小时）。</summary>
+    public const float ChestReadyMin = 30f;
     /// <summary>宝箱进度标尺（0~100）。</summary>
     public const float ChestProgressMax = 100f;
     /// <summary>宝箱满进度所需秒数（唯一真源，供 tick 与离线补算共用）。</summary>
@@ -98,24 +98,38 @@ public static class IdleConfig
     /// <summary>挂机 tick 间隔（秒）。</summary>
     public const float TickInterval = 1f;
 
+    /// <summary>【2026-12-25 主人拍板】面板数值刷新间隔（秒）：不每秒跳数字，每隔一段时间涨一次。</summary>
+    public const float DisplayRefreshInterval = 10f;
+
     // ============================================================
-    // 六、收取次数与冷却（2026-12-22 主人拍板重设计）
+    // 六、收取次数与冷却（2026-12-22 旧口径，2026-12-25 起保留常量但不再作为领取门槛）
     // ============================================================
 
-    /// <summary>总收取次数上限（3 次收完不再可收）。</summary>
+    /// <summary>【历史保留，不再限制领取】旧总收取次数上限。</summary>
     public const int MaxClaimCount = 3;
 
-    /// <summary>第 1 次收取后冷却（快速收取，4 小时）。</summary>
+    /// <summary>【历史保留，不再限制领取】旧第 1 次收取后冷却。</summary>
     public const long QuickCooldownSec = 4 * 3600;
 
-    /// <summary>第 2 次收取后冷却（满收取，8 小时）。</summary>
+    /// <summary>【历史保留，不再限制领取】旧第 2 次收取后冷却。</summary>
     public const long FullCooldownSec = 8 * 3600;
 
-    /// <summary>第 2 次收取钻石花费（100 钻或看 1 次广告）。</summary>
+    /// <summary>【历史保留，不再收费】旧第 2 次收取钻石花费。</summary>
     public const int DiamondCost2nd = 100;
 
-    /// <summary>第 3 次收取钻石花费（200 钻或看 1 次广告）。</summary>
+    /// <summary>【历史保留，不再收费】旧第 3 次收取钻石花费。</summary>
     public const int DiamondCost3rd = 200;
+
+    // ============================================================
+    // 七、快速扫荡（2026-12-25 主人拍板：快速扫荡加消耗 + 每日次数 + 8 小时最大挂机时长）
+    // ============================================================
+
+    /// <summary>快速扫荡单次消耗体力（体力图标+数字画在快速扫荡按钮内）。</summary>
+    public const int SweepStaminaCost = 10;
+    /// <summary>快速扫荡每日次数上限（按本地 0 点日键刷新）。</summary>
+    public const int SweepDailyLimit = 3;
+    /// <summary>快速扫荡单次立即结算的挂机小时数（金币/经验与面板顶部「每小时产出」完全同源）。</summary>
+    public const float SweepHoursPerTime = 1f;
 
     // ============================================================
     // 六、验收断言（Editor 自测用，改完数值跑一次）
@@ -127,6 +141,6 @@ public static class IdleConfig
     // [ ] 1 小时内装备 ≤ EquipCapPerWindow（2 件）
     // [ ] 不要的装备折金币：普通×100 / 优秀×200 / 稀有×400
     // [ ] 徽记/天赋石/钻石概率或固定发放，概率项公示
-    // [ ] 满箱 15 分钟可领，进度条 0.1 秒内反馈
+    // [ ] 攒满 30 分钟可领，领取后重新攒半小时，数值按 DisplayRefreshInterval 间隔刷新
     // [ ] 离线封顶 8 小时，超时不再累积
 }

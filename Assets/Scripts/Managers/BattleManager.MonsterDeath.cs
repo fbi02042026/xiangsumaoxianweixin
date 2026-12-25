@@ -204,6 +204,23 @@ public partial class BattleManager
     }
 
     /// <summary>
+    /// 【2026-12-25 小队战术 AI】撤退出屏的普通怪静默退场（口径照 <see cref="DespawnBountyExtra"/>）：
+    /// 不算击杀（不触发 OnMonsterDead：无击杀数/掉落/经验/连杀/清波广播），
+    /// 直接移出 monsters、失效存活缓存、退订死亡事件、回池隐藏。
+    /// 清波/通关由 Update 每帧按 CountAliveMonsters()==0 轮询自然推进（BattleManager.Waves.cs:2283/2336），
+    /// 非引导局不依赖击杀通知（引导局 SkipWaveAnnounce 且小队 AI 不介入）。
+    /// </summary>
+    internal void DespawnMonsterSilently(Monster m)
+    {
+        if (m == null) return;
+        monsters.Remove(m);
+        InvalidateAliveMonsterCache();
+        m.OnDead -= OnMonsterDead;
+        if (!m.isDead && m.gameObject != null && m.gameObject.activeSelf)
+            PoolManager.Instance?.Release(m.gameObject);
+    }
+
+    /// <summary>
     /// 【2026-11-30】击杀后的清波判定（原 Monster 分支末尾那段，抽成单一出口）：
     /// 延迟到本帧列表清理后判断，用协程下一帧。
     /// <para>必须两条击杀路径都调：<see cref="UnitBase.OnDead"/> 来自 <see cref="Monster"/> 时是常规怪；

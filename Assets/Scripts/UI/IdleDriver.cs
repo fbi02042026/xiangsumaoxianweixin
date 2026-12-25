@@ -57,7 +57,9 @@ public class IdleDriver : MonoBehaviour
     void OnTick()
     {
         IdleChestSystem.TickOnline();
-        IdleChestSystem.AccumulateEquip();
+        // 最大挂机 8 小时封顶后装备也不再累积（2026-12-25）
+        if (!IdleChestSystem.IsMaxIdleReached)
+            IdleChestSystem.AccumulateEquip();
     }
 
     void SaveAndStop()

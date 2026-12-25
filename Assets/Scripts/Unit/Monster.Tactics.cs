@@ -20,16 +20,30 @@ public partial class Monster
 
     internal bool IsRetreating => Time.time < _panicUntil || Time.time < _selfRetreatUntil;
 
+    // ===== 04 被普攻还手（临时还手窗口，不吃令牌位）=====
+    float _revengeUntil;
+
+    /// <summary>被普攻命中后的短时还手窗口内：CanEngage 放行，可正常走位/读条/出刀。</summary>
+    internal bool SquadRevengeActive => Time.time < _revengeUntil;
+
+    /// <summary>开启/刷新还手窗口（不缩短已有窗口）。</summary>
+    internal void SquadGrantRevenge(float seconds)
+    {
+        float until = Time.time + seconds;
+        if (_revengeUntil < until) _revengeUntil = until;
+    }
+
     /// <summary>同伴阵亡惊慌：后撤一小段（不叠加刷新成超长）。</summary>
     internal void SquadBeginPanic(float seconds)
     {
         float until = Time.time + seconds;
         if (_panicUntil < until) _panicUntil = until;
+        // 【2026-12-25】惊慌后撤即作废未结算的普攻前摇（否则会带着「!!」后撤、撤完凭空结算）
+        CancelBasicAttackWindup();
     }
 
     // ===== 普攻前摇（03 装瞎延迟 / 06 快慢刀）=====
     float _windupUntil;
-    bool _windupHeavy;
     UnitBase _windupTarget;
     float _windupHitMul = 1f;
     int _attackCounter;
@@ -53,6 +67,7 @@ public partial class Monster
         _panicUntil = 0f;
         _selfRetreatUntil = 0f;
         _selfRetreatCd = 0f;
+        _revengeUntil = 0f;
         _hoverSince = 0f;
         _squadWaitSaid = false;
         TacticsGen = MonsterSquadAI.Generation;
@@ -77,6 +92,8 @@ public partial class Monster
             float maxHp = attr.GetAttr(AttrType.MaxHp);
             if (maxHp > 0f && currentHp / maxHp <= GameConfig.MONSTER_SQUAD_SELF_RETREAT_HP_RATIO)
             {
+                // 【2026-12-25】残血后撤即作废未结算的普攻前摇（与惊慌同口径）
+                CancelBasicAttackWindup();
                 _selfRetreatUntil = Time.time + GameConfig.MONSTER_SQUAD_SELF_RETREAT_SEC;
                 _selfRetreatCd = Time.time + GameConfig.MONSTER_SQUAD_SELF_RETREAT_CD;
                 DriveRetreat(tgt);
@@ -89,11 +106,36 @@ public partial class Monster
     void DriveRetreat(UnitBase tgt)
     {
         float away = GetCombatX(this) >= GetCombatX(tgt) ? 1f : -1f;
-        float spd = attr.GetAttr(AttrType.MoveSpeed) * 0.9f;
+        // 【2026-12-25】逃跑移速加快 20%（0.9 × FLEE_SPEED_MUL = 1.08 × MoveSpeed）
+        float spd = attr.GetAttr(AttrType.MoveSpeed) * 0.9f * GameConfig.MONSTER_SQUAD_FLEE_SPEED_MUL;
         if (rb != null) rb.velocity = new Vector2(away * spd, rb.velocity.y);
         FaceToward(tgt);
         if (unitAnim != null) unitAnim.SetMove(true, facingDir);
         ApplyLaneY(Time.deltaTime);
+        // 【2026-12-25】撤退出屏即消失（防被一路推出战场/拖出镜头）
+        TryVanishIfRetreatOffScreen();
+    }
+
+    /// <summary>
+    /// 【2026-12-25】撤退/后退出屏 → 静默退场（不算击杀、不掉落、不触发喊话与惊慌）。
+    /// 只对正式战斗（非引导）的普通怪生效；撤退路径只有 DriveRetreat（07 情绪后撤）与 RunSquadHover 的后退分支。
+    /// 判定用实际相机可视半宽（cam.orthographicSize × aspect）+ 屏外余量：整只完全出屏才判，贴边/跟镜滞后不误杀。
+    /// </summary>
+    bool TryVanishIfRetreatOffScreen()
+    {
+        if (isDead || _isBossUnit || _eliteWave) return false;
+        if (!MonsterSquadAI.IsSquadBattle()) return false;
+        var cam = Camera.main;
+        if (cam == null || !cam.orthographic) return false;
+        float halfW = cam.orthographicSize * Mathf.Max(0.2f, cam.aspect);
+        float cx = cam.transform.position.x;
+        float margin = GameConfig.MONSTER_SQUAD_RETREAT_OFFSCREEN_MARGIN;
+        float x = GetCombatX(this);
+        if (x >= cx - halfW - margin && x <= cx + halfW + margin) return false;
+        var bm = BattleManager.Instance;
+        if (bm == null) return false;
+        bm.DespawnMonsterSilently(this);
+        return true;
     }
 
     // ============================================================
@@ -113,10 +155,13 @@ public partial class Monster
 
         float vx = 0f;
         bool moving = false;
+        bool backingOff = false;
         if (dist < standoff - 0.05f)
         {
-            vx = side * spd;          // 太近：退到站距之外（保持面向目标倒退）
+            // 太近：退到站距之外（保持面向目标倒退）；【2026-12-25】后退逃跑同样加快 20%
+            vx = side * spd * GameConfig.MONSTER_SQUAD_FLEE_SPEED_MUL;
             moving = true;
+            backingOff = true;
         }
         else if (dist > standoff + 0.5f)
         {
@@ -136,14 +181,21 @@ public partial class Monster
         if (unitAnim != null) unitAnim.SetMove(moving, facingDir);
         ApplyLaneY(Time.deltaTime);
 
+        // 【2026-12-25】后退出了屏幕 → 静默消失（先于喊话，消失后不再调 TrySayWait）
+        if (backingOff && TryVanishIfRetreatOffScreen()) return;
+
         // 05 假装交流：刚被挤到外围待命的怪偶尔喊一句（纯演出，不改任何走位/出手逻辑）
         if (!_squadWaitSaid)
         {
             if (_hoverSince <= 0f) _hoverSince = Time.time;
             else if (Time.time - _hoverSince > 1.1f)
             {
-                _squadWaitSaid = true;
-                MonsterSquadAI.TrySayWait(this);
+                if (MonsterSquadAI.TrySayWait(this))
+                    _squadWaitSaid = true;
+                else if (MonsterSquadAI.WaitSaid)
+                    _squadWaitSaid = true;          // 别的怪已经喊过，本怪不再试
+                else
+                    _hoverSince = Time.time;        // 气泡忙/冷却中：隔 1.1s 再试
             }
         }
     }
@@ -193,13 +245,14 @@ public partial class Monster
     {
         if (!melee || _isBossUnit || _eliteWave || tgt == null) return false;
         if (!MonsterSquadAI.IsSquadBattle()) return false;
+        // 【2026-12-25】攒满槽的主动技能由 Monster.Attack 直接放：不进普攻前摇（否则头顶「!」提示普攻却放出技能）
+        if (_canUseActiveSkill && _skillEnergy >= 0.99f && !string.IsNullOrEmpty(_skillId)) return false;
 
         _attackCounter++;
         int heavyEvery = GameConfig.MONSTER_SQUAD_HEAVY_EVERY;
         bool heavy = heavyEvery > 0 && (_attackCounter % heavyEvery) == 0;
         float dur = heavy ? GameConfig.MONSTER_SQUAD_HEAVY_WINDUP : GameConfig.MONSTER_SQUAD_FAST_WINDUP;
         _windupUntil = Time.time + dur;
-        _windupHeavy = heavy;
         _windupTarget = tgt;
         _windupHitMul = heavy ? GameConfig.MONSTER_SQUAD_HEAVY_DAMAGE_MUL : 1f;
 
@@ -225,15 +278,16 @@ public partial class Monster
         if (Time.time < _windupUntil) return true;
 
         UnitBase tgt = _windupTarget;
-        bool heavy = _windupHeavy;
         _windupUntil = 0f;
         _windupTarget = null;
         HideWindupMark();
-        if (tgt != null && !tgt.isDead && IsInBasicAttackRange(tgt))
+        // 到点仍在射程内且目标在战斗镜头内才落刀（与 UnitBase.Attack 的进距/视口双闸同口径，早退不会白扣冷却）
+        if (tgt != null && !tgt.isDead && IsInBasicAttackRange(tgt) && GameConfig.IsInCombatViewport(tgt))
         {
-            // 到点仍在射程内：真正落刀（重刀伤害倍率经 GetBasicAttackDamageMul 传入 base.Attack）
+            // 真正落刀（重刀伤害倍率经 GetBasicAttackDamageMul 传入 base.Attack）
             Attack(tgt);
-            attackCd = GetAttackCooldown() * (heavy ? 1.15f : 1f);
+            // 与 base.Attack 里 PlayAttack 的动画锁同源（GetAttackCooldown），不再额外 ×1.15 制造冷却/动画锁不一致
+            attackCd = GetAttackCooldown();
             var affix = MonsterAffix.Get(this);
             if (affix != null) affix.NotifyAttackForKite();
         }
@@ -256,7 +310,6 @@ public partial class Monster
         _windupUntil = 0f;
         _windupTarget = null;
         _windupHitMul = 1f;
-        _windupHeavy = false;
         HideWindupMark();
     }
 

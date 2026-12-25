@@ -15,7 +15,8 @@ using UnityEngine;
 ///   10 Boss 二阶段：已有（75% 阶段切换红圈 + 40% 狂暴），本次不动
 ///
 /// 作用范围：只影响「正式战斗里的普通怪物」；引导局（IsTutorialRun）、精英、Boss 全部走原逻辑。
-/// 协调器为静态类，每场战斗由 WavePlanner.BuildCombatWaves 调 ResetForBattle() 重置；
+/// 协调器为静态类，每关由 BattleManager 进关统一调 ResetForBattle() 重置（普通/精英/Boss/竞技场全覆盖）；
+/// 主角状态（放水武装/喊话）由 BattleManager.Update 每帧调 TickHeroState()，不依赖场上有普通怪；
 /// 总开关 GameConfig.MONSTER_SQUAD_AI_ENABLED，数值全部在 GameConfig.MONSTER_SQUAD_*。
 /// </summary>
 public static class MonsterSquadAI
@@ -71,7 +72,7 @@ public static class MonsterSquadAI
         return bm != null && bm.isInBattle && !bm.IsTutorialRun;
     }
 
-    /// <summary>该怪此刻是否允许贴身交战（持有令牌）。精英/Boss/非正式战斗恒 true。</summary>
+    /// <summary>该怪此刻是否允许贴身交战（持有令牌或处于「被普攻还手」窗口）。精英/Boss/非正式战斗恒 true。</summary>
     public static bool CanEngage(Monster m)
     {
         if (m == null) return true;
@@ -80,10 +81,28 @@ public static class MonsterSquadAI
         var bm = BattleManager.Instance;
         if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return true;
         EnsureTick();
-        return m.SquadHasToken;
+        return m.SquadHasToken || m.SquadRevengeActive;
     }
 
-    /// <summary>节流协调：补发/回收令牌、检查主角残血（放水 / 喊话）。</summary>
+    /// <summary>
+    /// 【2026-12-25】04 还手：我方普攻命中正在外围待命的普通怪 → 给它一个短时还手窗口（SquadRevengeActive）。
+    /// 窗口内 CanEngage 放行（正常走位/读条/出刀，不吃额外令牌位），窗口结束自动退回外围 hover。
+    /// 只认我方普攻（由 UnitBase.ResolveBasicAttackHit 调）；已有令牌/正在后撤/引导局不处理。
+    /// </summary>
+    public static void NotifyBasicAttackHitOnMonster(UnitBase victim, UnitBase attacker)
+    {
+        if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return;
+        if (attacker == null || !attacker.isAlly) return;
+        if (!(victim is Monster m) || m.isDead) return;
+        if (m.IsBossUnit || m.IsEliteWave) return;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return;
+        m.EnsureTacticsGen();
+        if (m.SquadHasToken || m.SquadRevengeActive || m.IsRetreating) return;
+        m.SquadGrantRevenge(GameConfig.MONSTER_SQUAD_REVENGE_SEC);
+    }
+
+    /// <summary>节流协调：补发/回收令牌（主角状态改由 TickHeroState 每帧轮询，不再挂在这里）。</summary>
     public static void EnsureTick()
     {
         if (Time.time - _lastTickTime < TickInterval) return;
@@ -93,6 +112,17 @@ public static class MonsterSquadAI
         if (!bm.UnitsCanAct) return;   // 抽卡 / 剧情冻场期间令牌保持不变
         UpdateTokens(bm, false, _meleeHolders, GameConfig.MONSTER_SQUAD_MELEE_TOKENS);
         UpdateTokens(bm, true, _rangedHolders, GameConfig.MONSTER_SQUAD_RANGED_TOKENS);
+    }
+
+    /// <summary>
+    /// 【2026-12-25】主角状态轮询（08 放水武装 / 05 残血催攻、绕侧翼喊话）：每帧由 BattleManager.Update 调。
+    /// 不依赖「场上有普通怪走到 CanEngage」——纯 Boss/精英波、普通怪全在攻击锁/前摇/后撤时也照常生效。
+    /// </summary>
+    public static void TickHeroState()
+    {
+        if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return;
+        var bm = BattleManager.Instance;
+        if (bm == null || !bm.isInBattle || bm.IsTutorialRun || !bm.UnitsCanAct) return;
         UpdateHeroState(bm);
     }
 
@@ -155,6 +185,8 @@ public static class MonsterSquadAI
     static bool IsValidHolder(Monster h, bool ranged)
     {
         if (h == null || h.isDead || !h.gameObject.activeInHierarchy) return false;
+        // 【2026-12-25】名单里但没有令牌（静默退场/池化复用残留）→ 立刻清掉，别占着令牌位不出手
+        if (!h.SquadHasToken) return false;
         if (h.TacticsGen != Generation) return false;
         if (h.IsEnteringMap || h.IsRetreating) return false;
         if (h.IsRangedStyle != ranged) return false;
@@ -172,18 +204,14 @@ public static class MonsterSquadAI
         if (maxHp <= 0f) return;
         float ratio = hero.currentHp / maxHp;
 
-        // 08 暗中放水：主角残血 → 武装一次「打偏」，8 秒内没用到或回血后解除武装（本场仍只放一次）
+        // 08 暗中放水：主角残血 → 武装「打偏」。本场只放一次：
+        // 只要主角仍 ≤12% 就持续武装（每帧刷新时间戳，8s 过期只兜底陈旧武装）；回血超滞回线解除武装。
         if (!_mercyUsed)
         {
-            if (_mercyArmedAt <= 0f)
-            {
-                if (ratio <= GameConfig.MONSTER_SQUAD_MERCY_HP_RATIO)
-                    _mercyArmedAt = Time.time;
-            }
-            else if (Time.time - _mercyArmedAt > MercyArmWindowSec || ratio > GameConfig.MONSTER_SQUAD_MERCY_HP_RATIO + 0.05f)
-            {
+            if (ratio <= GameConfig.MONSTER_SQUAD_MERCY_HP_RATIO)
+                _mercyArmedAt = Time.time;
+            else if (ratio > GameConfig.MONSTER_SQUAD_MERCY_HP_RATIO + 0.05f)
                 _mercyArmedAt = 0f;
-            }
         }
 
         // 05 喊话：主角残血催攻（每场一次）
@@ -229,14 +257,17 @@ public static class MonsterSquadAI
     // ===== 08 暗中放水 =====
 
     /// <summary>
-    /// 主角残血后的本场第一次敌方普攻命中判定：返回 true = 故意打偏（调用方不结算伤害，只飘闪避字）。
-    /// 只放一次，只对 Hero 生效；引导局/非正式战斗不生效。
+    /// 主角残血后的本场第一次敌方怪物普攻命中判定：返回 true = 故意打偏（调用方不结算伤害，只飘闪避字）。
+    /// 只放一次，只对 Hero 生效；只认怪物（Monster，含精英/Boss），强盗/竞技场/考官等敌方佣兵不触发不消耗；
+    /// 引导局/非正式战斗不生效。
     /// </summary>
     public static bool TryConsumeMercyMiss(UnitBase attacker, UnitBase victim)
     {
         if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return false;
         if (_mercyUsed || _mercyArmedAt <= 0f) return false;
         if (attacker == null || attacker.isAlly) return false;
+        // 【2026-12-25】只认怪物普攻：强盗/竞技场/考官等敌方佣兵（Mercenary，isAlly=false）不触发、不消耗放水
+        if (!(attacker is Monster)) return false;
         if (!(victim is Hero)) return false;
         var bm = BattleManager.Instance;
         if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return false;
@@ -289,13 +320,17 @@ public static class MonsterSquadAI
 
     // ===== 05 战术喊话 =====
 
-    /// <summary>外围待命怪喊一句「先让你上！」（每场一次）。</summary>
-    public static void TrySayWait(Monster m)
+    /// <summary>外围待命怪喊一句「先让你上！」（每场一次）。返回 true = 本次已成功播出。</summary>
+    public static bool TrySayWait(Monster m)
     {
-        if (_saidWait) return;
-        if (TryCallout(m, "先让你上！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP))
-            _saidWait = true;
+        if (_saidWait) return false;
+        if (!TryCallout(m, "先让你上！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP)) return false;
+        _saidWait = true;
+        return true;
     }
+
+    /// <summary>「先让你上！」本场是否已经喊过（供外围怪判断不必再试）。</summary>
+    public static bool WaitSaid => _saidWait;
 
     /// <summary>
     /// 统一喊话出口：正式战斗 + 非引导 + 非裂隙 + 非冻场 + 气泡空闲 + 全局冷却。

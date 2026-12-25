@@ -3,7 +3,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// Boot 入口：初始化持久对象与存档，工作室 Logo → 健康忠告 → 登录动画 → 登录界面。
+/// Boot 入口：初始化持久对象与存档；微信小游戏（含编辑器，因编辑器同样带 UNITY_WECHATMINIGAME 宏）点开即玩，
+/// 直接进引导战/城镇；其它平台仍走 工作室 Logo → 健康忠告 → 登录动画 → 登录界面。
 /// 流程：Boot → Town(主界面) → 冒险 → Battle。
 /// </summary>
 public class BootManager : MonoBehaviour
@@ -53,12 +54,14 @@ public class BootManager : MonoBehaviour
         Analytics.Init(); // 埋点：会话开始（内部记 session_start）
         if (!GameSceneGate.IsBoot) return;
 
-#if UNITY_WECHATMINIGAME && !UNITY_EDITOR
+#if UNITY_WECHATMINIGAME
         // 【2026-12-25 主人拍板】微信小游戏端点开即玩：不播厂标、健康忠告、登录视频、登录界面，
         // Boot 加载完直接进游戏（EnterTown → 新档 Loading → 引导关黑幕「暮影森林/试炼场」→ 引导战；老档 → Loading → 城镇）。
-        // 仅微信小游戏真机包生效，编辑器/其它平台保留完整启动链可测。
+        // 【2026-12-25 14:12 主人补拍板「编辑器也跳过登录」】去掉 !UNITY_EDITOR：
+        // ProjectSettings.asset 的 scriptingDefineSymbols 已给 WeixinMiniGame 定义 UNITY_WECHATMINIGAME，
+        // 编辑器同样带该宏，故编辑器 Play 也直接进游戏；其它平台仍走 #else 完整启动链可测。
         // AdKillSwitch 原在 LoginUI.OnEnable 启动（幂等），跳过登录后在此补上；黑幕在 Loading 拉起的同一帧撤掉。
-        GamePerf.Log("[Boot] 微信小游戏：跳过厂标/健康忠告/登录视频/登录界面，直接进入游戏");
+        GamePerf.Log("[Boot] 微信小游戏（含编辑器）：跳过厂标/健康忠告/登录视频/登录界面，直接进入游戏");
         AdKillSwitch.EnsureStarted();
         HideBootVeil();
         EnterTown();

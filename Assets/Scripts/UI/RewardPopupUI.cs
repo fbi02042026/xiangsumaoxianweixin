@@ -227,8 +227,10 @@ public class RewardPopupUI : MonoBehaviour
         return raw;
     }
 
-    /// <summary>整体缩放系数（2026-09-26 主人拍板缩小 30% → 0.7；2026-10-24 主人拍板放大到 0.85 并保留瘦屏 FitScale 适配）。关掉开关即回到预制体原始大小。</summary>
-    public const float OverallScale = 0.85f;
+    /// <summary>整体缩放系数（2026-09-26 缩小 30% → 0.7；2026-10-24 放大到 0.85；
+    /// 2026-12-25 主人「获得奖励界面有点小，整体再放大一些」→ 1.15，保留瘦屏 FitScale 适配，
+    /// 十连排版里的 screenLimitW 会自动按本系数收窄面板宽度保证不超屏）。关掉开关即回到预制体原始大小。</summary>
+    public const float OverallScale = 1.15f;
     /// <summary>一键回退开关：置 false 完全还原预制体尺寸。</summary>
     public static bool EnableOverallScale = true;
 
@@ -236,7 +238,7 @@ public class RewardPopupUI : MonoBehaviour
     /// 【2026-10-23 主人报「弹窗太小，是不是没适配」】瘦屏适配：
     /// 逻辑高超过设计高 1280 时（更瘦屏，逻辑高 = 720÷宽高比，铁律 19 上限 1600），
     /// 面板整体系数按「逻辑高 ÷ 1280」等比放大，封顶 1600/1280 = 1.25。
-    /// 720×1280 设计屏 k=1，预制体效果一个像素不动（0.7 的拍板不受影响）；
+    /// 720×1280 设计屏 k=1，预制体效果只乘 OverallScale（瘦屏额外等比放大）；
     /// 1240×2772 这类超瘦屏 k=1.25，面板 350→437 逻辑宽，高度占比恢复设计值。
     /// 口径与 DailyLoginUI.Fit.IsThinnerScreen 同源（ResolveUiMatch &lt; 0.5 = 瘦屏按宽匹配）。
     /// </summary>

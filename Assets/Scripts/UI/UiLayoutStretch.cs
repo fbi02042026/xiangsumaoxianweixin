@@ -615,6 +615,9 @@ public static class UiLayoutStretch
     static UiLayoutStretch()
     {
         IndividuallyFitted.Add("SlimeFarmDrawUI");
+        // 挂机奖励弹窗（复用 RewardPopup 预制体骨架，内部排版全在 IdleRewardPopup 自管）：
+        // 豁免通用重锚定与自动黑底，防止 Panel 被贴顶/贴底改写。
+        IndividuallyFitted.Add("IdleRewardPopup");
     }
 
     /// <summary>

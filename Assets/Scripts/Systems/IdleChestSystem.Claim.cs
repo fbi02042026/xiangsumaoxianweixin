@@ -58,6 +58,7 @@ public static partial class IdleChestSystem
 
         // 清空进度与全部待领
         Progress = 0f;
+        AccumulatedSeconds = 0;
         PendingExp = 0;
         PendingDiamond = 0;
         PendingEquips.Clear();
@@ -120,5 +121,71 @@ public static partial class IdleChestSystem
                 MercLevelSystem.AddExp(data.mercDrawPool[i], each);
             }
         return each;
+    }
+
+    // ============================================================
+    // 快速扫荡（2026-12-25 主人拍板：每日限次 + 消耗体力，立即发对应小时数挂机金币/经验）
+    // ============================================================
+
+    /// <summary>今日已用快速扫荡次数（读档/跨天由 RefreshSweepDay 同步）。</summary>
+    public static int SweepUsedToday { get; private set; }
+
+    /// <summary>今日剩余快速扫荡次数（只读实时按日键刷新）。</summary>
+    public static int SweepRemainToday
+    {
+        get { RefreshSweepDay(); return Mathf.Max(0, IdleConfig.SweepDailyLimit - SweepUsedToday); }
+    }
+
+    /// <summary>按本地 0 点日键（DayKeyUtil.TodayKey）对齐快速扫荡次数，跨天自动清零。</summary>
+    public static void RefreshSweepDay()
+    {
+        var data = SaveSystem.Instance?.Data;
+        if (data == null) return;
+        string today = DayKeyUtil.TodayKey();
+        if (data.idleChestSweepDayKey != today)
+        {
+            data.idleChestSweepDayKey = today;
+            data.idleChestSweepUsed = 0;
+            SweepUsedToday = 0;
+        }
+        else
+        {
+            SweepUsedToday = Mathf.Max(0, data.idleChestSweepUsed);
+        }
+    }
+
+    /// <summary>
+    /// 执行一次快速扫荡：扣体力（IdleConfig.SweepStaminaCost）→ 立即发放 SweepHoursPerTime 小时的
+    /// 挂机金币与经验池（按人头平分），不受 30 分钟满箱限制，也不清空自然累积的宝箱进度。
+    /// 失败（次数用完/体力不足）不扣费不发奖并弹 Toast，返回 null。
+    /// 【2026-12-25】自然宝箱满箱口径已改为攒满 30 分钟（领取后重计），快速扫荡同样不受其限制。
+    /// </summary>
+    public static ClaimResult QuickSweep()
+    {
+        RefreshSweepDay();
+        if (SweepRemainToday <= 0)
+        {
+            UIManager.Instance?.ShowToast("今日快速扫荡次数已用完", true);
+            return null;
+        }
+
+        // 与 StaminaSystem.TrySpend 同顺序：先 Tick 回体时钟，再走 ResourceWallet 唯一扣费口扣体力
+        var _ = StaminaSystem.Current;
+        if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Stamina, IdleConfig.SweepStaminaCost, save: true, notify: true))
+            return null;
+
+        var result = new ClaimResult();
+        result.gold = Mathf.Max(0, Mathf.RoundToInt(GoldPerHour * IdleConfig.SweepHoursPerTime));
+        int expPool = Mathf.Max(0, Mathf.RoundToInt(ExpPerHour * IdleConfig.SweepHoursPerTime));
+        if (result.gold > 0)
+            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, result.gold, save: false, notify: false);
+        result.expEach = GrantExpSplit(expPool);
+
+        SweepUsedToday++;
+        SavePending();
+
+        UIManager.Instance?.ShowToast(
+            $"快速扫荡：金币+{result.gold} 经验+{result.expEach}/人（消耗体力{IdleConfig.SweepStaminaCost}）", true);
+        return result;
     }
 }

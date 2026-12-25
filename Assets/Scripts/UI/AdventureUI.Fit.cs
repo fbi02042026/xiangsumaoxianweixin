@@ -1425,6 +1425,8 @@ public partial class AdventureUI
     /// </summary>
     void FitIdleChestAbovePanel(RectTransform detail)
     {
+        // 【2026-12-25】guaji 已由主人挪进 DetailPanel/guaji 并改顶边锚 (0,1) 手摆贴合面板顶框，
+        // 不再走根下上抬避让（此处根下 Find 查不到即返回，不覆盖手摆位置）。
         var guaji = transform.Find("guaji") as RectTransform;
         if (guaji == null) return;
         if (!_idleChestBaseCaptured)

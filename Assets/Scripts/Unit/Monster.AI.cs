@@ -331,11 +331,12 @@ public partial class Monster
             return;
         }
 
-        // 【2026-12-25】07 情绪反应：同伴阵亡惊慌 / 自身残血后撤（优先于令牌与站桩）
-        if (TryRunEmotionalRetreat(target))
+        // 攻击动画中先站定收招（避免后撤/惊慌把挥刀动画带着滑步）
+        if (TryHoldDuringAttack())
             return;
 
-        if (TryHoldDuringAttack())
+        // 【2026-12-25】07 情绪反应：同伴阵亡惊慌 / 自身残血后撤（触发时会取消未结算的普攻前摇）
+        if (TryRunEmotionalRetreat(target))
             return;
 
         // 【2026-12-25】03/06 普攻前摇：快刀/重刀读条中站定等结算（落空由走位躲开）

@@ -19,6 +19,9 @@ public static partial class IdleChestSystem
         data.idleChestLastTickUtc = LastTickUtc;
         data.idleChestClaimCount = ClaimCount;
         data.idleChestLastClaimUtc = LastClaimTimeUtc;
+        data.idleChestAccumSeconds = AccumulatedSeconds;
+        RefreshSweepDay();
+        data.idleChestSweepUsed = SweepUsedToday;
         var entries = new List<StringIntEntry>(PendingBadges.Count);
         foreach (var kv in PendingBadges)
             entries.Add(new StringIntEntry { id = kv.Key, value = kv.Value });
@@ -39,6 +42,8 @@ public static partial class IdleChestSystem
             LastEquipTick = 0;
             ClaimCount = 0;
             LastClaimTimeUtc = 0;
+            AccumulatedSeconds = 0;
+            SweepUsedToday = 0;
             return;
         }
         Progress = data.idleChestProgress;
@@ -48,6 +53,12 @@ public static partial class IdleChestSystem
         LastEquipTick = data.idleChestLastEquipTick;
         ClaimCount = data.idleChestClaimCount;
         LastClaimTimeUtc = data.idleChestLastClaimUtc;
+        AccumulatedSeconds = System.Math.Min(IdleConfig.OfflineCapSeconds, System.Math.Max(0L, data.idleChestAccumSeconds));
+        // 旧档兼容：无累计秒字段但经验池非空时按当前每秒经验折算已挂时长，避免时间显示从 0 起跳
+        if (AccumulatedSeconds <= 0 && PendingExp > 0)
+            AccumulatedSeconds = System.Math.Min(IdleConfig.OfflineCapSeconds, PendingExp / (long)System.Math.Max(1, ExpPerSecond));
+        SweepUsedToday = Mathf.Max(0, data.idleChestSweepUsed);
+        RefreshSweepDay();
 
         PendingEquips.Clear();
         if (data.idleChestPendingEquips != null)

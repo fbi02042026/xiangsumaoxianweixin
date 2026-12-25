@@ -337,7 +337,8 @@ public partial class CharacterUI
             Destroy(existing.gameObject);
         }
         var tx = CreateTxt(bagPanelRoot, "BagPageLabel", "", 22, new Color(1f, 0.94f, 0.76f));
-        Set(tx.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, -250f, 176f, 140f, 40f);
+        // 与预制体 BackpackPanel/Image（标题条）同高：面板高 476、中心 238，标题中心距顶 29.5 → 居中锚 y=208.5
+        Set(tx.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, -250f, 208.5f, 140f, 40f);
         GameFonts.ApplyToHierarchy(tx.transform);
         _bagPageLabel = tx;
     }

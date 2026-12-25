@@ -3086,6 +3086,12 @@ public class SaveData
     public int idleChestClaimCount = 0;
     /// <summary>上次收取时间（Unix 秒，冷却判定用）。</summary>
     public long idleChestLastClaimUtc = 0;
+    /// <summary>【2026-12-25】本轮挂机累计时长（秒，0~最大挂机8小时 OfflineCapSeconds，领取成功后重计）。</summary>
+    public long idleChestAccumSeconds = 0;
+    /// <summary>【2026-12-25】快速扫荡次数所属本地日键（DayKeyUtil.TodayKey，跨天清零）。</summary>
+    public string idleChestSweepDayKey = "";
+    /// <summary>【2026-12-25】今日已用快速扫荡次数（上限见 IdleConfig.SweepDailyLimit）。</summary>
+    public int idleChestSweepUsed = 0;
 }
 
 [Serializable]

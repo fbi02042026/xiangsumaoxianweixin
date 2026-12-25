@@ -88,6 +88,12 @@ public static partial class GameConfig
     public const float MONSTER_SQUAD_HOVER_GAP = 0.9f;
     /// <summary>外围徘徊移速倍率（相对自身 MoveSpeed）。</summary>
     public const float MONSTER_SQUAD_HOVER_SPEED_MUL = 0.85f;
+    /// <summary>【2026-12-25】撤退/后退出屏判定的屏外余量（世界单位）：整只完全出屏再多这么多才判消失，防贴边抖动误杀。</summary>
+    public const float MONSTER_SQUAD_RETREAT_OFFSCREEN_MARGIN = 0.6f;
+    /// <summary>【2026-12-25】04 还手窗口（秒）：外围无令牌普通怪被普攻命中后，临时允许贴身反击这么久；重复命中刷新。</summary>
+    public const float MONSTER_SQUAD_REVENGE_SEC = 1.6f;
+    /// <summary>【2026-12-25】逃跑/撤退移速倍率（叠在 07 情绪后撤 0.9× 与外围后退 0.85× 之上）：1.2 = 加快 20%。</summary>
+    public const float MONSTER_SQUAD_FLEE_SPEED_MUL = 1.2f;
     /// <summary>01 分离排斥：X 邻域（世界单位），此范围内且 Y 差小于 SEP_DY 的怪互相推开。</summary>
     public const float MONSTER_SQUAD_SEP_DX = 0.95f;
     /// <summary>01 分离排斥：Y 邻域（世界单位）；也是外围怪之间的目标最小车道差。</summary>
