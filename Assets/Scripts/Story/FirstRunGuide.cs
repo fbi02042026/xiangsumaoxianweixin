@@ -395,7 +395,7 @@ public class FirstRunGuide : MonoBehaviour
 
             switch (step)
             {
-                case GuideStep.Welcome: yield return CoWelcome(); break;
+                case GuideStep.Welcome: yield return CoRunUntilAdvanced(GuideStep.Welcome, CoWelcome); break;
                 case GuideStep.QuestBar:
                     // 【2026-10-17 主人拍板】任务条说明步骤取消：到这一槽位直接跳过推进游标。
                     // 同酒馆步骤口径——覆盖存量档（guideStep 停在 QuestBar 的玩家重进游戏不死循环）。
@@ -418,7 +418,7 @@ public class FirstRunGuide : MonoBehaviour
                     // CoTavern/CoPlayLandlady 原样保留不删，以后想恢复酒馆步骤再说。
                     SkipStep(GuideStep.Tavern, "酒馆步骤已取消（2026-10-16 主人拍板）");
                     break;
-                case GuideStep.LogReward: yield return CoLogReward(); break;   // 【2026-11-22 主人追加】
+                case GuideStep.LogReward: yield return CoRunUntilAdvanced(GuideStep.LogReward, CoLogReward); break;   // 【2026-11-22 主人追加】【2026-12-27】未完成不推进
                 default: yield break;
             }
 
@@ -520,57 +520,67 @@ public class FirstRunGuide : MonoBehaviour
     IEnumerator CoTalent()
     {
         int before = TalentUI.LeftUnlockedCount();
+        float retryLogAt = -10f;
 
-        // 【2026-10-19 修复】门槛改用带防抖的 CharacterPageOpen：预热闪现一帧不再被误判
-        // 「已在角色页」而跳过①步（玩家反馈：引导到点角色时没有抠图和手指）
-        if (!CharacterPageOpen())
+        // 【2026-12-27】必须真正点亮 1 个左列天赋才推进：任一拍目标绑定不到 / 天赋页没开都重弹，
+        // 撤掉 cc184d5c 遗留的 SkipStep 静默放行（没点亮就跳过＝这段引导白做）。
+        while (TalentUI.LeftUnlockedCount() <= before)
         {
-            TryFallbackNav(MainNavTab.Character);
-            // ① 底栏「角色」
-            // 【2026-10-22 修复】点完引导洞立刻判成，不等 CharacterPageOpen 的 0.5s 防抖：
-            // 防抖只防「进镇预热闪现一帧」的假阳性，玩家亲手点中洞时不存在该场景，
-            // 原样等防抖会让「点天赋」的下一条引导框晚半秒才弹（主人报「有延迟」）。
-            // 【2026-12-24 主人拍板】「回来了！」是旧流程（打完第一关回城再点天赋）残留，删；
-            // 天赋段开场先点明「天赋界面＝提升自身属性的主要途径」，具体点角色/点天赋/点节点由下面几拍承接。
-            yield return CoPoint("接下来看看天赋界面 这是提升自身属性的主要途径哦",
-                () => NavRect(MainNavTab.Character), () => _holeTriggered || CharacterPageOpen(), false, 0f);   // 【2026-11-04】不自动走
+            // 【2026-10-19 修复】门槛改用带防抖的 CharacterPageOpen：预热闪现一帧不再被误判
+            // 「已在角色页」而跳过①步（玩家反馈：引导到点角色时没有抠图和手指）
+            if (!CharacterPageOpen())
+            {
+                TryFallbackNav(MainNavTab.Character);
+                // ① 底栏「角色」
+                // 【2026-10-22 修复】点完引导洞立刻判成，不等 CharacterPageOpen 的 0.5s 防抖：
+                // 防抖只防「进镇预热闪现一帧」的假阳性，玩家亲手点中洞时不存在该场景，
+                // 原样等防抖会让「点天赋」的下一条引导框晚半秒才弹（主人报「有延迟」）。
+                // 【2026-12-24 主人拍板】「回来了！」是旧流程（打完第一关回城再点天赋）残留，删；
+                // 天赋段开场先点明「天赋界面＝提升自身属性的主要途径」，具体点角色/点天赋/点节点由下面几拍承接。
+                yield return CoPoint("接下来看看天赋界面 这是提升自身属性的主要途径哦",
+                    () => NavRect(MainNavTab.Character), () => _holeTriggered || CharacterPageOpen(), false, 0f);   // 【2026-11-04】不自动走
+            }
+
+            if (TalentUI.Instance == null || !TalentUI.Instance.IsOpen)
+            {
+                // ② 角色页里的「天赋」按钮
+                // 【2026-12-24 主人反馈】此步只是打开天赋界面，属性生效是下一步点节点的事，别说「属性马上生效」。
+                yield return CoPoint("点「天赋」，打开天赋界面～",
+                    TalentButtonRect, TalentPageOpen, false, 0f);   // 【2026-11-04】不自动走
+            }
+
+            if (TalentUI.Instance != null && TalentUI.Instance.IsOpen)
+            {
+                // ③ 具体的天赋节点
+                // 【2026-10-27 主人拍板】①话术改「激活这个天赋」口径；②本步不设超时（timeout=0=一直等玩家亲手点）：
+                // 原先 45s 超时放行会让引导整体跳完，「教完了」气泡盖在还开着的天赋界面上（主人截图实锤）。
+                yield return CoPoint("点节点，激活天赋～",
+                    () => TalentNodeRect(before),
+                    () => TalentUI.LeftUnlockedCount() > before,
+                    false, 0f, bubbleAbove: true, hideOnHoleClick: false);   // 【2026-11-24 主人拍板】气泡在节点上方，别压住天赋面板
+            }
+
+            Hide();
+            if (TalentUI.LeftUnlockedCount() > before) break;
+
+            // 重弹等待期间喂挂屏看门狗，别把「等玩家点亮」误判成挂屏卡死
+            _shownAt = Time.unscaledTime;
+            if (Time.unscaledTime - retryLogAt > 5f)
+            {
+                retryLogAt = Time.unscaledTime;
+                Debug.LogWarning("[Guide] 天赋尚未点亮，重弹引导等待玩家亲手点…");
+            }
+            yield return new WaitForSecondsRealtime(0.5f);
         }
 
-        if (TalentUI.Instance == null || !TalentUI.Instance.IsOpen)
-        {
-            // ② 角色页里的「天赋」按钮
-            // 【2026-12-24 主人反馈】此步只是打开天赋界面，属性生效是下一步点节点的事，别说「属性马上生效」。
-            yield return CoPoint("点「天赋」，打开天赋界面～",
-                TalentButtonRect, TalentPageOpen, false, 0f);   // 【2026-11-04】不自动走
-        }
+        Advance(GuideStep.Talent, null);
+        // 【2026-11-23 主人反馈】天赋点亮后直接进「点冒险日志领奖」引导：
+        // 旧版这里还逼玩家点「公会」回主界面，把日志引导顶到回主界面之后（多余的闸门）。
+        UIManager.Instance?.ShowToastPersona("不错嘛，一点就通——看来本小姐没看错人。");
 
-        if (TalentUI.Instance != null && TalentUI.Instance.IsOpen)
-        {
-            // ③ 具体的天赋节点
-            // 【2026-10-27 主人拍板】①话术改「激活这个天赋」口径；②本步不设超时（timeout=0=一直等玩家亲手点）：
-            // 原先 45s 超时放行会让引导整体跳完，「教完了」气泡盖在还开着的天赋界面上（主人截图实锤）。
-            yield return CoPoint("点节点，激活天赋～",
-                () => TalentNodeRect(before),
-                () => TalentUI.LeftUnlockedCount() > before,
-                false, 0f, bubbleAbove: true, hideOnHoleClick: false);   // 【2026-11-24 主人拍板】气泡在节点上方，别压住天赋面板
-        }
-
-        Hide();
-        if (TalentUI.LeftUnlockedCount() > before)
-        {
-            Advance(GuideStep.Talent, null);
-            // 【2026-11-23 主人反馈】天赋点亮后直接进「点冒险日志领奖」引导：
-            // 旧版这里还逼玩家点「公会」回主界面，把日志引导顶到回主界面之后（多余的闸门）。
-            UIManager.Instance?.ShowToastPersona("不错嘛，一点就通——看来本小姐没看错人。");
-
-            // 收掉还开着的天赋面板露出底栏，好让玩家点「日志」（收尾链也依赖面板已关）。
-            var talentUi = TalentUI.Instance;
-            if (talentUi != null && talentUi.IsOpen) talentUi.Hide();
-        }
-        else
-        {
-            SkipStep(GuideStep.Talent, "玩家未点亮天赋节点（金币不足或窗口未打开）");
-        }
+        // 收掉还开着的天赋面板露出底栏，好让玩家点「日志」（收尾链也依赖面板已关）。
+        var talentUi = TalentUI.Instance;
+        if (talentUi != null && talentUi.IsOpen) talentUi.Hide();
     }
 
     // ---- 4) 顶部「当前目标」条（纯文字第 2 步：只告知，不指向实物）----
@@ -615,18 +625,19 @@ public class FirstRunGuide : MonoBehaviour
     }
 
     // ---- 6) 【2026-11-22 主人追加】冒险日志领「第一份委托」奖励 ----
-    // 两拍：底栏「日志」进日志页（默认停主线页）→ 高亮 C1_Q0 行的可领取按钮。
-    // 第一拍完成即时 RefreshGuideTask 让任务达成；完成判据 = 玩家点中高亮洞（_holeTriggered）/ 已领奖；
-    // 绑定失败按 CoPoint 既有口径跳过防死锁。
+    // 三拍：底栏「日志」进日志页（默认停主线页）→ 高亮 C1_Q0 行的可领取按钮 → 进里程商店再关掉。
+    // 【2026-12-27】判据一律认真实结果（日志页真开 / C1_Q0 真领 / 进店且已关），不再认点中洞就算过；
+    // 任一拍未完成或绑定失败就 yield break，由 Drive 的 CoRunUntilAdvanced 重跑整步，绝不静默跳过。
 
     IEnumerator CoLogReward()
     {
         // 【2026-11-23 主人反馈】天赋后直接指底栏「日志」；预热可能已建过日志页，
-        // 仍让玩家亲手点一次底栏，_holeTriggered 只作本次步骤的点击信号。
+        // 仍让玩家亲手点一次底栏（CoPoint 开头已满足会直接过）。
         yield return CoPoint("点「日志」领本小姐留的委托～",
             () => NavRect(MainNavTab.Log),
-            () => _holeTriggered || LogPageOpen(),
+            LogPageOpen,
             false, 0f);
+        if (!_pointOk) yield break;
 
         // 任务达成后必须重建日志页行表：AdventureLogUI 不订阅 OnChanged，
         // 不刷新的话 _rowData 里 C1_Q0 还是未达成 → ClaimButtonRect 拿不到目标 → 引导秒结束。
@@ -637,30 +648,34 @@ public class FirstRunGuide : MonoBehaviour
         // 【2026-12-24 主人反馈】去掉傲娇尾巴「哼，才不是特意留的」，只留操作提示。
         yield return CoPoint("点「可领取」拿第一份委托奖励～",
             ClaimButtonRect,
-            () => _holeTriggered || QuestRewardClaim.IsClaimedMain("C1_Q0"),
+            () => QuestRewardClaim.IsClaimedMain("C1_Q0"),
             false, 0f);
+        if (!_pointOk) yield break;
 
         // 【2026-11-25 主人追加】领完奖顺带看一眼里程商店：点侧栏 Emblem 进店，看完自己关掉回日志页。
         // 【2026-11-29 主人反馈「把这句话放到里程商店那里 不要出来后再说了」】
         // 原「关店后再弹收尾气泡」整段删除；收尾话并进本步引导气泡，点图标前说完。
         // 【2026-11-29 主人再反馈「引导最后那个还是用引导框，不要用 toast」】
         // 店铺 900 层盖住气泡 620 层，店内弹不出气泡 → 话放在进店前这一步的气泡里，
-        // 不再走 ShowPersona toast。完成判据仍＝进过店且已关掉（shopWasOpened && !MileageShopOpen）。
-        bool shopWasOpened = false;
+        // 不再走 ShowPersona toast。完成判据仍＝进过店且已关掉（_mileageShopVisited && !MileageShopOpen）。
+        // 【2026-12-27】进店标记提为字段：整步重跑时已进过/已关掉直接过，不再要求重新进店。
         yield return CoPoint("点这个图标进里程商店，攒点数换好东西～\n"
             + "以后有事随时找我～",
             MileageShopEmblemRect,
             () =>
             {
                 bool open = MileageShopOpen();
-                if (open && !shopWasOpened) shopWasOpened = true;
-                return shopWasOpened && !open;
+                if (open) _mileageShopVisited = true;
+                return _mileageShopVisited && !open;
             },
             false, 0f, keepBubbleAfterHoleClick: true);
 
         Hide();
         FinishStep(GuideStep.LogReward, "第一份委托领奖引导");
     }
+
+    /// <summary>【2026-12-27】CoLogReward 第三拍「进过里程商店」标记：跨整步重跑保留。</summary>
+    bool _mileageShopVisited;
 
     /// <summary>认识老板娘：直接复用主线的老板娘文案（与任务面板里点出来的那一套同源）。</summary>
     static IEnumerator CoPlayLandlady()
@@ -686,8 +701,8 @@ public class FirstRunGuide : MonoBehaviour
 
     /// <summary>
     /// 显示「遮罩 + 高亮圈 + 气泡」→ 等待完成条件（或点「继续」）→ 收起。
-    /// 不碰步骤游标，结果写在 <see cref="_pointOk"/> 里，由上一步／外层决定推进还是跳过。
-    /// 目标控件拿不到、或超时未达成，一律返回 false 并打日志，**不会卡死**。
+    /// 不碰步骤游标，结果写在 <see cref="_pointOk"/> 里，由外层决定推进（false 时交回重跑，不静默跳过）。
+    /// 目标控件拿不到、或超时未达成，一律返回 false 并打日志；是否重弹由 CoRunUntilAdvanced 决定。
     /// 【2026-10-27 主人拍板】timeout &lt;= 0 = 不设超时，一直等完成条件/玩家亲手点（配合挂屏看门狗喂狗）。
     /// </summary>
     IEnumerator CoPoint(string text, Func<RectTransform> target, Func<bool> isDone,
@@ -873,8 +888,30 @@ public class FirstRunGuide : MonoBehaviour
     void FinishStep(GuideStep step, string label)
     {
         Hide();
-        if (_pointOk) Advance(step, null);
-        else SkipStep(step, label + "未完成");
+        if (_pointOk)
+        {
+            Advance(step, null);
+            return;
+        }
+        // 【2026-12-27】未完成不再 SkipStep 放行：游标不动、打日志，由 CoRunUntilAdvanced 重跑本步，
+        // 直到玩家真的做成（与天赋步同口径）。
+        Debug.LogWarning("[Guide] " + label + " 未完成，重弹引导等待玩家完成…");
+    }
+
+    /// <summary>【2026-12-27】反复跑一步直到游标真的前进：没完成/绑定失败都重弹，绝不静默跳过。</summary>
+    IEnumerator CoRunUntilAdvanced(GuideStep step, Func<IEnumerator> runner)
+    {
+        while (_stepIndex == (int)step)
+        {
+            if (!CanRun(step))   // 非城镇/剧情中/加载中：先等，别空转重弹
+            {
+                if (_visible) Hide();
+                yield return null;
+                continue;
+            }
+            yield return runner();
+            if (_stepIndex == (int)step) yield return null;   // 隔一帧再重试，防同步空转
+        }
     }
 
     void Advance(GuideStep step, string note)

@@ -248,7 +248,8 @@ public partial class TutorialDirector
 
         // —— 3c)【2026-10-15 主人拍板】引导新一步：点佣兵头像看新伙伴 ——
         // 获得佣兵弹窗已不随抽奖默认弹出（改点头像弹，见 BattleUI.OnMercAvatarClicked），
-        // 这里高亮佣兵头像教玩家点一次：点了弹详情，关掉后继续；60s 没点也放行不卡流程。
+        // 这里高亮佣兵头像教玩家点一次：点了弹详情，关掉后继续；
+        // 【2026-12-27】不再 60s 超时放行——没点中就重弹/继续等，必须亲手点（与天赋步同口径）。
         yield return CoWaitMercAvatarTap(hint, ui);
         hint.Hide();
         // 【2026-12-24 主人拍板】原「组队之后…不用你动手」去掉，换成贴合现在设定的组队说明
@@ -489,14 +490,14 @@ public partial class TutorialDirector
     // 获得佣兵弹窗改为点头像弹出（不再抽中默认弹，见 BattleUI.OnMercAvatarClicked /
     // MercObtainPopupUI.ShowFromEntry）。引导局在二抽（塔克入队）后高亮佣兵头像，
     // 等玩家点一次；BattleUI.OnMercAvatarClicked 点到人后回调 NotifyMercAvatarTapped()。
-    // 60s 没点也放行（与引导既有超时口径一致），绝不卡死流程。
+    // 【2026-12-27】不再设 60s 超时放行：没点中就一直等并重新弹指引，必须亲手点中（与天赋步同口径）。
     // ============================================================
     bool _mercAvatarTapped;
 
     /// <summary>BattleUI.OnMercAvatarClicked 点佣兵头像后回调（引导这一步等的就是这一下）。</summary>
     public void NotifyMercAvatarTapped() => _mercAvatarTapped = true;
 
-    IEnumerator CoWaitMercAvatarTap(TutorialHintUI hint, BattleUI ui, float timeoutSec = 60f)
+    IEnumerator CoWaitMercAvatarTap(TutorialHintUI hint, BattleUI ui)
     {
         _mercAvatarTapped = false;
         WaitingMercAvatarTap = true;   // 【2026-11-20】开闸：仅这一步允许点头像
@@ -504,14 +505,17 @@ public partial class TutorialDirector
             ? ui.mercSlot1.root.transform as RectTransform : null;
         // 2026-12-13 字数统一：压到 23 字，气泡两行收尾，末行不留孤字。
         hint.ShowHard("快点点新伙伴的头像！底细如何，本小姐全打听好啦～", slotRt);
-        float t = 0f;
-        while (!_mercAvatarTapped && t < timeoutSec)
+        float retryAt = Time.unscaledTime;
+        while (!_mercAvatarTapped)
         {
-            t += Time.unscaledDeltaTime;
+            // 【2026-12-27】气泡被同屏其它提示收掉时重弹（1.5s 节流），直到玩家真的点中头像
+            if (hint != null && !hint.IsVisible && Time.unscaledTime - retryAt >= 1.5f)
+            {
+                retryAt = Time.unscaledTime;
+                hint.ShowHard("快点点新伙伴的头像！底细如何，本小姐全打听好啦～", slotRt);
+            }
             yield return null;
         }
-        if (!_mercAvatarTapped)
-            Debug.LogWarning("[Tutorial] 等玩家点佣兵头像超时（60s），放行继续流程");
         WaitingMercAvatarTap = false;  // 【2026-11-20】关闸：引导其它时刻点头像一律吞掉
     }
 
