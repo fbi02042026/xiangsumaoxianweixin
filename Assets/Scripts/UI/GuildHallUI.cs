@@ -784,6 +784,9 @@ public class GuildHallUI : MonoBehaviour
         // 【2026-12-20 起停用】黑底固定 122×130 + z 旋转 90（RestoreRightBarBg 写死），
         // 拉长逻辑由 EnableRightBarBgStretch=false 关掉；此调用保留在原位，开关改 true 即恢复。
         FitRightBarBgToButtons();
+        // 【2026-12-27 主人「主界面的每日登录如果没有开启的话就不要显示」】放在全部入口生成之后、
+        // 左右列对齐之前：未解锁时隐藏每日登录并把右列下方入口上移一格补位，随后左右列重新对齐。
+        ApplyDailyLoginVisibility();
         // 【2026-12-20 主人「我把任务放到左下角了，这回你应该可以把高度对齐了」】左列入口逐颗对齐右列。
         AlignLeftColumnToRightColumn();
         // 【2026-12-20 报「左侧图标叠在一起」】对齐后再生成/重排农场：
@@ -989,6 +992,80 @@ public class GuildHallUI : MonoBehaviour
         }
         dailyLoginButton.onClick.RemoveAllListeners();
         dailyLoginButton.onClick.AddListener(() => DailyLoginUI.Show());
+        // 显隐不在这里做：要等全部入口生成完、统一补位 → 见 ApplyDailyLoginVisibility（WireHallClicks 尾部）。
+    }
+
+    /// <summary>
+    /// 【2026-12-27 主人「主界面的每日登录如果没有开启的话就不要显示」】
+    /// 每日登录未开启（<see cref="DailyLoginSystem.IsUnlocked"/> 为 false，= 未通关第 3 关）时：
+    /// 隐藏预制体右列的 DailyLoginButton，并把右列下方可见入口整体上移一格补位（不留空洞）；
+    /// 已开启则显示。幂等：隐藏后再调直接跳过（位置已经补过）。
+    /// 调用时机必须在全部右列入口（含列尾克隆入口）生成之后、AlignLeftColumnToRightColumn 之前。
+    /// </summary>
+    void ApplyDailyLoginVisibility()
+    {
+        if (dailyLoginButton == null) return;
+        var go = dailyLoginButton.gameObject;
+        if (DailyLoginSystem.IsUnlocked)
+        {
+            if (!go.activeSelf) go.SetActive(true);
+            return;
+        }
+        if (!go.activeSelf) return;   // 已隐藏（防重入）
+
+        var rt = dailyLoginButton.transform as RectTransform;
+        var rightBar = dailyLoginButton.transform.parent;
+        if (rt == null || rightBar == null)
+        {
+            go.SetActive(false);
+            return;
+        }
+
+        Canvas.ForceUpdateCanvases();
+        float y0 = rt.anchoredPosition.y;
+
+        // 同列其他可见入口里：上方最近一颗 / 下方最近一颗（右列直接子节点同锚点同轴，只比 anchoredPosition.y）
+        bool hasAbove = false, hasBelow = false;
+        float aboveY = 0f, belowY = 0f;
+        for (int i = 0; i < rightBar.childCount; i++)
+        {
+            var c = rightBar.GetChild(i);
+            if (c == rt || !c.gameObject.activeSelf) continue;
+            if (c.GetComponent<Button>() == null) continue;   // bg / 装饰跳过
+            var crt = c as RectTransform;
+            if (crt == null) continue;
+            float y = crt.anchoredPosition.y;
+            if (y > y0 + 0.5f)
+            {
+                if (!hasAbove || y < aboveY) { aboveY = y; hasAbove = true; }
+            }
+            else if (y < y0 - 0.5f)
+            {
+                if (!hasBelow || y > belowY) { belowY = y; hasBelow = true; }
+            }
+        }
+
+        // 补位格距：优先取实际相邻间距（预制体 135 / 各入口 140 同档），取不到退回 140
+        float slot;
+        if (hasAbove) slot = aboveY - y0;
+        else if (hasBelow) slot = y0 - belowY;
+        else slot = 140f;
+        if (slot <= 1f) slot = 140f;
+
+        // 下方可见入口整体上移一格补位
+        for (int i = 0; i < rightBar.childCount; i++)
+        {
+            var c = rightBar.GetChild(i);
+            if (c == rt || !c.gameObject.activeSelf) continue;
+            if (c.GetComponent<Button>() == null) continue;
+            var crt = c as RectTransform;
+            if (crt == null) continue;
+            if (crt.anchoredPosition.y < y0 - 0.5f)
+                crt.anchoredPosition += new Vector2(0f, slot);
+        }
+
+        go.SetActive(false);
+        Debug.Log($"[GuildHall] 每日登录未开启（未通关第 3 关）→ 隐藏入口，右列下方入口上移 {slot:0.#}");
     }
 
     /// <summary>

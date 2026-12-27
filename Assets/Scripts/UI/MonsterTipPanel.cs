@@ -40,8 +40,11 @@ public static class MonsterTipPanel
     static Transform _host;
 
     // === 版式（2026-12-27：宽高都按正文实测自适应，边宽 FrameBorderScale 仍为 1，标题板不拉伸变形）===
+    // 【2026-12-27 主人「排版不好看，能不能居中或者优化下」】正文改水平居中（与居中标题对称），
+    // 宽度上限放宽到 660：最长词条句（26 字 × 22 号 ≈ 572px + 左右 72px ≈ 644）不再拦腰折行；
+    // 短内容仍按 preferredWidth 自适应收窄，不会像旧固定 560 那样右边留一大块空。
     const float MinWidth = 320f;     // 正文短时的宽度下限（九宫格左右边 63/65 固定，320 起标题板不挤）
-    const float MaxWidth = 470f;     // 长词条时的宽度上限（比旧 560 收窄，右边不再留一大块空）
+    const float MaxWidth = 660f;     // 长词条时的宽度上限（够放最长词条一句不折行）
     const float MinHeight = 250f;    // 正文极短时的下限，不让窗体缩成一条
     const float BodyTop = 122f;      // 窗体顶 → 正文起点（顶部 113px 是标题板，留 9px 缝）
     const float BodyBottom = 50f;    // 正文底 → 窗体底（下边框 36px + 14px 呼吸）
@@ -114,7 +117,7 @@ public static class MonsterTipPanel
         closeBtn.targetGraphic = closeTxt;
         closeBtn.onClick.AddListener(OnClicked);
 
-        // —— 正文：留在窗体内框以内，左对齐（多行说明左对齐比居中好读）——
+        // —— 正文：留在窗体内框以内，水平居中（与居中标题对称，短句/长句两侧留白一致）——
         var bodyGo = new GameObject("TipBody", typeof(RectTransform), typeof(Text));
         bodyGo.transform.SetParent(go.transform, false);
         var br = bodyGo.GetComponent<RectTransform>();
@@ -124,7 +127,7 @@ public static class MonsterTipPanel
         br.offsetMax = new Vector2(-BodyPadX, -BodyTop);
         _body = bodyGo.GetComponent<Text>();
         _body.fontSize = 22;             // 2026-11-11 主人两次「信息的字再大2号」：18 → 20 → 22（正文净宽 398 仍放得下最长句）
-        _body.alignment = TextAnchor.UpperLeft;
+        _body.alignment = TextAnchor.UpperCenter;   // 【2026-12-27】左对齐 → 居中（与居中标题、居中窗体对称）
         _body.lineSpacing = 1.25f;       // 段内行距；段间靠空行（内容侧统一，见 MonsterTipContent）
         _body.color = new Color(0.9f, 0.85f, 0.75f);
         _body.font = GameFonts.GetChinese();
@@ -173,7 +176,7 @@ public static class MonsterTipPanel
 
     /// <summary>
     /// 显示弹窗（幂等：重复调用覆盖内容）。
-    /// **宽高都按正文实测自适应**（宽 320~470、高 250 起）——
+    /// **宽高都按正文实测自适应**（宽 320~660、高 250 起）——
     /// 内容多（词条 2 条 + 弱点说明）不会溢出，内容少也不会留一大块空底/右边空隙。
     /// </summary>
     public static void Show(Transform host, string title, string body, Action onClose = null, bool closeOnOutsideTap = false)

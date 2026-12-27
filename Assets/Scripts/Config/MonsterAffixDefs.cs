@@ -145,6 +145,7 @@ public static class MonsterAffixDefs
         new Def { Id = MonsterAffixId.Bulwark, Name = "铁壁", Tint = new Color(0.62f, 0.78f, 1.00f),
                   // 【2026-12-22 主人拍板】「不止血厚，也要有机制，否则只是站桩」：
                   // 纯血量档降下来（表定怪 HpMul 0.5 抵消全局 ×6 → 实际 ×3），换成一次性「举盾 → 破盾 → 破防窗口」。
+                  // 【2026-12-27 主人拍板「盾可抵抗伤害 无论法术还是物理」】护盾物法通吃，不再写「法术穿透」。
                   Desc = "护盾吸收伤害，破盾后 3 秒内防御崩溃",
                   StatDesc = "防御 +15%",
                   AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 0.80f, DefMul = 1.15f, HpMul = 0.5f,

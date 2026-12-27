@@ -126,7 +126,20 @@ public partial class Monster : UnitBase
             {
                 if (affix.DamageTakenMul > 0f && !Mathf.Approximately(affix.DamageTakenMul, 1f))
                     inDamage = damage * affix.DamageTakenMul;
-                inDamage = affix.AbsorbShield(inDamage);
+                // 【2026-12-27 主人「盾可抵抗伤害 无论法术还是物理」「打到护盾要有护盾两个字，要不怎么知道为什么是1」】
+                // 铁壁护盾物法通吃：先由盾吸收；盾吃掉的部分飘「护盾 -X」（盾破当帧由 OnShieldBroken 飘「盾破！」）。
+                // 盾把本次伤害全吃掉时不再走 base.TakeDamage —— 0 伤害会被 FinalHit 的 MinDamage 钳成 1，
+                // 飘出「1」并白扣 1 血。
+                if (affix.ShieldHp > 0f)
+                {
+                    float beforeAbsorb = inDamage;
+                    inDamage = affix.AbsorbShield(inDamage);
+                    float absorbed = beforeAbsorb - inDamage;
+                    if (absorbed > 0f && affix.ShieldHp > 0f)
+                        DamageTextSystem.Instance?.SpawnCustomText(GetHitPosition(), "护盾 -" + Mathf.RoundToInt(absorbed), victimIsAlly: false, forceUp: true);
+                    if (inDamage <= 0f)
+                        return;
+                }
             }
         }
         else if (affix != null && affix.DamageTakenMul > 0f && !Mathf.Approximately(affix.DamageTakenMul, 1f))

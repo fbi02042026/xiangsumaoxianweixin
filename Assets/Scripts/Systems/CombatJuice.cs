@@ -251,6 +251,20 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
         GameAudio.PlaySfx(clip, volume);
     }
 
+    /// <summary>
+    /// 【2026-12-27】是否正在命中顿帧冻结（timeScale=0.01 的打击感顿帧）。
+    /// 供摇杆 / 主角手动移动区分「真暂停（timeScale=0）」与「顿帧」：顿帧只该冻住打击瞬间的世界，
+    /// 不该把玩家推着摇杆的走位响应一起冻住（否则每命中一下就「卡一下」）。
+    /// </summary>
+    public static bool IsHitStopping
+    {
+        get
+        {
+            var c = InstanceQuiet;
+            return c != null && c._hitStopCo != null;
+        }
+    }
+
     public void RequestHitStop(float durationUnscaled)
     {
         if (durationUnscaled <= 0f) return;

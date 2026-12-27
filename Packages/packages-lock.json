@@ -30,7 +30,7 @@
       "dependencies": {
         "com.unity.ugui": "1.0.0"
       },
-      "hash": "71c054b05ccde920898277fe9c8e8c2c5a3b8055"
+      "hash": "ed4076052089270ddd4524086fd727e933d8ff53"
     },
     "com.unity.2d.animation": {
       "version": "9.2.0",

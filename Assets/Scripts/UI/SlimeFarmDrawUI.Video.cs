@@ -16,6 +16,8 @@ using WeChatWASM;
 /// <para>形式：微信原生 <c>wx.createVideo</c> 全屏盖住游戏画面（<c>underGameView=false</c>），
 /// 自适应高度 + 保持比例（<c>objectFit="contain"</c>），无控件 / 无进度条 / 无中央播放钮，
 /// 播放结束（OnEnded / OnError / 超时兜底）销毁视频层后回调 → 发奖 + 弹获得窗回农场界面。</para>
+/// <para>2026-12-27 主人换入 4 段正式片（详见常量区映射表）：本地放 <c>CustomCloudAssets/video/</c>，
+/// 编辑器直接播；微信端须上传 UOS 桶 <c>CUS/video/</c> 后生效。选片与发奖同源 <c>PreRolledPrizes</c>。</para>
 /// <para>托管：4 段 mp4 放 UOS CDN 桶（与首包 / 流式资源同桶同域名 <c>a.unity.cn</c>，不新增 CDN、不分散充值），
 /// 微信后台 <c>request</c> 与 <c>downloadFile</c> 合法域名均须加齐 4 条 UOS 域名（<c>a.unity.cn</c> /
 /// <c>a.unity3dcloud.cn</c> / <c>a2.unity3dcloud.cn</c> / <c>a3.unity3dcloud.cn</c>，见 Docs/UOS_CDN上传操作_待办任务清单_2026-12-23.md S5）。</para>
@@ -30,9 +32,14 @@ public partial class SlimeFarmDrawUI
     // ── UOS CDN 根路径（桶 xiangsumaoxian / Badge v1，见 Docs/UOS_CDN上传操作_待办任务清单_2026-12-23.md）──
     const string UosVideoRoot = "https://a.unity.cn/client_api/v1/buckets/3ca89a04-adee-40c6-8667-e40fce30695c/release_by_badge/v1/content/";
 
-    // ── 4 段视频相对路径（CustomCloudAssets/video/ → UOS 桶 CUS/video/，见 Docs/史莱姆农场全屏抽奖视频_待办任务清单_2026-12-23.md T3/T4）──
-    // 2026-12-23 先用「史莱姆王延后出场.mp4」压缩后复制 4 份占位（9:16 / 720x1280 / 1.5Mbps / 约 1.6MB），
-    // 上传 UOS 桶到 CUS/video/ 后即生效；未上传前微信端请求会 404 → OnError 直接发奖（跳过动画）。
+    // ── 4 段视频绑定（本地 CustomCloudAssets/video/ ↔ UOS 桶 CUS/video/；见 Docs/史莱姆农场全屏抽奖视频_待办任务清单_2026-12-23.md）──
+    // 2026-12-27 主人换入 4 段正式片，逐段按结尾画面定档（金色史莱姆王＝史诗、蓝色史莱姆＝普通）：
+    //   单抽史诗.mp4                    → draw_single_epic.mp4     → 金色小史莱姆王
+    //   单抽史诗普通.mp4（实为单抽普通） → draw_single_normal.mp4   → 蓝色史莱姆
+    //   10连史诗.mp4                    → draw_ten_epic.mp4        → 大金色史莱姆王
+    //   10连普通.mp4                    → draw_ten_normal.mp4      → 蓝色史莱姆群
+    // 统一规格：720×1280 / 9:16 / H.264 Main / yuv420p / ≈1.6~1.8Mbps / AAC LC 96k 44100Hz 2ch / faststart / ~8.1s。
+    // 上传 UOS 桶 CUS/video/ 后微信真机生效；未上传前微信端请求会 404 → OnError 直接发奖（跳过动画）。
     const string FileSingleNormal = "CUS/video/draw_single_normal.mp4";
     const string FileSingleEpic   = "CUS/video/draw_single_epic.mp4";
     const string FileTenNormal    = "CUS/video/draw_ten_normal.mp4";
@@ -142,8 +149,8 @@ public partial class SlimeFarmDrawUI
             var info = WX.GetWindowInfo();
             if (info != null)
             {
-                if (info.windowWidth > 0f) w = info.windowWidth;
-                if (info.windowHeight > 0f) h = info.windowHeight;
+                if (info.windowWidth > 0) w = (float)info.windowWidth;
+                if (info.windowHeight > 0) h = (float)info.windowHeight;
             }
         }
         catch (Exception e) { Debug.LogWarning("[SlimeFarmVideo] GetWindowInfo 失败，用默认尺寸: " + e.Message); }

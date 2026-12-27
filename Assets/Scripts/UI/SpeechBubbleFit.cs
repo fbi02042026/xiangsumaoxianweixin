@@ -75,7 +75,7 @@ public static class SpeechBubbleFit
 
         string fitted = raw;
         _gen.Populate(fitted, settings);
-        float needH = _gen.GetPreferredHeight(fitted, settings);
+        float needH = ToLocalSize(text, _gen.GetPreferredHeight(fitted, settings));
 
         float scale = 1f;
 
@@ -118,7 +118,7 @@ public static class SpeechBubbleFit
                 settings.horizontalOverflow = HorizontalWrapMode.Wrap;
                 settings.verticalOverflow = VerticalWrapMode.Overflow;
                 _gen.Populate(fitted, settings);
-                needH = _gen.GetPreferredHeight(fitted, settings);
+                needH = ToLocalSize(text, _gen.GetPreferredHeight(fitted, settings));
             }
             else
             {
@@ -134,7 +134,7 @@ public static class SpeechBubbleFit
                     settings.horizontalOverflow = HorizontalWrapMode.Wrap;
                     settings.verticalOverflow = VerticalWrapMode.Overflow;
                     _gen.Populate(fitted, settings);
-                    needH = _gen.GetPreferredHeight(fitted, settings);
+                    needH = ToLocalSize(text, _gen.GetPreferredHeight(fitted, settings));
                 }
             }
         }
@@ -185,8 +185,22 @@ public static class SpeechBubbleFit
         s.resizeTextForBestFit = false;
         _gen.Populate(content, s);
         return preferWidth
-            ? _gen.GetPreferredWidth(content, s)
-            : _gen.GetPreferredHeight(content, s);
+            ? ToLocalSize(text, _gen.GetPreferredWidth(content, s))
+            : ToLocalSize(text, _gen.GetPreferredHeight(content, s));
+    }
+
+    /// <summary>
+    /// 【2026-12-27 修「老板娘气泡框太小、字都超了」】TextGenerator 量出来的是「屏幕像素」：
+    /// uGUI 的 TextGenerationSettings.scaleFactor = Text.pixelsPerUnit = Canvas.scaleFactor，
+    /// 必须除以 pixelsPerUnit 才是 sizeDelta 用的逻辑单位（与 TutorialHintUI / AdventureLogPhase3Panel 同口径）。
+    /// 之前直接拿像素值和本地 baseSize 比：画布缩放 &lt; 1 时把文字量小了一截 → 判定「放得下」不放大，字溢出框外；
+    /// 缩放 &gt; 1 时又量大了 → 框虚高。这里统一换算回来，所有气泡调用方一起受益。
+    /// </summary>
+    static float ToLocalSize(Text text, float pixelSize)
+    {
+        if (text == null) return pixelSize;
+        float ppu = text.pixelsPerUnit;
+        return ppu > 0.01f ? pixelSize / ppu : pixelSize;
     }
 
     static void ApplyBubbleBgScale(RectTransform bubbleRt, RectTransform textRt, float scale)

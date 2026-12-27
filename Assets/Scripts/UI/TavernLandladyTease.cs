@@ -34,9 +34,13 @@ public class TavernLandladyTease : MonoBehaviour,
     // 程序化构建，不改预制体 YAML / 不引入 GUID；台词不再走屏幕中间的 Toast。
     const float BubbleCharsPerSec = 18f;
     const float BubbleHoldAfter = 2.8f;
-    static readonly Vector2 BubbleBaseSize = new Vector2(220f, 120f);
+    // 【2026-12-27 主人「这个对话框有点小 字都超了」】基准 220×120 → 260×140（22 号字可用行宽 248 ≈ 11 字/行，
+    // 19 字日常问候两行收口，不再被挤成三行）；再配合 SpeechBubbleFit 修正后的高度量测（除 pixelsPerUnit），
+    // 超长句仍由 growHeightOnly 自动加高。
+    static readonly Vector2 BubbleBaseSize = new Vector2(260f, 140f);
     static readonly Color BubbleTextColor = new Color(0.3396f, 0.2651f, 0.1906f, 1f);
-    static readonly Vector2 BubbleOffset = new Vector2(135f, 400f);   // 立绘头部右侧，实测可调
+    // x 随基准宽 +20 外移（左缘与 220 宽时基本同位置，不盖老板娘的脸）；y 不动
+    static readonly Vector2 BubbleOffset = new Vector2(155f, 400f);   // 立绘头部右侧，实测可调
 
     // —— 表情立绘（2026-10-18 主人补图，Resources 路径加载，同 MercPortraitSprites 通道）——
     const string ShyFacePath = "UI/Art/Tavern/酒吧老板娘害羞";

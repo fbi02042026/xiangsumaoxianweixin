@@ -64,11 +64,15 @@ public class BattleJoystick : MonoBehaviour
     public RectTransform PadArea => _swipeHintArea != null ? _swipeHintArea : _pad;
 
     // 【2026-12-24 主人拍板「摇杆的尺寸再放大一倍」】底座 150→300、摇杆球 72→144、推动行程 60→120 同步翻倍。
-    // 【2026-12-24 灵敏度回调主人反馈「不太灵敏/点不出来/滑一下就断」】死区 12→6：
-    // 原先 UGUI 拖拽阈值(5px) + DeadZone(12px) 叠加，手指要滑 17px 才出方向，主观迟钝；
-    // 6px 仍足以滤掉按住微抖，但轻推即走，不再「滑半天没反应」。MaxRadius/StickSize/KnobSize 不动。
+    // 【2026-12-24 灵敏度回调主人反馈「不太灵敏/点不出来/滑一下就断」】死区 12→6。
+    // 【2026-12-27 主人反馈「移动摇杆的时候会卡一下才移动 反应不灵敏」】死区 6→2（画布单位）：
+    // 拖拽阈值保持场景原值 10 屏幕像素（720 设计下 10px ≈ 5~6.7 画布单位），旧死区 6 恰好在阈值边上，
+    // 常常 OnBeginDrag 已发出但方向仍算 0、还要再滑一截才动；死区降到 2 后拖拽一生效就立刻满方向，轻推即走。
+    // ⚠ 不改 EventSystem.pixelDragThreshold（保持 10px）：那是「点按」与「滑动」的分界线，
+    // 调小会让点技能槽时手指的微小抖动被当成拖拽 → UGUI 取消 Button click、技能放不出去还被摇杆抢走。
+    // MaxRadius/StickSize/KnobSize 不动。
     const float MaxRadius = 120f;
-    const float DeadZone = 6f;
+    const float DeadZone = 2f;
     const float StickSize = 300f;
     const float KnobSize = 144f;
     const float ActiveAlpha = 0.88f;
@@ -644,7 +648,9 @@ public class BattleJoystick : MonoBehaviour
     bool IsBlockedByOverlay(BattleManager bm)
     {
         if (bm == null) return true;
-        if (Time.timeScale <= 0.01f) return true;                       // 暂停 / 剧情 / 三选一 / 设置弹窗
+        // 暂停 / 剧情 / 三选一 / 设置弹窗。 【2026-12-27】排除命中顿帧（CombatJuice 的 timeScale=0.01）：
+        // 顿帧不是暂停，否则每次命中都把摇杆判成「被屏蔽」→ 收视觉 + 停更新，推着摇杆走位时每打一下就断一下（卡顿感）。
+        if (Time.timeScale <= 0.01f && !CombatJuice.IsHitStopping) return true;
         // 对话窗 / 剧情播放 / 头顶台词
         var dlg = DialogueUI.Instance;
         if (dlg != null && dlg.IsVisible) return true;

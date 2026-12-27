@@ -80,17 +80,21 @@ public static partial class GameConfig
     // ========================================================================
     /// <summary>总开关：false = 分离/令牌/前摇/情绪/喊话/放水整套停用（旧 AI）。</summary>
     public const bool MONSTER_SQUAD_AI_ENABLED = true;
-    /// <summary>02 攻击令牌：同一时刻最多几只近战普通怪贴身输出（其余外围徘徊）。</summary>
-    public const int MONSTER_SQUAD_MELEE_TOKENS = 2;
-    /// <summary>02 攻击令牌：同一时刻最多几只远程普通怪可开火。</summary>
-    public const int MONSTER_SQUAD_RANGED_TOKENS = 2;
+    /// <summary>02 攻击令牌：令牌持有者名单容量（只给喊话/惊慌选人用）。
+    /// 【2026-12-27 晚 主人「不要只剩1-2个也在那来回晃，可以上前打然后分散点也行」】
+    /// CanEngage 已恒放行，不再用令牌限制出手：普通怪全员上前打，近战在出手车道闸内按槽位散开、远程按槽位分车道。</summary>
+    public const int MONSTER_SQUAD_MELEE_TOKENS = 4;
+    /// <summary>02 攻击令牌：远程令牌持有者名单容量（同上，仅喊话/选人用，不再限制开火）。</summary>
+    public const int MONSTER_SQUAD_RANGED_TOKENS = 3;
     /// <summary>【2026-12-27 主人「近战应该上前包围 远程应该分散」】近战无令牌怪围在目标身前的环距：
-    /// 叠在自身普攻射程之上（0.82 + 0.25 ≈ 1.07），比令牌怪出手线靠后小半步，按槽位上下分翼、前后分排。
-    /// 只前进不后退（12-26 红线：怪不许停在远处站着看，也不许被遛狗）。
+    /// 叠在自身普攻射程之上。2026-12-27 晚主人又报「怪不往前上、在距离玩家一定距离来回晃」：
+    /// +0.25 让外围怪停在自身射程外半步（≈1.07，正好卡在玩家普攻边缘，被砍退又走回＝来回晃），
+    /// 改为 -0.05（≈0.77）压进自身普攻射程内贴身围住；只前进不后退（12-26 红线不变）。
     /// </summary>
-    public const float MONSTER_SQUAD_MELEE_RING_PAD = 0.25f;
-    /// <summary>近战包围槽位：同一侧每 3 只排满一排（下翼 / 上翼 / 正面），往后每排再退这么多。</summary>
-    public const float MONSTER_SQUAD_SLOT_RANK_GAP = 0.35f;
+    public const float MONSTER_SQUAD_MELEE_RING_PAD = -0.05f;
+    /// <summary>近战包围槽位：同一侧每 3 只排满一排（下翼 / 上翼 / 正面），往后每排再退这么多。
+    /// 【2026-12-27】0.35 → 0.16：后排别退到射程外（原来第 2 排起就 1.42+，又变回「不往前上」）。</summary>
+    public const float MONSTER_SQUAD_SLOT_RANK_GAP = 0.16f;
     /// <summary>近战包围槽位：上/下翼车道偏移（相对目标车道，世界单位）。只给无令牌待命位用 —— 待命不要求出手，
     /// 可以张到目标上下两翼形成包夹；拿到令牌/还手窗口后由 AdjustLaneTowardTarget 自动收回 0.22 出手闸内再出刀。</summary>
     public const float MONSTER_SQUAD_MELEE_FLANK_LANE = 0.32f;
@@ -110,9 +114,10 @@ public static partial class GameConfig
     public const float MONSTER_SQUAD_REVENGE_SEC = 1.6f;
     /// <summary>【2026-12-25】逃跑/撤退移速倍率（叠在 07 情绪后撤 0.9× 与外围后退 0.85× 之上）：1.2 = 加快 20%。</summary>
     public const float MONSTER_SQUAD_FLEE_SPEED_MUL = 1.2f;
-    /// <summary>01 分离排斥：X 邻域（世界单位），此范围内且 Y 差小于 SEP_DY 的怪互相推开。</summary>
+    /// <summary>01 分离排斥：X 邻域（世界单位），此范围内且 Y 差小于 SEP_DY 的怪互相推开。
+    /// 【2026-12-27 晚】外围近战推力调用已删（槽位已负责分翼分排，再叠推力会上下抖），常量保留备用。</summary>
     public const float MONSTER_SQUAD_SEP_DX = 0.95f;
-    /// <summary>01 分离排斥：Y 邻域（世界单位）；也是外围怪之间的目标最小车道差。</summary>
+    /// <summary>01 分离排斥：Y 邻域（世界单位）；也是外围怪之间的目标最小车道差。2026-12-27 晚起保留未用。</summary>
     public const float MONSTER_SQUAD_SEP_DY = 0.42f;
     /// <summary>03 快刀前摇（秒）：头顶黄色「!」，到点仍在射程内才落刀。</summary>
     public const float MONSTER_SQUAD_FAST_WINDUP = 0.28f;

@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 698c690b67c24a988723825fcca46e05
+guid: CXMX5iykUykDj+7MrCPND4bQewUiPk86vvms9srTISIFHxHWac5XVcY=
 labels:
 - TuanjieAI
 TextureImporter:
@@ -130,7 +130,7 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   - serializedVersion: 3
     buildTarget: WeixinMiniGame
-    maxTextureSize: 1024
+    maxTextureSize: 256
     maxPlaceholderSize: 32
     resizeAlgorithm: 0
     textureFormat: 50

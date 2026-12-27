@@ -388,9 +388,11 @@ public partial class Monster
             // 一边沉到目标车道，并到同排后站桩开打。敌方仍受 MONSTER_LANE_CHASE_MAX 上限约束。
             // 2026-10-11 拍板的「站定后继续下沉/上浮」不会复发：inHoldRange（已能开打）时跳过并道，
             // 站桩期间 Y 一动不动。
+            // 【2026-12-27 晚】小队战术里的近战普通怪改走 AdjustSquadMeleeLane：在出手车道闸内按槽位散开，
+            // 全员上前打时形成小扇形、不叠成一坨（精英/Boss/引导局仍走原 AdjustLaneTowardTarget）。
             FaceToward(target);
             if (!inHoldRange)
-                AdjustLaneTowardTarget(target, Time.deltaTime);
+                AdjustSquadMeleeLane(target, Time.deltaTime);
         }
 
         bool isMoving = false;

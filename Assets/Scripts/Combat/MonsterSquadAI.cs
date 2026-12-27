@@ -4,7 +4,9 @@ using UnityEngine;
 /// <summary>
 /// 怪物小队战术 AI（2026-12-25「AI 进化」）—— 把参考视频的 10 招落到本作横版车道战斗：
 ///   01 分离排斥：外围怪按 X/Y 邻域互相推开，站成扇形不叠肉球（Monster.Tactics.RunSquadHover）
-///   02 攻击令牌：同一时刻只放 2 只近战 + 2 只远程普通怪贴身输出，其余在外围徘徊助威
+///   02 攻击令牌：原为「同一时刻只放 2 只近战 + 2 只远程贴身输出，其余外围徘徊」；
+///      2026-12-27 晚主人「不要只剩1-2个也在那来回晃，可以上前打然后分散点也行」→ 令牌不再限制出手（CanEngage 恒放行），
+///      全员上前打；近战按槽位在出手车道闸内散开、远程按槽位分车道（令牌名单仅留喊话/选人用）
 ///   03 装瞎延迟：近战普攻不再贴脸秒结算，先冒头顶预警再落刀（Monster.Tactics.TickBasicAttackWindup）
 ///   04 职责站位：近战令牌怪顶正面并道，远程/无令牌怪保持站距、被推离目标正后方走侧翼
 ///   05 战术喊话：绕侧翼 / 残血催促 / 同伴阵亡 / 外围让位 / 重刀 / 放水，纯演出不改行为
@@ -72,7 +74,26 @@ public static class MonsterSquadAI
         return bm != null && bm.isInBattle && !bm.IsTutorialRun;
     }
 
-    /// <summary>该怪此刻是否允许贴身交战（持有令牌或处于「被普攻还手」窗口）。精英/Boss/非正式战斗恒 true。</summary>
+    /// <summary>【2026-12-27 晚】场上存活普通怪数量（不含精英/Boss/入场中/已死）。
+    /// 给「情绪后撤/惊慌」做末段闸门：只剩 1~2 只时不再后撤再回来，避免主人说的「只剩1-2个也在那来回晃」。</summary>
+    public static int CountAliveOrdinaryMonsters()
+    {
+        var bm = BattleManager.Instance;
+        if (bm == null || bm.monsters == null) return 0;
+        int n = 0;
+        for (int i = 0; i < bm.monsters.Count; i++)
+        {
+            if (bm.monsters[i] is Monster m && !m.isDead && m.gameObject.activeInHierarchy && !m.IsEnteringMap
+                && !m.IsBossUnit && !m.IsEliteWave)
+                n++;
+        }
+        return n;
+    }
+
+    /// <summary>该怪此刻是否允许贴身交战。精英/Boss/非正式战斗恒 true。
+    /// 【2026-12-27 晚】主人「不要来回晃……可以上前打然后分散点也行，但是不要只剩1-2个也在那来回晃」：
+    /// 不再用令牌把普通怪挡在外围待命 —— 恒放行，全员上前打（令牌列表仅保留给喊话/惊慌选人用）；
+    /// 近战按槽位在出手车道闸内散开（Monster.Tactics.AdjustSquadMeleeLane），远程沿用 AdjustSquadRangedLane。</summary>
     public static bool CanEngage(Monster m)
     {
         if (m == null) return true;
@@ -81,7 +102,7 @@ public static class MonsterSquadAI
         var bm = BattleManager.Instance;
         if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return true;
         EnsureTick();
-        return m.SquadHasToken || m.SquadRevengeActive;
+        return true;
     }
 
     /// <summary>
@@ -314,6 +335,9 @@ public static class MonsterSquadAI
             return;
         }
 
+        // 【2026-12-27 晚】只剩 ≤2 只普通怪时不再惊慌后撤：避免末段最后 1~2 只来回晃（主人「看着挺傻」）。
+        if (CountAliveOrdinaryMonsters() <= 2) return;
+
         // 【2026-12-27 主人「往后都往后」】惊慌不再半径内整片同帧一起后退：
         // 只挑离阵亡最近的最多 MONSTER_SQUAD_PANIC_MAX 只「非令牌」外围怪（前排令牌怪继续打），
         // 第二只后退时长按 0.65 缩短，阵仗上只看到后排零星吓退一步。
@@ -327,7 +351,8 @@ public static class MonsterSquadAI
             if (!(list[i] is Monster m) || m == dead || m.isDead) continue;
             if (m.IsBossUnit || m.IsEliteWave || m.IsEnteringMap) continue;
             m.EnsureTacticsGen();
-            if (m.SquadHasToken || m.IsRetreating) continue;
+            // 【2026-12-27 晚】不再跳过令牌持有者（CanEngage 恒放行后全员都有令牌）：惊慌照旧只挑最近 1~2 只。
+            if (m.IsRetreating) continue;
             float dx = Mathf.Abs(UnitBase.GetCombatX(m) - deadX);
             float dy = Mathf.Abs(UnitBase.GetCombatY(m) - deadY);
             if (dx > radius || dy > 1.2f) continue;

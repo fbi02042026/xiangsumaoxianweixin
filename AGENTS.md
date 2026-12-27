@@ -241,6 +241,35 @@
    （`ApplyUnifiedTextStyle` + `ApplyNoticeIcon(null)` 出口负责，改完要实测零污染）。
 5. 🔴 外部拷入的新图必须 `AssetDatabase.ImportAsset` 后 `Resources.Load` 才取得到；只刷脚本不导入贴图。
 
+## 4.8 UOS CDN 上传规范（2026-12-27 主人拍板：先构建后上传 · 先拉后传 · 任一机子改完就能传）
+
+**以后上传 UOS 一律走 `Tools/UOS_Sync.py`，不再点编辑器「Upload to UOS CDN」。**
+🔴 **顺序：先构建，后上传（2026-12-27 主人纠正）**——`push` 只负责把「已经构建出来」的 AB / CUS 传上去，不会替你重新打包。
+
+1. **先构建，后上传（铁律）**：
+   - 改了**会进 AB 的资源**（贴图 / 预制体 / 场景 / 音频 / 数据表等，凡 `Assets/` 下改动）→ 必须**先在编辑器构建**：
+     `微信小游戏 → 转换小游戏 → 生成并转换`（等价地 `Window → Auto Streaming` 的构建），
+     让新 AB 写进 `Library/AutoStreamingCache`、首包 data 走 UOS；**构建完成后**再 `python Tools/UOS_Sync.py push --with-ab`。
+   - 只有**纯 CUS 资源**（`CustomCloudAssets/` 下的视频/外部资源，不经过 AB）变动的，才可以直接 `push`（默认模式，不碰 AS）。
+   - 判断依据：`status`/`push` 第一行会打印「AB 构建检查」——自上次 AB 构建以来 `Assets/` 有改动就醒目提醒（`.png/.prefab/.bytes/...` 计数）；
+     有提醒 = 还没构建，先构建再 `push --with-ab`，别拿旧 AB 冒充上传。
+   - 未构建就 `push` 结果会是「差异 0 / 只传 CUS」——那不代表上传了你的改动，只代表本机 AB 还是云端那一套旧包。
+2. **触发口径**：主人说「上传 UOS / 传 CDN / 改完传上去」= AI **按上面顺序直接自动执行**（先判断要不要构建；需要构建就跑/提示构建），
+   不必再问在哪台机、不必再点编辑器上传按钮。本机与公司机同一套流程，`Library/AutoStreamingCache` 和 `CustomCloudAssets/` 由脚本自己拉齐。
+3. **为什么废弃编辑器按钮**：该按钮是**双向同步**（云端有、本地没有的条目会被删）。任一台机子的
+   `Library/AutoStreamingCache`（AB 缓存，换机/清 Library/旧构建都会缺）或 `CustomCloudAssets` 不完整时，点它就会误删云端 AS/CUS。
+4. **脚本规则（固定）**：
+   - `status`：只看差异 + AB 构建检查，不改任何东西。
+   - `pull`：云端→本地：AS 补齐/以云端为准对齐、CUS 只补缺失（本地已有不覆盖）。
+   - `push`（默认，日常用）：先自动 pull，再**只上传本地新增/变更的 CUS**（视频/外部资源）；**不删云端条目**；已一致则不动、不建 Release。
+   - `push --with-ab`（AB 发版）：**本机已构建新 AB** 后才用；AS 以本地为准全量对齐（含删云端旧 AS）；成功后记录这次构建时间戳。
+   - `push --dry-run`：只打印将做什么。
+5. **凭据**：脚本只读本机 `ProjectSettings/AutoStreamingSettings.asset` 的 `mConfigCCD` 五字段（不入库、不打印）；
+   `uosSecret` 必须 32 位 hex（曾因抄成 30 位导致 401）。若报 401 先查该字段是否完整。
+6. **脚本做的事**：SpookyHash128 复刻 Unity `Hash128.Compute` → `uploadtoken` → 网宿
+   `unitycdn.up27.v1.wcsapi.com/file/upload` → `POST/PUT /entries/` → `POST /releases/` → `PUT /badges/`，最后回列条目校验哈希。
+7. **基本要求**：`pip install spookyhash`（缺了脚本自动装）；上传成功后把返回的 Release id 报给主人。
+
 ## 5. 常用工具
 
 | 工具 | 用途 |
@@ -250,4 +279,5 @@
 | `Tools/GuardLocalSettings.py` | 提交前体检本机设置类改动（pre-commit 用） |
 | `Tools/Guid56Guard.py` | 只查「已引用 hex32 被改写成 56」的蜕变（不看新增 56） |
 | `Tools/SetWeChatCDN.py` | 微信小游戏 CDN 地址配置 / 体检 |
+| `Tools/UOS_Sync.py` | UOS CDN 先拉后传同步（`status` / `pull` / `push`），上传 UOS 一律走它（见 §4.8） |
 

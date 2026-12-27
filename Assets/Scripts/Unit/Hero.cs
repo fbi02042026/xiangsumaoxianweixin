@@ -525,6 +525,13 @@ public class Hero : UnitBase
         // 摇杆优先：手动位移，期间不跑自动追敌（直接改坐标，避免 velocity 被 ApplyLaneY/SetWorldPosition 清掉）
         if (_manualMove)
         {
+            // 【2026-12-27 修「推摇杆时每打一下卡一下」】命中顿帧（CombatJuice 把 timeScale 压到 0.01）期间，
+            // 手动走位改用未缩放 dt：顿帧只冻住打击瞬间的世界（怪物/特效照常顿），玩家推着摇杆的位移不被冻住，
+            // 不会每命中一下就「停半拍」。真暂停（timeScale=0）不走这里：摇杆已被 IsBlockedByOverlay 拦下，
+            // 且 IsHitStopping 只在顿帧协程存活时为 true，未命中时 moveDt 与 dt 完全等价。
+            float moveDt = CombatJuice.IsHitStopping
+                ? Mathf.Min(Time.unscaledDeltaTime, HERO_MAX_FRAME_DT)
+                : dt;
             // 【2026-11-09】点击集结：每帧把方向喂给手动位移（不追敌、不推图）；
             // 到点后保持手动态但不播走路动画，等 BattleRally 的 2 秒驻留结束才恢复自动。
             if (BattleRally.Active && BattleRally.TryGetMoveDir(this, out Vector2 rallyDir))
@@ -559,14 +566,14 @@ public class Hero : UnitBase
             // 车道：上下界由 map 下的 walk 框投影决定（BattleLaneBounds，不再是常量），纵向与横向同基础移速
             if (Mathf.Abs(_manualDir.y) > 0.08f)
             {
-                float lane = LaneY + _manualDir.y * spd * dt;
+                float lane = LaneY + _manualDir.y * spd * moveDt;
                 lane = BattleLaneBounds.ClampLaneOffset(lane);
                 SetLaneY(lane);
             }
 
             Vector3 p = transform.position;
-            p.x += vx * dt;
-            p.y = Mathf.MoveTowards(p.y, FootY, GameConfig.BATTLE_LANE_MOVE_SPEED * dt);
+            p.x += vx * moveDt;
+            p.y = Mathf.MoveTowards(p.y, FootY, GameConfig.BATTLE_LANE_MOVE_SPEED * moveDt);
             if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
             {
                 Camera cam = Camera.main;
