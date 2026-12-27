@@ -41,7 +41,7 @@ public static class LicenceDefs
         public int ScrollLegendary;  // 高级招募卷
         public int RewardKind;       // 附加：0 无 / 1 里程武器（按职业发死）/ 2 传奇佣兵入队
         // ── 报名条件（2026-12-11 主人「战力达到多少 / 通关了哪关 / 进度消耗条件 / 获得佣兵」；0 = 不限）──
-        public int PowerRequired;     // 战力门槛（城镇口径 PowerCalc.TownPlayerPower）
+        public int PowerRequired;     // 战力门槛（城镇出战总战力 PowerCalc.TownTeamPower，与冒险页「战力」同口径）
         public int ChapterRequired;   // 需真通关的章节（SaveData.HasTrulyClearedChapter）
         public int CostKind;          // CostNone / CostDiamondSpent / CostAdsWatched / CostMercOwned
         public int CostAmount;        // 门槛量（CostKind=0 时忽略）

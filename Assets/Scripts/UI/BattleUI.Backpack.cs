@@ -101,6 +101,18 @@ public partial class BattleUI : MonoBehaviour
                 gridX = gx,
                 gridY = gy
             };
+            // 【2026-12-27 主人口径】战斗背包格底图统一换默认道具图标框（弃用预制体 装备格.png + 0.482 灰染）；
+            // 先换图再 CaptureDefaultVisual，SetEmptyVisual 还原的就是新框原色。
+            if (ui.cellBg != null)
+            {
+                var cellArt = BackpackGridVisual.CellBgSprite();
+                if (cellArt != null)
+                {
+                    ui.cellBg.sprite = cellArt;
+                    ui.cellBg.type = Image.Type.Simple;
+                    ui.cellBg.color = Color.white;
+                }
+            }
             ui.CaptureDefaultVisual();
             // 预制体格子没有锁图案时补一层（半透明遮罩 + 锁图标 + 拦截点击），
             // 显隐仍由后续的 SetRowLocked 决定。
@@ -435,7 +447,7 @@ public partial class BattleUI : MonoBehaviour
                 if (gained <= 0) continue;
                 TryPlaceDisplay(occupied, width, unlockedRows, placements,
                     AdventureLogFragments.DisplayName(r.FragmentId),
-                    "材料类碎片，不能直接使用。\n" + AdventureLogFragments.FormatRecipeLine(i) + "\n通关关卡有概率掉落。",
+                    AdventureLogFragments.FormatRecipeLine(i) + "\n通关关卡有概率掉落。",
                     BackpackGridVisual.LogFragmentIcon(), gained);
             }
         }
@@ -449,7 +461,7 @@ public partial class BattleUI : MonoBehaviour
                 // 本局获得的金币（掉落 / 首通奖励 / 宝箱等），回城后在商店、天赋页等消费
                 TryPlaceDisplay(occupied, width, unlockedRows, placements,
                     "金币",
-                    ItemNoticeText.Build("本局获得的金币。\n回城后在商店、天赋页消费。", "本局", gold),
+                    ItemNoticeText.Build("回城后在商店、天赋页消费。", "本局", gold),
                     CommonIconSprites.Load("icon_gold"), (int)gold);
         }
 
@@ -460,7 +472,7 @@ public partial class BattleUI : MonoBehaviour
         {
             TryPlaceDisplay(occupied, width, unlockedRows, placements,
                 "天赋石",
-                ItemNoticeText.Build("本局击杀精英 / Boss 掉落。\n回城后在天赋页点亮、升级。", "本局", stones),
+                ItemNoticeText.Build(ItemNoticeText.TalentStoneDesc, "本局", stones),
                 CommonIconSprites.Load("icon_talent_stone"), (int)stones);
         }
 

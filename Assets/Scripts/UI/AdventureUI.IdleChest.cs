@@ -28,6 +28,10 @@ public partial class AdventureUI
     /// </summary>
     public void WireIdleChest()
     {
+        // 【2026-12-27】先拉起挂机驱动再判接线幂等：原先把 EnsureStarted 放在 _idleBoxWired 早退之后，
+        // HidePage→ShowPage 回来（驱动已被 Shutdown）再进页不会重启 tick，要等点一次宝箱才跑。
+        // EnsureStarted 本身幂等（同屏仅一个驱动），放这里每次 ShowPage 都会补齐。
+        IdleDriver.EnsureStarted(transform);
         if (_idleBoxWired) return;
 
         Transform root = transform.Find(IdleRootNode);

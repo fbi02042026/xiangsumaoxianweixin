@@ -317,6 +317,61 @@ public class EquipInstance
         }
     }
 
+    /// <summary>
+    /// 【2026-12-27 战力口径统一】深拷贝一份可用实例（属性/词条/被动/附魔/全局加成全部独立）：
+    /// 城镇战力与开战发装共用同一份标准掷点母本（见 PlayerJobDefs.GetCanonical*），
+    /// 取出时必须拷贝，避免战斗改 requireLevel/slotType/词条时污染母本导致下次城镇读数漂移。
+    /// </summary>
+    public EquipInstance CloneForUse()
+    {
+        var c = (EquipInstance)MemberwiseClone();
+        c.attrBonus = new List<AttrBonusData>();
+        if (attrBonus != null)
+        {
+            for (int i = 0; i < attrBonus.Count; i++)
+            {
+                var b = attrBonus[i];
+                c.attrBonus.Add(b == null ? null : new AttrBonusData
+                {
+                    attrType = b.attrType, value = b.value, isPercent = b.isPercent, isCore = b.isCore
+                });
+            }
+        }
+        c.skillPassives = new List<AttrBonusData>();
+        if (skillPassives != null)
+        {
+            for (int i = 0; i < skillPassives.Count; i++)
+            {
+                var b = skillPassives[i];
+                c.skillPassives.Add(b == null ? null : new AttrBonusData
+                {
+                    attrType = b.attrType, value = b.value, isPercent = b.isPercent, isCore = b.isCore
+                });
+            }
+        }
+        c.enchants = new List<EnchantData>();
+        if (enchants != null)
+        {
+            for (int i = 0; i < enchants.Count; i++)
+            {
+                var e = enchants[i];
+                c.enchants.Add(e == null ? null : new EnchantData
+                {
+                    enchantName = e.enchantName, attrType = e.attrType, value = e.value, isPercent = e.isPercent
+                });
+            }
+        }
+        if (globalBonus != null)
+        {
+            var g = globalBonus;
+            c.globalBonus = new AttrBonusData
+            {
+                attrType = g.attrType, value = g.value, isPercent = g.isPercent, isCore = g.isCore
+            };
+        }
+        return c;
+    }
+
     public int GetSortWeight()
     {
         return (int)rarity * 100 + star * 10 + requireLevel;

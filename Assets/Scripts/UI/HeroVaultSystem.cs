@@ -275,8 +275,7 @@ public static class HeroVaultSystem
                     category = 3,
                     rarityRank = 0,
                     name = AdventureLogFragments.DisplayName(r.FragmentId),
-                    info = ItemNoticeText.Build("材料类碎片，不能直接使用。\n"
-                        + AdventureLogFragments.FormatRecipeLine(i), "持有", have),
+                    info = ItemNoticeText.Build(AdventureLogFragments.FormatRecipeLine(i), "持有", have),
                     icon = BackpackGridVisual.LogFragmentIcon(),
                     count = have
                 });
@@ -292,9 +291,8 @@ public static class HeroVaultSystem
                 category = 4,
                 rarityRank = 0,
                 name = "天赋石",
-                // 「击杀精英 / Boss、通关里程碑都会掉落」21 字引擎会随机折行，按模板缩行保语义
-                info = ItemNoticeText.Build("用于城镇天赋页点亮、升级节点。\n击杀精英 / Boss、里程碑会掉落。",
-                    "持有", stones),
+                // 【2026-12-27 主人拍板】只说用途 + Boss 关卡掉落，尽量简化（与战斗背包同口径）
+                info = ItemNoticeText.Build(ItemNoticeText.TalentStoneDesc, "持有", stones),
                 icon = CommonIconSprites.Load("icon_talent_stone"),
                 count = (int)stones
             });
@@ -324,7 +322,7 @@ public static class HeroVaultSystem
                     category = 1,
                     rarityRank = tier == "传奇" ? 2 : tier == "稀有" ? 1 : 0,
                     name = jobKey + "·" + tierName + "徽记",
-                    info = ItemNoticeText.Build("佣兵升星消耗的职业徽记。\n徽记副本可获得。", "持有", kv.Value),
+                    info = ItemNoticeText.Build("佣兵升星消耗。\n徽记副本掉落。", "持有", kv.Value),
                     // 图标路径与 MercGrowSprites.LoadBadge 同源：Icons/JobBadge/{jobKey}{档位}
                     icon = Resources.Load<Sprite>(ContentPaths.Icons.JobBadge + "/" + jobKey + tier),
                     count = kv.Value

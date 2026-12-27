@@ -14,14 +14,13 @@ public static partial class IdleChestSystem
         data.idleChestProgress = Progress;
         data.idleChestExp = PendingExp;
         data.idleChestPendingDiamond = PendingDiamond;
-        data.idleChestPendingEquips = PendingEquips;
+        // 【2026-12-27】必须拷一份：若直接存 PendingEquips 引用，下次 LoadFromSave 先 Clear() 会把存档里那份一起清空（待领装备丢光）
+        data.idleChestPendingEquips = new List<EquipInstance>(PendingEquips);
         data.idleChestLastEquipTick = LastEquipTick;
         data.idleChestLastTickUtc = LastTickUtc;
         data.idleChestClaimCount = ClaimCount;
         data.idleChestLastClaimUtc = LastClaimTimeUtc;
         data.idleChestAccumSeconds = AccumulatedSeconds;
-        RefreshSweepDay();
-        data.idleChestSweepUsed = SweepUsedToday;
         var entries = new List<StringIntEntry>(PendingBadges.Count);
         foreach (var kv in PendingBadges)
             entries.Add(new StringIntEntry { id = kv.Key, value = kv.Value });
@@ -43,7 +42,6 @@ public static partial class IdleChestSystem
             ClaimCount = 0;
             LastClaimTimeUtc = 0;
             AccumulatedSeconds = 0;
-            SweepUsedToday = 0;
             return;
         }
         Progress = data.idleChestProgress;
@@ -57,20 +55,23 @@ public static partial class IdleChestSystem
         // 旧档兼容：无累计秒字段但经验池非空时按当前每秒经验折算已挂时长，避免时间显示从 0 起跳
         if (AccumulatedSeconds <= 0 && PendingExp > 0)
             AccumulatedSeconds = System.Math.Min(IdleConfig.OfflineCapSeconds, PendingExp / (long)System.Math.Max(1, ExpPerSecond));
-        SweepUsedToday = Mathf.Max(0, data.idleChestSweepUsed);
-        RefreshSweepDay();
 
+        // 【2026-12-27】读入前先拷出本地列表，避免旧会话残留引用与 PendingEquips 同一 List 时被 Clear() 一起清空
+        var savedEquips = data.idleChestPendingEquips != null
+            ? new List<EquipInstance>(data.idleChestPendingEquips) : null;
         PendingEquips.Clear();
-        if (data.idleChestPendingEquips != null)
-            for (int i = 0; i < data.idleChestPendingEquips.Count; i++)
-                if (data.idleChestPendingEquips[i] != null)
-                    PendingEquips.Add(data.idleChestPendingEquips[i]);
+        if (savedEquips != null)
+            for (int i = 0; i < savedEquips.Count; i++)
+                if (savedEquips[i] != null)
+                    PendingEquips.Add(savedEquips[i]);
 
+        var savedBadges = data.idleChestPendingBadges != null
+            ? new List<StringIntEntry>(data.idleChestPendingBadges) : null;
         PendingBadges.Clear();
-        if (data.idleChestPendingBadges != null)
-            for (int i = 0; i < data.idleChestPendingBadges.Count; i++)
+        if (savedBadges != null)
+            for (int i = 0; i < savedBadges.Count; i++)
             {
-                var e = data.idleChestPendingBadges[i];
+                var e = savedBadges[i];
                 if (e == null || string.IsNullOrEmpty(e.id) || e.value <= 0) continue;
                 PendingBadges[e.id] = e.value;
             }

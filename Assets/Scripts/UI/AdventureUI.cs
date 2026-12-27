@@ -310,12 +310,15 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     {
         Gold,
         DraftCoin,
+        Diamond,     // 无限裂隙 10 层 BOSS 存档层钻石（EndlessBossDiamond，2026-12-27 补）
         TalentStone,
         ScrollCommon,
         ScrollRare,
         ScrollLegendary,
         Badge,   // 徽记副本掉落预览：具体职业/档位由 PreviewDropItem 携带
-        Gift     // 礼物副本掉落预览（2026-10-26 主人拍板「掉落礼物的活动副本周六开启」）
+        Gift,    // 礼物副本掉落预览（2026-10-26 主人拍板「掉落礼物的活动副本周六开启」）
+        Fragment,     // 主线 stage_drop.csv：本命碎片底版（档位由 BadgeRarity 携带）
+        DecomposeMat  // 主线 stage_drop.csv：分解材料 item_mat_decompose
     }
 
     /// <summary>

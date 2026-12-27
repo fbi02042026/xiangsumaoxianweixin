@@ -793,6 +793,8 @@ public class GuildHallUI : MonoBehaviour
 
         // 【2026-12-20 主人「把主界面上的图标的字加上描边」】所有入口生成完后统一补描边（幂等）
         EnsureEntryNameOutlines();
+        // 【2026-12-27 主人「给主界面的左右两侧的图标加个白色描边」】只给左右列入口图标挂白色外描边材质（幂等）
+        EnsureEntryIconOutlines();
     }
 
     /// <summary>
@@ -820,11 +822,85 @@ public class GuildHallUI : MonoBehaviour
             // 【2026-12-20 主人「整体放大到24」】左右列入口名字统一 24 号；
             // 放在各入口 ApplyLabel 之后覆盖（含「看视频领钻」的自适应缩字号）。
             if (txt.fontSize != 24) txt.fontSize = 24;
+            // 【2026-12-27 修「右侧每日登录的字没显示全」】预制体 Name 宽 80、horizontalOverflow=Wrap，
+            // 统一 24 号后 4 字（每日登录/艾拉登场）占 96 > 80 → 自动换行被 24 高裁掉最后一字；
+            // 与里程商店/竞技场等运行时入口 ApplyLabel 口径一致改 Overflow，4 字单行完整显示（96 ≤ 按钮 100 宽）。
+            if (txt.horizontalOverflow != HorizontalWrapMode.Overflow)
+                txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             if (txt.GetComponent<Outline>() != null) continue;
             var ol = txt.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
             ol.effectDistance = new Vector2(1.2f, -1.2f);
             ol.useGraphicAlpha = true;
+        }
+    }
+
+    /// <summary>
+    /// 【2026-12-27 主人「给主界面的左右两侧的图标加个白色描边」】左右列入口图标统一挂白色外描边材质。
+    /// 材质球复用项目自带「Sprite Shaders Ultimate/Standard/Color/Outer Outline」着色器新建的
+    /// Resources/Materials/UI_IconWhiteOutline；只改 Icon 的 Image.material，不动 sprite / 颜色 / 排版。
+    /// </summary>
+    void EnsureEntryIconOutlines()
+    {
+        var mat = LoadEntryIconOutlineMaterial();
+        if (mat == null) return;
+        AddColumnEntryIconOutlines(transform.Find("LeftBar") as RectTransform, mat);
+        AddColumnEntryIconOutlines(transform.Find("RightBar") as RectTransform, mat);
+    }
+
+    static Material _entryIconOutlineMat;
+    /// <summary>按源纹理宽度缓存的白描边材质变体（键 = 纹理像素宽），避免每颗图标 new Material。</summary>
+    static readonly System.Collections.Generic.Dictionary<int, Material> _entryIconOutlineVariants =
+        new System.Collections.Generic.Dictionary<int, Material>();
+
+    /// <summary>基准材质 _OuterOutlineWidth=0.04 是按 100px 源纹理标定的（见 Outer Outline.shader:166-168）。</summary>
+    const float EntryIconOutlineBaseTexWidth = 100f;
+
+    static Material LoadEntryIconOutlineMaterial()
+    {
+        if (_entryIconOutlineMat != null) return _entryIconOutlineMat;
+        _entryIconOutlineMat = Resources.Load<Material>("Materials/UI_IconWhiteOutline");
+        if (_entryIconOutlineMat == null)
+            Debug.LogError("[GuildHall] 左右列图标白描边材质缺失：Resources/Materials/UI_IconWhiteOutline");
+        return _entryIconOutlineMat;
+    }
+
+    /// <summary>
+    /// 着色器 UV 偏移 = _OuterOutlineWidth × (100 / _MainTex_TexelSize.zw)，即描边占图标宽度的比例
+    /// = _OuterOutlineWidth × 100 / 纹理宽。因此不同源分辨率的图标共用同一材质时描边粗细必然不一致
+    /// （64px 图比 100px 图粗 1.56 倍）。这里按纹理宽等比缩放 _OuterOutlineWidth，
+    /// 保证所有左右列入口的描边占图标宽度的比例恒等于基准 0.04；100px 图直接复用基准材质不额外建实例。
+    /// </summary>
+    static Material OutlineMaterialForIcon(Image img, Material baseMat)
+    {
+        int texW = img != null && img.sprite != null && img.sprite.texture != null
+            ? img.sprite.texture.width : 0;
+        if (texW <= 0 || texW == (int)EntryIconOutlineBaseTexWidth) return baseMat;
+        Material variant;
+        if (_entryIconOutlineVariants.TryGetValue(texW, out variant) && variant != null) return variant;
+        float baseWidth = baseMat.GetFloat("_OuterOutlineWidth");
+        variant = new Material(baseMat);
+        variant.name = baseMat.name + "_W" + texW;
+        variant.SetFloat("_OuterOutlineWidth", baseWidth * texW / EntryIconOutlineBaseTexWidth);
+        _entryIconOutlineVariants[texW] = variant;
+        return variant;
+    }
+
+    static void AddColumnEntryIconOutlines(RectTransform col, Material mat)
+    {
+        if (col == null) return;
+        for (int i = 0; i < col.childCount; i++)
+        {
+            var entry = col.GetChild(i);
+            // 不跳过隐藏入口：未解锁的解锁后也会显示，描边要提前备好
+            if (entry.GetComponent<Button>() == null) continue;
+            var icon = entry.Find("Icon");
+            if (icon == null) continue;
+            var img = icon.GetComponent<Image>();
+            if (img == null) continue;
+            var target = OutlineMaterialForIcon(img, mat);
+            if (img.material == target) continue;
+            img.material = target;
         }
     }
 

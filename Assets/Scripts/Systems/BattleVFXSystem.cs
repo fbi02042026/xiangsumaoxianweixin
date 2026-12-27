@@ -572,6 +572,14 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         EnsureProjectileSpriteVisible(projectile);
         PlayAllParticles(projectile);
 
+        // 贴地阴影（独立节点，不跟弹体旋转）；起点地面线固定，避免追踪换目标时影子跳动
+        float startGroundY = fromPos.y - PROJECTILE_FLIGHT_HEIGHT;
+        Sprite shadowSp = ResolveProjectileShadowSprite();
+        ProjectileGroundShadow shadow = shadowSp != null
+            ? new ProjectileGroundShadow(shadowSp, startGroundY, battleZ, scaleMul)
+            : null;
+        shadow?.Follow(fromPos, startGroundY);
+
         var sr = projectile.GetComponentInChildren<SpriteRenderer>();
         if (sr != null) sr.flipX = false;
 
@@ -580,8 +588,13 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         float life = 10f;
         while (life > 0f)
         {
-            if (projectile == null) yield break;   // 中途被销毁（场景切走/战斗结束）→ 直接出协程，防 MissingReferenceException
+            if (projectile == null)
+            {
+                shadow?.Destroy();
+                yield break;   // 中途被销毁（场景切走/战斗结束）→ 直接出协程，防 MissingReferenceException
+            }
             life -= Time.deltaTime;
+            shadow?.Follow(projectile.transform.position, startGroundY);
             Vector3 pos = projectile.transform.position;
             Vector3 aim = target != null && !target.isDead ? target.GetHitPosition() : lastAim;
             aim.z = battleZ;
@@ -591,6 +604,7 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
             if (to.magnitude <= step + 0.08f)
             {
                 projectile.transform.position = aim;
+                shadow?.Follow(aim, startGroundY);
                 break;
             }
             projectile.transform.position = pos + to.normalized * step;
@@ -611,6 +625,7 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
                 ApplyFactionLook(hitFx, faction);
         }
         Destroy(projectile);
+        shadow?.Destroy();
 
         // 命中结算；受击特效由 TakeDamage → PlayVictimHit 统一播放
         onImpact?.Invoke();
@@ -664,6 +679,15 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         EnsureProjectileSpriteVisible(projectile);
         PlayAllParticles(projectile);
 
+        // 贴地阴影（独立节点，不跟弹体旋转）；起点/终点地面线按躯干高度折回脚底，贴合前后排
+        float fromGroundY = fromPos.y - PROJECTILE_FLIGHT_HEIGHT;
+        float endGroundY = end.y - PROJECTILE_FLIGHT_HEIGHT;
+        Sprite shadowSp = ResolveProjectileShadowSprite();
+        ProjectileGroundShadow shadow = shadowSp != null
+            ? new ProjectileGroundShadow(shadowSp, fromGroundY, battleZ, scaleMul)
+            : null;
+        shadow?.Follow(fromPos, fromGroundY);
+
         var sr = projectile.GetComponentInChildren<SpriteRenderer>();
         if (sr != null) sr.flipX = false;
 
@@ -672,15 +696,22 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         float traveled = 0f;
         while (traveled < distance)
         {
-            if (projectile == null) yield break;   // 中途被销毁（场景切走/战斗结束）→ 直接出协程，防 MissingReferenceException
+            if (projectile == null)
+            {
+                shadow?.Destroy();
+                yield break;   // 中途被销毁（场景切走/战斗结束）→ 直接出协程，防 MissingReferenceException
+            }
             float step = speed * Time.deltaTime;
             traveled += step;
             float t = Mathf.Clamp01(traveled / distance);
-            projectile.transform.position = Vector3.Lerp(fromPos, end, t);
+            Vector3 pos = Vector3.Lerp(fromPos, end, t);
+            projectile.transform.position = pos;
+            shadow?.Follow(pos, Mathf.Lerp(fromGroundY, endGroundY, t));
             yield return null;
         }
 
         projectile.transform.position = end;
+        shadow?.Follow(end, endGroundY);
         if (impactPrefab != null)
         {
             GameObject hitFx = PlayPreparedVfx(impactPrefab, end, facingDir, defaultDuration, impactScaleMul, prepareParticles: true);
@@ -688,6 +719,7 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
                 ApplyFactionLook(hitFx, faction);
         }
         Destroy(projectile);
+        shadow?.Destroy();
 
         // 命中结算；受击特效由 TakeDamage → PlayVictimHit 统一播放
         onImpact?.Invoke();
@@ -712,6 +744,91 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         {
             if (rs[i] == null) continue;
             rs[i].flip = flip;
+        }
+    }
+
+    #endregion
+
+    #region 弹道贴地阴影（2026-12-27 主人「给箭/发球也加个阴影」）
+
+    // 与 12-23 落地装备阴影同源 glow 软边贴图（EquipGroundDropFx.ResolveDropShadowSprite），不新增美术资源。
+    const float PROJECTILE_SHADOW_W = 0.58f;
+    const float PROJECTILE_SHADOW_H = 0.20f;
+    const float PROJECTILE_SHADOW_ALPHA = 0.36f;
+    /// <summary>弹体常规飞行高度（对应 UnitBase.hitPointOffset.y=0.8），用于把躯干高度折回脚底地面线。</summary>
+    const float PROJECTILE_FLIGHT_HEIGHT = 0.8f;
+
+    static Sprite _projectileShadowSprite;
+    static bool _projectileShadowMissingLogged;
+
+    static Sprite ResolveProjectileShadowSprite()
+    {
+        if (_projectileShadowSprite != null) return _projectileShadowSprite;
+        var tex = Resources.Load<Texture2D>("VFX/Skills/_Deps/Textures/glow");
+        if (tex == null)
+        {
+            if (!_projectileShadowMissingLogged)
+            {
+                _projectileShadowMissingLogged = true;
+                Debug.LogError("[BattleVFXSystem] 弹道阴影贴图缺失：Resources/VFX/Skills/_Deps/Textures/glow.png");
+            }
+            return null;
+        }
+        _projectileShadowSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height),
+            new Vector2(0.5f, 0.5f), 100f);
+        _projectileShadowSprite.name = "ProjectileGroundShadow";
+        return _projectileShadowSprite;
+    }
+
+    /// <summary>
+    /// 单发弹的贴地阴影：独立节点，<b>不挂弹体</b>（弹体会按飞行方向旋转，挂子节点会让椭圆竖起来）。
+    /// 每帧只跟弹体 X，Y 钉在地面；按离地高度轻微缩小、变淡；弹体销毁时一起销毁。
+    /// </summary>
+    sealed class ProjectileGroundShadow
+    {
+        readonly SpriteRenderer _sr;
+        readonly float _battleZ;
+        readonly float _baseScale;
+
+        public ProjectileGroundShadow(Sprite sp, float groundY, float battleZ, float scaleMul)
+        {
+            _battleZ = battleZ;
+            _baseScale = Mathf.Clamp(scaleMul, 0.5f, 2f);
+            // 地图之上、单位与特效之下：黑影压在地面，绝不盖到角色/怪物/弹体身上
+            int order = Mathf.Clamp(
+                Mathf.Min(GameConfig.ComputeUnitSortOrder(groundY) - 1, GameConfig.SORT_VFX - 1),
+                GameConfig.SORT_MAPROOT + 1, GameConfig.SORT_VFX - 1);
+
+            var go = new GameObject("ProjectileGroundShadow");
+            go.transform.SetParent(null, true);
+            _sr = go.AddComponent<SpriteRenderer>();
+            _sr.sprite = sp;
+            _sr.color = new Color(0f, 0f, 0f, PROJECTILE_SHADOW_ALPHA);
+            _sr.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
+            _sr.sortingOrder = order;
+            go.transform.rotation = Quaternion.identity;
+            go.transform.position = new Vector3(0f, groundY, battleZ);
+            go.transform.localScale = new Vector3(PROJECTILE_SHADOW_W, PROJECTILE_SHADOW_H, 1f) * _baseScale;
+        }
+
+        public void Follow(Vector3 projectilePos, float groundY)
+        {
+            if (_sr == null) return;
+            float height = Mathf.Max(0f, projectilePos.y - groundY);
+            float h = height / PROJECTILE_FLIGHT_HEIGHT;
+            float shrink = Mathf.Clamp(1.12f - 0.16f * h, 0.7f, 1.12f);
+            float fade = Mathf.Clamp(1.12f - 0.22f * h, 0.55f, 1f);
+            var tr = _sr.transform;
+            tr.position = new Vector3(projectilePos.x, groundY, _battleZ);
+            tr.localScale = new Vector3(PROJECTILE_SHADOW_W, PROJECTILE_SHADOW_H, 1f) * (_baseScale * shrink);
+            var c = _sr.color;
+            c.a = PROJECTILE_SHADOW_ALPHA * fade;
+            _sr.color = c;
+        }
+
+        public void Destroy()
+        {
+            if (_sr != null) UnityEngine.Object.Destroy(_sr.gameObject);
         }
     }
 

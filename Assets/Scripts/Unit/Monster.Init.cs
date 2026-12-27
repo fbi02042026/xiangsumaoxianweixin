@@ -315,6 +315,10 @@ public partial class Monster
         // 全部由 AdaptiveDifficulty.GetScale 合成（内部自行取关卡上下文），三处最终 attr 写入统一乘它。
         // 引导局恒 1、竞技场不走本生成链，均零影响。
         float adaptiveScale = AdaptiveDifficulty.GetScale();
+        // 【2026-12-27 主人「不要只是改数 把关卡按这个数的难度对齐」】关卡难度对齐系数：
+        // 与 EnemyPowerCalc 同一套换算模型，把本关全部怪物血/攻统一 ×s，使真实战力 = 对外显示的整十整百 EnemyPower；
+        // 引导 / 竞技场 / 未覆盖模式恒 1；只缩放血与攻，不动防御、攻速与其它乘区。
+        float stageAlignScale = EnemyPowerCalc.StageAlignScaleForBattle(BattleManager.Instance, stageIdx0);
         float hpGlobalMul = endlessRift || isTutorialRun ? 1f : GameConfig.MONSTER_HP_GLOBAL_MUL;
         // 【2026-11-25 主人拍板】普通小怪按章血量补偿（第1~8章 4.0/3.0/3.2/2.0/1.5/1.2/1.1/1.0）：
         // 只乘普通怪 —— 精英/Boss 血量另走 chapterFirstHpRule + 专属系数，不在这里叠加（注释与代码对齐）。
@@ -448,7 +452,7 @@ public partial class Monster
         // 真源 = GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL；只接在唯一 MaxHp 写入点，不动既有乘区链。
         bool plainMobHalve = !isTutorialRun && !eliteWave && !_isBossUnit && !hasFixedAffix;
         float plainMobHpMul = plainMobHalve ? GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL : 1f;
-        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * affixEliteBossHpMul);
+        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * affixEliteBossHpMul * stageAlignScale);
         // 【2026-10-25 主人拍板「断崖调缓 不要让玩家察觉」】按章攻击减免改 8 章缓坡表
         //（0.35/0.36/0.40/0.42/0.45/0.52/0.62/0.75，旧三档阶梯 0.35/0.6/0.8 废除——
         // 原第2→第5章入口跳档是全曲线唯一断崖）。真源 = GameConfig.ChapterAtkMul(chapter)；
@@ -490,12 +494,12 @@ public partial class Monster
             float baseMagDef = (template != null && template.baseMagicDefense > 0f)
                 ? template.baseMagicDefense
                 : baseDef * GameConfig.MONSTER_MAGIC_DEF_RATIO;
-            attr.SetAttr(AttrType.MagicAttack, baseMagAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul);
+            attr.SetAttr(AttrType.MagicAttack, baseMagAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale);
             attr.SetAttr(AttrType.MagicDefense, baseMagDef * mobScale * devDef);
         }
         else
         {
-            attr.SetAttr(AttrType.Attack, baseAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul);
+            attr.SetAttr(AttrType.Attack, baseAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale);
             attr.SetAttr(AttrType.Defense, baseDef * mobScale * devDef);
             attr.SetAttr(AttrType.MagicAttack, 0f);
             attr.SetAttr(AttrType.MagicDefense, 0f);

@@ -263,12 +263,11 @@ public class Hero : UnitBase
             allBonus.AddRange(BattleManager.Instance.tempBuffs);
         attr.RecalcAllAttr(allBonus);
 
-        // 主手优先，无主手则读副手（教程默认左手剑）
-        float weaponRange = AttackRangeTable.GetJobWorld(PlayerJobDefs.GetSelected());
+        // 【2026-12-27 主人拍板「攻击距离按职业的来定」】玩家射程只读职业档（attack_range 表 job_*），
+        // 不再被主手武器档覆盖（旧实现：杖取 max(职业, 武器)、其余直接取武器档 → 法师 1.56、剑盾 0.96）。
+        // 武器档只留给佣兵 / 怪物用；换武器不改玩家射程。
         EquipInstance weaponInst = TryGetEquippedWeaponInstance(bag);
-        if (weaponInst?.template != null)
-            weaponRange = WeaponCombatTable.GetAttackRangeWorld(WeaponCombatTable.ResolveKind(weaponInst));
-        attr.SetAttr(AttrType.AttackRange, weaponRange);
+        attr.SetAttr(AttrType.AttackRange, AttackRangeTable.GetJobWorld(PlayerJobDefs.GetSelected()));
         if (weaponInst?.template != null)
         {
             float swordSpd = WeaponCombatTable.GetBaseAttackSpeed(WeaponCombatTable.WeaponKind.Sword);
@@ -647,6 +646,13 @@ public class Hero : UnitBase
             var nearHold = FindNearestEnemyInDetectRange();
             // 无合法候选时也要清掉旧目标；有怪且已在普攻射程内才转身出手
             target = nearHold;
+            // 【2026-12-26 主人「移动才会攻击、不移动打一下就停」】原地等时补一次并道：
+            // 怪压到贴身后若在不同车道，近战 IsMeleeLaneAligned 不满足就打不到 → 玩家以为「不移动就不打」。
+            // 只在「水平已进射程 + 近战 + 车道未对齐」时原地并 Y（仍不写 X 速度、不自动追怪/推图）。
+            if (nearHold != null && UsesMeleeBasicAttack()
+                && Mathf.Abs(GetCombatX(this) - GetCombatX(nearHold)) <= GetEffectiveAttackRange() + 0.12f
+                && !IsMeleeLaneAligned(nearHold))
+                AdjustLaneTowardTarget(nearHold, dt);
             if (nearHold != null && IsInBasicAttackRange(nearHold)
                 && attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
             {

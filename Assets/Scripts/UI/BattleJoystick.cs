@@ -87,7 +87,14 @@ public class BattleJoystick : MonoBehaviour
     bool _demoActive;
     float _demoAngle;
     float _demoRadius;
+    /// <summary>本次演示剩余圈数：&lt;=0 = 无限循环（引导第一步旧口径）；&gt;0 = 转满即自动收起。</summary>
+    float _demoTurnsRemaining;
     Vector2 _demoFingerScreen;
+    /// <summary>演示球角速度（弧度/秒）与转一圈耗时，圈数停止与提示计时共用真源。</summary>
+    const float DemoAngularSpeed = 2.4f;
+    public const float DemoSecondsPerTurn = Mathf.PI * 2f / DemoAngularSpeed;
+    /// <summary>摇杆演示提示文案（引导第一步与每关开战提醒唯一真源）。</summary>
+    public const string DemoHintText = "来，让我们来操作摇杆前进吧！在下方区域按住滑动，靠近怪自动普攻，松手就停～";
     /// <summary>演示态是否正在播放（引导手指据此贴合摇杆球）。</summary>
     public bool DemoActive => _demoActive;
     /// <summary>演示态下摇杆球当前屏幕坐标。</summary>
@@ -432,13 +439,15 @@ public class BattleJoystick : MonoBehaviour
     /// <summary>
     /// 【2026-12-25】引导演示：下面板中央显示摇杆底座与球，球沿圆周循环移动（纯视觉，不调 Hero.SetManualMove）。
     /// 引导手指直接读 <see cref="DemoFingerScreenPos"/> 贴住球心，两处运动天然同源、不会错位。
+    /// <param name="turns">&lt;=0 = 一直转（引导第一步由玩家操作/超时收尾）；&gt;0 = 转满指定圈数自动收起。</param>
     /// </summary>
-    public void ShowDemoStick()
+    public void ShowDemoStick(float turns = -1f)
     {
         if (_pad == null) SyncPadRect(true);
         if (_pad == null || _stickBase == null) return;
         EnsureOverlayCanvas();
         _demoActive = true;
+        _demoTurnsRemaining = turns;
         _demoAngle = -Mathf.PI * 0.5f;   // 从正上方起手，顺时针画圈
         float padW = _pad.rect.width;
         float padH = _pad.rect.height;
@@ -451,11 +460,12 @@ public class BattleJoystick : MonoBehaviour
         TickDemoStick();   // 首帧即给出手指落点，避免第一帧手指停在默认位
     }
 
-    /// <summary>收掉引导演示摇杆（玩家真按下时也会自动调，由真实摇杆接管）。</summary>
+    /// <summary>收掉引导演示摇杆（玩家真按下 / 转满圈数时自动调，由真实摇杆接管）。</summary>
     public void HideDemoStick()
     {
         if (!_demoActive) return;
         _demoActive = false;
+        _demoTurnsRemaining = 0f;
         if (!_held)
         {
             HideStickVisual();
@@ -466,7 +476,17 @@ public class BattleJoystick : MonoBehaviour
     void TickDemoStick()
     {
         if (!_demoActive) return;
-        _demoAngle += Time.unscaledDeltaTime * 2.4f;   // 约 2.6 秒一圈
+        float step = Time.unscaledDeltaTime * DemoAngularSpeed;
+        _demoAngle += step;
+        if (_demoTurnsRemaining > 0f)
+        {
+            _demoTurnsRemaining -= step / (Mathf.PI * 2f);
+            if (_demoTurnsRemaining <= 0f)
+            {
+                HideDemoStick();   // 转满指定圈数：自动收起演示摇杆
+                return;
+            }
+        }
         Vector2 offset = new Vector2(Mathf.Cos(_demoAngle), Mathf.Sin(_demoAngle)) * _demoRadius;
         if (_knob != null) _knob.anchoredPosition = offset;
         var canvas = GetComponent<Canvas>();
@@ -474,6 +494,40 @@ public class BattleJoystick : MonoBehaviour
             ? canvas.worldCamera : UICanvasSetup.ResolveUiCamera();
         if (cam != null && _knob != null)
             _demoFingerScreen = RectTransformUtility.WorldToScreenPoint(cam, _knob.position);
+    }
+
+    /// <summary>
+    /// 【2026-12-27】开启同款摇杆演示视觉（引导第一步 / 每关开战提醒共用唯一入口）：
+    /// 下面板压暗 + 面板中央摇杆球画圈 + 手指贴球 + 提示文字。turns&lt;=0 表示无限循环，&gt;0 转满自动收起。
+    /// </summary>
+    public static BattleJoystick BeginDemoVisual(float turns = -1f, float autoHideSeconds = 5f)
+    {
+        var ui = BattleUI.Instance;
+        var joy = EnsureOn(ui != null ? ui.transform : null);
+        if (joy == null) return null;
+        joy.SetVisible(true);
+        BattleUI.GuidePanelMaskOn = true;
+        joy.ShowDemoStick(turns);
+        var hint = TutorialHintUI.Ensure();
+        hint.SetJoystickCircleOnce(true);
+        hint.SetNoSoftDimOnce(true);
+        hint.SetSortOrderOnce(HintOverlaySortOrder);   // 引导手指盖在摇杆球之上
+        hint.Show(DemoHintText, joy.PadArea, autoHideSeconds);
+        return joy;
+    }
+
+    /// <summary>收掉同款摇杆演示视觉（压暗 / 演示球 / 手指提示一起收，两处演示共用）。</summary>
+    public static void EndDemoVisual()
+    {
+        BattleUI.GuidePanelMaskOn = false;
+        if (Instance != null) Instance.HideDemoStick();
+        TutorialHintUI.Instance?.Hide();
+    }
+
+    /// <summary>当前是否处于可推摇杆状态（无弹窗 / 剧情 / 冻场屏蔽）：开战提醒据此等演出收干净再演。</summary>
+    public bool CanBattleStartReminderNow()
+    {
+        return CanDriveNow();
     }
 
 #if UNITY_EDITOR

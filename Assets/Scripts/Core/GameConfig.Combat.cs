@@ -1610,12 +1610,27 @@ public static partial class GameConfig
 
     /// <summary>
     /// 活动副本（金币/徽记）难度属性倍率（2026-10-23 主人拍板）：每档 ×1.5 → 1.0 / 1.5 / 2.25。
+    /// 现仅用于羁绊副本固定噩梦档；资源副本 2026-12-27 改走 <see cref="GetResourceDungeonDifficultyStatScale"/>。
     /// 无限裂隙不选难度（层数曲线 +7%/层），天然不适用本表；主线仍走 <see cref="GetDifficultyStatScale"/>。
     /// </summary>
     public static float GetActivityDifficultyStatScale(int diff)
     {
         if (diff >= 2) return 2.25f;   // 1.5 × 1.5
         if (diff == 1) return 1.5f;
+        return 1f;
+    }
+
+    /// <summary>
+    /// 【2026-12-27 主人拍板「初中高三个差距有点大，中的应该在初和高之间的中间值」】
+    /// 资源副本（金币/徽记/卷轴/礼物）难度属性倍率：1.0 / 1.1 / 1.2，
+    /// 与主难度差异（每波精英 0~2 / +1 / +2）配合，使三档敌方战力近似等比、中级落在初高正中。
+    /// 唯一消费方 = BattleManager.State.DifficultyStatScale 与 EnemyPowerCalc.ContextDifficultyScale；
+    /// 羁绊副本仍走 <see cref="GetActivityDifficultyStatScale"/>（固定噩梦 ×2.25），行为不变。
+    /// </summary>
+    public static float GetResourceDungeonDifficultyStatScale(int diff)
+    {
+        if (diff >= 2) return 1.20f;
+        if (diff == 1) return 1.10f;
         return 1f;
     }
 

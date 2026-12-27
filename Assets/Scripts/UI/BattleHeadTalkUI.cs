@@ -444,8 +444,11 @@ public class BattleHeadTalkUI : MonoBehaviour
             // 【2026-12-14】出画闸：clamp 已整条删除（见下方 followMode 分支），这里是唯一兜底。
             // 说话人不在画面里就不显示 —— 否则气泡会孤零零挂在天上、下面没有人（主人报的「对话框飞了」）。
             // 人回到画面立刻恢复并贴回头顶；用 alpha 而不是 SetActive，话权（IsShowing）保持不变，不抢别人的台词。
+            // 【2026-12-26 主人「对话框有时从左边出现却没看到怪」】补上左右出画闸：
+            // 旧闸只判 y，说话人横向出屏（如外围怪被推到屏外、刚入场贴边）时气泡仍贴左/右缘显示、下面没人。
+            // 与 GameConfig.IsInCombatViewport 的 ±0.02 口径一致；人回到画面立刻恢复并贴回头顶。
             var vp = uiCam.WorldToViewportPoint(headWorld);
-            if (vp.z <= 0f || vp.y < -0.02f || vp.y > 1.02f)
+            if (vp.z <= 0f || vp.x < -0.02f || vp.x > 1.02f || vp.y < -0.02f || vp.y > 1.02f)
             {
                 if (_pendingShow) return;                  // pending 期间继续等，避免闪一帧
                 if (_group != null) _group.alpha = 0f;

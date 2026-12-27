@@ -139,8 +139,10 @@ public partial class CharacterUI : MonoBehaviour, ITownPage
     bool _portraitFlipped;
     bool _bagEventsWired;
     int _bagPage;
-    /// <summary>背包页码标签「第 X/3 页」（2026-12-24 三页逐格解锁新增）。</summary>
+    /// <summary>背包页码标签「第X/3页」（2026-12-24 三页逐格解锁新增；2026-12-26 改绑预制体 yeshu 下 Text）。</summary>
     Text _bagPageLabel;
+    /// <summary>页码底框 yeshu 存在但缺 Text（已报过错，避免每次 RefreshBag 重复刷错）。</summary>
+    bool _bagPageLabelMissing;
     /// <summary>2026-10-24 主人拍板：随身仓库排序开关。false=默认获得顺序；true=整理态（同类聚拢+稀有度高的在前）。</summary>
     bool _bagSortedByRarity;
     GameObject _bagTapLayer;

@@ -1199,6 +1199,27 @@ public class MercFavorUI : MonoBehaviour
         if (d == null || string.IsNullOrEmpty(_currentHireId)) return;
         // 一次性：未开放 / 已通关都不进本（按钮已置灰，这里双保险）
         if (!MercFavorSystem.IsBondOpen(d, _currentHireId) || MercFavorSystem.IsBondCleared(d, _currentHireId)) return;
+
+        // 【2026-12-27 自检补齐】战力不足 / Boss 一击危险 → 先弹确认（与冒险页、支线岛同口径，复用体力确认框双按钮）；
+        // 文案唯一出口 EnemyPowerCalc.InsufficientHint，取消留在原界面，确认才进本。
+        var ctx = EnemyPowerCalc.EnemyPowerContext.BondDungeon();
+        int myPower = PowerCalc.TownTeamPower();
+        if (EnemyPowerCalc.IsPowerInsufficient(ctx, myPower, out _))
+        {
+            bool lowPower = myPower > 0 && myPower < EnemyPowerCalc.EnemyPower(ctx);
+            string hint = EnemyPowerCalc.InsufficientHint(ctx, myPower);
+            if (string.IsNullOrEmpty(hint))
+                hint = $"当前战力 {myPower}，低于{ctx.DisplayName}推荐战力 {EnemyPowerCalc.RecommendedPower(ctx)}";
+            StaminaConfirmPopup.Show(lowPower ? "战力不足" : "危险提示",
+                $"{hint}\n是否继续挑战？", "继续挑战", EnterBondDungeon);
+            return;
+        }
+        EnterBondDungeon();
+    }
+
+    /// <summary>羁绊副本实际进本（战力确认框的「继续挑战」与无风险直进共用同一出口）。</summary>
+    void EnterBondDungeon()
+    {
         // 【2026-11-20 主人拍板「进战斗不用再选职业」】不再弹 PlayerJobSelectUI。
         // 职业真源 = PlayerJobDefs.GetSelected()（起名后首次定 / 角色页换职业写），进战 ApplyForBattle 按它发装。
         // ResetPendingFlags 会清掉所有 Pending，标记在这里重立（照 AdventureUI.Interaction 口径）。

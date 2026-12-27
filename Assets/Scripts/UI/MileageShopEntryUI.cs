@@ -101,7 +101,8 @@ public static class MileageShopEntryUI
                 Object.Destroy(child.gameObject);
         }
 
-        // 几何：商店图标 200×200 方图，preserveAspect 下在 100×100 槽位里铺满 → 根节点给 100×100（与右列同尺寸）。
+        // 几何：商店图标 100×100 方图（2026-12-27 从 200×200 缩齐每日登录图标源分辨率，
+        // 使 UI_IconWhiteOutline 材质按 100/纹理宽 归一化的描边两边同粗），preserveAspect 下铺满 100×100 槽位 → 根节点给 100×100（与右列同尺寸）。
         // 【2026-11-29 主人反馈「任务条和里程商店重叠」】不再落 LeftBar 中心（那正是日常行的位置），
         // 改为贴任务栏黑底（panl/Dim）底边下方；黑底折叠时退回 prefab 基准位。
         // 【2026-11-29 二次】x 从 0 挪到 EntryX：让图标在左缘那条 130 宽的半透竖条上居中（与右列同比例）。

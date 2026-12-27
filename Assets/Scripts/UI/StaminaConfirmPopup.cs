@@ -66,6 +66,35 @@ public static class StaminaConfirmPopup
     static Vector2 _okAnchorMax;
     static Vector2 _okPos;
     static bool _singleButton;
+    static float _singleButtonDrop;
+
+    // 【2026-12-27 主人拍板】背包道具图标告知窗专用排版（浅米九宫格底框 spriteBorder 88/80/88/80）：
+    // 标题/正文/按钮全部落在米色内框里，不压金边；标题加粗深棕+浅奶油描边，正文深棕、数量行深琥珀。
+    // 只作用于道具图标点开的告知窗（城镇仓库/战斗背包统一走 BackpackGridVisual → ShowItemNotice），
+    // 体力/清除数据/撤离/里程商店等其它弹窗零改动。
+    const float ItemBorderTop = 80f;        // 底框上金边（九宫格顶边）
+    const float ItemBorderSide = 88f;       // 底框左右金边（九宫格左右边）
+    const float ItemTitleY = -94f;          // 内框顶(80) + 14 呼吸
+    const float ItemBodyY = -150f;          // 标题底(138) + 12 呼吸
+    const float ItemBodyWidth = 316f;       // 内框宽 520-88*2=344，左右各留 14 呼吸
+    const float ItemButtonY = 96f;          // 内框底(80) + 16 呼吸
+    const float ItemBottomBreathing = 24f;  // 正文末行 → 按钮顶缘呼吸（含按钮 1.7 缩放留量）
+    const int ItemTitleFontSize = 34;
+    const int ItemBodyFontSize = 26;
+    /// <summary>【2026-12-27 主人指定】道具告知窗底框（512×768，spriteBorder 88/80/88/80，微信端 ASTC 6x6 / 512）。</summary>
+    const string ItemPanelBgRes = "UI/Art/Common/道具信息框";
+    static Sprite _itemPanelBgSprite;
+
+    static Sprite ItemPanelBgSprite()
+    {
+        if (_itemPanelBgSprite == null)
+        {
+            _itemPanelBgSprite = Resources.Load<Sprite>(ItemPanelBgRes);
+            if (_itemPanelBgSprite == null)
+                Debug.LogError("[StaminaConfirmPopup] 道具告知窗底框缺图 Resources/" + ItemPanelBgRes);
+        }
+        return _itemPanelBgSprite;
+    }
 
     // 底框自适应：面板 → 首次收紧前捕获的预制体原始尺寸（2026-10-24 主人拍板）。
     // 换实例/重建后是新引用自动重捕；旧实例的残留条目随域重载清掉，量级个位数无害。
@@ -86,9 +115,10 @@ public static class StaminaConfirmPopup
         Ensure();
         if (_rootPanel == null) return;
         ApplySingleButton(false);   // 双按钮确认框（体力/清除数据）：取消键必须在
-        ApplyNoticeIcon(null);      // 上一次图标告知若未收窗，这里还原正文位 + 收图标
+        ApplyNoticeIcon(null);      // 上一次图标/道具告知若未收窗，这里还原正文位 + 收图标
         ApplyPanelSprite(null);     // 还原预制体底框（防上次里程商店换图残留）
         ApplyButtonLayout(0f, 0f);  // 还原预制体按钮位
+        ApplySingleButtonDrop(0f);  // 还原单按钮下压量
         ApplyTitleDrop(0f);         // 还原预制体标题位
         ApplyPriceRow(null, null, 0f, 0f);   // 收起里程价格行（防上次进化窗残留）
         if (_title != null) _title.text = title ?? "体力提示";
@@ -149,6 +179,7 @@ public static class StaminaConfirmPopup
             onOk?.Invoke();
             return;
         }
+        ApplySingleButtonDrop(0f);  // 还原单按钮下压量
         ApplySingleButton(false);   // 双钮
         ApplyNoticeIcon(icon, bodyExtraShift, iconFrame, bodyShift);
         ApplyPanelSprite(panelSprite, panelPpu);
@@ -197,7 +228,16 @@ public static class StaminaConfirmPopup
     /// </summary>
     public static void ShowNotice(string title, string body, string okLabel, Action onClose)
     {
-        ShowNotice(title, body, okLabel, onClose, null);
+        ShowNotice(title, body, okLabel, onClose, null, false);
+    }
+
+    /// <summary>
+    /// 【2026-12-27 主人拍板】背包道具图标告知窗专用出口：标题上提、按钮下压，
+    /// 城镇仓库与战斗背包全部复用同一套（BackpackGridVisual 单点接入）；其它通用告知窗零改动。
+    /// </summary>
+    public static void ShowItemNotice(string title, string body, string okLabel, Action onClose)
+    {
+        ShowNotice(title, body, okLabel, onClose, null, true);
     }
 
     // ── 告知窗图标扩展（2026-10-29 晚主人拍板：排行榜奖励弹窗放当月限定武器图标）──
@@ -209,12 +249,21 @@ public static class StaminaConfirmPopup
     static RectTransform _noticeIcon;
     static RectTransform _noticeIconFrame;
     static float _bodyPrefabY = float.NaN;   // 预制体正文起点 y（首次捕获）
+    static Vector2 _bodyPrefabSize;          // 预制体正文宽高（道具告知窗收窄到内框后还原）
+    static FontStyle _titlePrefabStyle;
+    static int _titlePrefabFontSize;
+    static int _bodyPrefabFontSize;
 
     /// <summary>
     /// 带图标告知（可选重载）：icon 传 null 时与四参版完全一致。
     /// 图标挂在正文上方居中；正文下移 <see cref="NoticeIconBlock"/>，底框按占位允许涨高。
     /// </summary>
     public static void ShowNotice(string title, string body, string okLabel, Action onClose, Sprite icon)
+    {
+        ShowNotice(title, body, okLabel, onClose, icon, false);
+    }
+
+    static void ShowNotice(string title, string body, string okLabel, Action onClose, Sprite icon, bool itemNotice)
     {
         Ensure();
         if (_rootPanel == null)
@@ -226,22 +275,38 @@ public static class StaminaConfirmPopup
             return;
         }
         ApplyButtonLayout(0f, 0f);  // 先还原双钮几何，再让 ApplySingleButton 居中确认键
+        ApplySingleButtonDrop(0f);  // 还原单按钮下压量
         ApplyTitleDrop(0f);         // 还原预制体标题位
         ApplyPriceRow(null, null, 0f, 0f);   // 收起里程价格行
         ApplySingleButton(true);
-        ApplyPanelSprite(null);     // 告知窗一律用预制体底框
+        if (itemNotice)
+        {
+            // 道具信息框九宫格上/下金边 80px：标题/正文/按钮全部收进米色内框，不压金边
+            ApplySingleButtonDrop(_okPos.y - ItemButtonY);
+            ApplyTitleOffset(ItemTitleY - _titlePrefabY);
+        }
+        ApplyPanelSprite(itemNotice ? ItemPanelBgSprite() : null);   // 道具告知窗换主人指定底框，其它告知窗用预制体原图
         if (_title != null) _title.text = title ?? "";
         if (_body != null) _body.text = body ?? "";
         if (_okLabel != null) _okLabel.text = okLabel ?? "确认";
-        ApplyNoticeIcon(icon);
+        ApplyNoticeIcon(icon);      // 先按预制体真值还原正文位（含图标模式让位）
+        if (itemNotice && _body != null)
+        {
+            var bodyRt = _body.rectTransform;
+            bodyRt.anchoredPosition = new Vector2(bodyRt.anchoredPosition.x, ItemBodyY);
+            bodyRt.sizeDelta = new Vector2(ItemBodyWidth, _bodyPrefabSize.y);
+        }
         ApplyUnifiedTextStyle(_title, _body);   // 2026-10-24 统一排版（先设行距再算底框自适应）
+        if (itemNotice) ApplyItemNoticeTextStyle(_title, _body);   // 浅米底框专用深棕字/加粗/描边
         _onOk = onClose;
         _onCancel = null;           // 告知窗没有副按钮语义
         _onDimDismiss = null;
         _okGray = false;            // 告知窗无置灰语义，开窗强制还原（防上次商店置灰残留）
         ApplyOkGray();
         _rootPanel.SetActive(true);
-        ApplyPanelFit(icon != null ? NoticeIconBlock : 0f);
+        // 道具信息框上下金边各 80，需要比通用弹窗更高的上限，避免按钮压到正文或金边
+        ApplyPanelFit(itemNotice ? 60f : (icon != null ? NoticeIconBlock : 0f),
+            itemNotice ? ItemBottomBreathing : 0f);
         _host.transform.SetAsLastSibling();
         var canvas = _host.GetComponent<Canvas>();
         if (canvas != null)
@@ -338,9 +403,23 @@ public static class StaminaConfirmPopup
     /// <summary>标题下移唯一出口：drop=0 还原预制体真值（其它弹窗不传，行为不变）。</summary>
     static void ApplyTitleDrop(float drop)
     {
+        ApplyTitleOffset(-Mathf.Max(0f, drop));
+    }
+
+    /// <summary>标题偏移唯一出口：offset &gt; 0 上提、0 还原预制体真值（道具告知窗上提用）。</summary>
+    static void ApplyTitleOffset(float offset)
+    {
         if (_titleRt == null) return;
         _titleRt.anchoredPosition = new Vector2(_titleRt.anchoredPosition.x,
-            _titlePrefabY - Mathf.Max(0f, drop));
+            _titlePrefabY + offset);
+    }
+
+    /// <summary>单按钮竖直偏移唯一出口：drop&gt;0 下压、drop&lt;0 上抬、0 还原预制体位（道具告知窗用）。</summary>
+    static void ApplySingleButtonDrop(float drop)
+    {
+        _singleButtonDrop = drop;
+        if (_singleButton && _okRt != null && _okGeoSaved)
+            _okRt.anchoredPosition = new Vector2(0f, _okPos.y - drop);
     }
 
     /// <summary>
@@ -452,11 +531,53 @@ public static class StaminaConfirmPopup
     /// </summary>
     public static void ApplyUnifiedTextStyle(Text title, Text body)
     {
-        if (title != null) title.color = RarityPalette.Gold;
+        if (title != null)
+        {
+            title.color = RarityPalette.Gold;
+            // 道具告知窗留下的加粗/字号/描边，必须在本实例上还原（其它弹窗零影响）
+            if (title == _title)
+            {
+                title.fontStyle = _titlePrefabStyle;
+                title.fontSize = _titlePrefabFontSize;
+                var ol = title.GetComponent<Outline>();
+                if (ol != null) ol.enabled = false;
+            }
+        }
         if (body != null)
         {
             body.alignment = TextAnchor.UpperCenter;
             body.lineSpacing = 1.2f;
+            // 道具告知窗留下的深棕字 / 收窄正文宽，必须在本实例上还原（其它弹窗零影响）
+            if (body == _body)
+            {
+                body.fontSize = _bodyPrefabFontSize;
+                body.color = Color.white;
+                body.rectTransform.sizeDelta = _bodyPrefabSize;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 【2026-12-27 浅米道具信息框专用文字样式】深棕加粗标题 + 奶油 1px 描边、深棕正文，
+    /// 对比度 8~10:1，替代深底弹窗的浅金/白字。只在 ShowItemNotice 路径调用。
+    /// </summary>
+    static void ApplyItemNoticeTextStyle(Text title, Text body)
+    {
+        if (title != null)
+        {
+            title.color = RarityPalette.ParchmentTitle;
+            title.fontStyle = FontStyle.Bold;
+            title.fontSize = ItemTitleFontSize;
+            var ol = title.GetComponent<Outline>() ?? title.gameObject.AddComponent<Outline>();
+            ol.effectColor = RarityPalette.ParchmentOutline;
+            ol.effectDistance = new Vector2(1f, -1f);
+            ol.enabled = true;
+        }
+        if (body != null)
+        {
+            body.color = RarityPalette.ParchmentBody;
+            body.fontSize = ItemBodyFontSize;
+            body.lineSpacing = 1.3f;
         }
     }
 
@@ -511,6 +632,7 @@ public static class StaminaConfirmPopup
         ApplyNoticeIcon(null);      // 收窗还原正文位 + 收图标（下次体力/清除数据等无图标告知不受污染）
         ApplyPanelSprite(null);     // 底框还原预制体图 + PPU
         ApplyButtonLayout(0f, 0f);  // 按钮还原预制体位
+        ApplySingleButtonDrop(0f);  // 单按钮下压量还原
         ApplyTitleDrop(0f);         // 标题还原预制体位
         ApplyPriceRow(null, null, 0f, 0f);   // 里程价格行收起
         ApplySingleButton(false);   // 收窗即还原，下次撤离/体力确认仍是双按钮
@@ -569,7 +691,12 @@ public static class StaminaConfirmPopup
         _title = FindDeep(_rootPanel.transform, "Title")?.GetComponent<Text>();
         _titleRt = _title != null ? _title.rectTransform : null;
         _titlePrefabY = _titleRt != null ? _titleRt.anchoredPosition.y : 0f;
+        _titlePrefabStyle = _title != null ? _title.fontStyle : FontStyle.Normal;
+        _titlePrefabFontSize = _title != null ? _title.fontSize : 30;
         _body = FindDeep(_rootPanel.transform, "Body")?.GetComponent<Text>();
+        _bodyPrefabSize = _body != null ? _body.rectTransform.sizeDelta : new Vector2(460f, 240f);
+        _bodyPrefabFontSize = _body != null ? _body.fontSize : 25;
+        _bodyPrefabY = float.NaN;   // 重建后从头捕获预制体正文真值
         _okBtn = FindDeep(_rootPanel.transform, "EvacuateButton")?.GetComponent<Button>();
         _cancelBtn = FindDeep(_rootPanel.transform, "ContinueButton")?.GetComponent<Button>();
         _okRt = _okBtn != null ? _okBtn.transform as RectTransform : null;
@@ -583,6 +710,7 @@ public static class StaminaConfirmPopup
         _cancelLabel = FindDeep(_rootPanel.transform, "ContinueButton")?.Find("Label")?.GetComponent<Text>();
         _okGeoSaved = false;   // 重建后几何要重新捕获（预制体永远是真值）
         _singleButton = false;
+        _singleButtonDrop = 0f;
         _okGray = false;       // 重建后置灰钩子一并复位（颜色快照随新实例重新捕获）
         _okColorsSaved = false;
     }

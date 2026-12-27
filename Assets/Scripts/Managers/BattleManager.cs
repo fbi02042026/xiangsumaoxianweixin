@@ -294,6 +294,11 @@ public partial class BattleManager : Singleton<BattleManager>, ICombatBoundSingl
             SpawnMercenaries();
         }
 
+        // 【2026-12-27 战力口径统一】开局发装 + 等级回填 + 技能/佣兵播种全部完成后，强制刷一次战力 HUD：
+        // 保证进本第一帧 PlayerPowerHud 显示的就是与冒险页「我方战力」同一口径的 RunLoadout.TotalPower()
+        // （避免 AttachToPowerNode 早于 OnRunStart 时先显示 1 级/空佣兵的旧值）。
+        PlayerPowerHud.NotifyPowerChanged();
+
         // 【2026-11-21 宠物战斗】上阵宠物出场（内部限正式主线+非引导；竞技场/裂隙/活动本不触发）。
         DeployDeployedPet();
 

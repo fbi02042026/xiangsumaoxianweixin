@@ -101,14 +101,19 @@ public class RewardPopupUI : MonoBehaviour
     /// </summary>
     const float PanelRaiseY = 30f;
 
-    /// <summary>2026-10-15 主人拍板：获得弹窗内的「物品图标和字」放大 30%。格子/面板几何不动，只放大内容。</summary>
-    const float CellContentScale = 1.3f;
+    /// <summary>
+    /// 2026-10-15 主人拍板：获得弹窗内的「物品图标和字」放大 30%；仅作用于碎片卡整体缩放。
+    /// 【2026-12-27 主人报「图标太大了」】缩回预制体原始尺寸 1.0（1.3 时 100×100 碎片卡超过 109×108 格、压住统一图标框）。
+    /// </summary>
+    const float CellContentScale = 1.0f;
 
     /// <summary>
     /// 【2026-10-24 主人拍板】图标/头像在放大 30% 的基础上再缩小 10%（1.3 × 0.9 = 1.17），
     /// 只动 Icon 本体 —— 文字、格子、面板一律不动。
+    /// 【2026-12-27 主人报「图标太大了」】缩回预制体原始尺寸 1.0：84×84 图标配 100×100 统一图标框
+    /// （109×108 格），1.17 时 98 超出框内沿会压边。
     /// </summary>
-    const float IconScale = 1.17f;
+    const float IconScale = 1.0f;
 
     /// <summary>
     /// 兜底（无预制体）时用的几何值 —— 与主人预制体一一对应，保证兜底和预制体走同一套排版，
@@ -155,7 +160,8 @@ public class RewardPopupUI : MonoBehaviour
     /// 关掉即回到一次性全部出现（与改动前完全一致）。
     /// </summary>
     public static bool EnableSequentialReveal = true;
-    const float REVEAL_INTERVAL = 0.5f;   // 每个奖励间隔（秒，真实时间，不受 timeScale 影响）
+    /// 【2026-12-27 主人要求「奖励弹出的间隔减少30%」→ 追加「都改成0.3秒吧」】0.5s → 0.30s。
+    const float REVEAL_INTERVAL = 0.30f;  // 每个奖励间隔（秒，真实时间，不受 timeScale 影响）
     const float REVEAL_MOVE_TIME = 0.25f; // 已有格子让位 / 新格子弹入的过渡时长
     const float REVEAL_POP_FROM = 0.55f;  // 新格子弹入起始缩放
     Coroutine _revealCo;
@@ -173,7 +179,8 @@ public class RewardPopupUI : MonoBehaviour
     readonly List<GameObject> _tenSlots = new List<GameObject>();
     readonly List<Coroutine> _tenCos = new List<Coroutine>();
 
-    const float TEN_CD = 0.5f;                // 十连出物间隔（秒）
+    /// 【2026-12-27 主人要求「十连抽的间隔也一起减少30%」→「都改成0.3秒吧」】0.5s → 0.30s
+    const float TEN_CD = 0.30f;               // 十连出物间隔（秒）
     const float TEN_FIRST_DELAY = 0.2f;       // 面板入场站稳后再出第 1 个
     const float EPIC_SWIRL_GROW = 0.45f;      // 漩涡展开时长
     const float EPIC_SWIRL_SHRINK = 1.55f;    // 漩涡慢慢缩小时长（展开+缩小 = 2.0s）
@@ -228,9 +235,11 @@ public class RewardPopupUI : MonoBehaviour
     }
 
     /// <summary>整体缩放系数（2026-09-26 缩小 30% → 0.7；2026-10-24 放大到 0.85；
-    /// 2026-12-25 主人「获得奖励界面有点小，整体再放大一些」→ 1.15，保留瘦屏 FitScale 适配，
-    /// 十连排版里的 screenLimitW 会自动按本系数收窄面板宽度保证不超屏）。关掉开关即回到预制体原始大小。</summary>
-    public const float OverallScale = 1.15f;
+    /// 2026-12-25 主人「获得奖励界面有点小，整体再放大一些」→ 1.15；
+    /// 【2026-12-27 主人报「这个弹窗有点大 整体缩小一点」】收回到预制体原生 1.0，
+    /// 保留瘦屏 FitScale 适配；十连排版里的 screenLimitW 会自动按本系数收窄面板宽度保证不超屏）。
+    /// 关掉开关即回到预制体原始大小。</summary>
+    public const float OverallScale = 1.0f;
     /// <summary>一键回退开关：置 false 完全还原预制体尺寸。</summary>
     public static bool EnableOverallScale = true;
 
@@ -826,6 +835,8 @@ public class RewardPopupUI : MonoBehaviour
         var onClosed = _onClosed;
         _onClosed = null;
         onClosed?.Invoke();
+        // 【2026-12-27】奖励弹窗彻底关掉后，把弹窗期间攥住的 toast（如升级天赋提示）放出来
+        GlobalToastUI.FlushAfterRewardPopup();
     }
 
     /// <summary>
@@ -1035,13 +1046,43 @@ public class RewardPopupUI : MonoBehaviour
         };
     }
 
+    /// <summary>
+    /// 【2026-12-27 主人报「把下面的边框左右两边伸到屏幕外 看起来像无左右边框的感觉」】
+    /// 面板左右各溢出屏幕边缘的出血量（逻辑像素）：Panel 宽度按「逻辑屏宽 + 两侧出血 ÷ 面板缩放」反算，
+    /// 左右竖边框整体移到屏幕外，画面上只留上下边框。
+    /// </summary>
+    const float PanelSideBleed = 48f;
+
+    /// <summary>画布逻辑屏宽（与 CanvasScaler 同口径）：瘦屏按宽匹配（恒 720）；宽屏按高匹配（1280×宽高比）。</summary>
+    static float LogicalScreenWidth()
+    {
+        float match = DesignAspectLetterbox.ResolveUiMatch();
+        float sw = Screen.width, sh = Mathf.Max(1, Screen.height);
+        if (match < 0.5f) return GameConfig.DESIGN_WIDTH;
+        return GameConfig.DESIGN_HEIGHT * sw / sh;
+    }
+
+    /// <summary>
+    /// 面板在 local 单位下的目标宽度：不小于内容宽 minWidth，且左右边缘必须超出逻辑屏幕两侧 PanelSideBleed。
+    /// 九宫格底框（Sliced）只拉横向中段、四角边框不变形；子节点居中锚点，位置不受加宽影响。
+    /// </summary>
+    float BleedPanelWidth(float minWidth)
+    {
+        float scaleX = Mathf.Max(0.05f, PanelTargetScale().x);
+        var root = transform as RectTransform;
+        float rootW = root != null ? root.rect.width : 0f;
+        float screenW = Mathf.Max(rootW, LogicalScreenWidth());
+        float need = (screenW + PanelSideBleed * 2f) / scaleX;
+        return Mathf.Max(minWidth, need);
+    }
+
     void ApplyPanelGeometry(LayoutCtx c)
     {
-        // 面板：只改高度（九宫格 m_Type=1，中间被拉伸、边框不变形）；宽度永远是 base 的 720
+        // 面板：只改高度（九宫格 m_Type=1，中间被拉伸、边框不变形）；宽度 = 内容宽与全屏出血宽取大（见 BleedPanelWidth）
         var prt = _panel.transform as RectTransform;
         if (prt != null && _base.Panel.Has)
         {
-            prt.sizeDelta = new Vector2(_base.Panel.SizeDelta.x, _base.Panel.SizeDelta.y + c.half * 2f);
+            prt.sizeDelta = new Vector2(BleedPanelWidth(_base.Panel.SizeDelta.x), _base.Panel.SizeDelta.y + c.half * 2f);
             // 【2026-11-10 主人拍板「弹窗升高30 特效不动」】只抬 Panel：标题飘带/装饰/确定/奖励格都是它的子节点，
             // 一起上移；root 下平级的 ItemSparkleYellow / effect 两个特效节点不在子树里 → 原地不动。
             // 从 base 重算（每次 Show 都重来），不写死坐标、不累积、不碰 prefab。
@@ -1177,7 +1218,7 @@ public class RewardPopupUI : MonoBehaviour
             cell.transform.localScale = cellBaseScale;
             grp.alpha = 1f;
 
-            // 等满 0.5s 再出下一个（最后一个不等，动画跑完即结束）
+            // 等满 REVEAL_INTERVAL（现 0.30s）再出下一个（最后一个不等，动画跑完即结束）
             if (k < n)
             {
                 float rest = REVEAL_INTERVAL - REVEAL_MOVE_TIME;
@@ -1231,7 +1272,8 @@ public class RewardPopupUI : MonoBehaviour
         float screenLimitW = GameConfig.DESIGN_WIDTH / Mathf.Max(0.05f, PanelTargetScale().x) - 12f;
         float panelW = Mathf.Max(basePanelW, Mathf.Min(Mathf.Max(TEN_PANEL_W, desiredW), Mathf.Max(basePanelW, screenLimitW)));
         var prt = _panel != null ? _panel.transform as RectTransform : null;
-        if (prt != null) prt.sizeDelta = new Vector2(panelW, prt.sizeDelta.y);
+        // 列距仍按内容宽 panelW 算；底框实际宽度做全屏出血（左右边框出屏，与普通排版同一观感）
+        if (prt != null) prt.sizeDelta = new Vector2(BleedPanelWidth(panelW), prt.sizeDelta.y);
 
         // 列距按放大后底框内宽均匀算：5 列恰好落在底框内、左右各留 TEN_SIDE_MARGIN
         float colPitch = perRow > 1
@@ -1806,12 +1848,12 @@ public class RewardPopupUI : MonoBehaviour
             ApplyIconSprite(iconImg, e.icon);
         }
 
-        // 【2026-11-11 主人拍板「以后装备必走稀有度框体 统一下」】装备条目框体换装备框三档图
-        //（金/蓝/白，Simple+preserveAspect；图自带色 → 不染 RarityPalette 色防脏，名字色仍走 nameColor）。
-        // frameSprite=null（其余全部调用方）不动格子。
-        if (e.frameSprite != null && cellImg != null)
+        // 【2026-12-27 主人拍板「所有道具图标框用统一图标框，有品质再换品质框，空白都用这个框」】
+        // 有品质道具（装备 / 徽记 / 稀有）走 e.frameSprite；无品质道具与空白格统一走 EquipRarityFrame.DefaultIconFrame()。
+        // Simple + preserveAspect，图自带色不染 RarityPalette 防脏，名字色仍走 nameColor。
+        if (cellImg != null)
         {
-            cellImg.sprite = e.frameSprite;
+            cellImg.sprite = e.frameSprite != null ? e.frameSprite : EquipRarityFrame.DefaultIconFrame();
             cellImg.type = Image.Type.Simple;
             cellImg.preserveAspect = true;
         }
@@ -1851,13 +1893,16 @@ public class RewardPopupUI : MonoBehaviour
         t.alignment = TextAnchor.LowerRight;
         t.color = Color.white;
         t.raycastTarget = false;
-        go.GetComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.85f);
+        var ol = go.GetComponent<Outline>();
+        // 【2026-12-27 主人要求「右下角的数字往下一点、加个描边」】黑描边加粗到 2px 不透明；位置 8→2（下移 6）
+        ol.effectColor = new Color(0f, 0f, 0f, 1f);
+        ol.effectDistance = new Vector2(2f, -2f);
         var rt = (RectTransform)go.transform;
         // 右下角锚定 Icon 右下角内缩 8px（运行时新建节点的初值，不覆盖任何预制体几何）；
         // 挂在 Icon 下随整体缩放一起动，彻底弃用旧的世界坐标（世界四角 + 硬设 z）定位。
         rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
         rt.pivot = new Vector2(1f, 0f);
-        rt.anchoredPosition = new Vector2(-8f, 8f);
+        rt.anchoredPosition = new Vector2(-8f, 2f);
         rt.sizeDelta = new Vector2(120f, 30f);
     }
 

@@ -691,19 +691,10 @@ public partial class TutorialDirector
 
         if (bm != null) bm.UnitsCanAct = true;
 
-        var joyRoot = ui != null ? ui.transform
-            : (BattleUI.Instance != null ? BattleUI.Instance.transform : null);
-        var joy = BattleJoystick.EnsureOn(joyRoot);
-        joy?.SetVisible(true);
         yield return null;   // 等一帧让下面板布局 / 演示区量好再指过去
-        RectTransform padRt = joy != null ? joy.PadArea : null;
         const float TeachMaxWait = 5f;
-        BattleUI.GuidePanelMaskOn = true;
-        joy?.ShowDemoStick();
-        hint.SetJoystickCircleOnce(true);
-        hint.SetNoSoftDimOnce(true);
-        hint.SetSortOrderOnce(BattleJoystick.HintOverlaySortOrder);   // 引导手指盖在摇杆球之上
-        hint.Show("来，让我们来操作摇杆前进吧！在下方区域按住滑动，靠近怪自动普攻，松手就停～", padRt, TeachMaxWait);
+        // 【2026-12-27】与每关开战提醒共用同一套演示视觉 / 文案（turns<=0 保持引导原有超时或玩家接管收尾）
+        BattleJoystick.BeginDemoVisual(-1f, TeachMaxWait);
 
         try
         {
@@ -730,9 +721,7 @@ public partial class TutorialDirector
         }
         finally
         {
-            BattleUI.GuidePanelMaskOn = false;
-            joy?.HideDemoStick();
-            hint.Hide();
+            BattleJoystick.EndDemoVisual();
         }
 
         // 【2026-12-24 修「摇杆只能滑一下就消失」】这里绝不写 UnitsCanAct=false + HaltUnit：

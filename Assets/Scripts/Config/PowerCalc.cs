@@ -31,10 +31,22 @@ public static class PowerCalc
     // 【2026-12-20】主线关卡入口「推荐战力」（冒险页 DetailPanel 一行）
     // ============================================================
     /// <summary>
-    /// 战力不足告警阈值：当前城镇战力 &lt; 推荐 × 此值 → 提示「战力不足」（2026-12-20 先定 0.9 = 差 10% 以上）。
-    /// 真源 = combat_tuning 的 POWER_REC_WARN_RATIO；本常量是缺表时的回退值（与表内值同源）。
+    /// 战力不足临界战力比：当前战力 &lt; 推荐 × 此值 ⇔ 估计战胜机率 &lt; 60%（2026-12-26 主人拍板：
+    /// 「真的战力不足的话应该战胜机率不足 60%」）。真源 = combat_tuning 的 POWER_REC_WARN_RATIO（0.75）；
+    /// 本常量是缺表时的回退值（与表内值同源）。0.75 的由来：新档三职业起步战力（剑盾≈254 / 游侠≈215 /
+    /// 法师≈207）对第 1 章推荐 260 的比例最低 0.785，保证「什么都没做」也能正常打第 1 章。
     /// </summary>
-    public const float POWER_REC_WARN_RATIO = 0.9f;
+    public const float POWER_REC_WARN_RATIO = 0.75f;
+
+    /// <summary>【2026-12-26】主线章节「战力不足」临界估计胜率：低于此值才标红（主人拍板 60%）。</summary>
+    public const float POWER_WIN_RATE_MIN = 0.60f;
+
+    /// <summary>
+    /// 【2026-12-26】达到章节推荐战力时的估计胜率（线性模型锚点）。
+    /// 与 <see cref="POWER_WIN_RATE_MIN"/>、<see cref="RecommendedPowerWarnRatio"/> 共同决定斜率：
+    /// 表内 0.75 时 = 战力比每低 25% 胜率低 10%（推荐战力 = 70% 胜率，0.75×推荐 = 60% 胜率）。
+    /// </summary>
+    public const float POWER_WIN_RATE_AT_REC = 0.70f;
 
     /// <summary>
     /// 8 章推荐战力缺表回退值（与 combat_tuning 的 POWER_REC_CH1..8 同源；改数值改表，不动这里）。
@@ -46,7 +58,7 @@ public static class PowerCalc
     /// <summary>
     /// 第 chapter 章（1~8）推荐战力：真源 = combat_tuning 的 POWER_REC_CH{n}，缺表/缺 key 回退
     /// <see cref="DefaultChapterRecommendedPower"/>（与表内值同源）；越界返回 0（调用方据此隐藏）。
-    /// 对比口径 = <see cref="TownPlayerPower"/>（城镇战力，与主界面战力同源）。
+    /// 对比口径 = <see cref="TownTeamPower"/>（城镇出战总战力：主角含装备 + 上阵技能 + 队伍佣兵）。
     /// </summary>
     public static int ChapterRecommendedPower(int chapter)
     {
@@ -54,9 +66,30 @@ public static class PowerCalc
         return Mathf.RoundToInt(CombatTuningTable.Get("POWER_REC_CH" + chapter, DefaultChapterRecommendedPower[chapter - 1]));
     }
 
-    /// <summary>战力不足告警阈值（combat_tuning 的 POWER_REC_WARN_RATIO，缺表回退 <see cref="POWER_REC_WARN_RATIO"/>）。</summary>
+    /// <summary>战力不足临界比（combat_tuning 的 POWER_REC_WARN_RATIO，缺表回退 <see cref="POWER_REC_WARN_RATIO"/>）。</summary>
     public static float RecommendedPowerWarnRatio()
         => CombatTuningTable.Get("POWER_REC_WARN_RATIO", POWER_REC_WARN_RATIO);
+
+    /// <summary>
+    /// 【2026-12-26 主人拍板「真的战力不足的话应该战胜机率不足 60%」】主线第 chapter 章估计战胜机率（0~1）：
+    /// 线性战力比模型 —— 战力比（我 / 推荐）= 1 时为 <see cref="POWER_WIN_RATE_AT_REC"/>（70%），
+    /// = <see cref="RecommendedPowerWarnRatio"/>（表内 0.75）时恰为 <see cref="POWER_WIN_RATE_MIN"/>（60%）。
+    /// 只用于冒险页「战力不足」红字与点击冒险确认框门禁，不参与任何战斗结算。
+    /// </summary>
+    public static float EstimateChapterWinRate(int myPower, int chapter)
+    {
+        int rec = ChapterRecommendedPower(chapter);
+        if (rec <= 0 || myPower <= 0) return 0f;
+        float ratio = (float)myPower / rec;
+        float warnRatio = Mathf.Clamp(RecommendedPowerWarnRatio(), 0.05f, 0.95f);
+        float slope = (POWER_WIN_RATE_AT_REC - POWER_WIN_RATE_MIN) / (1f - warnRatio);
+        return Mathf.Clamp(POWER_WIN_RATE_AT_REC + (ratio - 1f) * slope, 0.05f, 0.95f);
+    }
+
+    /// <summary>主线第 chapter 章是否「战力不足」：估计战胜机率 &lt; <see cref="POWER_WIN_RATE_MIN"/>（60%）。</summary>
+    public static bool IsPowerInsufficientForChapter(int myPower, int chapter)
+        => myPower > 0 && ChapterRecommendedPower(chapter) > 0
+           && EstimateChapterWinRate(myPower, chapter) < POWER_WIN_RATE_MIN - 0.0001f;
 
     /// <summary>
     /// 吸血折等效生命用的「一场战斗秒数」假设（2026-10-26 加进战力口径时定）。
@@ -291,31 +324,147 @@ public static class PowerCalc
     }
 
     /// <summary>
-    /// 城镇口径玩家战力：执照考核报名战力门槛（LicenceSystem.IsExamAvailable）取数用。
-    /// 与 PlayerPowerSegment 同一套公式，取数走存档永久账（等级 + 装备 + 天赋），不含局内上下文。
-    /// 取不到 SaveSystem / BattleBagSystem → LogError + return 0（不兜底）。
+    /// 城镇口径「出战装备集」唯一出口（2026-12-26）：与开战发装 / 角色页装备栏同一口径 ——
+    /// 当前职业已穿戴的持久装备（<see cref="TownEquipWearSystem.BuildWornSlots"/>，tags:worn）优先；
+    /// 主/副手槽没有穿戴件时补起步套（含已购/已领专属武器覆盖）。
+    /// 【2026-12-27】起步套 / 专属武器改走 <see cref="PlayerJobDefs.GetCanonicalStartupOverrideWeapon"/> /
+    /// <see cref="PlayerJobDefs.GetCanonicalStarterInstance(PlayerJobId, bool)"/> 标准实例缓存：
+    /// 与开战发装（PlayerJobDefs.ApplyForBattle）同一份掷点、同一等级真源，进本瞬间战力 HUD 与冒险页「我方战力」同数。
+    /// 城镇里 <see cref="BattleBagSystem"/> 是空的（局内装备回城即清），不能拿它算城镇战力。
+    /// </summary>
+    public static List<EquipInstance> BuildTownEquipSet(PlayerJobId job)
+    {
+        var set = new List<EquipInstance>();
+        var worn = TownEquipWearSystem.BuildWornSlots(job);
+        bool hasMain = false, hasOff = false;
+        foreach (var kv in worn)
+        {
+            var eq = kv.Value;
+            if (eq == null) continue;
+            set.Add(eq);
+            if (kv.Key == EquipSlotType.MainHand) hasMain = true;
+            else if (kv.Key == EquipSlotType.OffHand) hasOff = true;
+        }
+        if (!hasMain)
+        {
+            var main = PlayerJobDefs.GetCanonicalStartupOverrideWeapon(job, offHand: false)
+                       ?? PlayerJobDefs.GetCanonicalStarterInstance(job, offHand: false);
+            if (main != null) set.Add(main);
+        }
+        if (!hasOff)
+        {
+            var off = PlayerJobDefs.GetCanonicalStartupOverrideWeapon(job, offHand: true)
+                      ?? PlayerJobDefs.GetCanonicalStarterInstance(job, offHand: true);
+            if (off != null) set.Add(off);
+        }
+        return set;
+    }
+
+    /// <summary>
+    /// 城镇口径<b>主角单人</b>战力（等级 + 天赋 + 当前职业穿戴件 / 起步套，不含技能与佣兵）：
+    /// 与 <see cref="PlayerPowerSegment"/> 同一套公式；取数走存档永久账，见 <see cref="BuildTownEquipSet"/>，不含局内上下文。
+    /// <para>【2026-12-27 自检】对外「我方战力」统一口径是 <see cref="TownTeamPower"/>（主角 + 上阵技能 + 佣兵）：
+    /// 冒险页「战力 N」/ 推荐战力对比 / 战力不足确认框 / 执照考核报名门槛（LicenceSystem）全部走它；
+    /// 本函数仅作队伍战力构成的第一段（主角段），不要再直接拿去和任何玩法门槛比较。</para>
+    /// 【2026-12-26 修】原实现读城镇 BattleBagSystem（回城即清空 → 装备全不算，新档只有 230，
+    /// 导致第 1 章就红字战力不足），现改为与开战发装同源的装备集。
+    /// 取不到 SaveSystem → LogError + return 0（不兜底）。
     /// </summary>
     public static int TownPlayerPower()
     {
-        var save = SaveSystem.Instance;
-        if (save == null || save.Data == null)
+        var attr = BuildTownPlayerAttr();
+        if (attr == null)
         {
             Debug.LogError("[PowerCalc] TownPlayerPower 失败：SaveSystem 为空，城镇战力按 0 显示");
             return 0;
         }
-        var bag = BattleBagSystem.Instance;
-        if (bag == null)
-        {
-            Debug.LogError("[PowerCalc] TownPlayerPower 失败：BattleBagSystem 为空，城镇战力按 0 显示");
-            return 0;
-        }
+        return PlayerPowerSegment(attr);
+    }
 
+    /// <summary>
+    /// 城镇口径玩家属性（唯一构建口）：与 <see cref="TownPlayerPower"/> 同一链路
+    /// （等级倾向 + 当前职业穿戴件/起步套 + 武器攻速乘区），供敌方战力「一击闸」等只读调用。
+    /// SaveSystem 为空返回 null（调用方自行处理，不静默兜底）。
+    /// </summary>
+    static AttrSystem BuildTownPlayerAttr()
+    {
+        var save = SaveSystem.Instance;
+        if (save == null || save.Data == null) return null;
+
+        var job = PlayerJobDefs.GetSelected();
+        var set = BuildTownEquipSet(job);
         var attr = new AttrSystem(AttrOwnerKind.Player);
         LevelSystem.ApplyTendencyToAttr(attr, LevelSystem.CurrentLevel);
-        var bonuses = EquipStatRollup.BuildBonusList(bag);
+        var bonuses = EquipStatRollup.BuildBonusListForSet(set);
         attr.RecalcAllAttr(bonuses);
-        ApplyWeaponAttackSpeedMul(attr, bag.GetEquippedItems());
-        return PlayerPowerSegment(attr);
+        ApplyWeaponAttackSpeedMul(attr, set);
+        return attr;
+    }
+
+    /// <summary>
+    /// 【2026-12-27 敌人战力·一击闸】城镇口径玩家<b>有效血量</b>：
+    /// MaxHp ÷ (1 − 总减伤)，总减伤 = 1 − (1 − 防御减伤) × (1 − 装备减伤)，
+    /// 防御减伤 = min(<see cref="DamageFormula.MaxReductionRatio"/>, 双防合计 / (双防合计 + DefenseK))，
+    /// 装备减伤 = clamp01(<see cref="AttrType.DamageReduce"/>)，总减伤封顶
+    /// <see cref="DamageFormula.MaxTotalReductionRatio"/>（与 DamageFormula.FinalHit 同式）。
+    /// 取不到存档返回 0（一击闸自动跳过）。
+    /// </summary>
+    public static float TownPlayerEffectiveHp()
+    {
+        var attr = BuildTownPlayerAttr();
+        if (attr == null) return 0f;
+        float hp = Mathf.Max(0f, attr.GetAttr(AttrType.MaxHp));
+        float defTotal = Mathf.Max(0f, attr.GetAttr(AttrType.Defense))
+                         + Mathf.Max(0f, attr.GetAttr(AttrType.MagicDefense));
+        float defRed = Mathf.Min(DamageFormula.MaxReductionRatio,
+            defTotal / (defTotal + DamageFormula.DefenseK));
+        float gearRed = Mathf.Clamp01(attr.GetAttr(AttrType.DamageReduce));
+        float totalRed = Mathf.Min(DamageFormula.MaxTotalReductionRatio, 1f - (1f - defRed) * (1f - gearRed));
+        return hp / Mathf.Max(0.01f, 1f - totalRed);
+    }
+
+    /// <summary>
+    /// 【2026-12-27 主人拍板「队伍有佣兵要把佣兵战力也加进去，还有装备和技能」】
+    /// 城镇出战总战力 —— 冒险页「我方战力」、推荐战力对比/战力不足确认框的唯一口径。
+    /// <para>构成（与 <see cref="RunLoadout.TotalPower"/> 进本瞬间同范围，不含局内后续成长）：
+    /// ① 主角城镇战力 <see cref="TownPlayerPower"/>：等级倾向 + 天赋 + 当前职业穿戴装备/起步套
+    ///    （<see cref="BuildTownEquipSet"/>，装备已含在内，禁止再叠一遍 EquipPowerDelta）；
+    /// ② 上阵技能：<see cref="CarriedSkills.Ids"/>，过滤与 <see cref="CarriedSkills.SeedIntoRun"/> 同源，
+    ///    城镇无局内升星，按 1 星 <see cref="SkillPowerDelta"/> 计；
+    /// ③ 队伍佣兵：<see cref="MercHireSession.GetDeployedMercHireIds"/>（酒馆编队队列 mercDrawPool，
+    ///    与战斗开局播种 RunDraftDirector.SeedDefaultRunMercs、冒险页「玩家信息」头像同源），
+    ///    等级走 <see cref="MercLevelSystem.LevelOf"/>（与入队真源同源），战力走
+    ///    <see cref="MercPowerOf"/> 唯一出口 —— 与战斗内佣兵段同一函数、同一个数字。</para>
+    /// <para>不含局内抽奖新增的技能/佣兵与主题协同（城镇阶段尚未获得）。</para>
+    /// </summary>
+    public static int TownTeamPower()
+    {
+        int power = TownPlayerPower();
+        var save = SaveSystem.Instance?.Data;
+
+        var ids = CarriedSkills.Ids();
+        for (int i = 0; i < ids.Count; i++)
+        {
+            string id = PlayerSkillDefs.ResolveRealSkillId(ids[i]);
+            if (string.IsNullOrEmpty(id) || RunLoadout.IsCareerSkillId(id)) continue;
+            var def = PlayerSkillDefs.GetById(id);
+            if (def == null || !def.hasCombat) continue;
+            if (save != null && !PlayerSkillDefs.IsUnlocked(def, save)) continue;
+            power += SkillPowerDelta(SkillDraftMeta.Rarity(id), 1);
+        }
+
+        // 【2026-12-27 修「战斗里战力和冒险界面不一致」】佣兵段改读出战编队队列（mercDrawPool），
+        // 不再读 MercHireSession.GetHired()（hiredMercs 回城即 ClearHired 清空、城镇恒为空 → 冒险页漏算佣兵段，
+        // 进战斗后 SeedDefaultRunMercs 却从 mercDrawPool 播种 → 两个数字必然对不上）。
+        var deployed = MercHireSession.GetDeployedMercHireIds(save);
+        for (int i = 0; i < deployed.Count; i++)
+        {
+            string hid = deployed[i];
+            if (!MercRosterDefs.TryGetByHireId(hid, out var def)) continue;
+            int level = Mathf.Max(1, MercLevelSystem.LevelOf(hid));
+            power += MercPowerOf(hid, def.AssetId, level);
+        }
+        return power;
     }
 
     /// <summary>

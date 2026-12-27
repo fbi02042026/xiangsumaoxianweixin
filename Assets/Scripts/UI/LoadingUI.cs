@@ -3,10 +3,10 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 切场景 Loading（Resources/Prefabs/Loading/LoadingUI）。
-/// 布局以用户手改预制体为准；运行时只设 Canvas/字体、写百分比文案，另做两处合规/排版调整（2026-12-25 主人拍板）：
-/// ① 底部补「健康游戏忠告 + 12+ 适龄提示图」（微信端跳过登录页后由 Loading 承接，位置与登录页一致；
-///   忠告字号 21 比登录页 16 大一点——2026-12-25 主人「可以大一点」，登录页不受影响）；
-/// ②「加载中 + 百分比」由右下角挪到右上角（避让安全区顶部与微信胶囊）。
+/// 布局以用户手改预制体为准；运行时只设 Canvas/字体，另做一处合规调整（2026-12-25 主人拍板）：
+/// 底部补「健康游戏忠告 + 12+ 适龄提示图」（微信端跳过登录页后由 Loading 承接，位置与登录页一致；
+/// 忠告字号 21 比登录页 16 大一点——2026-12-25 主人「可以大一点」，登录页不受影响）。
+/// 右上角「加载中 + 百分比」已于 2026-12-27 移除；同日按主人要求把百分比直接显示在进度条中央（运行时补「条/Percent」，不改美术排版）。
 /// 跨场景时绑定持久 UI 相机，避免 Camera 随场景销毁导致黑屏。
 /// </summary>
 public class LoadingUI : MonoBehaviour
@@ -16,8 +16,11 @@ public class LoadingUI : MonoBehaviour
     [Header("绑定")]
     public Image backgroundImage;
     public Text tipText;
-    public Text labelText;
+    /// <summary>底部新进度条「条」（Fill 类型 Image，随 SetProgress 填充）。</summary>
+    public Image progressFillImage;
+    /// <summary>「条」上的百分比数字（运行时补在「条/Percent」，幂等）。</summary>
     public Text percentText;
+    const int ProgressPercentFontSize = 22;
 
     // ===== 合规角标：健康游戏忠告 + 适龄提示（2026-12-25 主人拍板）=====
     // 微信小游戏端已跳过厂标/健康忠告页/登录页，这两样改挂 Loading 底部，位置沿用登录页
@@ -39,13 +42,8 @@ public class LoadingUI : MonoBehaviour
     /// </summary>
     const string FilingNumber = "冀ICP备2026055876号";
 
-    /// <summary>右上角「加载中 + 百分比」距右 / 距顶（距顶还要叠加安全区与微信胶囊预留）。</summary>
-    const float CornerSidePad = 24f;
-    const float CornerTopPad = 16f;
-
     RectTransform _healthNoticeRt;
     RectTransform _ageRatingRt;
-    RectTransform _progressCornerRt;
 
     public void PrepareCanvas()
     {
@@ -64,17 +62,14 @@ public class LoadingUI : MonoBehaviour
             transform.localScale = Vector3.one;
 
         GameFonts.ApplyToHierarchy(transform);
-        if (labelText != null)
-            labelText.font = GameFonts.GetChinese();
-        if (percentText != null)
-            percentText.font = GameFonts.GetNumber();
         if (tipText != null)
             tipText.font = GameFonts.GetChinese();
 
-        // 【2026-12-25】底部合规角标（忠告 + 适龄图）+ 进度角标挪右上角
+        // 【2026-12-25】底部合规角标（忠告 + 适龄图）
         EnsureComplianceFooter();
         ApplyComplianceLayout();
-        ApplyProgressCornerLayout();
+        // 【2026-12-27】百分比直接显示在进度条中央（运行时补「条/Percent」，不改预制体美术排版）
+        EnsureProgressPercent();
 
         // 【2026-10-22 诊断】真机 loading「整体放大」排查（编辑器 1240x2772 正常、真机放大）。
         // 只打日志不改任何行为，定位后删除。对照四个嫌疑点：
@@ -99,10 +94,9 @@ public class LoadingUI : MonoBehaviour
 
     void OnRectTransformDimensionsChange()
     {
-        // 画布尺寸变化（首帧量好 / 分辨率变化）时重算：底部角标与右上角进度（幂等，未建节点时早退）
-        if (_healthNoticeRt == null && _ageRatingRt == null && _progressCornerRt == null) return;
+        // 画布尺寸变化（首帧量好 / 分辨率变化）时重算底部角标（幂等，未建节点时早退）
+        if (_healthNoticeRt == null && _ageRatingRt == null) return;
         ApplyComplianceLayout();
-        ApplyProgressCornerLayout();
     }
 
     /// <summary>运行时补底部合规角标：健康忠告文本 + 12+ 适龄图（幂等；预制体没有就建）。</summary>
@@ -129,6 +123,14 @@ public class LoadingUI : MonoBehaviour
             noticeText.fontSize = HealthNoticeFontSize;
             noticeText.lineSpacing = HealthNoticeLineSpacing;
             noticeText.text = BuildComplianceText();
+            // 公告与备案号压在底部「底」进度条上方，补描边保证可读性；
+            // 描边口径沿用同界面 StoryTip 预制体已有 Outline（已挂则不重复加）。
+            if (noticeText.GetComponent<Outline>() == null)
+            {
+                var outline = noticeText.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
         }
 
         if (_ageRatingRt == null)
@@ -192,24 +194,37 @@ public class LoadingUI : MonoBehaviour
         }
     }
 
-    /// <summary>「加载中 + 百分比」挪到右上角（2026-12-25）；避让安全区顶部与微信胶囊，非微信端只算安全区。</summary>
-    void ApplyProgressCornerLayout()
+    /// <summary>
+    /// 进度条中央百分比：优先复用预制体已有「条/Percent」，没有就在「条」下运行时补一个（幂等）；
+    /// 只铺满「条」的矩形做居中数字，白字 + 深色描边保证亮紫填充与暗槽上都可读。
+    /// </summary>
+    void EnsureProgressPercent()
     {
-        if (_progressCornerRt == null)
-            _progressCornerRt = transform.Find("ProgressCorner") as RectTransform;
-        if (_progressCornerRt == null) return;
+        if (progressFillImage == null)
+            progressFillImage = transform.Find("条")?.GetComponent<Image>();
+        if (percentText == null)
+            percentText = transform.Find("条/Percent")?.GetComponent<Text>();
+        if (percentText != null || progressFillImage == null) return;
 
-        var rootRt = transform as RectTransform;
-        float topPad = CornerTopPad + SafeAreaFitter.TopInsetUnits(rootRt) + SafeAreaFitter.CapsuleReserveUnits(rootRt);
-        _progressCornerRt.anchorMin = new Vector2(1f, 1f);
-        _progressCornerRt.anchorMax = new Vector2(1f, 1f);
-        _progressCornerRt.pivot = new Vector2(1f, 1f);
-        _progressCornerRt.anchoredPosition = new Vector2(-CornerSidePad, -topPad);
+        var t = CreateTxt(progressFillImage.transform, "Percent", "0%", ProgressPercentFontSize,
+            Color.white, TextAnchor.MiddleCenter, GameFonts.GetNumber());
+        var rt = t.rectTransform;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        var outline = t.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.08f, 0.02f, 0.18f, 0.9f);
+        outline.effectDistance = new Vector2(1f, -1f);
+        percentText = t;
     }
 
     public void SetProgress(float progress01)
     {
         float p = Mathf.Clamp01(progress01);
+        EnsureProgressPercent();
+        if (progressFillImage != null)
+            progressFillImage.fillAmount = p;
         if (percentText != null)
             percentText.text = Mathf.RoundToInt(p * 100f) + "%";
     }
@@ -295,10 +310,10 @@ public class LoadingUI : MonoBehaviour
             backgroundImage = transform.Find("Bg")?.GetComponent<Image>();
         if (tipText == null)
             tipText = transform.Find("StoryTip")?.GetComponent<Text>();
-        if (labelText == null)
-            labelText = transform.Find("ProgressCorner/Label")?.GetComponent<Text>();
+        if (progressFillImage == null)
+            progressFillImage = transform.Find("条")?.GetComponent<Image>();
         if (percentText == null)
-            percentText = transform.Find("ProgressCorner/Percent")?.GetComponent<Text>();
+            percentText = transform.Find("条/Percent")?.GetComponent<Text>();
     }
 
     /// <summary>编辑器首次建树；已换美术勿覆盖</summary>
@@ -328,39 +343,11 @@ public class LoadingUI : MonoBehaviour
         tipOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
         tipOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
-        var corner = new GameObject("ProgressCorner", typeof(RectTransform));
-        corner.transform.SetParent(transform, false);
-        var cornerRt = corner.GetComponent<RectTransform>();
-        // 【2026-12-25】进度角标默认建在右上角（实际位置由 ApplyProgressCornerLayout 叠加安全区/胶囊后写）
-        cornerRt.anchorMin = new Vector2(1f, 1f);
-        cornerRt.anchorMax = new Vector2(1f, 1f);
-        cornerRt.pivot = new Vector2(1f, 1f);
-        cornerRt.anchoredPosition = new Vector2(-CornerSidePad, -CornerTopPad);
-        cornerRt.sizeDelta = new Vector2(160f, 40f);
-
-        var label = CreateTxt(corner.transform, "Label", "加载中", 24, Color.white,
-            TextAnchor.MiddleRight, GameFonts.GetChinese());
-        var labelRt = label.rectTransform;
-        labelRt.anchorMin = new Vector2(0f, 0f);
-        labelRt.anchorMax = new Vector2(0f, 1f);
-        labelRt.pivot = new Vector2(0f, 0.5f);
-        labelRt.sizeDelta = new Vector2(72f, 0f);
-        labelRt.anchoredPosition = Vector2.zero;
-
-        var pct = CreateTxt(corner.transform, "Percent", "0%", 26, Color.white,
-            TextAnchor.MiddleLeft, GameFonts.GetNumber());
-        var pctRt = pct.rectTransform;
-        pctRt.anchorMin = new Vector2(0f, 0f);
-        pctRt.anchorMax = new Vector2(0f, 1f);
-        pctRt.pivot = new Vector2(0f, 0.5f);
-        pctRt.sizeDelta = new Vector2(64f, 0f);
-        pctRt.anchoredPosition = new Vector2(80f, 0f);
-
+        // 【2026-12-27】不再建 ProgressCorner（百分比改由 EnsureProgressPercent 显示在「条」上）
         AutoBind();
         GameFonts.ApplyToHierarchy(transform);
         EnsureComplianceFooter();
         ApplyComplianceLayout();
-        ApplyProgressCornerLayout();
     }
 
     static Image CreateImg(Transform p, string n, Color c)

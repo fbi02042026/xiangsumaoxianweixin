@@ -277,7 +277,8 @@ public static class TalentSystem
         RefreshTalentEntryRedDot(data);
         if (!any) return;
         TalentUI.OnLevelUpFx(beforeLevel, afterLevel);
-        UIManager.Instance?.ShowToast(RightUnlockHint);
+        // 【2026-12-27 主人要求】升级提示不能在「获得奖励」弹窗上面盖字：弹窗开着就先攥住，关窗后再弹
+        GlobalToastUI.ShowAfterRewardPopup(RightUnlockHint);
     }
 
     static void AnnounceRightGain(TalentDefs.TalentRightNode node, int level, int chosenJob)

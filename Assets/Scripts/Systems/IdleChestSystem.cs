@@ -10,7 +10,7 @@ using UnityEngine;
 /// </summary>
 public static partial class IdleChestSystem
 {
-    /// <summary>宝箱进度 0~100（15 分钟满，满即可领）。</summary>
+    /// <summary>宝箱进度 0~100（攒满 ChestReadyMin 30 分钟满，满即可领；领取后归零重计）。</summary>
     public static float Progress { get; private set; }
 
     /// <summary>宝箱累积的经验池（领取时按人头平分，12-09 口径）。</summary>
@@ -25,7 +25,7 @@ public static partial class IdleChestSystem
     /// <summary>待领取徽记（id=badge:职业:档位 → 数量）。</summary>
     public static readonly Dictionary<string, int> PendingBadges = new Dictionary<string, int>();
 
-    /// <summary>已收取次数（0~3，3 次收完不再可收）。</summary>
+    /// <summary>累计已领取次数（仅统计/任务用，不再限制领取次数）。</summary>
     public static int ClaimCount { get; private set; }
 
     /// <summary>上次收取时间（Unix 秒），冷却判定用。</summary>
@@ -69,7 +69,7 @@ public static partial class IdleChestSystem
     /// <summary>章节进度系数 k = 1 + α×(chapter−1)（金币/经验产出缩放）。</summary>
     public static float K => IdleConfig.ChapterK(Chapter);
 
-    /// <summary>每秒进度增量（0~100 标尺 / 15 分钟）。</summary>
+    /// <summary>每秒进度增量（0~100 标尺 / 满箱秒数 ChestReadySeconds）。</summary>
     static float PerSecond => IdleConfig.ChestProgressMax / IdleConfig.ChestReadySeconds;
 
     /// <summary>每秒经验增量（基准 ChestExp / 满箱秒数，随 k 缩放）。</summary>
@@ -91,8 +91,11 @@ public static partial class IdleChestSystem
         LastTickUtc = NowUtc;
     }
 
-    /// <summary>金币每小时产出（与领取金币同源：GoldPerMin×60×k，供面板「+X/小时」公示）。</summary>
+    /// <summary>金币每小时产出（GoldPerMin×60×k）。</summary>
     public static int GoldPerHour => Mathf.RoundToInt(IdleConfig.GoldPerMin * 60f * K);
+
+    /// <summary>【2026-12-26 主人口径】每 5 分钟一份的金币产出（面板公示与 ClaimCore 发放同源）。</summary>
+    public static int GoldPerClaim => Mathf.RoundToInt(IdleConfig.GoldPerMin * IdleConfig.ChestReadyMin * K);
 
     /// <summary>经验池每小时产出（与实际每秒 tick 的 ExpPerSecond×3600 完全同源，不虚标）。</summary>
     public static int ExpPerHour => ExpPerSecond * 3600;
@@ -130,7 +133,7 @@ public static partial class IdleChestSystem
 
     /// <summary>
     /// 【2026-12-19 主人口径】概率项按挂机时间累积进宝箱：
-    /// 每秒按「单次领取概率 ÷ 满箱秒数」捧点，期望口径 = 每 15 分钟一次 roll。
+    /// 每秒按「单次领取概率 ÷ 满箱秒数」捧点，期望口径 = 每满箱一次 roll。
     /// 由 IdleDriver 每秒调用（含在线 tick）。
     /// </summary>
     public static void AccumulateProbabilistic()

@@ -858,12 +858,13 @@ public class RunDraftDirector : MonoBehaviour
     {
         var data = SaveSystem.Instance?.Data;
         if (data == null) return;
-        IList<string> candidates = data.mercDrawPool;
+        // 【2026-12-27】名单唯一出口收敛到 MercHireSession.GetDeployedMercHireIds：
+        // 与城镇战力 PowerCalc.TownTeamPower、冒险页队伍头像同源，避免进本瞬间战力佣兵段跳变。
+        IList<string> candidates = MercHireSession.GetDeployedMercHireIds(data);
         if (candidates == null || candidates.Count == 0) return;
         for (int i = 0; i < candidates.Count; i++)
         {
             string hid = candidates[i];
-            if (!data.IsMercUnlocked(hid)) continue;
             if (RunLoadout.IsMercFull) break;
             if (RunLoadout.FindMerc(hid) != null) continue;
             var entry = BuildRunMercEntry(hid);

@@ -3068,7 +3068,7 @@ public class SaveData
 
     // === 挂机宝箱系统（2026-12-19 主人拍板，小游戏端）===
     // 旧档缺字段时 JsonUtility 反序列化留默认 0，不报错（口径同安卓端 idleChest*）。
-    /// <summary>挂机宝箱进度 0~100（满 15 分钟可领，唯一标尺见 IdleConfig.ChestProgressMax）。</summary>
+    /// <summary>挂机宝箱进度 0~100（攒满 30 分钟可领，唯一标尺见 IdleConfig.ChestProgressMax）。</summary>
     public float idleChestProgress = 0f;
     /// <summary>挂机宝箱经验池（按挂机时间累积，领取时按人头平分，不直接发角色）。</summary>
     public int idleChestExp = 0;
@@ -3082,16 +3082,12 @@ public class SaveData
     public long idleChestLastEquipTick = 0;
     /// <summary>上次挂机 tick 时间（Unix 秒，离线补算兜底真源）。</summary>
     public long idleChestLastTickUtc = 0;
-    /// <summary>挂机宝箱已收取次数（0~3，3 次收完不再可收）。</summary>
+    /// <summary>挂机宝箱累计已领取次数（仅统计/任务用，不再限制领取次数）。</summary>
     public int idleChestClaimCount = 0;
     /// <summary>上次收取时间（Unix 秒，冷却判定用）。</summary>
     public long idleChestLastClaimUtc = 0;
     /// <summary>【2026-12-25】本轮挂机累计时长（秒，0~最大挂机8小时 OfflineCapSeconds，领取成功后重计）。</summary>
     public long idleChestAccumSeconds = 0;
-    /// <summary>【2026-12-25】快速扫荡次数所属本地日键（DayKeyUtil.TodayKey，跨天清零）。</summary>
-    public string idleChestSweepDayKey = "";
-    /// <summary>【2026-12-25】今日已用快速扫荡次数（上限见 IdleConfig.SweepDailyLimit）。</summary>
-    public int idleChestSweepUsed = 0;
 }
 
 [Serializable]

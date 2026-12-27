@@ -20,6 +20,30 @@ public static class MercHireSession
         return data.hiredMercs;
     }
 
+    /// <summary>
+    /// 【2026-12-27 战力口径统一】出战佣兵名单唯一出口（真源 = 酒馆编队队列 <c>SaveData.mercDrawPool</c>）：
+    /// 战斗开局播种（RunDraftDirector.SeedDefaultRunMercs）、城镇出战总战力（PowerCalc.TownTeamPower）、
+    /// 冒险页「玩家信息」队伍头像（AdventureUI.RefreshTeamIcons）三处必须共用本方法，
+    /// 否则「冒险页战力」与「进战斗后的战力 HUD」佣兵段必然对不上。
+    /// 规则：未解锁跳过、去重、最多 <see cref="RunLoadout.MaxRunMercs"/> 人（与局内佣兵上限一致）。
+    /// </summary>
+    public static List<string> GetDeployedMercHireIds(SaveData data = null)
+    {
+        data ??= SaveSystem.Instance?.Data;
+        var result = new List<string>();
+        if (data?.mercDrawPool == null) return result;
+        for (int i = 0; i < data.mercDrawPool.Count; i++)
+        {
+            string hid = data.mercDrawPool[i];
+            if (string.IsNullOrEmpty(hid)) continue;
+            if (!data.IsMercUnlocked(hid)) continue;
+            if (result.Contains(hid)) continue;
+            result.Add(hid);
+            if (result.Count >= RunLoadout.MaxRunMercs) break;
+        }
+        return result;
+    }
+
     public static int HiredCount()
     {
         var list = GetHired();

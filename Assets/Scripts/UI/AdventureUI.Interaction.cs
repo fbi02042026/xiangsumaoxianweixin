@@ -740,14 +740,21 @@ public partial class AdventureUI
             return;
         }
 
-        // 【2026-12-20 主人「点击冒险弹个提示战力不足是否继续挑战」】主线模式 + 战力低于本章推荐 → 先弹确认
+        // 【2026-12-20 主人「点击冒险弹个提示战力不足是否继续挑战」+ 12-27 扩展全模式】战力低于当前玩法推荐 → 先弹确认
         //（复用体力确认框双按钮：继续挑战 / 取消，取消只关窗不进本；确认才走 TryEnterBattle）。
+        // 【2026-12-27 自检】文案按真实触发原因出（EnemyPowerCalc.InsufficientHint 唯一出口）：
+        // 战力闸 → 标题「战力不足」+「当前战力 X，低于…推荐战力 rec」；仅一击闸 → 标题「危险提示」+
+        // 「Boss 单发约 X，占你有效血量 Y%」——不再出现「我方战力高于推荐值却说低于推荐」的矛盾文案。
         if (IsPowerBelowRecommended())
         {
-            int rec = PowerCalc.ChapterRecommendedPower(_selectedChapter);
-            StaminaConfirmPopup.Show("战力不足",
-                $"当前战力 {PowerCalc.TownPlayerPower()}，低于本章推荐战力 {rec}\n是否继续挑战？",
-                "继续挑战", TryEnterBattle);
+            var ctx = SelectedEnemyPowerContext();
+            int my = PowerCalc.TownTeamPower();
+            bool lowPower = my > 0 && my < EnemyPowerCalc.EnemyPower(ctx);
+            string hint = EnemyPowerCalc.InsufficientHint(ctx, my);
+            if (string.IsNullOrEmpty(hint))
+                hint = $"当前战力 {my}，低于{ctx.DisplayName}推荐战力 {EnemyPowerCalc.RecommendedPower(ctx)}";
+            StaminaConfirmPopup.Show(lowPower ? "战力不足" : "危险提示",
+                $"{hint}\n是否继续挑战？", "继续挑战", TryEnterBattle);
             return;
         }
         TryEnterBattle();

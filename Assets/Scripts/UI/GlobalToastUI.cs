@@ -177,6 +177,49 @@ public class GlobalToastUI : MonoBehaviour
         _heldForce |= force;   // 任一条 force 就整批放行
     }
 
+    // ===== 【2026-12-27 主人要求】获得奖励弹窗（RewardPopupUI）开着时不叠 toast =====
+    // 例：挂机领奖 → 经验升级 → 「升级了！右侧有新的天赋可以解锁」原本会压在奖励窗上；
+    // 改为先攥住，等奖励窗关掉（RewardPopupUI.Hide）再弹。
+    static readonly List<string> _afterPopupMsgs = new List<string>();
+
+    /// <summary>在获得奖励弹窗关闭后再弹的 toast：弹窗已开 → 直接攥住；
+    /// 弹窗本帧稍后才打开（如领取经验时先结算升级、再 Show 弹窗）→ 等一帧再判。</summary>
+    public static void ShowAfterRewardPopup(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return;
+        if (RewardPopupUI.IsShowing) { HoldAfterPopup(msg); return; }
+        Ensure().StartCoroutine(CoShowAfterRewardPopup(msg));
+    }
+
+    static void HoldAfterPopup(string msg)
+    {
+        if (_afterPopupMsgs.Count >= MAX_LINES) _afterPopupMsgs.RemoveAt(0);
+        _afterPopupMsgs.Add(msg);
+    }
+
+    static IEnumerator CoShowAfterRewardPopup(string msg)
+    {
+        yield return null;   // 等本帧末尾（领奖结算 → RewardPopupUI.Show）落定
+        if (RewardPopupUI.IsShowing) { HoldAfterPopup(msg); yield break; }
+        if (_afterPopupMsgs.Count > 0)
+        {
+            HoldAfterPopup(msg);
+            FlushAfterRewardPopup();
+            yield break;
+        }
+        Show(msg);
+    }
+
+    /// <summary>奖励弹窗关闭（RewardPopupUI.Hide）后冲刷攥住的 toast；若已连着开了下一个弹窗则继续攥着。</summary>
+    public static void FlushAfterRewardPopup()
+    {
+        if (_afterPopupMsgs.Count == 0) return;
+        if (RewardPopupUI.IsShowing) return;
+        var msgs = _afterPopupMsgs.ToArray();
+        _afterPopupMsgs.Clear();
+        Ensure().PlayBatch(msgs);
+    }
+
     /// <summary>【2026-11-13】延迟冲刷协程（等开场铺垫走完再放 toast），域重载清。</summary>
     static Coroutine _flushCo;
 
@@ -186,6 +229,7 @@ public class GlobalToastUI : MonoBehaviour
     {
         _heldMsgs.Clear();
         _heldForce = false;
+        _afterPopupMsgs.Clear();
         _flushCo = null;
     }
 

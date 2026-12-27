@@ -25,7 +25,12 @@ public partial class AdventureUI
         for (int i = 0; i < 8; i++)
         {
             var kuang = dropIconContainer.Find($"Iconkuang{i}");
-            var icon = dropIconContainer.Find($"Icon{i}");
+            // 【2026-12-27 修「可能掉落还是假数据」根因】预制体把 Icon{i} 改成 Iconkuang{i} 的子节点
+            // （12-13 d198b20f 重摆预制体时嵌套，旧版是 DropIcons 直属兄弟）。只按直属 Find("Icon{i}")
+            // 恒为 null → 整个换图分支被跳过，槽里一直显示预制体自带的 4 张占位图（重复两排）。
+            // 两种层级都兼容：先找框下子节点，找不到再回退直属兄弟。
+            var icon = kuang != null ? kuang.Find($"Icon{i}") : null;
+            if (icon == null) icon = dropIconContainer.Find($"Icon{i}");
             if (kuang == null && icon == null) continue;
             slots.Add(new DropSlot { kuang = kuang, icon = icon });
         }
@@ -40,7 +45,9 @@ public partial class AdventureUI
             ApplyDropIconShrink(slots[i].icon);
             // 【12-05 主人「掉落物品最少要显示两行」】8 个槽（2 行 × 4）的框恒显示，
             // 只有真实掉落项才往框里塞图标；旧写法连框一起藏，少于 4 种掉落时只剩一行。
-            if (slots[i].kuang != null) slots[i].kuang.gameObject.SetActive(true);
+            // 【2026-12-27 修正】Icon{i} 现已嵌套在 Iconkuang{i} 内：框恒亮会把预制体占位图标
+            // 一起露出来 → 框跟随真实掉落数显隐（on），无掉落/超出的槽连同占位图一起隐藏。
+            if (slots[i].kuang != null) slots[i].kuang.gameObject.SetActive(on);
             if (slots[i].icon != null) slots[i].icon.gameObject.SetActive(on);
             if (!on || slots[i].icon == null) continue;
             var img = slots[i].icon.GetComponent<Image>();
@@ -49,6 +56,8 @@ public partial class AdventureUI
             if (sp == null)
             {
                 Debug.LogWarning($"[AdventureUI] 可能掉落图标加载失败 kind={_previewDrops[i]}");
+                // 缺图也不外露预制体占位图：该槽直接隐藏，避免假数据上屏
+                slots[i].icon.gameObject.SetActive(false);
                 continue;
             }
             img.sprite = sp;
@@ -88,16 +97,26 @@ public partial class AdventureUI
         rt.sizeDelta = baseSize * DropIconScale;
     }
 
-    /// <summary>徽记副本「可能掉落」最多展示 5 个（预制体已有 8 个槽，够用，不动 prefab）。</summary>
-    const int BadgePreviewMax = 5;
+    /// <summary>徽记副本「可能掉落」最多展示 8 个（= 预制体槽数：6 职业一整轮 + 下一档 2 个）。</summary>
+    const int BadgePreviewMax = 8;
 
-    /// <summary>普通难度可掉档位（真源 GrantBadgeDungeonDrops：普通 90% / 稀有 10%，传奇 0%）。降序。</summary>
-    static readonly MercRosterDefs.MercRarity[] BadgePreviewTiersNoLegendary =
-        { MercRosterDefs.MercRarity.Rare, MercRosterDefs.MercRarity.Common };
-
-    /// <summary>困难/噩梦可掉档位（55/40/5、25/60/15 三档概率均 > 0）。降序。</summary>
-    static readonly MercRosterDefs.MercRarity[] BadgePreviewTiersWithLegendary =
-        { MercRosterDefs.MercRarity.Legendary, MercRosterDefs.MercRarity.Rare, MercRosterDefs.MercRarity.Common };
+    /// <summary>
+    /// 徽记副本可掉档位，**按该难度实际掉率从高到低**排（槽位有限，先把最可能掉的摆出来）。
+    /// 真源 = MercGrowInventory.GrantBadgeDungeonDrops 档位表，改那边概率这里必须同步：
+    ///   普通(0) 普通 90 / 稀有 10 / 传奇 0
+    ///   困难(1) 普通 55 / 稀有 40 / 传奇 5
+    ///   噩梦(2) 普通 25 / 稀有 60 / 传奇 15
+    /// 【2026-12-27 对齐】旧表按稀有度从高到低（稀有先普通后）+ 上限 5 → 普通难度只摆 5 个稀有徽记，
+    /// 90% 实际掉的普通徽记一个都不显示、还漏一个职业；改为按概率降序 + 6 职业整轮。
+    /// </summary>
+    static MercRosterDefs.MercRarity[] BadgePreviewTiersByDropRate(int difficulty)
+    {
+        if (difficulty >= 2)
+            return new[] { MercRosterDefs.MercRarity.Rare, MercRosterDefs.MercRarity.Common, MercRosterDefs.MercRarity.Legendary };
+        if (difficulty == 1)
+            return new[] { MercRosterDefs.MercRarity.Common, MercRosterDefs.MercRarity.Rare, MercRosterDefs.MercRarity.Legendary };
+        return new[] { MercRosterDefs.MercRarity.Common, MercRosterDefs.MercRarity.Rare };
+    }
 
     /// <summary>
     /// 关卡预览掉落（临时按章节规则）。待 <c>stage_preview_drop</c> 表接入后改读表。
@@ -114,13 +133,10 @@ public partial class AdventureUI
             if (_selectedActivityKind == ActivityDungeonKind.Badge)
             {
                 // 【2026-11-10】徽记本「可能掉落」按真实掉落池列：真源 = MercGrowInventory.GrantBadgeDungeonDrops
-                // （6 职业等权 × 普通/稀有/传奇，档位概率随难度）。按难度过滤掉概率为 0 的档位，
-                // 稀有度从高到低、职业照 BadgeJobKeys 顺序：先放满最高可掉档，有空位再放下一档，最多 5 个。
-                // ⚠️ 档位可掉性与 GrantBadgeDungeonDrops 概率表对应（普通 90/10 无传奇；
-                //    困难 55/40/5；噩梦 25/60/15），改那边概率时这里必须同步。
-                var tiers = _selectedDiff > 0
-                    ? BadgePreviewTiersWithLegendary
-                    : BadgePreviewTiersNoLegendary;
+                // （6 职业等权 × 普通/稀有/传奇，档位概率随难度）。
+                // 【2026-12-27 对齐】档位按实际掉率降序（见 BadgePreviewTiersByDropRate），
+                // 职业照 BadgeJobKeys 顺序：先列满最可能档的 6 职业，有空位再列下一档，最多 8 个槽。
+                var tiers = BadgePreviewTiersByDropRate(Mathf.Clamp(_selectedDiff, 0, 2));
                 string[] jobs = MercGrowInventory.BadgeJobKeys;
                 for (int t = 0; t < tiers.Length && outList.Count < BadgePreviewMax; t++)
                     for (int j = 0; j < jobs.Length && outList.Count < BadgePreviewMax; j++)
@@ -143,20 +159,55 @@ public partial class AdventureUI
                 outList.Add(PreviewDropKind.Gold);
             return;
         }
-        // 无限裂隙：宝箱金/首通金都是战斗内抽奖币（2026-10-18 货币口径），首通发天赋石，每 10 层固定宝箱发普通卷轴
+        // 【2026-12-27 对齐真源 BattleManager.SettleEndlessStageClear】
+        // 旧清单里的「抽奖币」在 12-16 已随局内抽奖整体下线（SlotMachineDefs.RUN_DRAFT_ENABLED=false，
+        // 裂隙改每层固定免费抽、不再发币）→ 不能再当掉落展示。
+        // 按实际每层结算列可掉产出：金币（每层宝箱/首通/复刷）、天赋石（10 层 BOSS 首通）、
+        // 钻石（10 层 BOSS 存档层）、普通招募卷（每 10 层固定宝箱）、高级招募卷（50 层起每 10 层加发）、
+        // 职业徽记（每 5 层精英，6 职业轮换、档位随轮次升，取下一次精英层的真源职业/档位）。
         if (IsEndlessMode(_selectedMode))
         {
-            outList.Add(PreviewDropKind.DraftCoin);
+            outList.Add(PreviewDropKind.Gold);
             outList.Add(PreviewDropKind.TalentStone);
+            outList.Add(PreviewDropKind.Diamond);
             outList.Add(PreviewDropKind.ScrollCommon);
+            outList.Add(PreviewDropKind.ScrollLegendary);
+            int eliteStage = Mathf.Max(1, EndlessRiftRules.StartStage());
+            for (int guard = 0; guard < 12 && !GameConfig.IsEndlessEliteStage(eliteStage); guard++) eliteStage++;
+            GameConfig.EndlessEliteBadge(eliteStage, out string badgeJob, out string badgeTier);
+            outList.Add(new PreviewDropItem(PreviewDropKind.Badge, badgeJob, ParseTier(badgeTier)));
             return;
         }
-        outList.Add(PreviewDropKind.Gold);
-        outList.Add(PreviewDropKind.TalentStone);
-        // 2026-10-17 卷轴改版：第 3 章起预览普通卷轴（招稀有佣兵）、第 7 章起预览高级招募卷轴（招传奇佣兵）；
-        // 旧稀有招募卷已废弃，不再预览
-        if (_selectedChapter >= 3) outList.Add(PreviewDropKind.ScrollCommon);
-        if (_selectedChapter >= 7) outList.Add(PreviewDropKind.ScrollLegendary);
+        // 【2026-12-26 主人拍板「掉落道具是不是也没有绑定数据」】主线「可能掉落」改读 stage_drop.csv 真源
+        // （与 MercGrowInventory.GrantStageDrops / BattleManager.GrantStageGrowDrops 同一张表），
+        // 按当前章 + 当前关型（Normal / Elite / Boss）列出 rate>0 的可掉种类：徽记 / 本命碎片 / 分解材料。
+        // 不再按章节硬编码金币 / 天赋石 / 卷轴——那些是战斗结算或 Boss 概率掉落，不是 stage_drop 表内容。
+        int chapterTotal = ChapterSubTotal(_selectedChapter, SaveSystem.Instance?.Data);
+        int cur = FirstUnclearedStage(_selectedChapter, chapterTotal, SaveSystem.Instance?.Data, _selectedDiff);
+        int stageIdx0 = Mathf.Clamp(cur - 1, 0, Mathf.Max(0, chapterTotal - 1));
+        // 关型只取确定性判定（BossKindOfStage）；关 3/8 的精英是战斗内概率掷骰，预览不跟着随机闪，
+        // 且 Normal 行已覆盖本章主产徽记 / 碎片 / 分解材料，稳定不跳变。
+        string stageType = ActProgressionDefs.BossKindOfStage(stageIdx0) != 0 ? "Boss" : "Normal";
+        var rows = StageDropTable.GetPreviewDrops(_selectedChapter, stageType);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            if (r.type == StageDropTable.DropType.Badge)
+                outList.Add(new PreviewDropItem(PreviewDropKind.Badge, r.jobKey, ParseTier(r.tier)));
+            else if (r.type == StageDropTable.DropType.Fragment)
+                outList.Add(new PreviewDropItem(PreviewDropKind.Fragment, null, ParseTier(r.tier)));
+            else if (r.type == StageDropTable.DropType.Item)
+                outList.Add(PreviewDropKind.DecomposeMat);   // 当前 stage_drop.csv 的 Item 只有 item_mat_decompose
+        }
+    }
+
+    /// <summary>stage_drop.csv 档位中文 → 徽记/碎片稀有度。</summary>
+    static MercRosterDefs.MercRarity ParseTier(string tier)
+    {
+        if (string.IsNullOrEmpty(tier)) return MercRosterDefs.MercRarity.Common;
+        if (tier == "传奇") return MercRosterDefs.MercRarity.Legendary;
+        if (tier == "稀有") return MercRosterDefs.MercRarity.Rare;
+        return MercRosterDefs.MercRarity.Common;
     }
 
     Sprite LoadPreviewDropSprite(PreviewDropItem item)
@@ -169,6 +220,9 @@ public partial class AdventureUI
                 return LoadDraftCoinDropSprite();
             case PreviewDropKind.TalentStone:
                 return LoadTalentDropSprite();
+            case PreviewDropKind.Diamond:
+                // 无限裂隙 10 层 BOSS 存档层钻石：与结算/奖励弹窗同源（StageClearRewardDirector/邮件）
+                return CommonIconSprites.Load("icon_diamond_blue");
             case PreviewDropKind.ScrollCommon:
                 return LoadScrollDropSprite(MercRosterDefs.MercRarity.Common);
             case PreviewDropKind.ScrollRare:
@@ -180,6 +234,12 @@ public partial class AdventureUI
             case PreviewDropKind.Gift:
                 // 礼物副本掉落预览：拿礼物图组里的面包当代表图（随机礼物池见 MercFavorDefs.Gifts）
                 return Resources.Load<Sprite>("UI/Art/礼物/32px-item301");
+            case PreviewDropKind.Fragment:
+                // 主线 stage_drop.csv 本命碎片底版：按档位（普通/稀有/传奇碎片），与 MercGrowUI 同源
+                return MercGrowSprites.LoadFragmentBase(item.BadgeRarity);
+            case PreviewDropKind.DecomposeMat:
+                // 主线 stage_drop.csv 分解材料 item_mat_decompose，与邮件/奖励弹窗同源
+                return CommonIconSprites.Load("icon_decompose_mat");
             default:
                 return null;
         }
@@ -259,22 +319,29 @@ public partial class AdventureUI
         return null;
     }
 
+    /// <summary>
+    /// 【2026-12-27 对齐】通用图标先走 CommonIconSprites 新图（UI/Art/Icons/Common，与主界面/结算
+    /// 奖励弹窗同源），旧 UI/Icons/Common 是 10-04 老图（金币/天赋石与新版像素不同）→ 只作缺图回退。
+    /// </summary>
+    static Sprite LoadCommonDropIconPreferNew(string fileNameWithoutExt)
+        => CommonIconSprites.Load(fileNameWithoutExt) ?? LoadCommonDropIcon(fileNameWithoutExt);
+
     Sprite LoadGoldDropSprite()
     {
         if (_goldDropSprite != null) return _goldDropSprite;
-        return _goldDropSprite = LoadCommonDropIcon("icon_gold");
+        return _goldDropSprite = LoadCommonDropIconPreferNew("icon_gold");
     }
 
     Sprite LoadDraftCoinDropSprite()
     {
         if (_draftCoinDropSprite != null) return _draftCoinDropSprite;
-        return _draftCoinDropSprite = LoadCommonDropIcon("icon_draft_coin");
+        return _draftCoinDropSprite = LoadCommonDropIconPreferNew("icon_draft_coin");
     }
 
     Sprite LoadTalentDropSprite()
     {
         if (_talentDropSprite != null) return _talentDropSprite;
-        return _talentDropSprite = LoadCommonDropIcon("icon_talent_stone");
+        return _talentDropSprite = LoadCommonDropIconPreferNew("icon_talent_stone");
     }
 
     Sprite LoadScrollDropSprite(MercRosterDefs.MercRarity rarity)
@@ -285,15 +352,15 @@ public partial class AdventureUI
             if (_scrollLegendarySprite != null) return _scrollLegendarySprite;
             // 主人 2026-10-17 放入的高级招募卷轴新图（在 Resources/Art/ 下，路径不同，直接加载）
             var adv = Resources.Load<Sprite>("UI/Art/Icons/Common/高级招募卷轴");
-            return _scrollLegendarySprite = adv != null ? adv : LoadCommonDropIcon("icon_hire_scroll");
+            return _scrollLegendarySprite = adv != null ? adv : LoadCommonDropIconPreferNew("icon_hire_scroll");
         }
         if (rarity == MercRosterDefs.MercRarity.Rare)
         {
             if (_scrollRareSprite != null) return _scrollRareSprite;
-            return _scrollRareSprite = LoadCommonDropIcon("icon_hire_scroll");
+            return _scrollRareSprite = LoadCommonDropIconPreferNew("icon_hire_scroll");
         }
         if (_scrollCommonSprite != null) return _scrollCommonSprite;
-        return _scrollCommonSprite = LoadCommonDropIcon("icon_hire_scroll");
+        return _scrollCommonSprite = LoadCommonDropIconPreferNew("icon_hire_scroll");
     }
 
     Sprite LoadStaminaIconSprite()

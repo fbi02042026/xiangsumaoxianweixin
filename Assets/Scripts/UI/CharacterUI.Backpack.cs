@@ -128,13 +128,40 @@ public partial class CharacterUI
         backpackGrid.Refresh();
     }
 
+    /// <summary>背包面板左右至少留出的屏内安全边距（逻辑像素）：0＝贴边。</summary>
+    const float BagPanelSideMargin = 0f;
+
+    /// <summary>面板底边与运行时量到的底栏可见图标顶边之间的呼吸间隙（逻辑像素）：0＝齐平贴住。</summary>
+    const float BagPanelBottomGap = 0f;
+
+    /// <summary>量不到运行时底栏时的兜底留白（BottomReserve=150 + 此值）。</summary>
+    const float BagPanelBottomFallbackGap = 10f;
+
+    bool _bagPageBtnBaseCaptured;
+    float _bagLeftBaseX, _bagRightBaseX;
+    int _bagFitLastW = -1, _bagFitLastH = -1;
+
+    /// <summary>屏幕尺寸变化（切分辨率 / 横竖屏 / 编辑器改视口）时自动重算，不写死任何分辨率数值。</summary>
+    void LateUpdate()
+    {
+        if (bagPanelRoot == null || !bagPanelRoot.gameObject.activeSelf) return;
+        if (Screen.width == _bagFitLastW && Screen.height == _bagFitLastH) return;
+        _bagFitLastW = Screen.width;
+        _bagFitLastH = Screen.height;
+        ApplyBackpackPanelFit();
+    }
+
     /// <summary>
-    /// 背包窗体自适应：只在瘦屏下做「防溢出 / 防裁切」，绝不主动做位移。
+    /// 背包窗体自适应：每次先从主人手摆的原始值重算（幂等，任何分辨率来回切换都不残留），
+    /// 不写死目标分辨率，全部按父级可视区与运行时底栏实际位置推导。
     /// a) 格子自适应：算出来的格子宽度比主人调的 82 小才缩小，**只缩小不放大**；
-    /// b) 面板完整可见：只有顶边超出父级顶边、或底边超出父级底边时才把 anchoredPosition.y 钳回来，
-    ///    不超出就一动不动。
-    /// 开关关掉或非瘦屏 → 把主人手摆的原始值完整还原后 return。
-    /// 绝不改 BackpackPanel 的 anchor / pivot / sizeDelta（都是主人手摆的）。
+    /// b) 面板完整可见：只有顶边超出父级顶边、或底边超出父级底边时才把 anchoredPosition.y 钳回来；
+    /// c) 横向防裁（所有屏都做）：面板宽超过「父级可视宽 - 左右安全边距」时收窄到可视宽内并贴边，
+    ///    同时把居中锚的 left / right 按收窄量往内补偿半宽，保持预制体相对边框的边距不变；
+    /// d) 底栏避让（所有屏都做）：运行时量底栏可见图标顶边（含 SafeAreaFitter 底部内缩），
+    ///    面板底边随该顶边走；量不到才回退 BottomReserve + 底部安全区 + 兜底留白。
+    /// 开关关掉 → 把主人手摆的原始值完整还原后 return。
+    /// 绝不改 BackpackPanel 的 anchor / pivot（都是主人手摆的）；sizeDelta.x 只在超宽时收窄。
     /// </summary>
     void ApplyBackpackPanelFit()
     {
@@ -171,50 +198,157 @@ public partial class CharacterUI
                     _bagFitBase.padB = gl.padding.bottom;
                 }
             }
+            var leftRt = bagPanelRoot.Find("left") as RectTransform;
+            var rightRt = bagPanelRoot.Find("right") as RectTransform;
+            _bagPageBtnBaseCaptured = leftRt != null && rightRt != null;
+            if (_bagPageBtnBaseCaptured)
+            {
+                _bagLeftBaseX = leftRt.anchoredPosition.x;
+                _bagRightBaseX = rightRt.anchoredPosition.x;
+            }
             _bagFitCaptured = true;
         }
 
-        if (!enableBackpackFit || !UiLayoutStretch.IsThinnerScreen())
-        {
-            RestoreBackpackFit(panelRt, gridRt, gl);
-            return;
-        }
+        // 每次从主人手摆的原始值重算，保证同一分辨率重复调用与跨分辨率来回切换都幂等
+        RestoreBackpackFit(panelRt, gridRt, gl);
+        if (!enableBackpackFit) return;
 
-        // a) 格子自适应：只缩小不放大，绝不盖掉主人调好的 82
-        if (gl != null)
+        if (UiLayoutStretch.IsThinnerScreen())
         {
-            int cols = BagDisplayColumns();
-            if (cols > 0)
+            // a) 格子自适应：只缩小不放大，绝不盖掉主人调好的 82
+            if (gl != null)
             {
-                float padLR = gl.padding != null ? gl.padding.left + gl.padding.right : 0f;
-                float w = (gridRt.rect.width - padLR - (cols - 1) * gl.spacing.x) / cols;
-                if (w > 0f && w < gl.cellSize.x)
-                    gl.cellSize = new Vector2(w, w);
+                int cols = BagDisplayColumns();
+                if (cols > 0)
+                {
+                    float padLR = gl.padding != null ? gl.padding.left + gl.padding.right : 0f;
+                    float w = (gridRt.rect.width - padLR - (cols - 1) * gl.spacing.x) / cols;
+                    if (w > 0f && w < gl.cellSize.x)
+                        gl.cellSize = new Vector2(w, w);
+                }
+            }
+
+            // b) 面板完整可见：超出父级才钳 y（父级矩形用父级 rect 算）
+            var parentRt = panelRt.parent as RectTransform;
+            if (parentRt != null)
+            {
+                var corners = new Vector3[4];
+                panelRt.GetWorldCorners(corners);
+                float minY = float.MaxValue, maxY = float.MinValue;
+                for (int i = 0; i < 4; i++)
+                {
+                    float y = parentRt.InverseTransformPoint(corners[i]).y;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+                float dy = 0f;
+                if (maxY > parentRt.rect.yMax) dy = parentRt.rect.yMax - maxY;
+                else if (minY < parentRt.rect.yMin) dy = parentRt.rect.yMin - minY;
+                if (dy > 0.5f || dy < -0.5f)
+                    panelRt.anchoredPosition = new Vector2(panelRt.anchoredPosition.x, panelRt.anchoredPosition.y + dy);
             }
         }
 
-        // b) 面板完整可见：超出父级才钳 y，不超出就一动不动（父级矩形用父级 rect 算）
-        var parentRt = panelRt.parent as RectTransform;
-        if (parentRt != null)
+        // c) 横向防裁：所有屏都做。面板宽超出父级可视宽才收窄（不放大），
+        //    720 宽屏 → 720（贴边）；宽屏（逻辑宽 > 800 + 边距）保持主人设的 800 不动。
+        var popupParentRt = panelRt.parent as RectTransform;
+        if (popupParentRt != null)
+        {
+            float maxW = popupParentRt.rect.width - BagPanelSideMargin * 2f;
+            if (maxW > 0f && panelRt.sizeDelta.x > maxW)
+                panelRt.sizeDelta = new Vector2(maxW, panelRt.sizeDelta.y);
+
+            // left/right 是居中锚，面板收窄时不会跟着左右边走 → 按收窄量往内补偿半宽，
+            // 保持预制体里相对面板左右边框的 48/50px 边距，不与金边角饰重叠。
+            if (_bagPageBtnBaseCaptured)
+            {
+                float shrink = _bagFitBase.panelSizeDelta.x - panelRt.sizeDelta.x;
+                var leftRt = bagPanelRoot.Find("left") as RectTransform;
+                var rightRt = bagPanelRoot.Find("right") as RectTransform;
+                if (leftRt != null)
+                    leftRt.anchoredPosition = new Vector2(_bagLeftBaseX + shrink * 0.5f, leftRt.anchoredPosition.y);
+                if (rightRt != null)
+                    rightRt.anchoredPosition = new Vector2(_bagRightBaseX - shrink * 0.5f, rightRt.anchoredPosition.y);
+            }
+
+            // 收窄后仍越界（非居中锚点等）才钳 x，与 b) 同口径
+            var corners = new Vector3[4];
+            panelRt.GetWorldCorners(corners);
+            float minX = float.MaxValue, maxX = float.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                float x = popupParentRt.InverseTransformPoint(corners[i]).x;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+            }
+            float dx = 0f;
+            if (maxX > popupParentRt.rect.xMax) dx = popupParentRt.rect.xMax - maxX;
+            else if (minX < popupParentRt.rect.xMin) dx = popupParentRt.rect.xMin - minX;
+            if (dx > 0.5f || dx < -0.5f)
+                panelRt.anchoredPosition = new Vector2(panelRt.anchoredPosition.x + dx, panelRt.anchoredPosition.y);
+        }
+
+        // d) 底栏避让：运行时量底栏可见图标顶边（含 SafeAreaFitter 底部内缩），
+        //    面板底边随该顶边走；量不到才回退 BottomReserve + 底部安全区 + 兜底留白。
+        if (popupParentRt != null)
         {
             var corners = new Vector3[4];
             panelRt.GetWorldCorners(corners);
-            float minY = float.MaxValue, maxY = float.MinValue;
+            float minY = float.MaxValue;
             for (int i = 0; i < 4; i++)
             {
-                float y = parentRt.InverseTransformPoint(corners[i]).y;
+                float y = popupParentRt.InverseTransformPoint(corners[i]).y;
                 if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
             }
-            float dy = 0f;
-            if (maxY > parentRt.rect.yMax) dy = parentRt.rect.yMax - maxY;
-            else if (minY < parentRt.rect.yMin) dy = parentRt.rect.yMin - minY;
-            if (dy > 0.5f || dy < -0.5f)
-                panelRt.anchoredPosition = new Vector2(panelRt.anchoredPosition.x, panelRt.anchoredPosition.y + dy);
+            float navTopY = ResolveBottomNavTopY(popupParentRt);
+            float minAllowedY = !float.IsNaN(navTopY)
+                ? navTopY + BagPanelBottomGap
+                : popupParentRt.rect.yMin + BottomReserve
+                  + SafeAreaFitter.BottomInsetUnits(panelRt) + BagPanelBottomFallbackGap;
+            float lift = minAllowedY - minY;
+            if (lift > 0.5f)
+                panelRt.anchoredPosition = new Vector2(panelRt.anchoredPosition.x, panelRt.anchoredPosition.y + lift);
         }
     }
 
-    /// <summary>把背包面板 / 网格还原成主人手摆的原始值（非瘦屏或开关关闭时走这里）。</summary>
+    /// <summary>
+    /// 量运行时底栏可见图标顶边，换算到 parentRt 本地 Y（与 GetWorldCorners/InverseTransformPoint 同口径，
+    /// 相对父级 pivot，可直接与 minY 比较）；量不到返回 float.NaN。
+    /// 口径与 AdventureUI.Fit.ResolveBottomNavReserved 一致：取 BottomNav 下 Nav* 图标的最低顶边，
+    /// 避开选中态 NavBg 放大 1.2 的抬高。只量不改，任何分辨率 / 安全区 / 底栏高度都自动跟上。
+    /// </summary>
+    static float ResolveBottomNavTopY(RectTransform parentRt)
+    {
+        var nav = MainBottomNav.Instance != null ? MainBottomNav.Instance.transform as RectTransform : null;
+        if (nav == null || parentRt == null) return 0f;
+
+        RectTransform bar = null;
+        for (int i = 0; i < nav.childCount; i++)
+        {
+            var c = nav.GetChild(i) as RectTransform;
+            if (c != null && c.name == "BottomNav") { bar = c; break; }
+        }
+        if (bar == null) return 0f;
+
+        var corners = new Vector3[4];
+        float lowestTop = float.PositiveInfinity;
+        for (int i = 0; i < bar.childCount; i++)
+        {
+            var icon = bar.GetChild(i) as RectTransform;
+            if (icon == null || icon.name == "NavBg" || !icon.gameObject.activeInHierarchy) continue;
+            icon.GetWorldCorners(corners);
+            float iconTop = float.MinValue;
+            for (int k = 0; k < 4; k++)
+            {
+                float y = parentRt.InverseTransformPoint(corners[k]).y;
+                if (y > iconTop) iconTop = y;
+            }
+            if (iconTop < lowestTop) lowestTop = iconTop;
+        }
+        return lowestTop < float.PositiveInfinity ? lowestTop : float.NaN;
+    }
+
+    /// <summary>把背包面板 / 网格 / 翻页按钮还原成主人手摆的原始值（每次重算前与开关关闭时走这里）。</summary>
     void RestoreBackpackFit(RectTransform panelRt, RectTransform gridRt, GridLayoutGroup gl)
     {
         if (!_bagFitCaptured) return;
@@ -228,6 +362,15 @@ public partial class CharacterUI
         gridRt.pivot = _bagFitBase.gridPivot;
         gridRt.sizeDelta = _bagFitBase.gridSizeDelta;
         gridRt.anchoredPosition = _bagFitBase.gridPos;
+        if (_bagPageBtnBaseCaptured && bagPanelRoot != null)
+        {
+            var leftRt = bagPanelRoot.Find("left") as RectTransform;
+            var rightRt = bagPanelRoot.Find("right") as RectTransform;
+            if (leftRt != null)
+                leftRt.anchoredPosition = new Vector2(_bagLeftBaseX, leftRt.anchoredPosition.y);
+            if (rightRt != null)
+                rightRt.anchoredPosition = new Vector2(_bagRightBaseX, rightRt.anchoredPosition.y);
+        }
         if (gl != null)
         {
             gl.cellSize = _bagFitBase.cellSize;
@@ -258,8 +401,9 @@ public partial class CharacterUI
     }
 
     /// <summary>
-    /// C：格子下面的左右翻页按钮。预制体优先（BackpackPanel/PrevPageButton、NextPageButton，
-    /// 再找中文「上一页」/「下一页」），都找不到才在 GridContainer 同级、它之后运行时创建。
+    /// C：格子下面的左右翻页按钮。预制体优先（2026-12-26 新资源：BackpackPanel/left、BackpackPanel/right，
+    /// 只带 Image 没有 Button，这里运行时补挂 Button；旧名 PrevPageButton/NextPageButton、上一页/下一页 仍兼容），
+    /// 都找不到才在 GridContainer 同级、它之后运行时创建。
     /// </summary>
     void EnsureBagPageButtons()
     {
@@ -269,8 +413,8 @@ public partial class CharacterUI
         // 翻页没有意义：只有 BagPageCount() > 1 时才创建 / 显示按钮，否则找到也隐藏，绝不新建无用按钮。
         if (BagPageCount() <= 1)
         {
-            if (bagPrevPageButton == null) bagPrevPageButton = FindBagPageBtn("PrevPageButton", "上一页");
-            if (bagNextPageButton == null) bagNextPageButton = FindBagPageBtn("NextPageButton", "下一页");
+            if (bagPrevPageButton == null) bagPrevPageButton = FindBagPageBtn(PrevBagPageNames);
+            if (bagNextPageButton == null) bagNextPageButton = FindBagPageBtn(NextBagPageNames);
             if (bagPrevPageButton != null && bagPrevPageButton.gameObject.activeSelf)
                 bagPrevPageButton.gameObject.SetActive(false);
             if (bagNextPageButton != null && bagNextPageButton.gameObject.activeSelf)
@@ -278,8 +422,8 @@ public partial class CharacterUI
             return;
         }
 
-        if (bagPrevPageButton == null) bagPrevPageButton = FindBagPageBtn("PrevPageButton", "上一页");
-        if (bagNextPageButton == null) bagNextPageButton = FindBagPageBtn("NextPageButton", "下一页");
+        if (bagPrevPageButton == null) bagPrevPageButton = FindBagPageBtn(PrevBagPageNames);
+        if (bagNextPageButton == null) bagNextPageButton = FindBagPageBtn(NextBagPageNames);
 
         if (bagPrevPageButton != null && !bagPrevPageButton.gameObject.activeSelf)
             bagPrevPageButton.gameObject.SetActive(true);
@@ -305,11 +449,24 @@ public partial class CharacterUI
         RefreshBagPageLabel();
     }
 
-    Button FindBagPageBtn(string enName, string cnName)
+    // 翻页按钮节点名候选（按序找第一个命中的）：新资源 left/right 在前，旧英文/中文名兜底
+    static readonly string[] PrevBagPageNames = { "left", "Left", "PrevPageButton", "上一页" };
+    static readonly string[] NextBagPageNames = { "right", "Right", "NextPageButton", "下一页" };
+
+    Button FindBagPageBtn(string[] names)
     {
-        if (bagPanelRoot == null) return null;
-        return bagPanelRoot.Find(enName)?.GetComponent<Button>()
-               ?? bagPanelRoot.Find(cnName)?.GetComponent<Button>();
+        if (bagPanelRoot == null || names == null) return null;
+        for (int i = 0; i < names.Length; i++)
+        {
+            var tf = bagPanelRoot.Find(names[i]);
+            if (tf == null) continue;
+            // 2026-12-26：新资源箭头节点只给了 Image（raycastTarget=1），没有 Button → 运行时补挂
+            var btn = tf.GetComponent<Button>();
+            if (btn == null) btn = tf.gameObject.AddComponent<Button>();
+            if (btn.targetGraphic == null) btn.targetGraphic = tf.GetComponent<Image>();
+            return btn;
+        }
+        return null;
     }
 
     Button BuildBagPageBtn(string name, string label, float x)
@@ -324,11 +481,31 @@ public partial class CharacterUI
         return btn;
     }
 
-    /// <summary>页码标签「第 X/3 页」：放在面板左上标题行空档（标题居中、SortButton 在右，左侧留白），
-    /// 与底部药水 / 翻页按钮错开，层次分明。运行时建树，不碰预制体。</summary>
+    /// <summary>
+    /// 页码标签「第X/3页」：2026-12-26 主人新资源已在面板左上放好底框 BackpackPanel/yeshu 与
+    /// 子节点 Text (Legacy)，这里优先绑它（不改节点位置/字号/颜色）；只有预制体确实没有时才运行时建树兜底。
+    /// </summary>
     void EnsureBagPageLabel()
     {
-        if (_bagPageLabel != null || bagPanelRoot == null) return;
+        if (_bagPageLabel != null || _bagPageLabelMissing || bagPanelRoot == null) return;
+
+        // 1) 新预制体：yeshu 下的 Text (Legacy)
+        var yeshu = bagPanelRoot.Find("yeshu");
+        if (yeshu != null)
+        {
+            var prefabTxt = yeshu.GetComponentInChildren<Text>(true);
+            if (prefabTxt != null)
+            {
+                _bagPageLabel = prefabTxt;
+                return;
+            }
+            // 缺节点只 LogError 不兜底：不再建第二份运行时页码盖在 yeshu 底框上
+            _bagPageLabelMissing = true;
+            Debug.LogError("[CharacterUI] 背包页码底框 yeshu 下没有 Text，页码不显示（不兜底建第二份）");
+            return;
+        }
+
+        // 2) 旧运行时建过的 BagPageLabel
         var existing = bagPanelRoot.Find("BagPageLabel");
         if (existing != null)
         {
@@ -336,6 +513,7 @@ public partial class CharacterUI
             if (old != null) { _bagPageLabel = old; return; }
             Destroy(existing.gameObject);
         }
+        // 3) 兜底：运行时建（旧预制体布局坐标）
         var tx = CreateTxt(bagPanelRoot, "BagPageLabel", "", 22, new Color(1f, 0.94f, 0.76f));
         // 与预制体 BackpackPanel/Image（标题条）同高：面板高 476、中心 238，标题中心距顶 29.5 → 居中锚 y=208.5
         Set(tx.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, -250f, 208.5f, 140f, 40f);
@@ -345,8 +523,9 @@ public partial class CharacterUI
 
     void RefreshBagPageLabel()
     {
+        if (_bagPageLabel == null) EnsureBagPageLabel();
         if (_bagPageLabel != null)
-            _bagPageLabel.text = $"第 {_bagPage + 1}/{BagPageCount()} 页";
+            _bagPageLabel.text = $"第{_bagPage + 1}/{BagPageCount()}页";
     }
 
     /// <summary>

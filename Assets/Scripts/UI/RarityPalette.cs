@@ -65,6 +65,15 @@ public static class RarityPalette
     /// <summary>【2026-10-13 #5】战力减量固定红（#FF6B6B）：替换弹窗「战力 -N」。</summary>
     public static readonly Color PowerLoss = new Color(1f, 107f / 255f, 107f / 255f, 1f);
 
+    /// <summary>【2026-12-27 道具告知窗浅米羊皮纸底框】标题深棕（#4A290F，对比度约 10:1）。</summary>
+    public static readonly Color ParchmentTitle = new Color(74f / 255f, 41f / 255f, 15f / 255f, 1f);
+    /// <summary>【2026-12-27】正文棕（#5C381A，比标题略柔，对比度约 8:1）。</summary>
+    public static readonly Color ParchmentBody = new Color(92f / 255f, 56f / 255f, 26f / 255f, 1f);
+    /// <summary>【2026-12-27】数量行深琥珀（#8F450D，亮于正文但仍深到可读，替代浅金）。</summary>
+    public static readonly Color ParchmentAccent = new Color(143f / 255f, 69f / 255f, 13f / 255f, 1f);
+    /// <summary>【2026-12-27】浅米底框标题描边色（奶油白，1px 提亮笔画边缘）。</summary>
+    public static readonly Color ParchmentOutline = new Color(1f, 0.96f, 0.86f, 0.9f);
+
     /// <summary>暗档系数。见类注释：这个值是还原既有弹窗配色反推出来的，不要随意改。</summary>
     public const float DeepMul = 0.55f;
 

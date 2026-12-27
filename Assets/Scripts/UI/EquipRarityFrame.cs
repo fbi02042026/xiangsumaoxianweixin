@@ -20,11 +20,24 @@ using UnityEngine;
 public static class EquipRarityFrame
 {
     const string Dir = "UI/Battle/zhaungbeitihuan/";
+    /// <summary>【2026-12-27 主人拍板「所有道具图标框用这个，空白的都用这个框」】
+    /// 无品质道具 / 空白道具格的默认图标框（100×100 卡其八角框，Simple + preserveAspect，
+    /// 与品质框一样中心实心 → 必须垫在图标之下用；需要按品质区分的装备/徽记才改走 <see cref="SpriteOf"/>）。</summary>
+    public const string DefaultIconFramePath = "UI/Art/Common/图标框";
 
     /// <summary>【2026-12-24 主人拍板「框缩小点、装备大小不动」】运行时铺满槽位的装备栏品质框
     /// 每边相对槽位内缩量（唯一真源；EquipQuickSlotUI / CharacterEquipBar 共用，保证战斗与角色装备栏框大小统一）。
     /// 只缩外框，iconImage 装备图标与槽位几何一律不动；设为 0 即恢复铺满。</summary>
     public const float SlotFrameInset = 10f;
+
+    /// <summary>无品质道具 / 空白道具格的默认图标框唯一出口（取不到 LogError 不兜底）。</summary>
+    public static Sprite DefaultIconFrame()
+    {
+        var sp = Resources.Load<Sprite>(DefaultIconFramePath);
+        if (sp == null)
+            Debug.LogError("[EquipRarityFrame] 找不到默认道具图标框 " + DefaultIconFramePath + "，请确认贴图已导入 Resources");
+        return sp;
+    }
 
     /// <summary>按装备稀有度取装备框图（五档映射唯一真源；别处禁止再私抄一份）。</summary>
     public static Sprite SpriteOf(Rarity r)

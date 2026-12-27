@@ -7,56 +7,66 @@ using UnityEngine;
 public static partial class IdleChestSystem
 {
     /// <summary>
-    /// 领取宝箱：满箱一次性发放六类资源（金币=GoldPerMin×60×k、经验按人头平分、
+    /// 领取宝箱：满箱一次性发放六类资源（金币=GoldPerMin×60×k、经验全部直发玩家、
     /// 装备/徽记/天赋石/钻石入账），清空进度与全部待领，返回摘要（UI 展示用）。
     /// 资源发放全部走 ResourceWallet / ItemGrantSystem / MercGrowInventory 唯一发放口。
     /// </summary>
-    public static ClaimResult Claim()
+    public static ClaimResult Claim() => ClaimCore(1);
+
+    /// <summary>
+    /// 【2026-12-25 主人拍板】双倍领取（钻石通道）：先过 ResourceWallet.TrySpendDiamond 扣钻
+    /// （调用方须先过 <see cref="DiamondSpendGate.Request"/> 二次确认），再按双倍倍率发放。
+    /// 双倍只翻道具与货币（金币/经验/钻石/天赋石/徽记），装备不翻倍仍发 1 件；
+    /// 主线任务计数与普通领取同口径只计 1 次。扣钻失败返回 null，不发奖。
+    /// </summary>
+    public static ClaimResult ClaimDouble()
     {
         if (!HasReward) return null;
-
-        // 【2026-12-19 任务链】idle_chest 主线任务：领取成功即计数
-        MainQuestSystem.NotifyIdleChestClaim();
-
-        var result = new ClaimResult();
-
-        // 1) 金币（每次领取 = GoldPerMin×60×k，随章节缩放）
-        result.gold = Mathf.RoundToInt(IdleConfig.GoldPerMin * 60f * K);
-        if (result.gold > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, result.gold, save: true, notify: false);
-
-        // 2) 经验：按「玩家 + 队列佣兵」人头平分（余数归玩家，经验不丢）
-        result.expEach = GrantExpSplit(PendingExp);
-
-        // 3) 钻石（挂机时间累积的待领量）
-        result.diamond = PendingDiamond;
-        if (result.diamond > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, result.diamond, save: true, notify: false);
-
-        // 4) 装备（待领实例逐个入随身仓库，走唯一发放口）
-        for (int i = 0; i < PendingEquips.Count; i++)
+        if (!ResourceWallet.TrySpendDiamond(IdleConfig.DoubleClaimDiamondCost, "挂机奖励双倍领取",
+                save: false, notify: true))
+            return null;
+        var result = ClaimCore(IdleConfig.DoubleClaimMultiplier);
+        // 【2026-12-27】兜底：万一 ClaimCore 没领成（满箱被别处领掉等），把已扣的钻石原样退回，不吞钻
+        if (result == null)
         {
-            var inst = PendingEquips[i];
-            if (inst == null) continue;
-            if (ItemGrantSystem.GrantEquipInstance(inst))
-                result.equips.Add(!string.IsNullOrEmpty(inst.equipName) ? inst.equipName : inst.templateId);
+            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, IdleConfig.DoubleClaimDiamondCost,
+                save: true, notify: false);
+            Debug.LogError("[IdleChest] 双倍领取扣钻后 ClaimCore 返回空，已退回 " + IdleConfig.DoubleClaimDiamondCost + " 钻石");
         }
+        return result;
+    }
 
-        // 5) 徽记（待领逐个入养成库存）
-        foreach (var kv in PendingBadges)
-        {
-            MercGrowInventory.Add(kv.Key, kv.Value);
-            result.badges.Add(kv.Key + "×" + kv.Value);
-        }
+    /// <summary>
+    /// 【2026-12-25】双倍领取（广告通道，预留）：激励视频看完后调用，不扣钻石。
+    /// 与 <see cref="ClaimDouble"/> 同发奖口径（装备不翻倍）。
+    /// </summary>
+    public static ClaimResult ClaimDoubleByAd()
+    {
+        if (!HasReward) return null;
+        return ClaimCore(IdleConfig.DoubleClaimMultiplier);
+    }
 
-        // 6) 天赋石（固定数量）
-        result.talentStone = IdleConfig.TalentStonePerClaim;
-        ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, result.talentStone, save: true, notify: false);
+    /// <summary>
+    /// 领取核心：multiplier=1 普通领取，=2 双倍领取。
+    /// 倍率只作用于金币/经验/钻石/天赋石/徽记；装备按实例逐个入仓，不翻倍仍发 1 件。
+    /// </summary>
+    static ClaimResult ClaimCore(int multiplier)
+    {
+        if (!HasReward) return null;
+        if (multiplier < 1) multiplier = 1;
 
-        // 统一一条 Toast（各资源 notify:false 避免刷屏）
-        UIManager.Instance?.ShowToast(BuildToast(result), true);
+        // 【2026-12-27 主人拍板「不要隐患」】先快照 → 立刻清零 + 落盘 → 再发奖/弹窗。
+        // 原来先发奖、弹「获得奖励」窗，最后才清 Progress：发奖/升级/装备入仓/弹窗任一步抛异常或中途返回，
+        // 清零就被跳过 → 宝箱仍满箱、待领不清，关掉弹窗再点又能领一次（领完又冒出更多奖励）。
+        // 现在任何一步异常都只影响当次发奖，绝不会让宝箱回到可领状态；重复点击也因 HasReward=false 直接返回 null。
+        int gold = GoldPerClaim * multiplier;
+        int expPool = PendingExp * multiplier;
+        int diamond = PendingDiamond * multiplier;
+        int talentStone = IdleConfig.TalentStonePerClaim * multiplier;
+        var equips = new List<EquipInstance>(PendingEquips);
+        var badges = new List<KeyValuePair<string, int>>(PendingBadges);
 
-        // 清空进度与全部待领
+        // 清零 + 落盘（先于一切发奖/UI 调用；MainQuest 计数在清零之后，保证重复调用不会重复计数）
         Progress = 0f;
         AccumulatedSeconds = 0;
         PendingExp = 0;
@@ -67,6 +77,136 @@ public static partial class IdleChestSystem
         ClaimCount++;
         LastClaimTimeUtc = NowUtc;
         SavePending();
+
+        // 【2026-12-19 任务链】idle_chest 主线任务：领取成功即计数（双倍也只计 1 次）
+        MainQuestSystem.NotifyIdleChestClaim();
+
+        var result = new ClaimResult
+        {
+            doubled = multiplier > 1,
+            gold = gold,
+            diamond = diamond,
+            talentStone = talentStone,
+        };
+        // 【2026-12-26 主人拍板】点领取后弹「获得奖励」弹窗（RewardPopupUI），不再发 Toast；
+        // 与邮件/成就/里程领奖同口径（见 RewardPopupUI.ShowClaimRewards 注释），条目图标与挂机面板同源。
+        var entries = new List<RewardPopupUI.Entry>();
+
+        // 发奖逐项容错：任一项抛异常只记错误日志，不中断其余资源发放，更不影响已清零的宝箱状态
+        try
+        {
+            // 1) 金币（【2026-12-26】每 5 分钟一份 = GoldPerMin×ChestReadyMin×k，与面板公示同源；双倍×2）
+            if (gold > 0)
+            {
+                ResourceWallet.Add(ResourceWallet.ResourceType.Gold, gold, save: true, notify: false);
+                entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_gold"), "金币 ×" + gold));
+            }
+
+            // 2) 经验：【2026-12-27 主人拍板】玩家 60% / 上阵佣兵共 40%（只给 mercDrawPool 里的上阵佣兵，没上阵不给；
+            // 未上阵佣兵为 0 时玩家拿全部）。弹窗只显示经验总数 expPool（不展示玩家/佣兵各多少）。
+            result.expEach = GrantExpShare(expPool);
+            if (result.expEach > 0)
+                entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("exp"), "经验 ×" + expPool));
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[IdleChest] 领取金币/经验发放异常：" + ex.Message + "\n" + ex.StackTrace);
+        }
+
+        try
+        {
+            // 3) 钻石（挂机时间累积的待领量；双倍×2）
+            if (diamond > 0)
+            {
+                ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, diamond, save: true, notify: false);
+                entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_diamond_blue"), "钻石 ×" + diamond));
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[IdleChest] 领取钻石发放异常：" + ex.Message + "\n" + ex.StackTrace);
+        }
+
+        // 4) 装备（待领实例逐个入随身仓库，走唯一发放口；【2026-12-25】双倍不翻装备，仍发 1 件）
+        var cfg = ConfigManager.Instance;
+        for (int i = 0; i < equips.Count; i++)
+        {
+            var inst = equips[i];
+            if (inst == null) continue;
+            try
+            {
+                if (!ItemGrantSystem.GrantEquipInstance(inst)) continue;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[IdleChest] 领取装备入仓异常：" + ex.Message + "\n" + ex.StackTrace);
+                continue;
+            }
+            string name = !string.IsNullOrEmpty(inst.equipName) ? inst.equipName : inst.templateId;
+            result.equips.Add(name);
+            Sprite sp = cfg != null ? cfg.GetEquipTemplate(inst.templateId)?.icon : null;
+            if (sp == null) sp = EquipIcons.Resolve(inst);
+            var e = new RewardPopupUI.Entry(sp, name);
+            e.nameColor = RarityPalette.Get(inst.rarity);
+            e.frameSprite = EquipRarityFrame.SpriteOf(inst.rarity);
+            entries.Add(e);
+        }
+
+        // 5) 徽记（待领逐个入养成库存；双倍×2）
+        for (int i = 0; i < badges.Count; i++)
+        {
+            string id = badges[i].Key;
+            int n = badges[i].Value * multiplier;
+            try
+            {
+                MercGrowInventory.Add(id, n);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[IdleChest] 领取徽记入账异常（" + id + "）：" + ex.Message + "\n" + ex.StackTrace);
+                continue;
+            }
+            result.badges.Add(id + "×" + n);
+            string body = id.StartsWith(MercGrowInventory.BadgePrefix)
+                ? id.Substring(MercGrowInventory.BadgePrefix.Length) : id;
+            int colon = body.IndexOf(':');
+            string job = colon > 0 ? body.Substring(0, colon) : body;
+            string tier = colon > 0 ? body.Substring(colon + 1) : "";
+            var frame = tier == "传奇" ? Rarity.Legendary : tier == "稀有" ? Rarity.Rare : Rarity.Common;
+            var e = new RewardPopupUI.Entry(IdleRewardPopup.LoadBadgeIcon(id), job + "徽记 ×" + n);
+            e.frameSprite = EquipRarityFrame.SpriteOf(frame);
+            entries.Add(e);
+        }
+
+        // 6) 天赋石（固定数量；双倍×2）
+        try
+        {
+            ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, talentStone, save: true, notify: false);
+            if (talentStone > 0)
+                entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_talent_stone"), "天赋石 ×" + talentStone));
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[IdleChest] 领取天赋石发放异常：" + ex.Message + "\n" + ex.StackTrace);
+        }
+
+        // 最终落盘：徽记库存（MercGrowInventory.Add 不自带存档）与以上各项入账一并固化；
+        // 同时再次写入已清零的挂机状态，防中途任何一次保存把旧进度写回。
+        SavePending();
+
+        // 【2026-12-26】统一弹「获得奖励」弹窗，替代原 BuildToast 汇总 Toast（各资源 notify:false 避免刷屏）
+        // 弹窗失败只报错，不影响已清零状态与已入账奖励
+        if (entries.Count > 0)
+        {
+            try
+            {
+                RewardPopupUI.Show(entries);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[IdleChest] 获得奖励弹窗创建异常（奖励已入账）：" + ex.Message + "\n" + ex.StackTrace);
+            }
+        }
         return result;
     }
 
@@ -95,97 +235,48 @@ public static partial class IdleChestSystem
         PendingEquips.Add(inst);
     }
 
-    /// <summary>
-    /// 经验平分：人头 = 1（玩家）+ 队列佣兵数（本端「佣兵雇佣队列」= SaveData.mercDrawPool）。
-    /// 玩家走 LevelSystem.AddDirectExp；佣兵走 MercLevelSystem.AddExp。返回每人分到的经验（余数归玩家）。
-    /// </summary>
-    static int GrantExpSplit(int totalExp)
+    /// <summary>【2026-12-27 主人拍板】挂机经验分成：玩家 60%，上阵佣兵共分 40%（只给 mercDrawPool 里的上阵佣兵）。</summary>
+    public const int PlayerExpPercent = 60;
+
+    /// <summary>玩家实际所得经验（预览/发放同口径）：无上阵佣兵时全部归玩家，有佣兵时按 <see cref="PlayerExpPercent"/> 取整数份额。</summary>
+    public static int PlayerExpPortion(int totalExp)
     {
         if (totalExp <= 0) return 0;
         var data = SaveSystem.Instance?.Data;
-        if (data == null)
-        {
-            Debug.LogError("[IdleChest] 经验平分失败：SaveData 为空，经验不发（不兜底）");
-            return 0;
-        }
-        int mercCount = data.mercDrawPool != null ? data.mercDrawPool.Count : 0;
-        int heads = 1 + mercCount;
-        int each = totalExp / heads;
-        int playerExp = totalExp - each * mercCount;
+        int mercCount = data?.mercDrawPool != null ? data.mercDrawPool.Count : 0;
+        if (mercCount <= 0) return totalExp;
+        int playerExp = totalExp * PlayerExpPercent / 100;
+        int mercPool = totalExp - playerExp;
+        int each = mercPool / mercCount;
+        return playerExp + (mercPool - each * mercCount);   // 含除不尽余数，与 GrantExpShare 完全一致
+    }
 
+    /// <summary>
+    /// 经验分成发放：玩家 60% 走 LevelSystem.AddDirectExp；其余 40% 由上阵佣兵（SaveData.mercDrawPool）
+    /// 均分，逐个走 MercLevelSystem.AddExp（没上阵的佣兵不给）；除不尽余数归玩家，经验不丢。
+    /// 返回玩家实际所得经验。
+    /// </summary>
+    static int GrantExpShare(int totalExp)
+    {
+        if (totalExp <= 0) return 0;
+        var data = SaveSystem.Instance?.Data;
+        int mercCount = data?.mercDrawPool != null ? data.mercDrawPool.Count : 0;
+        if (mercCount <= 0)
+        {
+            LevelSystem.AddDirectExp(totalExp);
+            return totalExp;
+        }
+        int playerExp = totalExp * PlayerExpPercent / 100;
+        int mercPool = totalExp - playerExp;
+        int each = mercPool / mercCount;
+        playerExp += mercPool - each * mercCount;   // 余数归玩家
         LevelSystem.AddDirectExp(playerExp);
-        if (data.mercDrawPool != null)
+        if (each > 0)
             for (int i = 0; i < data.mercDrawPool.Count; i++)
             {
                 if (string.IsNullOrEmpty(data.mercDrawPool[i])) continue;
                 MercLevelSystem.AddExp(data.mercDrawPool[i], each);
             }
-        return each;
-    }
-
-    // ============================================================
-    // 快速扫荡（2026-12-25 主人拍板：每日限次 + 消耗体力，立即发对应小时数挂机金币/经验）
-    // ============================================================
-
-    /// <summary>今日已用快速扫荡次数（读档/跨天由 RefreshSweepDay 同步）。</summary>
-    public static int SweepUsedToday { get; private set; }
-
-    /// <summary>今日剩余快速扫荡次数（只读实时按日键刷新）。</summary>
-    public static int SweepRemainToday
-    {
-        get { RefreshSweepDay(); return Mathf.Max(0, IdleConfig.SweepDailyLimit - SweepUsedToday); }
-    }
-
-    /// <summary>按本地 0 点日键（DayKeyUtil.TodayKey）对齐快速扫荡次数，跨天自动清零。</summary>
-    public static void RefreshSweepDay()
-    {
-        var data = SaveSystem.Instance?.Data;
-        if (data == null) return;
-        string today = DayKeyUtil.TodayKey();
-        if (data.idleChestSweepDayKey != today)
-        {
-            data.idleChestSweepDayKey = today;
-            data.idleChestSweepUsed = 0;
-            SweepUsedToday = 0;
-        }
-        else
-        {
-            SweepUsedToday = Mathf.Max(0, data.idleChestSweepUsed);
-        }
-    }
-
-    /// <summary>
-    /// 执行一次快速扫荡：扣体力（IdleConfig.SweepStaminaCost）→ 立即发放 SweepHoursPerTime 小时的
-    /// 挂机金币与经验池（按人头平分），不受 30 分钟满箱限制，也不清空自然累积的宝箱进度。
-    /// 失败（次数用完/体力不足）不扣费不发奖并弹 Toast，返回 null。
-    /// 【2026-12-25】自然宝箱满箱口径已改为攒满 30 分钟（领取后重计），快速扫荡同样不受其限制。
-    /// </summary>
-    public static ClaimResult QuickSweep()
-    {
-        RefreshSweepDay();
-        if (SweepRemainToday <= 0)
-        {
-            UIManager.Instance?.ShowToast("今日快速扫荡次数已用完", true);
-            return null;
-        }
-
-        // 与 StaminaSystem.TrySpend 同顺序：先 Tick 回体时钟，再走 ResourceWallet 唯一扣费口扣体力
-        var _ = StaminaSystem.Current;
-        if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Stamina, IdleConfig.SweepStaminaCost, save: true, notify: true))
-            return null;
-
-        var result = new ClaimResult();
-        result.gold = Mathf.Max(0, Mathf.RoundToInt(GoldPerHour * IdleConfig.SweepHoursPerTime));
-        int expPool = Mathf.Max(0, Mathf.RoundToInt(ExpPerHour * IdleConfig.SweepHoursPerTime));
-        if (result.gold > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, result.gold, save: false, notify: false);
-        result.expEach = GrantExpSplit(expPool);
-
-        SweepUsedToday++;
-        SavePending();
-
-        UIManager.Instance?.ShowToast(
-            $"快速扫荡：金币+{result.gold} 经验+{result.expEach}/人（消耗体力{IdleConfig.SweepStaminaCost}）", true);
-        return result;
+        return playerExp;
     }
 }

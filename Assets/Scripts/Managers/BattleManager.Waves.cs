@@ -1359,6 +1359,10 @@ public partial class BattleManager
         else
             StartPartyAdvance(follow);
 
+        // 【2026-12-27】每关开战后的摇杆操作提醒：同引导第一步（压暗下面板 + 摇杆画圈 + 手指贴球），
+        // 转满 2 圈自动消失，防玩家忘记操作；自动开启 / 引导局不出现，不阻塞进关流程。
+        StartCoroutine(CoBattleStartJoystickReminder());
+
         // 【2026-10-07 主人拍板】去掉「开始游戏」大字横幅。
         // 这里原本会在抽完奖点「继续」后先甩出大字、再正式开打（2026-09-30 加入）。
         // 现在不要了，直接移除调用（不留开关，符合「加保险·不多入口·不兜底」）。
@@ -1382,6 +1386,47 @@ public partial class BattleManager
             Debug.LogError($"[BattleManager] 开战完成仍无怪 monsters={monsters.Count} waves={_waves?.Count ?? 0}");
         else
             Debug.Log("[BattleManager] 教程开战完成，引导已在入场结束后启动");
+    }
+
+    /// <summary>
+    /// 【2026-12-27】每关进入战斗后的一次性摇杆操作提醒（转满 2 圈自动消失）：
+    /// 与引导第一步同一套 <see cref="BattleJoystick.BeginDemoVisual"/> 视觉（压暗面板 + 摇杆球画圈 + 手指贴球 + 提示）。
+    /// 开了「自动」（<see cref="PlayerSkillCastMode.IsAutoEnabled"/>）或引导局直接跳过；
+    /// 开场剧情 / 对话 / 弹窗 / 冻场未清时先等，超时放弃，绝不盖在演出上；玩家真滑动摇杆提前收尾。
+    /// </summary>
+    IEnumerator CoBattleStartJoystickReminder()
+    {
+        if (IsTutorialRun || PlayerSkillCastMode.IsAutoEnabled(this)) yield break;
+        const float WaitClearTimeout = 8f;
+        float waited = 0f;
+        while (waited < WaitClearTimeout)
+        {
+            if (!isInBattle || _runClosed) yield break;
+            var joy = BattleJoystick.Instance;
+            if (joy != null && joy.CanBattleStartReminderNow()) break;
+            waited += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        // 等清期间玩家勾了自动，或已撤离/死亡 → 不再出现
+        if (!isInBattle || _runClosed || PlayerSkillCastMode.IsAutoEnabled(this)) yield break;
+
+        const float DemoTurns = 2f;
+        float autoHide = DemoTurns * BattleJoystick.DemoSecondsPerTurn + 0.5f;
+        var demo = BattleJoystick.BeginDemoVisual(DemoTurns, autoHide);
+        if (demo == null) yield break;
+        try
+        {
+            float guard = 0f;
+            while (demo.DemoActive && !demo.IsHeld && isInBattle && !_runClosed && guard < autoHide + 1f)
+            {
+                guard += Time.unscaledDeltaTime;
+                yield return null;
+            }
+        }
+        finally
+        {
+            BattleJoystick.EndDemoVisual();
+        }
     }
 
     /// <summary>左屏外走进开战位；镜头固定在开战视角，不跟到屏外。</summary>

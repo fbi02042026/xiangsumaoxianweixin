@@ -113,54 +113,126 @@ public partial class AdventureUI
         EnsureStaminaCostIcon();
         RefreshEnemyIcons();
         RefreshTeamIcons();
+        RefreshMyPower();
         RefreshDropIcons();
         // 【2026-11-02 主人拍板】重置进度钮（只在无限裂隙详情显示，每周 1 次）
         RefreshEndlessResetButton(endless);
-        // 【2026-12-20】主线关卡入口「推荐战力」行（DetailPanel 冒险入口标签右侧，运行时补 Text，不动 prefab）
-        RefreshRecommendedPower(main);
+        // 【2026-12-20】关卡入口「推荐战力」行（2026-12-27 扩展覆盖主线/活动/无限，不动 prefab）
+        RefreshRecommendedPower();
     }
 
     // 【2026-12-20】主线关卡入口推荐战力：主人预制体手加的 Text「推荐战力」（根级子节点）；
     // 找不到该节点才走旧兜底（DetailPanel 里新建 RecommendedPower 贴开始冒险按钮上方）。
     Text _recPowerLabel;
     bool _recPowerFromPrefab;   // true = 接的是主人预制体节点（位置/字号/颜色一律不动）
+    Color _recPowerBaseColor = new Color(1f, 0.92f, 0.7f);   // 非不足时的原色（不足变红后恢复用）
+    bool _recPowerBaseCaptured;
 
     /// <summary>
-    /// 【2026-12-20】主线关卡入口「推荐战力」（冒险下面的 DetailPanel，位于「冒险入口」标签右侧）：
-    /// 推荐值 = <see cref="PowerCalc.ChapterRecommendedPower"/>（真源 combat_tuning 的 POWER_REC_CH1..8）；
-    /// 对比口径 = <see cref="PowerCalc.TownPlayerPower"/>（城镇战力，与主界面战力同源）；
-    /// 当前战力 &lt; 推荐 × <see cref="PowerCalc.RecommendedPowerWarnRatio"/>（0.9）→ 红字「战力不足」；
-    /// 非主线模式（活动副本 / 无限裂隙）或取不到推荐值时整行隐藏。
+    /// 【2026-12-27 主人拍板「按关显示」】当前选中章节的「当前关」下标（0 起）：
+    /// 复用 <see cref="FirstUnclearedStage"/>（与章内宝箱节点 / 进本同一真源，精确查单关 key、已做难度隔离）；
+    /// 全通时钳到末关。冒险页推荐战力 / 确认框统一走本函数，不另写一份进度判断。
     /// </summary>
-    void RefreshRecommendedPower(bool main)
+    int CurrentStage0ForRecommend()
+    {
+        int total = ActProgressionDefs.SubsPerGrandOf(_selectedChapter);
+        var data = SaveSystem.Instance?.Data;
+        int stage1 = FirstUnclearedStage(_selectedChapter, total, data, _selectedDiff);
+        return Mathf.Clamp(stage1 - 1, 0, Mathf.Max(0, total - 1));
+    }
+
+    /// <summary>
+    /// 【2026-12-27 主人「不止主线 其他的支线还有活动 无限都要加」】冒险页当前选中玩法的换算上下文：
+    /// 主线 = 当前未通关关（FirstUnclearedStage - 1）；活动副本 = 选中横条种类 + 选中难度；
+    /// 无限裂隙 = 下次进入层（EndlessRiftRules.StartStage）；支线岛 / 羁绊本在各自入口处理。
+    /// </summary>
+    EnemyPowerCalc.EnemyPowerContext SelectedEnemyPowerContext()
+    {
+        if (IsActivityMode(_selectedMode))
+            return EnemyPowerCalc.EnemyPowerContext.ActivityDungeon(_selectedActivityKind, _selectedDiff);
+        if (IsEndlessMode(_selectedMode))
+            return EnemyPowerCalc.EnemyPowerContext.EndlessRift(EndlessRiftRules.StartStage());
+        return EnemyPowerCalc.EnemyPowerContext.MainStage(
+            _selectedChapter, CurrentStage0ForRecommend(), _selectedDiff);
+    }
+
+    /// <summary>
+    /// 【2026-12-27 自检】当前选中槽位是否有可换算的敌方战力上下文：
+    /// 主线 / 活动副本 / 无限裂隙三类有效；占位槽（每日副本 / 世界 BOSS）返回 false ——
+    /// 否则 SelectedEnemyPowerContext 会兜底成主线，把主线某关的推荐战力错标到未开放玩法上。
+    /// </summary>
+    bool HasEnemyPowerContext()
+    {
+        if (IsActivityMode(_selectedMode))
+            return _selectedActivityKind >= ActivityDungeonKind.Gold && _selectedActivityKind <= ActivityDungeonKind.Gift;
+        if (IsEndlessMode(_selectedMode)) return true;
+        return IsMainMode(_selectedMode);
+    }
+
+    /// <summary>
+    /// 【2026-12-27 按关显示 + 全模式覆盖】关卡入口「推荐战力」（冒险下面的 DetailPanel，位于「冒险入口」标签右侧）：
+    /// 推荐值 = <see cref="EnemyPowerCalc.RecommendedPower"/>（当前玩法敌方战力 / 0.75，随怪物表与难度实时换算）；
+    /// 对比口径 = <see cref="PowerCalc.TownTeamPower"/>（城镇出战总战力：主角含装备 + 上阵技能 + 队伍佣兵）；
+    /// 【2026-12-26 主人拍板】只有红色本身表示战力不足，数值后不再加「· 战力不足」字样；
+    /// 不足判据 = <see cref="EnemyPowerCalc.IsPowerInsufficient"/>（我方 &lt; 敌方临界线，或 Boss 单发 ≥ 50% 有效血）；
+    /// 取不到推荐值时整行隐藏。
+    /// </summary>
+    void RefreshRecommendedPower()
     {
         if (_recPowerLabel == null) _recPowerLabel = EnsureRecommendedPowerLabel();
         if (_recPowerLabel == null) return;
 
-        int rec = main ? PowerCalc.ChapterRecommendedPower(_selectedChapter) : 0;
-        bool show = rec > 0;
+        // 【2026-12-27 自检】取不到上下文 / 推荐值 / 我方战力（存档未就绪时 TownTeamPower=0）→ 整行隐藏，
+        // 不再出现「推荐战力 400」配「战力 0」却不标红的误导组合。
+        bool valid = HasEnemyPowerContext();
+        int my = valid ? PowerCalc.TownTeamPower() : 0;
+        int rec = valid ? EnemyPowerCalc.RecommendedPower(SelectedEnemyPowerContext()) : 0;
+        bool show = rec > 0 && my > 0;
         if (_recPowerLabel.gameObject.activeSelf != show) _recPowerLabel.gameObject.SetActive(show);
         if (!show) return;
 
-        int my = PowerCalc.TownPlayerPower();
-        bool low = my > 0 && my < rec * PowerCalc.RecommendedPowerWarnRatio();
-        // 【2026-12-20】两行格式与主人预制体文本一致（「推荐战力」+ 数值各一行）。
-        _recPowerLabel.text = low ? $"推荐战力\n{rec} · 战力不足" : $"推荐战力\n{rec}";
+        var ctx = SelectedEnemyPowerContext();
+        bool low = EnemyPowerCalc.IsPowerInsufficient(ctx, my, out _);
+        // 【2026-12-26】两行格式与主人预制体文本一致（「推荐战力」+ 数值各一行）；不足只靠红色表达，不加字。
+        _recPowerLabel.text = $"推荐战力\n{rec}";
         // 预制体节点保留主人摆的颜色，只在战力不足时变红；兜底节点按原口径补色。
         if (low) _recPowerLabel.color = new Color(1f, 0.42f, 0.32f);
-        else if (!_recPowerFromPrefab) _recPowerLabel.color = new Color(1f, 0.92f, 0.7f);
+        else _recPowerLabel.color = _recPowerBaseCaptured ? _recPowerBaseColor : new Color(1f, 0.92f, 0.7f);
+        // 【2026-12-26 主人「让这个推荐战力和右边按钮对齐」】只对齐主人 prefab 节点中心 y，不动 x 与视觉参数；
+        // 兜底节点已在按钮正上方，不走这条。
+        if (_recPowerFromPrefab) AlignRecPowerYToStartBtn();
+    }
+
+    /// <summary>把「推荐战力」中心 y 对齐到「开始冒险」按钮可视中心（含按钮 localScale），只写 y。</summary>
+    void AlignRecPowerYToStartBtn()
+    {
+        var recRt = _recPowerLabel != null ? _recPowerLabel.rectTransform : null;
+        var detail = recRt != null ? recRt.parent as RectTransform : null;
+        if (recRt == null || detail == null) return;
+        var startBtn = detail.Find("难度/StartBtn") ?? detail.Find("StartBtn");
+        var startRt = startBtn as RectTransform;
+        if (startRt == null || startRt.rect.height <= 0f) return;
+
+        Vector3 btnCenterWorld = startRt.TransformPoint(new Vector3(0f, startRt.rect.height * (0.5f - startRt.pivot.y), 0f));
+        Vector2 btnLocal = detail.InverseTransformPoint(btnCenterWorld);
+        Vector2 recLocal = detail.InverseTransformPoint(recRt.TransformPoint(Vector3.zero));
+        float dy = btnLocal.y - recLocal.y;
+        if (Mathf.Abs(dy) < 0.01f) return;
+        var pos = recRt.anchoredPosition;
+        pos.y += dy;
+        recRt.anchoredPosition = pos;
     }
 
     /// <summary>
-    /// 【2026-12-20 主人「点击冒险战力不足弹提示」】主线模式且当前战力低于本章推荐 × 0.9
-    /// （与 RefreshRecommendedPower 同一口径）→ OnStartBattle 先弹「是否继续挑战」确认框。
+    /// 【2026-12-20 主人「点击冒险战力不足弹提示」+ 12-27 扩展全模式】当前玩法战力不足
+    /// （与 RefreshRecommendedPower 同一口径：<see cref="EnemyPowerCalc.IsPowerInsufficient"/>）→
+    /// OnStartBattle 先弹「是否继续挑战」确认框。
     /// </summary>
     bool IsPowerBelowRecommended()
     {
-        if (!IsMainMode(_selectedMode)) return false;
-        int rec = PowerCalc.ChapterRecommendedPower(_selectedChapter);
-        int my = PowerCalc.TownPlayerPower();
-        return rec > 0 && my > 0 && my < rec * PowerCalc.RecommendedPowerWarnRatio();
+        if (!HasEnemyPowerContext()) return false;
+        return EnemyPowerCalc.IsPowerInsufficient(
+            SelectedEnemyPowerContext(), PowerCalc.TownTeamPower(), out _);
     }
 
     /// <summary>
@@ -183,8 +255,8 @@ public partial class AdventureUI
         }
 
         // 【2026-12-20 主人「我加了一个推荐战力的节点 你去接下代码」】优先接主人预制体里手加的
-        // 「推荐战力」Text（根级子节点，中文名）：位置/字号/字体/颜色一律不动（以预制体为准），只填数值。
-        Transform prefabNode = transform.Find("推荐战力");
+        // 「推荐战力」Text（现位于 DetailPanel 下，旧版根级兜底）：位置/字号/字体/颜色一律不动（以预制体为准），只填数值。
+        Transform prefabNode = transform.Find("DetailPanel/推荐战力") ?? transform.Find("推荐战力");
         if (prefabNode != null)
         {
             _recPowerFromPrefab = true;
@@ -200,6 +272,9 @@ public partial class AdventureUI
                 prefabTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 prefabTxt.verticalOverflow = VerticalWrapMode.Overflow;
                 prefabTxt.raycastTarget = false;
+                // 记下预制体原色：战力不足变红后、战力够时恢复用
+                _recPowerBaseColor = prefabTxt.color;
+                _recPowerBaseCaptured = true;
                 return prefabTxt;
             }
         }
@@ -233,6 +308,9 @@ public partial class AdventureUI
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.raycastTarget = false;
+        // 兜底节点原口径：非不足时暖白，不足时红
+        _recPowerBaseColor = new Color(1f, 0.92f, 0.7f);
+        _recPowerBaseCaptured = true;
         return t;
     }
 
@@ -292,9 +370,12 @@ public partial class AdventureUI
     }
 
     /// <summary>
-    /// 【2026-12-04 主人新结构】DetailPanel/玩家信息 = 当前玩家队伍：主角 + 本局雇佣佣兵。
+    /// 【2026-12-04 主人新结构】DetailPanel/玩家信息 = 当前玩家队伍：主角 + 出战佣兵队列。
     /// 槽位 = 佣兵Icons 下 Icon0..IconN（图在子节点 Icon 上，与敌人槽同构）；
-    /// 成员不足的槽隐藏。雇佣名单走 MercHireSession 口径（酒馆雇佣、下本离队）。
+    /// 成员不足的槽隐藏。
+    /// 【2026-12-27】名单改走 <see cref="MercHireSession.GetDeployedMercHireIds"/>（mercDrawPool），
+    /// 与「我方战力」PowerCalc.TownTeamPower 及战斗开局播种同一真源：只显示在阵佣兵，
+    /// 不再读回城即清空的 hiredMercs，也不再拿「已解锁但未上阵」凑头像。
     /// </summary>
     void RefreshTeamIcons()
     {
@@ -315,30 +396,14 @@ public partial class AdventureUI
             var hero = MercenaryManager.Instance.GetPlayerIcon();
             if (hero != null) members.Add(hero);
         }
-        var data = SaveSystem.Instance?.Data;
-        // 再补本局雇佣（队列外的临时队员）
-        var hired = MercHireSession.GetHired();
-        for (int i = 0; i < hired.Count && members.Count < slots.Count; i++)
+        var deployed = MercHireSession.GetDeployedMercHireIds();
+        for (int i = 0; i < deployed.Count && members.Count < slots.Count; i++)
         {
-            var m = hired[i];
-            if (m == null) continue;
-            string id = !string.IsNullOrEmpty(m.hireId) ? m.hireId : m.mercId;
+            string id = deployed[i];
             if (string.IsNullOrEmpty(id) || shownIds.Contains(id)) continue;
             shownIds.Add(id);
             var sp = MercenaryManager.Instance != null ? MercenaryManager.Instance.GetHeadPortrait(id) : null;
             if (sp != null) members.Add(sp);
-        }
-        // 兜底：雇佣名单空时，按已解锁名单补（旧档首次进页）
-        if (data != null && data.unlockedMercIds != null && hired.Count == 0)
-        {
-            foreach (var id in data.unlockedMercIds)
-            {
-                if (members.Count >= slots.Count) break;
-                if (string.IsNullOrEmpty(id) || shownIds.Contains(id)) continue;
-                shownIds.Add(id);
-                var sp = MercenaryManager.Instance != null ? MercenaryManager.Instance.GetHeadPortrait(id) : null;
-                if (sp != null) members.Add(sp);
-            }
         }
 
         for (int i = 0; i < slots.Count; i++)
@@ -354,6 +419,64 @@ public partial class AdventureUI
                 portrait.preserveAspect = true;
             }
         }
+    }
+
+    /// <summary>
+    /// 【2026-12-26 主人拍板「再找个地方加上我方的战力」+「把战力放到队伍信息上面，也要加描边」】
+    /// 「队伍信息」绿色标签正上方显示我方战力：真源 = <see cref="PowerCalc.TownTeamPower"/>
+    /// （与「推荐战力」对比口径同源：主角含装备 + 上阵技能 + 队伍佣兵的城镇出战总战力）。
+    /// 克隆「队伍信息」标题节点样式（字体/金色）出一个 Text，贴在绿色标签 bg 正上方、同宽居中，
+    /// 把标题自带的红色阴影换成黑色描边（Outline），浅底上更清晰；不动主人手摆的标题/头像排版。
+    /// </summary>
+    Text _myPowerLabel;
+
+    void RefreshMyPower()
+    {
+        if (teamIconContainer == null) return;
+        Transform teamRoot = teamIconContainer.parent;   // left/玩家信息
+        if (teamRoot == null) return;
+        Transform bg = teamRoot.Find("bg");
+        Text title = teamRoot.Find("direnxinxi")?.GetComponent<Text>();
+        if (bg == null || title == null) return;
+
+        if (_myPowerLabel == null)
+        {
+            var go = Instantiate(title.gameObject, teamRoot, false);
+            go.name = "MyPowerLabel";
+            go.SetActive(true);
+            var txt = go.GetComponent<Text>();
+            if (txt == null) return;
+            txt.raycastTarget = false;
+            txt.fontSize = 20;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            // 【2026-12-27 修】标题 prefab 自带的是禁用的红色 Outline（Outline 继承 Shadow，
+            // GetComponent<Shadow>() 会命中它）：以前 Destroy(sh) 会把这枚 Outline 标记销毁，
+            // 随后 GetComponent<Outline>() 又拿到同一枚待销毁组件，设了黑描边也在帧末被删 → 裸字无描边。
+            // 改为直接复用预制体 Outline，只销毁非 Outline 的纯 Shadow。
+            var sh = go.GetComponent<Shadow>();
+            if (sh != null && !(sh is Outline)) Destroy(sh);
+            var ol = go.GetComponent<Outline>();
+            if (ol == null) ol = go.AddComponent<Outline>();
+            ol.enabled = true;
+            ol.effectColor = new Color(0.05f, 0.03f, 0.01f, 1f);
+            ol.effectDistance = new Vector2(2.5f, -2.5f);   // 2026-12-27 加粗描边，浅底上更显眼
+            txt.SetVerticesDirty();   // prefab 原 Outline 是禁用态，启用并改色后强制重建顶点，确保描边立刻可见
+            var rt = go.GetComponent<RectTransform>();
+            rt.pivot = new Vector2(0.5f, 0f);   // 底边中心，方便贴标签顶边
+            _myPowerLabel = txt;
+        }
+        // 贴绿色「队伍信息」标签正上方、同宽居中，底边距标签顶 3px；2026-12-27 整体左移一点
+        var bgRt = bg.GetComponent<RectTransform>();
+        var labelRt = _myPowerLabel.rectTransform;
+        labelRt.anchorMin = bgRt.anchorMin;
+        labelRt.anchorMax = bgRt.anchorMax;
+        labelRt.anchoredPosition = new Vector2(
+            bgRt.anchoredPosition.x - 22f,
+            bgRt.anchoredPosition.y + bgRt.sizeDelta.y * 0.5f + 3f);
+        labelRt.sizeDelta = new Vector2(bgRt.sizeDelta.x, 28f);
+        _myPowerLabel.text = "战力 " + PowerCalc.TownTeamPower();
     }
 
     void RefreshEnemyIcons()
@@ -386,6 +509,50 @@ public partial class AdventureUI
             all = ConfigManager.Instance.GetChapterPreviewMonsters(previewChapter);
         }
         if (all == null) all = new List<MonsterConfig>();
+
+        // 【2026-12-26 主人拍板「第一关不可能有这些怪」】主线敌人预览改为「当前关实际出怪」：
+        // 与 ConfigManager.GetAvailableSpriteIndices / GetWaveMonsterPool 同一真源——
+        // 按当前未通关关 + 解锁档 + 每只怪的 minWave/unlockClearCount 过滤，非 Boss 关不显示 Boss。
+        // 例：第 1 章第 1 关（通关 0 次）只出 1~2 号怪（森野蘑菇 / 喷孢蘑菇），不再摆出石灵等后期怪与 Boss。
+        // 活动副本 / 无限裂隙维持原「整章预览」口径不动。
+        if (IsMainMode(_selectedMode) && ConfigManager.Instance != null)
+        {
+            int chapterTotal = ChapterSubTotal(_selectedChapter, SaveSystem.Instance?.Data);
+            int cur = FirstUnclearedStage(_selectedChapter, chapterTotal, SaveSystem.Instance?.Data, _selectedDiff);
+            int stageIdx0 = Mathf.Clamp(cur - 1, 0, Mathf.Max(0, chapterTotal - 1));
+            int bossKind = ActProgressionDefs.BossKindOfStage(stageIdx0);
+            int clearCount = ChapterManager.Instance != null
+                ? ChapterManager.Instance.GetChapterClearCount(_selectedChapter) : 0;
+            var normalIdx = ConfigManager.Instance.GetAvailableSpriteIndices(_selectedChapter, stageIdx0, false);
+            var bossIdx = bossKind != 0
+                ? ConfigManager.Instance.GetAvailableSpriteIndices(_selectedChapter, stageIdx0, true)
+                : new List<int>();
+            var filtered = new List<MonsterConfig>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var m = all[i];
+                if (stageIdx0 < m.minWave || clearCount < m.unlockClearCount) continue;
+                if (m.isBoss)
+                {
+                    if (bossKind == 0 || !bossIdx.Contains(m.spriteIndex)) continue;
+                }
+                else if (!normalIdx.Contains(m.spriteIndex)) continue;
+                filtered.Add(m);
+            }
+            // Boss 关按实战取唯一 Boss（小 Boss=10 号 xiaoboss，大 Boss=本章可取的最大编号，同 WavePlanner.Picks）
+            if (bossKind != 0)
+            {
+                MonsterConfig boss = null;
+                for (int i = 0; i < filtered.Count; i++)
+                {
+                    if (!filtered[i].isBoss) continue;
+                    if (boss == null || filtered[i].spriteIndex > boss.spriteIndex) boss = filtered[i];
+                }
+                filtered.RemoveAll(m => m.isBoss);
+                if (boss != null) filtered.Add(boss);
+            }
+            all = filtered;
+        }
 
         // 【12-04 主人「敌人信息怎么没显示 boss」】预览怪按 isBoss 排序、Boss 在最后，
         // 旧口径直接取前 slots.Count 只 → 4 个槽全被小怪占满，Boss 永远进不了预览。

@@ -290,32 +290,54 @@ public static class MonsterSquadAI
 
     // ===== 07 情绪反应 =====
 
-    /// <summary>普通怪阵亡时由 Monster.Die 调：附近普通怪惊慌后撤一小步，并喊一句。</summary>
+    /// <summary>
+    /// 由 Monster.Die 调。
+    /// 【2026-12-26 主人拍板「都是普通怪怎么还说大哥倒了」】
+    /// 普通怪阵亡：只让附近普通怪惊慌后撤一小步（07 情绪反应），不喊「大哥倒了」；
+    /// 精英 / Boss 阵亡：由场上任一可见普通怪喊「大哥倒了！退后！」（不必局限在波及半径内）。
+    /// </summary>
     public static void NotifyMonsterDied(Monster dead)
     {
         if (!GameConfig.MONSTER_SQUAD_AI_ENABLED) return;
         var bm = BattleManager.Instance;
         if (bm == null || !bm.isInBattle || bm.IsTutorialRun) return;
-        if (dead == null || dead.IsBossUnit || dead.IsEliteWave) return;
+        if (dead == null) return;
         var list = bm.monsters;
         if (list == null) return;
+
+        // 「大哥」= 精英 / Boss，普通小怪不再是「大哥」
+        if (dead.IsBossUnit || dead.IsEliteWave)
+        {
+            var bossSpeaker = PickSpeaker(bm, false);
+            if (bossSpeaker != null)
+                TryCallout(bossSpeaker, "大哥倒了！退后！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP);
+            return;
+        }
+
+        // 【2026-12-27 主人「往后都往后」】惊慌不再半径内整片同帧一起后退：
+        // 只挑离阵亡最近的最多 MONSTER_SQUAD_PANIC_MAX 只「非令牌」外围怪（前排令牌怪继续打），
+        // 第二只后退时长按 0.65 缩短，阵仗上只看到后排零星吓退一步。
         float radius = GameConfig.MONSTER_SQUAD_PANIC_RADIUS;
         float deadX = UnitBase.GetCombatX(dead);
         float deadY = UnitBase.GetCombatY(dead);
-        Monster speaker = null;
+        Monster p0 = null, p1 = null;
+        float d0 = float.MaxValue, d1 = float.MaxValue;
         for (int i = 0; i < list.Count; i++)
         {
             if (!(list[i] is Monster m) || m == dead || m.isDead) continue;
             if (m.IsBossUnit || m.IsEliteWave || m.IsEnteringMap) continue;
+            m.EnsureTacticsGen();
+            if (m.SquadHasToken || m.IsRetreating) continue;
             float dx = Mathf.Abs(UnitBase.GetCombatX(m) - deadX);
             float dy = Mathf.Abs(UnitBase.GetCombatY(m) - deadY);
             if (dx > radius || dy > 1.2f) continue;
-            m.EnsureTacticsGen();
-            m.SquadBeginPanic(GameConfig.MONSTER_SQUAD_PANIC_SEC);
-            if (speaker == null) speaker = m;
+            float d = dx + dy;
+            if (d < d0) { d1 = d0; p1 = p0; d0 = d; p0 = m; }
+            else if (d < d1) { d1 = d; p1 = m; }
         }
-        if (speaker != null)
-            TryCallout(speaker, "大哥倒了！退后！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP);
+        if (p0 != null) p0.SquadBeginPanic(GameConfig.MONSTER_SQUAD_PANIC_SEC);
+        if (GameConfig.MONSTER_SQUAD_PANIC_MAX >= 2 && p1 != null)
+            p1.SquadBeginPanic(GameConfig.MONSTER_SQUAD_PANIC_SEC * 0.65f);
     }
 
     // ===== 05 战术喊话 =====
@@ -343,6 +365,9 @@ public static class MonsterSquadAI
         var bm = BattleManager.Instance;
         if (bm == null || !bm.isInBattle || bm.IsTutorialRun || bm.IsEndlessRift || !bm.UnitsCanAct) return false;
         if (speaker == null || speaker.isDead || !speaker.gameObject.activeInHierarchy) return false;
+        // 【2026-12-26 主人「对话框有时从左边出现却没看到怪」】屏外怪不喊话：
+        // 否则气泡被出画闸藏掉、却白占 5s 全局冷却，屏内想喊的怪反而喊不出；margin 0 与气泡 ±0.02 口径对齐。
+        if (!GameConfig.IsInCombatViewport(speaker, 0f)) return false;
         if (Time.unscaledTime < _nextCalloutTime) return false;
         if (BattleHeadTalkUI.Instance != null && BattleHeadTalkUI.Instance.IsShowing) return false;
         if (EquipReplaceConfirmUI.IsOpen) return false;

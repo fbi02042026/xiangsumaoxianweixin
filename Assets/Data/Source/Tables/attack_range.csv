@@ -1,12 +1,12 @@
 id,range_px,notes
-job_sword_shield,120,P001 剑盾卫士；与 player_job_base_stats 攻击距离列同步（该列仅对照，战斗只读本表）
-job_P001,120,alias of job_sword_shield
-job_heavy,110,P002 重武者
-job_P002,110,alias of job_heavy
-job_berserker,100,P003 狂战士
-job_P003,100,alias of job_berserker
-job_ranger,220,P004 游侠
-job_P004,220,alias of job_ranger
+job_sword_shield,96,P001 剑盾卫士；玩家射程只读职业行，取原 weapon_sword 96（与旧版一致）
+job_P001,96,alias of job_sword_shield
+job_heavy,120,P002 重武者；取原 weapon_greatsword 120（2026-10-11 口径）
+job_P002,120,alias of job_heavy
+job_berserker,120,P003 狂战士；取原 weapon_greatsword 120（2026-10-11 口径）
+job_P003,120,alias of job_berserker
+job_ranger,300,P004 游侠；取原 weapon_bow 300
+job_P004,300,alias of job_ranger
 job_mage,260,P005 法师
 job_P005,260,alias of job_mage
 job_priest,208,P006 牧师

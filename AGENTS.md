@@ -152,6 +152,7 @@
   （其 main 头 `2c34f136` 在本地不存在、非祖先，`merge-base` 无交集），直接 push 会覆盖对面，
   必须先对齐历史再推。2026-11-06「只推 -game.git、微信端已停」的旧口径作废。
 - 汇报讲人话，不堆术语。
+- 🔴 **改完代码自动编译验证，不等主人提醒**（2026-12-27 主人「我说过要自动去编译」）：每次改完 `.cs` / `.meta` 后自己立即触发 `refresh_unity(mode=force, scope=scripts, compile=request)`（新贴图另须 `AssetDatabase.ImportAsset`），再查 `read_console(error)=0` 与 `Editor.log` 的 `Tundra build success`；有错当场修干净再回报。编辑器离线才如实说明未编译，绝不把「待编译」当交付。
 - 🔴 **不许为救断链而兜底**（2026-10-08 主人拍板）：
   断链就**修 guid** 或**在预制体里重新拖好**，**禁止**这两件事 ——
   ① 把资源**复制一份**到 `Resources/` 让代码 `Resources.Load` 补图；
@@ -210,6 +211,35 @@
    已单独适配的界面登记在 `UiLayoutStretch.IndividuallyFitted`，通用规则整块跳过。
 5. 前车之鉴（2026-10-31）：广告送佣兵面板预制体 Overlay + 写死 Match Height，瘦屏上逻辑宽 < 720、
    680 宽面板被左右裁掉——凡新界面不接统一出口，一律视为 bug 当场修。
+6. 🔴 **手摆固定尺寸面板必须自己核对「四边完整可见」（2026-12-27 主人拍板，别再等主人截图反馈）**：
+   凡预制体里写死 `sizeDelta` 的面板/弹窗/底框（尤其九宫格底图），改完尺寸或换完新图后必须按当前
+   逻辑屏宽高自检一遍，任何一边超出可视区或被底栏/顶栏压住都算未完成：
+   - **横向**：9:16 / 瘦屏逻辑宽恒 **720**（`ResolveUiLogicalWidth()`）。面板宽 > 父级宽 − 左右安全边距
+     （各 ≥ 10）就会居中后左右被裁；超出时把 `sizeDelta.x` 收到可视宽内（不放大），九宫格底图优先收成
+     原图宽（如 `_0005_图层-1.png` 700 宽）避免拉伸；宽屏能放下原尺寸才保持不动。
+   - **纵向**：角色页底部有 `BottomReserve = 150` 的底栏预留区（`CharacterUI.BottomReserve`），面板底边
+     必须 ≥ 父级底 + 150 + 留白（10），否则底框下沿被底部导航栏盖住；顶边同样不得越出父级。
+   - **落地方式**：参照 `CharacterUI.ApplyBackpackPanelFit()` 的「首次 capture 原始值 → 越界才钳/收窄 →
+     关开关还原」幂等模式（按四角世界坐标换算到父级本地空间判断，不猜锚点），**不要改预制体手摆值**；
+     已有自适应函数里新增/调整面板时顺手把横、纵、底栏三条都补齐。
+   - 自检口径：`BackpackPanel` 在 720 宽屏应为宽 700（10px 边距）、底边 y=160（底栏 150 + 10），
+     四边全部在父级 rect 内。
+
+## 4.7 道具告知窗统一模板（2026-12-27 主人拍板「以后都按这个来」）
+
+**所有道具图标点开的告知窗一律走这套，不再另起炉灶。**
+
+1. **唯一入口**：`BackpackGridVisual.cs` 展示位点击 → `StaminaConfirmPopup.ShowItemNotice`（城镇仓库/战斗背包同源）；
+   文案统一经 `ItemNoticeText.Build`，尽量简化为「用途 + 来源」两短行 + 空行 + 数量行（`持有 ×N` / `本局 ×N`）；
+   天赋石唯一出口 `ItemNoticeText.TalentStoneDesc`＝「用于升级天赋右侧节点。 / Boss 关卡掉落。」。
+2. **底框**：`Resources/UI/Art/Common/道具信息框.png`（512×768，`spriteBorder 88/80/88/80`，
+   微信端 `maxTextureSize 512` + `textureFormat 50` ASTC 6×6，禁 8×8）；运行时换实例图，**不改预制体**。
+3. **配色**：语义色只取 `RarityPalette.Parchment*`，不复用深底弹窗的浅金/白字——
+   标题 `#4A290F` Bold 34 + 1px 奶油描边、正文 `#5C381A` 26/行距 1.3、数量行 `ParchmentAccent #8F450D` 加粗。
+4. **版式**：按九宫格米色内框（左右 88 / 上下 80）收内容、不压金边：标题 y=-94、正文 y=-150 宽 316、
+   单按钮 y=96、呼吸 24、面板高度上限 +60。切回体力/撤离/里程等通用弹窗必须精确还原预制体真值
+   （`ApplyUnifiedTextStyle` + `ApplyNoticeIcon(null)` 出口负责，改完要实测零污染）。
+5. 🔴 外部拷入的新图必须 `AssetDatabase.ImportAsset` 后 `Resources.Load` 才取得到；只刷脚本不导入贴图。
 
 ## 5. 常用工具
 

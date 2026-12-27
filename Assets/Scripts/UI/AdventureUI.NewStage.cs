@@ -111,9 +111,6 @@ public partial class AdventureUI
     void RefreshNewStage()
     {
         if (!_newStageWired) BindNewStage();
-        // 【2026-12-03】头像指示（头像 + 箭头）：主人要求先去掉。只藏显示，节点保留，恢复就是删这三行。
-        var avatarHint = transform.Find("头像指示");
-        if (avatarHint != null && avatarHint.gameObject.activeSelf) avatarHint.gameObject.SetActive(false);
         // 【2026-12-03 框高自适应】顺序敏感：①标题/行按框高自动铺满 → ②整块缩放定位 → ③包滑动视口
         //（视口要把 DetailPanel 盖住的范围裁掉，换算要用最终缩放，所以必须最后建）。
         // 【2026-12-04 聚焦轮播】焦点卡骨架最先建（FitNewStageRowsToFrame 要给它让位）；

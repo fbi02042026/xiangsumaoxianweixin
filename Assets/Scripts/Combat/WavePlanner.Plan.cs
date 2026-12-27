@@ -111,10 +111,10 @@ public partial class WavePlanner
                 usable.Add(points[i]);
         }
 
-        // 【2026-10-23 主人拍板】活动副本（金币/徽记/卷轴三本共用）定死波次骨架：3 波 × 每波 10 只，按难度分层：
-        // 初级(0) 精英 [0,1,2] 无 Boss；中级(1) 每波数量不变、精英每波 +1~2；
-        // 高级(2) 每波数量不变、精英每波 80~90%，最后 2 波各带 1 个 Boss。
-        // 徽记/卷轴副本波次布局与金币副本完全一致（主人 2026-10-23/10-24 拍板）。中级/高级不再走下方随机路径。
+        // 【2026-10-23 主人拍板；2026-12-27 收口三档差距】活动副本（金币/徽记/卷轴/礼物四本共用）定死波次骨架：
+        // 初级(0) 精英 [0,1,2] 无 Boss；中级(1) 每波精英 +1；高级(2) 每波精英 +2，均无 Boss。
+        // 属性倍率同步改走 GameConfig.GetResourceDungeonDifficultyStatScale（1.0 / 1.1 / 1.2），
+        // 使中级落在初高正中；原「高级 80~90% 精英 + 末 2 波各 1 Boss」造成战力断档，已停用。
         // 【2026-11-09 主人拍板「羁绊本不算活动副本，算是关卡的复制品」】判据从 IsActivityDungeon
         // 收窄成 IsResourceDungeon（金币/徽记/卷轴/礼物四本）——羁绊本回到普通关卡的波次生成。
         if (bm != null && bm.IsResourceDungeon)
@@ -689,20 +689,11 @@ public partial class WavePlanner
         for (int i = 0; i < elitePerWave.Length; i++)
         {
             perWave[i] = UnityEngine.Random.Range(perWaveMin, perWaveMax + 1);
-            if (diff >= 2)
-            {
-                // 80~90% 精英：10 × (0.8~0.9) → 每波 8~9 只；最后 2 波各再带 1 Boss
-                elitePerWave[i] = UnityEngine.Random.Range(8, 10);
-                if (i >= waveCount - 2) bossPerWave[i] = 1;
-            }
-            else if (diff == 1)
-            {
-                elitePerWave[i] = baseElite[i] + UnityEngine.Random.Range(1, 3);   // 每波精英 +1~2
-            }
-            else
-            {
-                elitePerWave[i] = baseElite[i];
-            }
+            // 【2026-12-27 主人「初中高差距有点大，中的应该在初和高之间的中间值」】
+            // 三档只按精英密度平滑递增（+0 / +1 / +2），高级不再塞 8~9 精英 + 2 Boss；
+            // 属性倍率走 GameConfig.GetResourceDungeonDifficultyStatScale（1.0 / 1.1 / 1.2）。
+            int eliteStep = Mathf.Clamp(diff, 0, 2);
+            elitePerWave[i] = baseElite[Mathf.Min(i, baseElite.Length - 1)] + eliteStep;
         }
         // 精英 + Boss 不得超波内总数（【2026-11-09】每波改 8~10 只后必须钳制）
         for (int i = 0; i < elitePerWave.Length; i++)

@@ -333,8 +333,17 @@ public partial class AdventureUI
             return;
         }
 
-        // 确认弹窗（硬规则：双按钮确认框一律走 StaminaConfirmPopup.Show）——只写岛名（标题）与体力消耗，不写奖励
+        // 确认弹窗（硬规则：双按钮确认框一律走 StaminaConfirmPopup.Show）；
+        // 【2026-12-27】战力不足时在确认框内补一行提示（与冒险页推荐战力同源，不动排版/不加新弹窗）；
+        // 【2026-12-27 自检】文案走 EnemyPowerCalc.InsufficientHint（唯一出口），一击闸触发时不再错写成「战力不足」。
         string body = $"消耗体力 {StaminaSystem.SIDE_ISLAND_COST}";
+        var powerCtx = EnemyPowerCalc.EnemyPowerContext.Island(islandId);
+        int myPower = PowerCalc.TownTeamPower();
+        if (EnemyPowerCalc.IsPowerInsufficient(powerCtx, myPower, out _))
+        {
+            string risk = EnemyPowerCalc.InsufficientHint(powerCtx, myPower);
+            if (!string.IsNullOrEmpty(risk)) body += "\n" + risk;
+        }
         StaminaConfirmPopup.Show($"支线岛·{isl.name}", body, "出航", () =>
         {
             // 体力不足：TrySpend 内已弹「体力不足」，这里只终止

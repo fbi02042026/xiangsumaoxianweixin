@@ -185,6 +185,72 @@ public static class StageDropTable
         return badges;
     }
 
+    /// <summary>「可能掉落」预览项：只描述种类（不掷骰、不带数量），与 <see cref="RollDrops"/> 同源。</summary>
+    public class PreviewRow
+    {
+        public DropType type;
+        public string jobKey;   // Badge 职业短名 / Item 的 itemId；Fragment 不用
+        public string tier;     // 普通 / 稀有 / 传奇；Item 为空
+    }
+
+    /// <summary>
+    /// 给定章 + 关型「可能掉落」的去重种类（只读，不掷骰）——供冒险页详情「可能掉落」预览，
+    /// 与 <see cref="RollDrops"/> 共用同一份 <c>_rows</c>：rate&gt;0 且 chapter/stageType 匹配（含 * 通配）。
+    /// 徽记 jobKey/tier 通配时按本章主产池展开；碎片底版只按档位去重；道具按 itemId 去重。
+    /// </summary>
+    public static List<PreviewRow> GetPreviewDrops(int gameChapter, string stageType)
+    {
+        EnsureLoaded();
+        var res = new List<PreviewRow>();
+        var pool = MainPool(gameChapter);
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            var r = _rows[i];
+            if (r.chapter != 0 && r.chapter != gameChapter) continue;
+            if (!string.IsNullOrEmpty(r.stageType) &&
+                !r.stageType.Equals(stageType, StringComparison.OrdinalIgnoreCase)) continue;
+            if (r.rate <= 0f) continue;
+
+            if (r.type == DropType.Item)
+            {
+                if (!string.IsNullOrEmpty(r.jobKey))
+                    AddPreview(res, new PreviewRow { type = DropType.Item, jobKey = r.jobKey });
+            }
+            else if (r.type == DropType.Fragment)
+            {
+                if (string.IsNullOrEmpty(r.tier))
+                {
+                    for (int p = 0; p < pool.Count; p++)
+                        AddPreview(res, new PreviewRow { type = DropType.Fragment, tier = pool[p].tier });
+                }
+                else AddPreview(res, new PreviewRow { type = DropType.Fragment, tier = r.tier });
+            }
+            else // Badge
+            {
+                bool wildJob = string.IsNullOrEmpty(r.jobKey);
+                bool wildTier = string.IsNullOrEmpty(r.tier);
+                if (wildJob || wildTier)
+                {
+                    for (int p = 0; p < pool.Count; p++)
+                    {
+                        if (!wildJob && pool[p].jobKey != r.jobKey) continue;
+                        if (!wildTier && pool[p].tier != r.tier) continue;
+                        AddPreview(res, new PreviewRow { type = DropType.Badge, jobKey = pool[p].jobKey, tier = pool[p].tier });
+                    }
+                }
+                else AddPreview(res, new PreviewRow { type = DropType.Badge, jobKey = r.jobKey, tier = r.tier });
+            }
+        }
+        return res;
+    }
+
+    static void AddPreview(List<PreviewRow> list, PreviewRow row)
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].type == row.type && list[i].jobKey == row.jobKey && list[i].tier == row.tier) return;
+        list.Add(row);
+    }
+
     static void AddRolled(List<DropResult> res, Row r, List<Row> pool, System.Random rng)
     {
         int n = r.countMax > r.countMin ? rng.Next(r.countMin, r.countMax + 1) : r.countMin;

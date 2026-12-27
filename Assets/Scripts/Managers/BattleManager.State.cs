@@ -316,9 +316,11 @@ public partial class BattleManager
     /// 其余模式（主线/引导/无限裂隙）走全局曲线 ——【2026-11-14 主人拍板「困难 +20-50% / 噩梦 +80-100%」】
     /// 区间随章爬坡：第 1 章下沿（1.20 / 1.80）、第 8 章上沿（1.50 / 2.00）。无限裂隙不选难度，天然除外。
     /// </summary>
-    public float DifficultyStatScale => IsActivityDungeon
-        ? GameConfig.GetActivityDifficultyStatScale(BattleDifficulty)
-        : GameConfig.GetDifficultyStatScale(BattleDifficulty, CurrentChapter);
+    public float DifficultyStatScale => IsResourceDungeon
+        ? GameConfig.GetResourceDungeonDifficultyStatScale(BattleDifficulty)
+        : IsBondDungeon
+            ? GameConfig.GetActivityDifficultyStatScale(BattleDifficulty)
+            : GameConfig.GetDifficultyStatScale(BattleDifficulty, CurrentChapter);
     public float DifficultyGoldMul => GameConfig.GetDifficultyGoldMul(BattleDifficulty);
 
     #endregion

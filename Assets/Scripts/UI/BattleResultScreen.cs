@@ -515,11 +515,13 @@ public class BattleResultScreenUI : MonoBehaviour
     }
 
     // —— 【2026-12-22 主人拍板】胜利界面「下一关 / 第几关解锁什么功能」预告 ──
+    // 【2026-12-27 主人「这个提示要在往下 居中并大一些」】下移（离按钮行底边 14→52）、
+    // 字号 24→34、行高 38→52；x 保持 0 + MiddleCenter 即居中，不动预制体摆位。
     const float NextUnlockPreviewW = 600f;
-    const float NextUnlockPreviewH = 38f;
-    const float NextUnlockPreviewGapY = 14f;      // 文字顶边离按钮行底边的空隙
-    const int NextUnlockPreviewFontSize = 24;
-    const int NextUnlockPreviewFontMin = 16;
+    const float NextUnlockPreviewH = 52f;
+    const float NextUnlockPreviewGapY = 52f;      // 文字顶边离按钮行底边的空隙
+    const int NextUnlockPreviewFontSize = 34;
+    const int NextUnlockPreviewFontMin = 24;
 
     /// <summary>
     /// 【2026-12-22 主人拍板「把战斗胜利后下一关解锁什么加到界面上，排版要合适：

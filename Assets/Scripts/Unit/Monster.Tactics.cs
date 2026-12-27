@@ -139,50 +139,17 @@ public partial class Monster
     }
 
     // ============================================================
-    // 01/02/04 外围徘徊：没拿到令牌的普通怪保持站距、互相推开、走侧翼
+    // 01/02/04 外围待命：近战上前包围（分翼分排）、远程保持距离并上下分散
+    //   2026-12-27 主人：「敌人的移动怎么都是一致的 往前都往前往后都往后没有包围 上前什么的
+    //   近战应该上前包围 远程应该分散」。旧版不分兵种全部一路压到 0.6 同一站距 → 全叠成一坨。
+    //   现在按兵种分开：近战围到目标身前环位（上下两翼 + 后排，只前进不后退，守 12-26「怪要往前进」红线）；
+    //   远程吊在自身射程外一点并按槽位铺开到不同车道/后排，主角逼近才后撤；行进速度按 InstanceID 抖动不再齐步。
     // ============================================================
     void RunSquadHover(UnitBase tgt)
     {
         if (tgt == null) return;
-        FaceToward(tgt);
-
-        float tx = GetCombatX(tgt);
-        float myX = GetCombatX(this);
-        float standoff = GetEffectiveAttackRange() + GameConfig.MONSTER_SQUAD_HOVER_GAP;
-        float dist = Mathf.Abs(myX - tx);
-        float side = myX >= tx ? 1f : -1f;   // 待在自己这一侧（从右侧进场就在右侧外围）
-        float spd = attr.GetAttr(AttrType.MoveSpeed) * GameConfig.MONSTER_SQUAD_HOVER_SPEED_MUL;
-
-        float vx = 0f;
-        bool moving = false;
-        bool backingOff = false;
-        if (dist < standoff - 0.05f)
-        {
-            // 太近：退到站距之外（保持面向目标倒退）；【2026-12-25】后退逃跑同样加快 20%
-            vx = side * spd * GameConfig.MONSTER_SQUAD_FLEE_SPEED_MUL;
-            moving = true;
-            backingOff = true;
-        }
-        else if (dist > standoff + 0.5f)
-        {
-            vx = -side * spd;         // 太远：靠回站距
-            moving = true;
-        }
-        if (rb != null) rb.velocity = new Vector2(vx, rb.velocity.y);
-
-        // 01 分离排斥：X/Y 邻域内的怪互相把对方往反方向推，站成扇形而不是叠肉球
-        float push = ComputeSquadSeparationLanePush(tgt);
-        if (Mathf.Abs(push) > 0.002f)
-        {
-            float wantLane = BattleLaneBounds.ClampLaneOffset(LaneY + push);
-            SetLaneY(Mathf.MoveTowards(LaneY, wantLane, spd * 0.9f * GameConfig.LANE_ALIGN_SPEED_MUL * Time.deltaTime));
-        }
-
-        if (unitAnim != null) unitAnim.SetMove(moving, facingDir);
-        ApplyLaneY(Time.deltaTime);
-
-        // 【2026-12-25】后退出了屏幕 → 静默消失（先于喊话，消失后不再调 TrySayWait）
-        if (backingOff && TryVanishIfRetreatOffScreen()) return;
+        if (IsRangedStyle) RunSquadRangedHover(tgt);
+        else RunSquadMeleeHover(tgt);
 
         // 05 假装交流：刚被挤到外围待命的怪偶尔喊一句（纯演出，不改任何走位/出手逻辑）
         if (!_squadWaitSaid)
@@ -200,8 +167,158 @@ public partial class Monster
         }
     }
 
-    /// <summary>车道排斥推力（世界 Y 偏移量）：邻居越近推得越狠；同时不站在目标正后方（让近战令牌位与侧翼分开）。</summary>
-    float ComputeSquadSeparationLanePush(UnitBase tgt)
+    /// <summary>近战无令牌：压到目标身前的环位（上下两翼 + 后排）。只前进不后退（12-26「怪要往前进」红线）。</summary>
+    void RunSquadMeleeHover(UnitBase tgt)
+    {
+        FaceToward(tgt);
+        float tx = GetCombatX(tgt);
+        float myX = GetCombatX(this);
+        float dist = Mathf.Abs(myX - tx);
+        float side = myX >= tx ? 1f : -1f;
+
+        int rank = SquadRankOnSide(tgt, false);
+        // 每 3 只排满一排（下翼 / 上翼 / 正面），每往后一排再退 RANK_GAP
+        float laneDelta = SquadMeleeLaneSlot[rank % SquadMeleeLaneSlot.Length] * GameConfig.MONSTER_SQUAD_MELEE_FLANK_LANE;
+        float extraGap = ((rank + 1) / 3) * GameConfig.MONSTER_SQUAD_SLOT_RANK_GAP;
+        float standoff = GetEffectiveAttackRange() + GameConfig.MONSTER_SQUAD_MELEE_RING_PAD + extraGap;
+        float spd = attr.GetAttr(AttrType.MoveSpeed) * GameConfig.MONSTER_SQUAD_HOVER_SPEED_MUL * SquadSpeedJitter;
+
+        float vx = 0f;
+        bool moving = false;
+        if (dist > standoff + 0.05f)
+        {
+            vx = -side * spd;   // 太远：压到环位（比自己出手线靠后小半步）
+            moving = true;
+        }
+        // 主角贴上来把环位顶穿：原地站定，不后退不遛狗（还手/令牌由 CanEngage 与 04 还手窗口处理）
+        if (rb != null) rb.velocity = new Vector2(vx, rb.velocity.y);
+
+        float laneWant = BattleLaneBounds.ClampLaneOffset(tgt.GetWorldLaneOffset() + laneDelta);
+        float push = ComputeSquadSeparationLanePush();
+        if (Mathf.Abs(push) > 0.002f)
+            laneWant = BattleLaneBounds.ClampLaneOffset(laneWant + push * 0.6f);
+        SetLaneY(Mathf.MoveTowards(LaneY, laneWant, spd * 0.9f * GameConfig.LANE_ALIGN_SPEED_MUL * Time.deltaTime));
+
+        if (unitAnim != null) unitAnim.SetMove(moving, facingDir);
+        ApplyLaneY(Time.deltaTime);
+    }
+
+    /// <summary>远程无令牌：吊在自身射程外一点 + 按槽位铺开到不同车道/后排；主角逼近时后撤保距。</summary>
+    void RunSquadRangedHover(UnitBase tgt)
+    {
+        FaceToward(tgt);
+        float tx = GetCombatX(tgt);
+        float myX = GetCombatX(this);
+        float dist = Mathf.Abs(myX - tx);
+        float side = myX >= tx ? 1f : -1f;
+
+        int rank = SquadRankOnSide(tgt, true);
+        float extraGap = (rank / 4) * GameConfig.MONSTER_SQUAD_RANGED_RANK_GAP;
+        float standoff = GetEffectiveAttackRange() + GameConfig.MONSTER_SQUAD_RANGED_HOVER_PAD + extraGap;
+        float spd = attr.GetAttr(AttrType.MoveSpeed) * GameConfig.MONSTER_SQUAD_HOVER_SPEED_MUL * SquadSpeedJitter;
+
+        float vx = 0f;
+        bool moving = false;
+        // 太近：后撤回站距（保持面向目标倒退，逃跑同样加快 20%）；但只退到屏内为止，贴边就原地站住，
+        // 不往屏外退（避免 12-26 前那样被玩家一路推出屏、整只消失）。
+        if (dist < standoff - 0.10f && GameConfig.IsInCombatViewport(this, 0f))
+        {
+            vx = side * spd * GameConfig.MONSTER_SQUAD_FLEE_SPEED_MUL;
+            moving = true;
+        }
+        else if (dist > standoff + 0.35f)
+        {
+            vx = -side * spd;   // 太远：靠近到远程站距（停在射程外一点，不出手）
+            moving = true;
+        }
+        if (rb != null) rb.velocity = new Vector2(vx, rb.velocity.y);
+
+        float laneWant = SquadRangedLane(rank);
+        SetLaneY(Mathf.MoveTowards(LaneY, laneWant, spd * 0.9f * GameConfig.LANE_ALIGN_SPEED_MUL * Time.deltaTime));
+
+        if (unitAnim != null) unitAnim.SetMove(moving, facingDir);
+        ApplyLaneY(Time.deltaTime);
+    }
+
+    // 近战包围槽位：同一侧每 3 只一排（下翼 / 上翼 / 正面）
+    static readonly float[] SquadMeleeLaneSlot = { -1f, 1f, 0f };
+    // 远程分散槽位：占可行走区 0~1 的铺开比例（先占上下两头，再补中间）
+    static readonly float[] SquadRangedLaneFrac = { 0.85f, 0.15f, 0.50f, 0.98f, 0.02f, 0.67f, 0.33f };
+
+    /// <summary>同侧（相对目标）同兵种（近战/远程）存活普通怪里的槽位序号（按 InstanceID 升序，稳定不抖）。</summary>
+    int SquadRankOnSide(UnitBase tgt, bool ranged)
+    {
+        var bm = BattleManager.Instance;
+        if (bm == null || bm.monsters == null || tgt == null) return 0;
+        int myId = GetInstanceID();
+        float tx = GetCombatX(tgt);
+        float mySide = GetCombatX(this) >= tx ? 1f : -1f;
+        int rank = 0;
+        var list = bm.monsters;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!(list[i] is Monster o) || o == this || o.isDead || o.IsEnteringMap) continue;
+            if (o.IsBossUnit || o.IsEliteWave) continue;
+            if (o.IsRangedStyle != ranged) continue;
+            float oSide = GetCombatX(o) >= tx ? 1f : -1f;
+            if (oSide != mySide) continue;
+            if (o.GetInstanceID() >= myId) continue;
+            rank++;
+        }
+        return rank;
+    }
+
+    /// <summary>远程分散车道：把可行走区按槽位比例铺开（不再围着目标车道挤在一起）。</summary>
+    static float SquadRangedLane(int rank)
+    {
+        BattleLaneBounds.GetLaneOffsetRange(out float min, out float max);
+        float frac = SquadRangedLaneFrac[rank % SquadRangedLaneFrac.Length];
+        return BattleLaneBounds.ClampLaneOffset(Mathf.Lerp(min, max, frac));
+    }
+
+    /// <summary>远程令牌怪走位时也按槽位散开到不同车道（近战令牌怪仍用并道追目标）。</summary>
+    internal void AdjustSquadRangedLane(float dt)
+    {
+        if (_isBossUnit || _eliteWave || !MonsterSquadAI.IsSquadBattle()) return;
+        EnsureTacticsGen();
+        int rank = SquadRankOnSide(target, true);
+        float spd = attr.GetAttr(AttrType.MoveSpeed);
+        SetLaneY(Mathf.MoveTowards(LaneY, SquadRangedLane(rank), spd * 0.85f * GameConfig.LANE_ALIGN_SPEED_MUL * dt));
+    }
+
+    // 个体移速抖动（按 InstanceID 固定，只算一次）
+    float _squadSpeedMul;
+
+    /// <summary>行进速度个体系数（1±MONSTER_SQUAD_SPEED_JITTER）：同批怪不再齐步同速，也不碰数值表。</summary>
+    float SquadSpeedJitter
+    {
+        get
+        {
+            if (_squadSpeedMul > 0f) return _squadSpeedMul;
+            unchecked
+            {
+                uint h = (uint)GetInstanceID();
+                h ^= h >> 13;
+                h *= 0x9E3779B1u;
+                h ^= h >> 16;
+                float t = (h % 1000u) / 999f;
+                _squadSpeedMul = 1f - GameConfig.MONSTER_SQUAD_SPEED_JITTER
+                    + t * 2f * GameConfig.MONSTER_SQUAD_SPEED_JITTER;
+            }
+            return _squadSpeedMul;
+        }
+    }
+
+    /// <summary>普通怪行进速度：正式战斗里叠个体抖动（精英/Boss/引导局/总开关关 = 原速）。</summary>
+    internal float GetSquadMoveSpeed()
+    {
+        float spd = attr.GetAttr(AttrType.MoveSpeed);
+        if (_isBossUnit || _eliteWave || !MonsterSquadAI.IsSquadBattle()) return spd;
+        return spd * SquadSpeedJitter;
+    }
+
+    /// <summary>01 分离排斥：X/Y 邻域内的怪互相往反方向推（只推 Y 不推 X，守施工红线；不推离目标车道——槽位自己会分）。</summary>
+    float ComputeSquadSeparationLanePush()
     {
         float push = 0f;
         var bm = BattleManager.Instance;
@@ -223,16 +340,6 @@ public partial class Monster
             int tie = myId >= o.GetInstanceID() ? 1 : -1;
             float sign = ady < 0.01f ? tie : (dy > 0f ? 1f : -1f);
             push += sign * w;
-        }
-        if (tgt != null)
-        {
-            float dyT = LaneY - tgt.GetWorldLaneOffset();
-            if (Mathf.Abs(dyT) < 0.26f)
-            {
-                int tie = myId >= tgt.GetInstanceID() ? 1 : -1;
-                float sign = Mathf.Abs(dyT) < 0.01f ? tie : (dyT > 0f ? 1f : -1f);
-                push += sign * (0.26f - Mathf.Abs(dyT));
-            }
         }
         return Mathf.Clamp(push, -0.35f, 0.35f);
     }

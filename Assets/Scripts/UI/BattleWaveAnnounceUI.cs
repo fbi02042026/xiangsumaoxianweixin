@@ -123,10 +123,13 @@ public class BattleWaveAnnounceUI : MonoBehaviour
         ol.effectDistance = new Vector2(1.5f, -1.5f);
     }
 
-    /// <summary>设置本波播报文案；空 = 不显示播报条（只留预告图）。</summary>
+    /// <summary>波次文字播报条开关（2026-12-27 主人「不要这个提示条」：停用不删除，只关「第N波 · …」木底字幕条，保留下一波/首领大图）。</summary>
+    public const bool WaveSubtitleEnabled = false;
+
+    /// <summary>设置本波播报文案；关开关或文案为空 = 不显示播报条（只留预告图）。</summary>
     void SetSubtitle(string text)
     {
-        bool show = !string.IsNullOrEmpty(text);
+        bool show = WaveSubtitleEnabled && !string.IsNullOrEmpty(text);
         if (_subBg != null) _subBg.gameObject.SetActive(show);
         if (_subText != null && show) _subText.text = text;
     }

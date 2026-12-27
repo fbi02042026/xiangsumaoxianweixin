@@ -20,10 +20,16 @@ public static class ItemNoticeText
     public const string ReviveCharmDesc =
         "佣兵阵亡时原地满血复活，\n点击变灰头像消耗 1 枚。\n战斗内关卡商店有售（50% 上架）。";
 
-    /// <summary>数量行：报喜金 + 加粗（色值只取 RarityPalette.Gold，不抄 hex）。</summary>
+    /// <summary>
+    /// 天赋石说明（2026-12-27 主人拍板「只说用于升级天赋右侧节点、Boss 关卡掉落，尽量简化」）：
+    /// 城镇仓库与战斗背包两处天赋石展示位共用一份，防止文案漂移。
+    /// </summary>
+    public const string TalentStoneDesc = "用于升级天赋右侧节点。\nBoss 关卡掉落。";
+
+    /// <summary>数量行：深琥珀 + 加粗（2026-12-27 换浅米底框后由报喜金改深琥珀，色值只取 RarityPalette，不抄 hex）。</summary>
     public static string CountLine(string label, long count)
     {
-        string hex = ColorUtility.ToHtmlStringRGB(RarityPalette.Gold);
+        string hex = ColorUtility.ToHtmlStringRGB(RarityPalette.ParchmentAccent);
         return "<color=#" + hex + "><b>" + label + " ×" + count + "</b></color>";
     }
 

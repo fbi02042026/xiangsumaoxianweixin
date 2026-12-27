@@ -84,8 +84,24 @@ public static partial class GameConfig
     public const int MONSTER_SQUAD_MELEE_TOKENS = 2;
     /// <summary>02 攻击令牌：同一时刻最多几只远程普通怪可开火。</summary>
     public const int MONSTER_SQUAD_RANGED_TOKENS = 2;
-    /// <summary>01/04 外围怪保持的额外站距（叠在普攻射程之上）。</summary>
-    public const float MONSTER_SQUAD_HOVER_GAP = 0.9f;
+    /// <summary>【2026-12-27 主人「近战应该上前包围 远程应该分散」】近战无令牌怪围在目标身前的环距：
+    /// 叠在自身普攻射程之上（0.82 + 0.25 ≈ 1.07），比令牌怪出手线靠后小半步，按槽位上下分翼、前后分排。
+    /// 只前进不后退（12-26 红线：怪不许停在远处站着看，也不许被遛狗）。
+    /// </summary>
+    public const float MONSTER_SQUAD_MELEE_RING_PAD = 0.25f;
+    /// <summary>近战包围槽位：同一侧每 3 只排满一排（下翼 / 上翼 / 正面），往后每排再退这么多。</summary>
+    public const float MONSTER_SQUAD_SLOT_RANK_GAP = 0.35f;
+    /// <summary>近战包围槽位：上/下翼车道偏移（相对目标车道，世界单位）。只给无令牌待命位用 —— 待命不要求出手，
+    /// 可以张到目标上下两翼形成包夹；拿到令牌/还手窗口后由 AdjustLaneTowardTarget 自动收回 0.22 出手闸内再出刀。</summary>
+    public const float MONSTER_SQUAD_MELEE_FLANK_LANE = 0.32f;
+    /// <summary>【2026-12-27】远程无令牌怪保持的额外站距：叠在自身射程之上（2.30 + 0.30 = 2.60）——
+    /// 吊在射程外一点点看得出「远程保持距离」，又不至于退太远站着看；主角逼近时按此站距后撤。</summary>
+    public const float MONSTER_SQUAD_RANGED_HOVER_PAD = 0.30f;
+    /// <summary>远程后排每排再往后拉开的距离（散成 2~3 排，不站成一条线）。</summary>
+    public const float MONSTER_SQUAD_RANGED_RANK_GAP = 0.5f;
+    /// <summary>【2026-12-27 主人「往前都往前往后都往后」】行进速度个体差异（±比例，按 InstanceID 固定）：
+    /// 同一批怪推进/后撤不再齐步同速；只作用于小队战术里的普通怪行进，不影响数值表。</summary>
+    public const float MONSTER_SQUAD_SPEED_JITTER = 0.12f;
     /// <summary>外围徘徊移速倍率（相对自身 MoveSpeed）。</summary>
     public const float MONSTER_SQUAD_HOVER_SPEED_MUL = 0.85f;
     /// <summary>【2026-12-25】撤退/后退出屏判定的屏外余量（世界单位）：整只完全出屏再多这么多才判消失，防贴边抖动误杀。</summary>
@@ -110,6 +126,9 @@ public static partial class GameConfig
     public const float MONSTER_SQUAD_PANIC_SEC = 0.7f;
     /// <summary>07 同伴阵亡惊慌的波及半径（X，世界单位）。</summary>
     public const float MONSTER_SQUAD_PANIC_RADIUS = 2.2f;
+    /// <summary>【2026-12-27 主人「往后都往后」】07 一次阵亡最多吓退几只：只挑最近的「非令牌」外围怪（前排继续打），
+    /// 第二只后退时长按 0.65 缩短，不再半径内整片同帧一起后退。</summary>
+    public const int MONSTER_SQUAD_PANIC_MAX = 2;
     /// <summary>07 自身残血后撤触发线（当前血量比例）。</summary>
     public const float MONSTER_SQUAD_SELF_RETREAT_HP_RATIO = 0.3f;
     /// <summary>07 自身残血后撤时长（秒）。</summary>

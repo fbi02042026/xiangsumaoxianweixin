@@ -33,14 +33,15 @@ public class MailDetailUI : MonoBehaviour
     // 1.2 → 1.35：视觉 64×1.35≈86.4，占满 88 底框留约 1.6px 边（主人「把这排放大一点」）。
     const float RewardIconScale = 1.35f;
     // 【2026-11-08 主人拍板「把这排放大一点」】名字视觉放大系数：只改 Name 节点 localScale，
-    // Text 排版宽度仍是预制体 83.53 → 折行位置不变（徽记仍是「XX徽记·」/「档位」两行），
-    // 不写 fontSize / sizeDelta / anchoredPosition，字号仍以预制体 18 为准。
-    const float RewardNameScale = 1.12f;
+    // Text 排版宽度仍是预制体 83.53 → 折行位置不变（徽记仍是「XX徽记·」/「档位」两行）。
+    // 【2026-12-27 主人要求「图标下面这个字大点」】1.12 → 1.35（18×1.35≈24.3px），仍只走 localScale。
+    const float RewardNameScale = 1.35f;
     // 【2026-11-08 主人拍板「可以往上移点」】附件格整排上移量（相对预制体 RewardText 的 y 现读值加增量，不写死绝对坐标）。
     // 名字改两行后按 Overflow 画到框外，下边界约 y=-348.8 会压到「领取」按钮顶 y=-330；
-    // 上移 24 → 下边界约 -324.8，离按钮顶留约 5px。表头「附件：」在 x≈-279~-213，与格子 x -92~92 横向不重叠。
+    // 上移 24 → 下边界约 -324.8，离按钮顶留约 5px。
+    // 【2026-12-27 名字放大到 1.35 后两行名字再下探约 7px，24 → 30 补回与按钮的间距。】
     // 只动纵向 y（铁律 20：纵向 y 排版属必要介入），不碰 sizeDelta / anchoredPosition.x / Image.type。
-    const int RewardRowLiftY = 24;
+    const int RewardRowLiftY = 30;
 
     /// <summary>正文贴纸标签：[sticker:生气] → 贴纸名「生气」。</summary>
     static readonly Regex StickerRegex = new Regex(@"\[sticker:([^\]]+)\]");
@@ -639,6 +640,15 @@ public class MailDetailUI : MonoBehaviour
                     }
                     if (item.tintFrame) cellImg.color = rarityColor;
                 }
+            }
+            else if (cellImg != null)
+            {
+                // 【2026-12-27 主人口径】货币 / 徽记等无品质附件格统一走默认道具图标框；
+                // 有品质道具（本体/碎片染色、装备品质框）见上分支，已领取变灰在下方统一处理。
+                cellImg.sprite = EquipRarityFrame.DefaultIconFrame();
+                cellImg.type = Image.Type.Simple;
+                cellImg.preserveAspect = true;
+                cellImg.color = Color.white;
             }
 
             // 已领取：整格变灰 + 盖章

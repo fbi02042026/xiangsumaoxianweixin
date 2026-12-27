@@ -43,15 +43,15 @@ public partial class CharacterUI
         // 头像改由 RefreshIdentity() 按存档槽位设图（与主界面名牌同源，2026-10-26 主人拍板）。
         // 同一件事只留一条路，避免两处设图互相覆盖。
 
-        // 背包底框：与预制体设定同款（角色_0002s_0010_图层-7）。
-        // 【2026-11-29 主人反馈】预制体 m_Sprite 的 guid 901ea594 已断链（历史为 0010 图，
-        // 重导成 56 字符后引用失效）；原先这里误设为 0009，导致运行时用不上预制体本意的图。
-        // 改为按 Resources 路径加载 0010，与预制体设定一致。
+        // 背包底框：与预制体设定同款（UI/背包/_0005_图层-1，2026-12-26 新边框）。
+        // 【2026-12-27 主人拍板】按预制体效果做九宫格自适应；预制体 m_Sprite 的 guid fb247dd9
+        // 在本机断链（新导入图为团结 56 字符合法标识，不互转），故按 Resources 路径加载，
+        // 保持 Sliced 不变，坐标/尺寸/颜色一律沿用主人在预制体里的设定。
         var bagPanel = (transform.Find("Content/BackpackPanel") ?? FindDeep(transform, "BackpackPanel"))
                        ?.GetComponent<Image>();
         if (bagPanel != null)
         {
-            var frame = LoadNavArt("角色_0002s_0010_图层-7");
+            var frame = Resources.Load<Sprite>("UI/背包/_0005_图层-1");
             if (frame != null)
             {
                 bagPanel.sprite = frame;
@@ -273,6 +273,8 @@ public partial class CharacterUI
         // 2026-10-24 主人拍板：角色页背包标题「随身仓库」每刷一次都兜底重写，防止被别处重置。
         if (bagTitleText != null) bagTitleText.text = "仓库";
         RefreshStaminaPotionRow();
+        // 2026-12-26：每次刷新同步页码（新资源左上角 yeshu 页码，翻页后立即一致）
+        RefreshBagPageLabel();
     }
 
     /// <summary>

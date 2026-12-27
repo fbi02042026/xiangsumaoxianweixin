@@ -40,6 +40,9 @@ public static class AdGateway
     /// <summary>点位名：背包格子解锁。</summary>
     public const string PlacementBagCell = "backpack_cell";
 
+    /// <summary>点位名：挂机奖励双倍领取（2026-12-25 预留；广告未接通时走钻石确认门）。</summary>
+    public const string PlacementIdleDouble = "idle_double";
+
     /// <summary>
     /// 当前运行环境是否真的能播出一条激励视频（不含业务开关与远程急停，只判「有没有实现」）。
     /// </summary>

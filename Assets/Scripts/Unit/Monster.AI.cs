@@ -417,7 +417,9 @@ public partial class Monster
         else
         {
             FaceToward(target);
-            float spd = attr.GetAttr(AttrType.MoveSpeed);
+            // 【2026-12-27】远程令牌怪走位时也按槽位散开到不同车道；行进速度叠个体抖动，不再齐步同速
+            if (!melee) AdjustSquadRangedLane(Time.deltaTime);
+            float spd = GetSquadMoveSpeed();
             if (rb != null) rb.velocity = new Vector2(facingDir * spd, rb.velocity.y);
             isMoving = true;
         }
@@ -473,7 +475,7 @@ public partial class Monster
         facingDir = (int)dir;
         ApplyFacing(facingDir);
 
-        float spd = attr.GetAttr(AttrType.MoveSpeed);
+        float spd = GetSquadMoveSpeed();
         if (rb != null) rb.velocity = new Vector2(dir * spd, rb.velocity.y);
         if (unitAnim != null) unitAnim.SetMove(true, facingDir);
         ApplyLaneY(Time.deltaTime);
