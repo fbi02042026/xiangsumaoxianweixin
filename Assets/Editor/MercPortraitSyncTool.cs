@@ -5,35 +5,28 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 将 Art/UI/Icons/佣兵头像、佣兵立绘 同步到 Resources/Icons/MercHead、MercStand。
-/// 【2026-11-04 瘦身口径】立绘唯一出口是 Resources/UI/Icons/MercStand；
-/// 本工具不再生成/写入 Resources/UI/Icons/佣兵立绘（该目录旧副本已删除，
-/// 仅保留前台小姐害羞/生气两张表情，见 SpeechBubbleTalker），
-/// 因此重跑本工具不会把删掉的 30 张立绘副本重建回来。
+/// 将 Art/UI/Icons/佣兵头像 同步到 Resources/Icons/MercHead。
+/// 【2026-12-27 口径】立绘唯一出口是 Resources/UI/Icons/MercStand（原 Art/UI/Icons/佣兵立绘 已删除），
+/// 本工具不再同步立绘，也不写入任何旧副本目录。
 /// </summary>
 public static class MercPortraitSyncTool
 {
     const string ArtHeadDir = "Assets/Art/UI/Icons/佣兵头像";
-    const string ArtStandDir = "Assets/Art/UI/Icons/佣兵立绘";
     const string ResHeadDir = "Assets/Resources/UI/Icons/MercHead";
     const string ResStandDir = "Assets/Resources/UI/Icons/MercStand";
-    // 禁止写入的旧立绘副本目录（唯一用途是前台表情两张图，由主人手工维护）
-    const string LegacyResStandDir = "Assets/Resources/UI/Icons/佣兵立绘";
 
-    [MenuItem("Tools/UI/同步佣兵头像立绘到 Resources")]
+    [MenuItem("Tools/UI/同步佣兵头像到 Resources")]
     public static void SyncAll()
     {
         EnsureFolder("Assets/Resources/UI/Icons");
         EnsureFolder(ResHeadDir);
-        EnsureFolder(ResStandDir);
 
         int headCount = SyncHeads();
-        int standCount = SyncStands();
         AssetDatabase.Refresh();
-        EditorUtility.DisplayDialog("佣兵头像立绘",
-            $"已同步到 Resources（头像→MercHead，立绘→MercStand；不动 UI/Icons/佣兵立绘）。\n头像：{headCount} 张\n立绘：{standCount} 张",
+        EditorUtility.DisplayDialog("佣兵头像",
+            $"已同步到 Resources（头像→MercHead）。\n头像：{headCount} 张\n立绘统一用 MercStand，不再同步。",
             "OK");
-        Debug.Log($"[MercPortraitSyncTool] head={headCount} stand={standCount}");
+        Debug.Log($"[MercPortraitSyncTool] head={headCount}");
     }
 
     [MenuItem("Tools/UI/修复佣兵立绘导入(防拉伸)")]
@@ -81,46 +74,8 @@ public static class MercPortraitSyncTool
         return n;
     }
 
-    static readonly (string ArtName, string DestId)[] StoryStandExtras =
-    {
-        ("前台小姐", "receptionist"),
-        ("会长——大众", "guildmaster"),
-        ("会长——阴暗", "guildmaster_hidden"),
-    };
-
-    static int SyncStands()
-    {
-        // 【2026-11-04】立绘只写 ResStandDir（MercStand），不写旧副本目录 Resources/UI/Icons/佣兵立绘
-        if (!Directory.Exists(ArtStandDir)) return 0;
-        int n = 0;
-        foreach (string file in Directory.GetFiles(ArtStandDir, "*.png"))
-        {
-            string fileName = Path.GetFileNameWithoutExtension(file);
-            if (!fileName.StartsWith("佣兵立绘_")) continue;
-            string destId = fileName.Substring("佣兵立绘_".Length);
-            if (destId == "玩家") destId = "player";
-            if (CopySprite(file, ResStandDir + "/" + destId + ".png"))
-                n++;
-        }
-        for (int i = 0; i < StoryStandExtras.Length; i++)
-        {
-            string src = ArtStandDir + "/" + StoryStandExtras[i].ArtName + ".png";
-            string dest = ResStandDir + "/" + StoryStandExtras[i].DestId + ".png";
-            if (CopySprite(src, dest))
-                n++;
-        }
-        return n;
-    }
-
     static bool CopySprite(string src, string dest)
     {
-        // 立绘只允许落到 MercStand；旧副本目录一律拒绝写入（防止重建已删除的 30 张）
-        string destNorm = dest.Replace('\\', '/');
-        if (destNorm.StartsWith(LegacyResStandDir + "/", StringComparison.OrdinalIgnoreCase))
-        {
-            Debug.LogError("[MercPortraitSyncTool] 拒绝写入旧立绘目录：" + dest);
-            return false;
-        }
         if (!File.Exists(src)) return false;
         string destDir = Path.GetDirectoryName(dest);
         if (!Directory.Exists(destDir))

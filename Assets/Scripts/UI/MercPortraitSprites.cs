@@ -50,12 +50,8 @@ public static class MercPortraitSprites
         if (StandCache.TryGetValue(hireId, out var cached) && cached != null)
             return cached;
 
-        // 2026-09-28 主人拍板：编辑器不再优先读美术源目录，改走 Resources，缺图露白框。
+        // 2026-12-27 立绘统一收口到 Resources/UI/Icons/MercStand（Art/UI/Icons/佣兵立绘 已删除）
         Sprite sp = null;
-#if UNITY_EDITOR
-        if (DeviceParity.EditorFallbackEnabled)
-            sp = LoadEditorStand(hireId);
-#endif
         // 老板娘专属立绘在 Resources/Art/UI/Tavern/，不在 MercStand 目录（2026-10-15 接上）
         if (sp == null && hireId == "landlady")
             sp = LoadFromResources("UI/Art/Tavern", "酒吧老板娘");
@@ -98,29 +94,12 @@ public static class MercPortraitSprites
 
 #if UNITY_EDITOR
     const string ArtHeadDir = "Assets/Art/UI/Icons/佣兵头像";
-    const string ArtStandDir = "Assets/Art/UI/Icons/佣兵立绘";
 
     static Sprite LoadEditorHead(string hireId)
     {
         if (hireId == "player")
             return LoadEditorSprite(ArtHeadDir + "/玩家.png");
         return LoadEditorSprite(ArtHeadDir + "/" + hireId + ".png");
-    }
-
-    static Sprite LoadEditorStand(string hireId)
-    {
-        if (hireId == "player")
-            return LoadEditorSprite(ArtStandDir + "/佣兵立绘_玩家.png");
-        // 老板娘专属立绘（2026-10-15）：只在 Resources/Art/UI/Tavern/，不复制进美术源目录
-        if (hireId == "landlady")
-            return LoadEditorSprite("Assets/Resources/UI/Art/Tavern/酒吧老板娘.png");
-        if (hireId == "receptionist_sitting")   // 【2026-11-04 站姿改造】坐姿源图挂 sitting；站姿(receptionist)走 Resources 本名
-            return LoadEditorSprite(ArtStandDir + "/前台小姐.png");
-        if (hireId == "guildmaster_sitting")    // 【2026-11-04 站姿改造】同上
-            return LoadEditorSprite(ArtStandDir + "/会长——大众.png");
-        if (hireId == "guildmaster_hidden")
-            return LoadEditorSprite(ArtStandDir + "/会长——阴暗.png");
-        return LoadEditorSprite(ArtStandDir + "/佣兵立绘_" + hireId + ".png");
     }
 
     static Sprite LoadEditorSprite(string assetPath)
@@ -132,6 +111,5 @@ public static class MercPortraitSprites
     }
 #else
     static Sprite LoadEditorHead(string hireId) => null;
-    static Sprite LoadEditorStand(string hireId) => null;
 #endif
 }
