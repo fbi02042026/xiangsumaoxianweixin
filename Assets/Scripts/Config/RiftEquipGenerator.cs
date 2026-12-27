@@ -222,22 +222,19 @@ public static class RiftEquipGenerator
         if (fixedForTutorial) affixCount = Mathf.Max(0, rarity.AffixMin);
         // 2026-11-23：保底升档件取该档最少词条（与「最低属性」同口径）。
         if (pityUpgraded) affixCount = Mathf.Max(0, rarity.AffixMin);
+        // 【2026-12-27 词条池统一】随机词条段改走 EquipAffixRoller（与洗炼共用同一套池/品质概率/数值区间）：
+        // 词条品质按章节抽（第 1 章无史诗/传奇），属性按 affix_pool 的章节闸/品质闸/职业白名单过滤后加权抽，
+        // 数值按 affix_value_band 对应词条品质区间。主属性段（上方）口径完全不动。
         var used = new HashSet<string> { main };
+        var starterBounds = new EquipAffixRoller.StarterBounds { Attack = starter.Attack, Defense = starter.Defense };
+        Rarity equipRarity = MapToEngineRarity(rarity.Id);
         for (int a = 0; a < affixCount; a++)
         {
-            string id = PickWeightedLanded(slot.RandPool, job, used, fixedForTutorial);
-            if (string.IsNullOrEmpty(id)) break;
-            used.Add(id);
-            float v = ApplyDropBonus(id, RollAttrValue(id, rarity.Id, rarity.AffixMul, true, fixedForTutorial, pityUpgraded) * GrowthOf(id), attrBonus);
-            // 【2026-11-13】随机词条同口径平移保底（稀有 / 传奇区间本就远高于下限，实际不会触发）
-            float affixFloor = StarterFloor(id, starter);
-            float affixMin = RolledMin(id, rarity.Id, rarity.AffixMul, GrowthOf(id));
-            // ApplyDropBonus 对非速率 / 非射程词条 +attrBonus；理论最小值同步加，避免多抬一次
-            if (attrBonus != 0f && !IsRateAttr(id) && id != "RANGE") affixMin += attrBonus;
-            v = LiftToStarterFloor(v, affixMin, affixFloor);
-            v *= difficultyMul;   // 【2026-11-19 R2】每条词条同样乘在保底平移之后
-            if (TryMapAttr(id, v, job, out var bonus))
-                attrs.Add(bonus);
+            var bonus = EquipAffixRoller.RollOne(
+                slot.SlotId, job, chapter, chapterGrowth, equipRarity, used,
+                attrBonus, difficultyMul, starterBounds, fixedForTutorial, pityUpgraded);
+            if (bonus == null) break;   // 池/区间无候选（表缺失已 LogError）→ 与原逻辑一致提前结束该件词条段
+            attrs.Add(bonus);
         }
 
         // 【2026-11-22 主人拍板「降数值 / 第一章不要有高过里程武器的」】
@@ -303,6 +300,8 @@ public static class RiftEquipGenerator
         inst.rarity = MapToEngineRarity(rarity.Id);
         inst.star = Mathf.Clamp((int)inst.rarity - 1, 0, (int)inst.rarity);
         inst.requireLevel = 1;
+        // 【2026-12-27 词条池统一】记下掉落来源章：洗炼按「装备掉落章节」取词条池/数值区间（老档缺省 0 → 回退玩家当前章）
+        inst.sourceChapter = Mathf.Clamp(chapter, 1, 8);
         inst.attrBonus = attrs;
         inst.baseAttrCount = attrs.Count > 0 ? 1 : 0;
 
@@ -701,7 +700,8 @@ public static class RiftEquipGenerator
         return v;
     }
 
-    static bool IsRateAttr(string id)
+    /// <summary>是否为「百分比/速率」类词条（表里存百分点，运行时 ×0.01 且不乘章节成长）。真源唯一，EquipAffixRoller 复用。</summary>
+    public static bool IsRateAttr(string id)
     {
         // 【2026-10-12 主人拍板】MS（移速）必须按百分比折算：装备移速基准是 0.96 世界单位/秒
         // （GameConfig.BASE_MOVE_SPEED），表里 MS 区间 1.5~12.5 若按「点」直加到速度上
@@ -792,7 +792,7 @@ public static class RiftEquipGenerator
         return avgAtk;
     }
 
-    static float CommonBound(string attrId, bool min, float fallback)
+    public static float CommonBound(string attrId, bool min, float fallback)
     {
         return RiftEquipTables.TryGetRange(attrId, out var r) ? (min ? r.CommonMin : r.CommonMax) : fallback;
     }
@@ -810,8 +810,8 @@ public static class RiftEquipGenerator
         return best;
     }
 
-    /// <summary>该属性 id 的「不低于初级装备」下限；返回 0 = 不钳（无表 / 未落地词条）。</summary>
-    static float StarterFloor(string attrId, StarterBaseline baseline)
+    /// <summary>该属性 id 的「不低于初级装备」下限（StarterFloor 的同源可复用版，供 EquipAffixRoller 洗炼侧使用）；返回 0 = 不钳。</summary>
+    public static float StarterFloorFor(string attrId, float attack, float defense)
     {
         if (string.IsNullOrEmpty(attrId)) return 0f;
         if (!RiftEquipTables.TryGetRange(attrId, out var r)) return 0f;
@@ -820,12 +820,16 @@ public static class RiftEquipGenerator
         switch (attrId)
         {
             case "ATK":
-            case "MAGIC_ATK": floor = Mathf.Max(floor, baseline.Attack); break;
+            case "MAGIC_ATK": floor = Mathf.Max(floor, attack); break;
             case "DEF":
-            case "MAGIC_DEF": floor = Mathf.Max(floor, baseline.Defense); break;
+            case "MAGIC_DEF": floor = Mathf.Max(floor, defense); break;
         }
         return floor;
     }
+
+    /// <summary>该属性 id 的「不低于初级装备」下限；返回 0 = 不钳（无表 / 未落地词条）。</summary>
+    static float StarterFloor(string attrId, StarterBaseline baseline)
+        => StarterFloorFor(attrId, baseline.Attack, baseline.Defense);
 
     /// <summary>本次 roll 的理论最小值（与 RollAttrValue 同口径：品质档 + 品质修正 + 速率折算 + 章节成长）。</summary>
     static float RolledMin(string attrId, string rarityId, float mul, float growth)
@@ -843,7 +847,7 @@ public static class RiftEquipGenerator
     /// 因为 value 恒 ≥ rolledMin，平移后恒 ≥ floor；rolledMin 本就达标时原样返回
     ///（稀有 / 传奇、后期章节、模板高攻武器一律不受影响）。
     /// </summary>
-    static float LiftToStarterFloor(float value, float rolledMin, float floor)
+    public static float LiftToStarterFloor(float value, float rolledMin, float floor)
     {
         if (floor <= 0f || rolledMin >= floor) return value;
         return value + (floor - rolledMin);
@@ -853,7 +857,7 @@ public static class RiftEquipGenerator
     /// 掉落装备属性整体加成：非百分比、非射程词条数值 +bonus。
     /// 速率/百分比类（暴击、攻速、吸血、射程…）不参与，避免 +10 变成 +1000%。
     /// </summary>
-    static float ApplyDropBonus(string attrId, float value, float bonus)
+    public static float ApplyDropBonus(string attrId, float value, float bonus)
     {
         if (bonus == 0f) return value;
         if (string.IsNullOrEmpty(attrId)) return value;
@@ -866,7 +870,7 @@ public static class RiftEquipGenerator
     /// 2026-09-26 主人拍板：毒伤只给游侠，职业白名单走表，不写死。
     /// 用带职业参数的 TryResolveCombatAttr：不在本职业白名单内的词缀（如毒）映射直接失败，不进 EquipInstance。
     /// </summary>
-    static bool TryMapAttr(string attrId, float value, PlayerJobId job, out AttrBonusData bonus)
+    public static bool TryMapAttr(string attrId, float value, PlayerJobId job, out AttrBonusData bonus)
     {
         bonus = null;
         if (!RiftEquipTables.TryResolveCombatAttr(attrId, job, out AttrType type, out bool isPercent))

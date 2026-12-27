@@ -703,6 +703,7 @@ public class MailListUI : MonoBehaviour
     static bool HasReward(MailEntry m)
     {
         if (m.gold > 0 || m.diamond > 0 || m.stamina > 0
+            || m.enchantStones > 0
             || m.decomposeMats > 0 || m.talentPoints > 0)
             return true;
         if (m.attachments == null) return false;

@@ -382,6 +382,8 @@ public static partial class GameConfig
 
     // —— 精英/Boss 必掉天赋石（2026-11-24 主人拍板：精英 2 颗、Boss 5 颗；概率判定废弃改必掉）——
     // 旧口径 2026-10-20：精英 30%×1、Boss 60%×2。CHANCE 常量保留=1f 便于一键回退，下方判定链不动。
+    // 【2026-12-27 口径·单一真源】掉落数值已全部入表：主线查 stage_drop_rule.csv、支线岛查 activity_drop.csv；
+    // 下面这四个常量不再被掉落代码读取（保留仅作历史口径备查；要改掉落请改表，不要改这里的数）。
     /// <summary>击杀精英掉天赋石的几率（0~1）。1f=必掉。引导里的宿敌精英同样带精英标记，走同一条判定。</summary>
     public const float ELITE_TALENT_DROP_CHANCE = 1f;
     /// <summary>精英一次掉落的天赋石数量（2026-11-24：2）。</summary>
@@ -932,6 +934,8 @@ public static partial class GameConfig
         => 1f + 0.1f * ((Mathf.Max(1, riftStage) - 1) / ENDLESS_SAVE_INTERVAL);
 
     // —— Boss 掉落卷轴（2026-10-17 主人拍板：Boss 有几率掉卷轴，高级卷轴几率很低）——
+    // 【2026-12-27 起】主线 Boss 卷轴掉率真源＝stage_drop_rule.csv（Boss / ScrollCommon / ScrollLegendary 行），
+    // 下面两个常量保留备查，不再被掉落代码读取。
     /// <summary>Boss 击杀掉「普通卷轴」的几率（招募稀有佣兵用）</summary>
     public const float BOSS_SCROLL_DROP_RATE = 0.10f;
     /// <summary>Boss 击杀掉「高级招募卷轴」的几率（招募传奇佣兵用，几率很低）</summary>

@@ -49,7 +49,7 @@ public partial class AdventureUI
                 // 卷轴 普通3-5普通/困难+0-1高级/噩梦1-3高级（2026-10-24 主人拍板）
                 int gold = GameConfig.GetGoldDungeonClearGold(_selectedChapter, _selectedDiff);
                 stageDescLabel.text = _selectedActivityKind == ActivityDungeonKind.Badge
-                    ? "通关获得随机职业徽记。每周二、四、日开放，每日 2 次。"
+                    ? "通关获得随机佣兵徽记。每周二、四、日开放，每日 2 次。"
                     : _selectedActivityKind == ActivityDungeonKind.Scroll
                     ? "通关获得招募卷轴，难度越高出高级卷轴。每周五开放，每日 2 次。"
                     : _selectedActivityKind == ActivityDungeonKind.Gift
@@ -430,6 +430,14 @@ public partial class AdventureUI
     /// </summary>
     Text _myPowerLabel;
 
+    /// <summary>【2026-12-27】局外装备变化（洗练 / 换上·替换）后刷新冒险页「我方战力」数字（仅页面在屏时）；
+    /// 未打开时空操作，下次 ShowPage 的 RefreshDetail 自然重算。</summary>
+    public static void RefreshPowerIfOpen()
+    {
+        if (Instance != null && Instance.gameObject.activeInHierarchy)
+            Instance.RefreshMyPower();
+    }
+
     void RefreshMyPower()
     {
         if (teamIconContainer == null) return;
@@ -677,12 +685,13 @@ public partial class AdventureUI
     void ShowMonsterTip(MonsterConfig cfg, RectTransform iconAnchor = null)
     {
         if (cfg == null) return;
-        // 【2026-11-11 主人拍板「注意排版 主要就是说明词条和弱点」】文案与排版权威搬到
-        // MonsterTipContent 单一出口（与战斗内词条怪提示同一份内容）：战力速览 / 词条 / 弱点 三段，
-        // 血量按章首实战值、弱点按战斗公式的物法分流如实写。高度由 MonsterTipPanel 按正文自动算。
+        // 【2026-11-11 / 12-27】文案与排版权威搬到 MonsterTipContent 单一出口（与战斗内词条怪提示同一份内容）：
+        // 出现地点（冒险日志图鉴）+ 攻击方式 / 词条 / 弱点；宽高由 MonsterTipPanel 按正文实测自适应。
         MonsterTipPanel.Show(transform,
             MonsterTipContent.Title(cfg),
-            MonsterTipContent.BuildBody(cfg, _selectedChapter));
+            MonsterTipContent.BuildBody(cfg, _selectedChapter),
+            null,
+            true);   // 2026-12-27：点弹窗内、右上角「×」或弹窗外任意处都能关
         PlaceTipAbove(iconAnchor);
     }
 

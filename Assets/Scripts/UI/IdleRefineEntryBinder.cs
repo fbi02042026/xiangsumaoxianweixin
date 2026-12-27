@@ -34,6 +34,13 @@ public class IdleRefineEntryBinder : MonoBehaviour
 
     void OnRefineClicked()
     {
+        // 【2026-12-27 主人拍板「每个新功能都要有前置」】洗炼门槛 = 通关第 10 关（FeatureUnlock.RefineOpen 唯一出口）；
+        // 未达标只提示、不弹洗炼窗（入口不隐藏，让玩家知道有这功能、差多少关）。
+        if (!FeatureUnlock.RefineOpen(SaveSystem.Instance?.Data))
+        {
+            GlobalToastUI.Show(FeatureUnlock.RefineLockHint());
+            return;
+        }
         EquipRefinePopup.Create(transform);
     }
 

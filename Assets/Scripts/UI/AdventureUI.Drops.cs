@@ -71,9 +71,9 @@ public partial class AdventureUI
         }
     }
 
-    /// <summary>掉落图标（框 + 图）整体缩放。2026-10-11 主人拍板缩 10%；【2026-10-29 主人拍板
-    /// 「可能掉落的图标改大点」】回到预制体原始尺寸（=1）。槽位 pitch 60px，再大要动预制体间距。</summary>
-    const float DropIconScale = 1f;
+    /// <summary>掉落图标（框 + 图）整体缩放。【2026-12-27 主人「图标可以小点」】1 → 0.8，
+    /// 60px 槽位缩成 48px、槽间留 12px 空隙；按原始尺寸算，重复调用不会越缩越小。</summary>
+    const float DropIconScale = 0.8f;
 
     /// <summary>
     /// 掉落图标/框的原始尺寸（每个节点第一次读到就记下）。
@@ -101,24 +101,6 @@ public partial class AdventureUI
     const int BadgePreviewMax = 8;
 
     /// <summary>
-    /// 徽记副本可掉档位，**按该难度实际掉率从高到低**排（槽位有限，先把最可能掉的摆出来）。
-    /// 真源 = MercGrowInventory.GrantBadgeDungeonDrops 档位表，改那边概率这里必须同步：
-    ///   普通(0) 普通 90 / 稀有 10 / 传奇 0
-    ///   困难(1) 普通 55 / 稀有 40 / 传奇 5
-    ///   噩梦(2) 普通 25 / 稀有 60 / 传奇 15
-    /// 【2026-12-27 对齐】旧表按稀有度从高到低（稀有先普通后）+ 上限 5 → 普通难度只摆 5 个稀有徽记，
-    /// 90% 实际掉的普通徽记一个都不显示、还漏一个职业；改为按概率降序 + 6 职业整轮。
-    /// </summary>
-    static MercRosterDefs.MercRarity[] BadgePreviewTiersByDropRate(int difficulty)
-    {
-        if (difficulty >= 2)
-            return new[] { MercRosterDefs.MercRarity.Rare, MercRosterDefs.MercRarity.Common, MercRosterDefs.MercRarity.Legendary };
-        if (difficulty == 1)
-            return new[] { MercRosterDefs.MercRarity.Common, MercRosterDefs.MercRarity.Rare, MercRosterDefs.MercRarity.Legendary };
-        return new[] { MercRosterDefs.MercRarity.Common, MercRosterDefs.MercRarity.Rare };
-    }
-
-    /// <summary>
     /// 关卡预览掉落（临时按章节规则）。待 <c>stage_preview_drop</c> 表接入后改读表。
     /// </summary>
     void CollectPreviewDrops(List<PreviewDropItem> outList)
@@ -127,36 +109,45 @@ public partial class AdventureUI
         if (!IsModePlayable(_selectedMode)) return;
         if (IsActivityMode(_selectedMode))
         {
-            // 【2026-10-23 拍板「活动副本一拆二」+ 2026-10-24 加卷轴】
-            // 金币横条→金币；
-            // 卷轴横条→按所选难度预览（2026-10-24 主人拍板：普通=普通卷3-5 / 困难=普通3-5+高级0-1 / 噩梦=高级1-3 只掉高级）
+            // 【2026-12-27 口径·单一真源】活动副本「可能掉落」改读 activity_drop.csv
+            // （与 MercGrowInventory.GrantBadge/Scroll/GiftDungeonDrops 实际发放同一张表），
+            // 不再写死档位概率 / 难度分支。改表即改预览。
+            int diff = Mathf.Clamp(_selectedDiff, 0, 2);
+            string diffKey = diff.ToString();
             if (_selectedActivityKind == ActivityDungeonKind.Badge)
             {
-                // 【2026-11-10】徽记本「可能掉落」按真实掉落池列：真源 = MercGrowInventory.GrantBadgeDungeonDrops
-                // （6 职业等权 × 普通/稀有/传奇，档位概率随难度）。
-                // 【2026-12-27 对齐】档位按实际掉率降序（见 BadgePreviewTiersByDropRate），
-                // 职业照 BadgeJobKeys 顺序：先列满最可能档的 6 职业，有空位再列下一档，最多 8 个槽。
-                var tiers = BadgePreviewTiersByDropRate(Mathf.Clamp(_selectedDiff, 0, 2));
+                // 徽记本：该难度 Badge 行按掉率降序（槽位有限，先把最可能掉的摆出来）→ 职业照 BadgeJobKeys
+                // 顺序：先列满最可能档的 6 职业，有空位再列下一档，最多 8 个槽。
+                var tierRows = ActivityDropTable.FindAll(ActivityDropTable.ModeBadgeDungeon, diffKey, ActivityDropTable.DropKind.Badge);
+                tierRows.Sort((a, b) => b.rate.CompareTo(a.rate));
                 string[] jobs = MercGrowInventory.BadgeJobKeys;
-                for (int t = 0; t < tiers.Length && outList.Count < BadgePreviewMax; t++)
-                    for (int j = 0; j < jobs.Length && outList.Count < BadgePreviewMax; j++)
-                        outList.Add(new PreviewDropItem(PreviewDropKind.Badge, jobs[j], tiers[t]));
-            }
-            else if (_selectedActivityKind == ActivityDungeonKind.Gift)
-                outList.Add(PreviewDropKind.Gift);   // 礼物副本：随机好感礼物，难度越高数量越多（2/3/4）
-            else if (_selectedActivityKind == ActivityDungeonKind.Scroll)
-            {
-                if (_selectedDiff >= 2)
-                    outList.Add(PreviewDropKind.ScrollLegendary);   // 噩梦：只掉高级
-                else
+                for (int t = 0; t < tierRows.Count && outList.Count < BadgePreviewMax; t++)
                 {
-                    outList.Add(PreviewDropKind.ScrollCommon);      // 普通/困难：都掉普通 3~5
-                    if (_selectedDiff >= 1)
-                        outList.Add(PreviewDropKind.ScrollLegendary);   // 困难：追加高级 0~1
+                    var rarity = ParseTier(tierRows[t].param);
+                    for (int j = 0; j < jobs.Length && outList.Count < BadgePreviewMax; j++)
+                        outList.Add(new PreviewDropItem(PreviewDropKind.Badge, jobs[j], rarity));
                 }
             }
+            else if (_selectedActivityKind == ActivityDungeonKind.Gift)
+            {
+                if (ActivityDropTable.Find(ActivityDropTable.ModeGiftDungeon, diffKey, ActivityDropTable.DropKind.Gift) != null)
+                    outList.Add(PreviewDropKind.Gift);
+            }
+            else if (_selectedActivityKind == ActivityDungeonKind.Scroll)
+            {
+                // 按表里该难度实际有的卷轴行显示（countMax=0 的行视为不掉）
+                var commonRow = ActivityDropTable.Find(ActivityDropTable.ModeScrollDungeon, diffKey, ActivityDropTable.DropKind.ScrollCommon);
+                var advRow = ActivityDropTable.Find(ActivityDropTable.ModeScrollDungeon, diffKey, ActivityDropTable.DropKind.ScrollLegendary);
+                if (commonRow != null && commonRow.rate > 0f && commonRow.countMax > 0)
+                    outList.Add(PreviewDropKind.ScrollCommon);
+                if (advRow != null && advRow.rate > 0f && advRow.countMax > 0)
+                    outList.Add(PreviewDropKind.ScrollLegendary);
+            }
             else
-                outList.Add(PreviewDropKind.Gold);
+            {
+                if (ActivityDropTable.Find(ActivityDropTable.ModeGoldDungeon, diffKey, ActivityDropTable.DropKind.Gold) != null)
+                    outList.Add(PreviewDropKind.Gold);
+            }
             return;
         }
         // 【2026-12-27 对齐真源 BattleManager.SettleEndlessStageClear】
@@ -178,26 +169,40 @@ public partial class AdventureUI
             outList.Add(new PreviewDropItem(PreviewDropKind.Badge, badgeJob, ParseTier(badgeTier)));
             return;
         }
-        // 【2026-12-26 主人拍板「掉落道具是不是也没有绑定数据」】主线「可能掉落」改读 stage_drop.csv 真源
-        // （与 MercGrowInventory.GrantStageDrops / BattleManager.GrantStageGrowDrops 同一张表），
-        // 按当前章 + 当前关型（Normal / Elite / Boss）列出 rate>0 的可掉种类：徽记 / 本命碎片 / 分解材料。
-        // 不再按章节硬编码金币 / 天赋石 / 卷轴——那些是战斗结算或 Boss 概率掉落，不是 stage_drop 表内容。
+        // 【2026-12-27 口径·单一真源】主线「可能掉落」＝当前关真实产出：
+        // · 金币 / 经验：全章全关固定（金额见 StageGoldDefs / LevelSystem），恒排最前
+        // · 钻石 / 天赋石 / 招募卷轴：全部读 stage_drop_rule.csv（与 BattleManager 实际发放同一张表，
+        //   按表内行顺序列出 showInPreview=1 的项）—— 第 1 章整章无行 → 只剩金币、经验；
+        //   改哪章掉什么只改表，不再写死章节判断
+        // · 佣兵徽记：读 stage_drop.csv 的 Elite / Boss 行（Normal 行 rate=0），占剩余槽位（满 8 截断）
+        // 本命碎片不走关卡掉落（只由三选一佣兵 / 邮件等发放）；分解材料等所有材料一律不进预览、也不在关卡掉落表产出。
         int chapterTotal = ChapterSubTotal(_selectedChapter, SaveSystem.Instance?.Data);
         int cur = FirstUnclearedStage(_selectedChapter, chapterTotal, SaveSystem.Instance?.Data, _selectedDiff);
         int stageIdx0 = Mathf.Clamp(cur - 1, 0, Mathf.Max(0, chapterTotal - 1));
-        // 关型只取确定性判定（BossKindOfStage）；关 3/8 的精英是战斗内概率掷骰，预览不跟着随机闪，
-        // 且 Normal 行已覆盖本章主产徽记 / 碎片 / 分解材料，稳定不跳变。
-        string stageType = ActProgressionDefs.BossKindOfStage(stageIdx0) != 0 ? "Boss" : "Normal";
-        var rows = StageDropTable.GetPreviewDrops(_selectedChapter, stageType);
-        for (int i = 0; i < rows.Count; i++)
+        // 关型按位置取确定性判定（关 3/8 精英、关 5/10 Boss，与 ActProgressionDefs.TypeOfStage 同口径）；
+        // 关 3/8 的精英是战斗内概率掷骰，预览按「可能」列全，不随刷新闪变。
+        bool isBossStage = ActProgressionDefs.BossKindOfStage(stageIdx0) != 0;
+        bool isEliteSlot = stageIdx0 == 2 || stageIdx0 == 7;
+        string stageType = isBossStage ? "Boss" : isEliteSlot ? "Elite" : "Normal";
+        outList.Add(PreviewDropKind.Gold);
+        outList.Add(PreviewDropKind.Exp);
+        var ruleList = StageDropRuleTable.GetPreviewRules(_selectedChapter, stageType);
+        for (int i = 0; i < ruleList.Count && outList.Count < 8; i++)
         {
-            var r = rows[i];
-            if (r.type == StageDropTable.DropType.Badge)
-                outList.Add(new PreviewDropItem(PreviewDropKind.Badge, r.jobKey, ParseTier(r.tier)));
-            else if (r.type == StageDropTable.DropType.Fragment)
-                outList.Add(new PreviewDropItem(PreviewDropKind.Fragment, null, ParseTier(r.tier)));
-            else if (r.type == StageDropTable.DropType.Item)
-                outList.Add(PreviewDropKind.DecomposeMat);   // 当前 stage_drop.csv 的 Item 只有 item_mat_decompose
+            switch (ruleList[i].kind)
+            {
+                case StageDropRuleTable.DropKind.Diamond: outList.Add(PreviewDropKind.Diamond); break;
+                case StageDropRuleTable.DropKind.TalentStone: outList.Add(PreviewDropKind.TalentStone); break;
+                case StageDropRuleTable.DropKind.ScrollCommon: outList.Add(PreviewDropKind.ScrollCommon); break;
+                case StageDropRuleTable.DropKind.ScrollLegendary: outList.Add(PreviewDropKind.ScrollLegendary); break;
+                case StageDropRuleTable.DropKind.EnchantStone: outList.Add(PreviewDropKind.EnchantStone); break;
+            }
+        }
+        var rows = StageDropTable.GetPreviewDrops(_selectedChapter, stageType);
+        for (int i = 0; i < rows.Count && outList.Count < 8; i++)
+        {
+            if (rows[i].type == StageDropTable.DropType.Badge)
+                outList.Add(new PreviewDropItem(PreviewDropKind.Badge, rows[i].jobKey, ParseTier(rows[i].tier)));
         }
     }
 
@@ -216,6 +221,9 @@ public partial class AdventureUI
         {
             case PreviewDropKind.Gold:
                 return LoadGoldDropSprite();
+            case PreviewDropKind.Exp:
+                // 与结算「获得经验 +N」同源（BattleSettlementUI.cs:479）
+                return CommonIconSprites.Load("exp");
             case PreviewDropKind.DraftCoin:
                 return LoadDraftCoinDropSprite();
             case PreviewDropKind.TalentStone:
@@ -229,20 +237,40 @@ public partial class AdventureUI
                 return LoadScrollDropSprite(MercRosterDefs.MercRarity.Rare);
             case PreviewDropKind.ScrollLegendary:
                 return LoadScrollDropSprite(MercRosterDefs.MercRarity.Legendary);
+            case PreviewDropKind.EnchantStone:
+                // 洗练石：与 MailDetailUI / DailyLoginUI 同源（蓝晶体带锤 icon_weapon_enhance）
+                return CommonIconSprites.Load("icon_weapon_enhance");
             case PreviewDropKind.Badge:
                 return MercGrowSprites.LoadJobBadge(item.BadgeJobKey, item.BadgeRarity);
             case PreviewDropKind.Gift:
                 // 礼物副本掉落预览：拿礼物图组里的面包当代表图（随机礼物池见 MercFavorDefs.Gifts）
                 return Resources.Load<Sprite>("UI/Art/礼物/32px-item301");
             case PreviewDropKind.Fragment:
-                // 主线 stage_drop.csv 本命碎片底版：按档位（普通/稀有/传奇碎片），与 MercGrowUI 同源
-                return MercGrowSprites.LoadFragmentBase(item.BadgeRarity);
-            case PreviewDropKind.DecomposeMat:
-                // 主线 stage_drop.csv 分解材料 item_mat_decompose，与邮件/奖励弹窗同源
-                return CommonIconSprites.Load("icon_decompose_mat");
+                // 【2026-12-27 修「第4个碎片为什么没有头像」】旧版只贴通用碎片底版（白色齿轮状）；
+                // 与货币店碎片商品同口径：优先显示该职业代表佣兵头像，缺图才退回底版。
+                return LoadFragmentPreviewSprite(item);
             default:
                 return null;
         }
+    }
+
+    /// <summary>碎片预览头像：按 csv 职业短名找该职业首位佣兵，取 MercPortraitSprites 统一出口。</summary>
+    static Sprite LoadFragmentPreviewSprite(PreviewDropItem item)
+    {
+        string jobName = StageDropTable.MapShortJob(item.BadgeJobKey);
+        var all = MercRosterDefs.All;
+        Sprite fallback = null;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var def = all[i];
+            if (!string.IsNullOrEmpty(jobName) &&
+                !def.JobName.Equals(jobName, StringComparison.Ordinal) &&
+                !def.JobName.Contains(jobName)) continue;
+            if (fallback == null) fallback = MercGrowSprites.LoadFragmentBase(def.Rarity);
+            var head = MercPortraitSprites.GetHead(def.HireId);
+            if (head != null) return head;
+        }
+        return fallback ?? MercGrowSprites.LoadFragmentBase(item.BadgeRarity);
     }
 
     struct DropSlot

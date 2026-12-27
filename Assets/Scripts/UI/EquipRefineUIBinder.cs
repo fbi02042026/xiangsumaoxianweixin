@@ -13,11 +13,19 @@ using UnityEngine.UI;
 /// 核心词条（isCore）固定橙金色。装备名节点 prefab 没摆，运行时补建。</para>
 /// <para>职责只有两件：① 按真实节点填文本/切显隐；② 接锁点击和三个按钮。数值与洗练逻辑一律不在此类——
 /// 由外部（EquipRefinePopup）注入数据快照和回调，本类不认识 EquipInstance / 存档 / 资源。</para>
-/// <para>🔴 不给节点赋图：prefab 里美术已摆好且 guid 可用；56 字符 guid 的图走路径加载是图片的事，这里不碰。</para>
+/// <para>【2026-12-27 断链贴图修复】原 prefab 的 13 个 sprite guid 在本仓库 .meta 里全部 MISSING
+/// （prefab 也写不了 56 字符 guid）→ Bind 时按 Resources 路径赋图（同 AvatarSelectPopup / GlobalToastUI 口径），
+/// 只赋 sprite/type，不改节点位置、尺寸与颜色；属性图标由 RowData.icon 传入，缺图则该行图标隐藏。</para>
 /// </summary>
 public class EquipRefineUIBinder : MonoBehaviour
 {
     public const int MAX_ROWS = 3;
+
+    // ── 贴图按 Resources 路径运行时赋图（2026-12-27）──
+    const string ArtCommon = "UI/Art/Common/";
+    const string ArtIcons = "UI/Art/Icons/Common/";
+    /// <summary>原 d09b0c4b = 天赋_0006_属性底（属性行底 / 消耗条底共用），九宫格边 43/28/47/49。</summary>
+    const string ArtRowBg = "UI/Art/Talent/天赋_0006_属性底";
 
     /// <summary>一行的数据快照：属性名 + 当前值文本（洗练即整条重洗，无前后对比列）+ 是否锁定 + 是否核心词条。</summary>
     [Serializable]
@@ -27,9 +35,13 @@ public class EquipRefineUIBinder : MonoBehaviour
         public string valueText;
         public bool locked;
         public bool isCore;
-        public RowData(string name, string value, bool isLocked, bool core)
+        /// <summary>该行属性图标（Resources/UI/Art/Icons/属性图标；没有对应图就传 null，行内图标隐藏）。</summary>
+        public Sprite icon;
+        /// <summary>【2026-12-27 词条池统一】词条品质 1~5（AffixQuality，与 Rarity 同号；0 = 老存档未标记 → 沿用装备品质色）。</summary>
+        public int affixQuality;
+        public RowData(string name, string value, bool isLocked, bool core, Sprite attrIcon = null, int quality = 0)
         {
-            attrName = name; valueText = value; locked = isLocked; isCore = core;
+            attrName = name; valueText = value; locked = isLocked; isCore = core; icon = attrIcon; affixQuality = quality;
         }
     }
 
@@ -48,6 +60,7 @@ struct RowView
     public GameObject arrow;     // 箭头同上，恒定隐藏
     public GameObject unlocked;
     public GameObject locked;
+    public Image iconImage;      // 行首属性图标（prefab 里叫 CostIcon，原图 39466088 = 属性图标/攻击）
     public Button lockButton;
 }
 
@@ -57,6 +70,10 @@ struct RowView
     Button _btnRefine;
     Button _btnClose;
     Button _btnCancel;
+    RectTransform _btnCancelRt;
+    Vector2 _cancelHomePos;
+    bool _cancelHomeCaptured;
+    Image _equipIcon;       // EquipSlot/icon：装备本体图标（运行时由 EquipIcons.Resolve 传入）
     bool _bound;
 
     // 装备品质上色（主人 12-11 要求：装备框 / 装备名 / 属性字都按品质着色）
@@ -71,6 +88,9 @@ struct RowView
 
         var box = Deep(transform, "Box");
         if (box == null) { Debug.LogError("[EquipRefineUIBinder] 找不到 Box（不兜底）"); return; }
+
+        // 断链贴图按 Resources 路径赋图（只赋 sprite/type，不动排版与颜色）
+        ApplyArt(box);
 
         var attrList = Deep(box, "AttrList");
         // 三行是 Box 的直接子节点（属性1/2/3），AttrList 只是布局锚点，不是父节点。
@@ -87,6 +107,7 @@ struct RowView
                 arrow = ChildGo(rowGo, "箭头"),
                 unlocked = ChildGo(rowGo, "未锁"),
                 locked = ChildGo(rowGo, "未锁/已锁"),
+                iconImage = IconImageOf(rowGo),
             };
             // 主人 12-11 澄清：洗练是整条属性重洗，没有「洗练后」对比列——这两个节点恒定隐藏。
             if (rv.afterNode != null) rv.afterNode.SetActive(false);
@@ -120,11 +141,14 @@ struct RowView
             _equipFrame = slot.GetComponent<Image>();
             if (_equipFrame == null) Debug.LogError("[EquipRefineUIBinder] EquipSlot 上没有 Image 组件（装备框染色不生效，不兜底）");
             _equipName = EnsureNameNode(slot);
+            var iconTf = Child(slot, "icon");
+            _equipIcon = iconTf != null ? iconTf.GetComponent<Image>() : null;
         }
         else Debug.LogError("[EquipRefineUIBinder] 找不到 EquipSlot（不兜底）");
         _btnRefine = ButtonOf(box, "BtnRefine");
         _btnClose = ButtonOf(box, "BtnClose");
         _btnCancel = ButtonOf(box, "BtnCancel");
+        _btnCancelRt = _btnCancel != null ? _btnCancel.transform as RectTransform : null;
 
         if (_btnRefine != null) _btnRefine.onClick.AddListener(() => { if (OnRefine != null) OnRefine(); });
         if (_btnClose != null) _btnClose.onClick.AddListener(() => { if (OnClose != null) OnClose(); });
@@ -150,11 +174,32 @@ struct RowView
             var d = rows[i];
             if (rv.nameText != null) rv.nameText.text = d.attrName ?? "";
             if (rv.valueText != null) rv.valueText.text = d.valueText ?? "";
-            Color c = d.isCore ? RarityPalette.Legendary : RarityPalette.Get(rarity);
+            // 行首属性图标：有图才显示，没对应图（属性图标目录只有 7 张）隐藏，不拿「攻击」图冒充别的属性
+            if (rv.iconImage != null)
+            {
+                rv.iconImage.sprite = d.icon;
+                rv.iconImage.gameObject.SetActive(d.icon != null);
+            }
+            // 【2026-12-27 词条池统一】词条行按「词条品质」着色（1~5 与 Rarity 同号，可直接取 RarityPalette）；
+            // 老存档词条 affixQuality=0 无记录 → 沿用装备品质色（与旧版显示一致）；核心词条（=传奇词条）固定橙金。
+            Color c = d.isCore
+                ? RarityPalette.Legendary
+                : d.affixQuality >= (int)Rarity.Common && d.affixQuality <= (int)Rarity.Legendary
+                    ? RarityPalette.Get((Rarity)d.affixQuality)
+                    : RarityPalette.Get(rarity);
             if (rv.nameText != null) rv.nameText.color = c;
             if (rv.valueText != null) rv.valueText.color = c;
             ApplyLock(rv, d.locked);
         }
+    }
+
+    /// <summary>装备本体图标（EquipSlot/icon）：由外部用 EquipIcons.Resolve 取好传入；null 则隐藏占位。</summary>
+    public void SetEquipIcon(Sprite icon)
+    {
+        if (!_bound) Bind();
+        if (_equipIcon == null) return;
+        _equipIcon.sprite = icon;
+        _equipIcon.gameObject.SetActive(icon != null);
     }
 
     /// <summary>装备框 + 装备名按品质上色（主人 12-11：框、名字、属性字同色系）。</summary>
@@ -203,7 +248,7 @@ struct RowView
         if (rv.locked != null) rv.locked.SetActive(locked);
     }
 
-    /// <summary>刷新消耗数字（递增石消耗由外部 EquipReforgeSystem.NextStoneCost 提供）。</summary>
+    /// <summary>刷新消耗数字（递增石消耗由外部 EquipReforgeSystem.NextStoneCostFor(品质) 提供）。</summary>
     public void SetCost(int stoneCount, long goldCount)
     {
         if (!_bound) Bind();
@@ -215,6 +260,89 @@ struct RowView
     public void SetRefineEnabled(bool enabled)
     {
         if (_btnRefine != null) _btnRefine.interactable = enabled;
+    }
+
+    /// <summary>
+    /// 【2026-12-27 主人拍板「点了五次后把洗炼按钮隐藏，把取消按钮居中」】达洗练次数上限时：
+    /// 隐藏「洗练」按钮、「取消」按钮移到面板水平居中（BtnCancel 锚点 x=0.5 → anchoredPosition.x=0）；
+    /// 未达上限还原显示与原位置。幂等，每次 Refresh 都按状态调。
+    /// </summary>
+    public void SetRefineMaxed(bool maxed)
+    {
+        if (!_bound) Bind();
+        if (_btnRefine != null)
+        {
+            _btnRefine.gameObject.SetActive(!maxed);
+            _btnRefine.interactable = !maxed;
+        }
+        if (_btnCancelRt != null)
+        {
+            if (!_cancelHomeCaptured)
+            {
+                _cancelHomePos = _btnCancelRt.anchoredPosition;
+                _cancelHomeCaptured = true;
+            }
+            _btnCancelRt.anchoredPosition = maxed ? new Vector2(0f, _cancelHomePos.y) : _cancelHomePos;
+        }
+    }
+
+    // ---- 断链贴图：按 Resources 路径赋图（2026-12-27，只赋 sprite/type，不动排版与颜色）----
+    void ApplyArt(Transform box)
+    {
+        // 窗体底 / 标题横幅 / 关闭
+        AssignSprite(box, ArtCommon + "通用窗体1", Image.Type.Sliced);
+        AssignSprite(Deep(box, "Header"), ArtCommon + "洗练标题", Image.Type.Simple, keepAspect: true);
+        AssignSprite(Deep(box, "BtnClose"), ArtCommon + "关闭", Image.Type.Simple);
+
+        // 装备格 + 占位图标（真图标由 SetEquipIcon 传）
+        AssignSprite(Deep(box, "EquipSlot"), ArtCommon + "图标框", Image.Type.Simple);
+
+        // 三条属性行：行底 + 未锁/已锁（行首属性图标在 SetRows 里按属性赋）
+        for (int i = 1; i <= MAX_ROWS; i++)
+        {
+            var row = Deep(box, "属性" + i);
+            if (row == null) continue;
+            AssignSprite(row, ArtRowBg, Image.Type.Sliced);
+            AssignSprite(Child(row, "未锁"), ArtIcons + "银锁", Image.Type.Simple);
+            AssignSprite(Child(row, "未锁/已锁"), ArtIcons + "金锁", Image.Type.Simple);
+        }
+
+        // 消耗条：底 + 底标 + 洗练石（蓝晶体带锤，主人指定）+ 金币
+        var cost = Deep(box, "Cost");
+        if (cost != null)
+        {
+            AssignSprite(cost, ArtRowBg, Image.Type.Sliced);
+            AssignSprite(Child(cost, "bg"), ArtRowBg, Image.Type.Sliced);
+            AssignSprite(Child(cost, "CostIcon"), ArtIcons + "icon_weapon_enhance", Image.Type.Simple);
+            AssignSprite(Child(cost, "GoldIcon"), ArtIcons + "icon_gold", Image.Type.Simple);
+        }
+
+        // 底部按钮：取消 / 洗练（专用洗练按钮图，不带字，文字由 Label 子节点显示）
+        AssignSprite(Deep(box, "BtnCancel"), ArtCommon + "取消按钮", Image.Type.Simple);
+        AssignSprite(Deep(box, "BtnRefine"), ArtCommon + "洗练按钮", Image.Type.Simple);
+    }
+
+    static void AssignSprite(Transform node, string resPath, Image.Type type, bool keepAspect = false)
+    {
+        if (node == null) return;
+        var img = node.GetComponent<Image>();
+        if (img == null) return;
+        var sp = Resources.Load<Sprite>(resPath);
+        if (sp == null)
+        {
+            Debug.LogError("[EquipRefineUIBinder] 缺图：Resources/" + resPath + "（不兜底）");
+            return;
+        }
+        img.sprite = sp;
+        img.type = type;
+        img.preserveAspect = keepAspect;
+    }
+
+    /// <summary>行首属性图标节点（prefab 里命名 CostIcon，在「属性N」直接子级）。</summary>
+    static Image IconImageOf(Transform row)
+    {
+        var t = Child(row, "CostIcon");
+        return t != null ? t.GetComponent<Image>() : null;
     }
 
     // ---- 只读节点工具（Transform.Find 返回 Transform，不能 as GameObject）----

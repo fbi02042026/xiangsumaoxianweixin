@@ -16,6 +16,8 @@ public class EndlessRiftEquipSnapshot
     public int star;
     public int enhanceLevel;
     public int baseAttrCount;
+    public int reforgeCount;
+    public int sourceChapter;
     public int requireLevel;
     public int gridWidth;
     public int gridHeight;
@@ -257,6 +259,8 @@ public static class EndlessRiftCheckpoint
             star = eq.star,
             enhanceLevel = eq.enhanceLevel,
             baseAttrCount = eq.baseAttrCount,
+            reforgeCount = eq.reforgeCount,
+            sourceChapter = eq.sourceChapter,
             requireLevel = eq.requireLevel,
             gridWidth = eq.gridWidth,
             gridHeight = eq.gridHeight,
@@ -288,6 +292,8 @@ public static class EndlessRiftCheckpoint
             star = s.star,
             enhanceLevel = s.enhanceLevel,
             baseAttrCount = s.baseAttrCount,
+            reforgeCount = s.reforgeCount,
+            sourceChapter = s.sourceChapter,
             requireLevel = s.requireLevel,
             // 【2026-12-24 主人拍板】装备统一 1×1，老检查点里可能残留的多格值不再还原
             gridWidth = 1,

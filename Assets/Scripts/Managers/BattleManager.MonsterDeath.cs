@@ -76,18 +76,32 @@ public partial class BattleManager
                 ResourceWallet.GrantMercGold(GameConfig.MERC_GOLD_PER_ELITE, "击杀精英");
         }
         // 【2026-11-24 主人拍板】天赋石改必掉：精英 2 颗、Boss 5 颗（Boss 优先、不与精英叠加，与佣兵币同口径）。
-        // 真源在 GameConfig.ELITE/BOSS_TALENT_DROP_CHANCE(=1f 必掉) / AMOUNT(2/5)，下方判定链不动。
-        // 【2026-11-11 主人拍板】天赋石只从主线正式关 / 支线岛的精英、Boss 击杀掉落，
-        // 活动副本 / 羁绊 / 竞技场 / 终章 / 裂隙 / 引导一律不掉（无限裂隙层首通宝箱另走 SettleEndlessStageClear）。
-        bool talentDropAllowed = IsFormalMainRun || IsSideIsland;
-        if (talentDropAllowed && m.IsBossUnit)
+        // 【2026-12-27 口径·单一真源】主线正式关查 stage_drop_rule.csv（Elite/Boss 行，第 1 章无行 → 整章不掉）；
+        // 支线岛查 activity_drop.csv（mode=SideIsland, key=Elite/Boss, dropType=TalentStone）。
+        // 其它模式（活动副本 / 羁绊 / 竞技场 / 终章 / 裂隙 / 引导）一律不掉
+        //（无限裂隙层首通宝箱另走 SettleEndlessStageClear）。Boss 优先、不与精英叠加。
+        float talentRate = 0f;
+        StageDropRuleTable.Rule talentRule = null;
+        ActivityDropTable.Rule islandTalentRule = null;
+        if (IsSideIsland && (m.IsBossUnit || m.IsEliteWave))
         {
-            if (Random.value < GameConfig.BOSS_TALENT_DROP_CHANCE)
-                ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, GameConfig.BOSS_TALENT_DROP_AMOUNT, save: false, notify: true);
+            islandTalentRule = ActivityDropTable.Find(ActivityDropTable.ModeSideIsland,
+                m.IsBossUnit ? "Boss" : "Elite", ActivityDropTable.DropKind.TalentStone);
+            if (islandTalentRule != null) talentRate = islandTalentRule.rate;
         }
-        else if (talentDropAllowed && m.IsEliteWave && Random.value < GameConfig.ELITE_TALENT_DROP_CHANCE)
+        else if (IsFormalMainRun && (m.IsBossUnit || m.IsEliteWave))
         {
-            ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, GameConfig.ELITE_TALENT_DROP_AMOUNT, save: false, notify: true);
+            talentRule = StageDropRuleTable.Find(CurrentChapter, m.IsBossUnit ? "Boss" : "Elite",
+                StageDropRuleTable.DropKind.TalentStone);
+            if (talentRule != null) talentRate = talentRule.rate;
+        }
+        if (talentRate > 0f && Random.value < talentRate)
+        {
+            int talentAmount = talentRule != null ? StageDropRuleTable.RollCount(talentRule)
+                             : islandTalentRule != null ? ActivityDropTable.RollCount(islandTalentRule)
+                             : 0;
+            if (talentAmount > 0)
+                ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, talentAmount, save: false, notify: true);
         }
         // 【2026-10-21 主人拍板】击杀发局内抽奖币：普通 10 / 精英 25 / Boss 50（Boss 优先、不与精英叠加，
         // 与上面佣兵币同款判定结构）。发放唯一出口 = AddRunGold(countsAsEarned:false) → 局内抽奖币池
@@ -308,6 +322,9 @@ public partial class BattleManager
             Debug.LogError("[BattleManager.MonsterDeath] 敌对乱入卷轴奖励：SaveSystem.Instance/Data 为空，未发放（BattleManager.MonsterDeath.cs GrantIntruderScrollReward）");
             return;
         }
+        // 【2026-12-27 口径·单一真源】主线是否掉乱入卷轴查 stage_drop_rule.csv 的 IntruderScroll 行
+        //（第 1 章无行 → 不掉；第 2 章起才掉；其它模式不变）。
+        if (IsFormalMainRun && !StageDropRuleTable.Has(CurrentChapter, "*", StageDropRuleTable.DropKind.IntruderScroll)) return;
         int diff = BattleDifficulty;
         if (diff < 0 || diff >= IntruderScrollCount.Length)
         {

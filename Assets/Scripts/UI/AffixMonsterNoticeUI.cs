@@ -182,7 +182,7 @@ public static class AffixMonsterNoticeUI
 
     /// <summary>
     /// 弹出怪物信息。弹窗即图鉴同一个 MonsterTipPanel（挂本 Canvas 下）；
-    /// 内容走 MonsterTipContent 单一出口（战力速览 / 词条 / 弱点 三段，与冒险日志 Tip 完全一致），
+    /// 内容走 MonsterTipContent 单一出口（出现地点 + 攻击方式 / 词条 / 弱点，与冒险日志 Tip 完全一致），
     /// 点弹窗关闭 = 已看过 → 存档标记永久消失 + 移除左缘图标。
     /// </summary>
     static void ShowPopup(Entry entry)

@@ -27,24 +27,26 @@ public static class SideIslandDefs
         public int id;              // 岛序号 1..8（= 全局链式解锁顺序）
         public string name;         // 特殊名字（非数字）
         public int act;             // 所属篇（1..8，每篇 1 岛）
-        public int goldReward;      // 通关固定局外金币
-        public int talentReward;    // 通关天赋石
+        /// <summary>通关固定局外金币。真源 = activity_drop.csv（mode=SideIsland, key=岛号, dropType=Gold）。</summary>
+        public int goldReward => ActivityDropTable.GetFixed(ActivityDropTable.ModeSideIsland, id.ToString(), ActivityDropTable.DropKind.Gold);
+        /// <summary>通关天赋石。真源 = activity_drop.csv（mode=SideIsland, key=岛号, dropType=TalentStone）。</summary>
+        public int talentReward => ActivityDropTable.GetFixed(ActivityDropTable.ModeSideIsland, id.ToString(), ActivityDropTable.DropKind.TalentStone);
     }
 
     /// <summary>
-    /// 岛表（<b>真源</b>）。奖励数值为初始值，主人可调（只改这里的数）；
-    /// 名字为草稿（2026-10-23），主人可全部重起。
+    /// 岛表（<b>真源</b>）：岛号 / 名字 / 所属篇 + 奖励。奖励数值（金币/天赋石）已迁至 activity_drop.csv，
+    /// 这里只留名字与篇（草稿名 2026-10-23，主人可全部重起）。
     /// </summary>
     static readonly Island[] Islands =
     {
-        new Island { id = 1, name = "迷雾屿",   act = 1, goldReward = 400,  talentReward = 10 },
-        new Island { id = 2, name = "沉船湾",   act = 2, goldReward = 600,  talentReward = 12 },
-        new Island { id = 3, name = "藤蔓屿",   act = 3, goldReward = 800,  talentReward = 14 },
-        new Island { id = 4, name = "伏草原",   act = 4, goldReward = 1000, talentReward = 16 },
-        new Island { id = 5, name = "搁浅地",   act = 5, goldReward = 1200, talentReward = 18 },
-        new Island { id = 6, name = "王座间",   act = 6, goldReward = 1400, talentReward = 20 },
-        new Island { id = 7, name = "深渊口",   act = 7, goldReward = 1600, talentReward = 22 },
-        new Island { id = 8, name = "黑曜祭坛", act = 8, goldReward = 1800, talentReward = 24 },
+        new Island { id = 1, name = "迷雾屿",   act = 1 },
+        new Island { id = 2, name = "沉船湾",   act = 2 },
+        new Island { id = 3, name = "藤蔓屿",   act = 3 },
+        new Island { id = 4, name = "伏草原",   act = 4 },
+        new Island { id = 5, name = "搁浅地",   act = 5 },
+        new Island { id = 6, name = "王座间",   act = 6 },
+        new Island { id = 7, name = "深渊口",   act = 7 },
+        new Island { id = 8, name = "黑曜祭坛", act = 8 },
     };
 
     public static int Count => Islands.Length;

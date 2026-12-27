@@ -36,6 +36,10 @@ public static class ContentPaths
         public const string StageSpawn = "Data/Tables/stage_spawn";
         /// <summary>关卡掉落：徽记掉落率 / 本命碎片来源（2026-09-18 新增，见 stage_drop.csv）。</summary>
         public const string StageDrop = "Data/Tables/stage_drop";
+        /// <summary>主线关卡掉落规则（2026-12-27 新增，见 stage_drop_rule.csv）：按章 × 关型配置钻石/天赋石/卷轴/诱饵/乱入卷轴；发放与「可能掉落」预览同源。</summary>
+        public const string StageDropRule = "Data/Tables/stage_drop_rule";
+        /// <summary>活动/支线/竞技场掉落规则（2026-12-27 新增，见 activity_drop.csv）：金币本/徽记本/卷轴本/礼物本/羁绊本/支线岛/竞技场；加载器 ActivityDropTable.cs。</summary>
+        public const string ActivityDrop = "Data/Tables/activity_drop";
         public const string TutorialBattle = "Data/Tables/tutorial_battle";
         public const string BattleQuest = "Data/Tables/battle_quest";
         /// <summary>任务表（主线 + 日常，2026-10-26 新增）：CSV → .bytes，见 quest.csv。
@@ -56,6 +60,12 @@ public static class ContentPaths
         public const string EquipSlotPools = "Data/Tables/equip_slot_pools";
         public const string EquipRarityRules = "Data/Tables/equip_rarity_rules";
         public const string EquipAttrRanges = "Data/Tables/equip_attr_ranges";
+        /// <summary>词条池（2026-12-27 新增，见 affix_pool.csv）：属性池唯一真源，掉落与洗炼共用。加载器 AffixPoolTables.cs。</summary>
+        public const string AffixPool = "Data/Tables/affix_pool";
+        /// <summary>词条品质 × 章节概率（2026-12-27 新增，见 affix_quality_rules.csv）。</summary>
+        public const string AffixQualityRules = "Data/Tables/affix_quality_rules";
+        /// <summary>属性 × 词条品质数值区间（2026-12-27 新增，见 affix_value_band.csv）。</summary>
+        public const string AffixValueBand = "Data/Tables/affix_value_band";
         /// <summary>未启用：无运行时读取，已移出 CookAll。</summary>
         public const string RiftEquipGenSteps = "Data/Tables/rift_equip_gen_steps";
         public const string PlayerJobBaseStats = "Data/Tables/player_job_base_stats";

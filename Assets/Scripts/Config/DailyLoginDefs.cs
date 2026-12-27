@@ -377,6 +377,8 @@ public static class DailyLoginDefs
             case "gold": return ResourceWallet.ResourceType.Gold;
             case "diamond": return ResourceWallet.ResourceType.Diamond;
             case "stamina": return ResourceWallet.ResourceType.Stamina;
+            // 2026-12-27 按安卓端补齐洗炼功能：daily_login.csv 注释里列的 enchant 资源名恢复映射（洗练石）
+            case "enchant": return ResourceWallet.ResourceType.EnchantStone;
             case "talent": return ResourceWallet.ResourceType.TalentPoint;
             case "decompose": return ResourceWallet.ResourceType.DecomposeMat;
             case "scrollcommon": return ResourceWallet.ResourceType.ScrollCommon;

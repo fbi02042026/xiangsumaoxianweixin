@@ -67,6 +67,8 @@ public partial class BattleManager
     int _stageTalentAtStart;
     int _stageMatsAtStart;
     int _stageEquipCountAtStart;
+    /// <summary>本关开始时 RunStats.EnchantStoneGained（2026-12-27：获得奖励弹窗展示本关洗练石差值）。</summary>
+    int _stageEnchantAtStart;
 
     /// <summary>进关时记一次 RunStats 基线；关末差值 = 本关实际掉落（唯一口径，别处不要再算一遍）。</summary>
     void SnapshotStageRewardBaseline()
@@ -75,6 +77,7 @@ public partial class BattleManager
         _stageTalentAtStart = RunStats != null ? RunStats.TalentGained : 0;
         _stageMatsAtStart = RunStats != null ? RunStats.DecomposeMatDelta : 0;
         _stageEquipCountAtStart = RunStats != null && RunStats.EquipGains != null ? RunStats.EquipGains.Count : 0;
+        _stageEnchantAtStart = RunStats != null ? RunStats.EnchantStoneGained : 0;
     }
 
     public void LoadStage(StageData stage)

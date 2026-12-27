@@ -13,6 +13,8 @@ public partial class SlimeFarmDrawUI
     Transform _panel;
     /// <summary>右下角累计保底进度「保底 x/100」（单抽 +1 / 十连 +10 / 免费抽 +1 统一口径）。</summary>
     Text _pityProgressText;
+    /// <summary>【2026-12-27】史莱姆王在场提示（按钮上方一行；没有王时隐藏）。</summary>
+    Text _kingHintText;
 
     // ── 史莱姆活动区（相对效果图容器中心，坐标已按效果图草地范围量过）──
     const float FieldMinX = -190f;
@@ -98,17 +100,21 @@ public partial class SlimeFarmDrawUI
         _btnTen = MakeArtButton(_panel, "BtnTen", TownDrawDefs.ArtTenButton,
             new Vector2(170f, -292f), new Vector2(280f, 156f), OnTenClick);
 
-        // 「抽奖完成」金色庆典横幅层（全部压扁后先弹它、再出获得弹窗；建在最后 → 天然盖在农场之上）
+        // 「抽奖完成」金色庆典横幅层（无视频回退时先弹它、再出获得弹窗；建在最后 → 天然盖在农场之上）
         BuildCompleteBanner();
 
         // 【2026-12-20 诱饵经营】农场底部两个图标按钮（农田升级 / 放置诱饵）
-        BuildFarmButtons();
+        // 【2026-12-27 主人拍板「不要诱饵和升级，只有单抽和 10连」】停用（TownDrawDefs.BaitEnabled=false），不再建这两个入口
+        if (TownDrawDefs.BaitEnabled) BuildFarmButtons();
 
         // 【2026-12-24】抽奖按钮下方「跳过抽奖视频」勾选框（累计抽满 100 抽才出现）
         BuildSkipVideoRow();
 
         // 【2026-12-24 主人拍板】右下角累计保底进度「保底 x/100」
         BuildPityProgress();
+
+        // 【2026-12-27】史莱姆王在场提示行（默认隐藏）
+        BuildKingHint();
 
         _root.SetActive(false);
     }
@@ -282,6 +288,23 @@ public partial class SlimeFarmDrawUI
         var data = SaveSystem.Instance?.Data;
         int pity = data != null ? data.townDrawPityPulls : 0;
         _pityProgressText.text = "保底 " + pity + "/" + TownDrawDefs.PityLegendPulls;
+    }
+
+    /// <summary>【2026-12-27】史莱姆王在场提示行（按钮下方、跳过视频行上方；无王时隐藏）。</summary>
+    void BuildKingHint()
+    {
+        _kingHintText = MakeText(_panel, "KingHint", "史诗史莱姆王现身！抽中它有高概率拿到史诗奖励", 22, TextAnchor.MiddleCenter,
+            new Vector2(0f, -400f), new Vector2(560f, 36f));
+        _kingHintText.color = new Color(1f, 0.86f, 0.30f, 1f);
+        _kingHintText.gameObject.SetActive(false);
+    }
+
+    void RefreshKingHint()
+    {
+        if (_kingHintText == null) return;
+        var data = SaveSystem.Instance?.Data;
+        bool on = data != null && data.townDrawKingActive;
+        if (_kingHintText.gameObject.activeSelf != on) _kingHintText.gameObject.SetActive(on);
     }
 
     /// <summary>透明命中区（保留给后续需要精确盖图的场景；当前主界面按钮已改为单独叠图）。</summary>

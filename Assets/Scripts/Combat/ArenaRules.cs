@@ -138,8 +138,9 @@ public static class ArenaRules
     public const float ValveEasePowerDecay = 0.7f;
     /// <summary>【2026-11-25】放水地板：再怎么递进也不低于此值，防止战力被乘成 0/负数。</summary>
     public const float ValveEasePowerFloor = 0.12f;
-    /// <summary>赢一场的金币（2026-10-30 16:45 主人拍板恢复照发；走 ResourceWallet 入账，胜局结算面板有金币格）。</summary>
-    public const int WinGold = 200;
+    /// <summary>赢一场的金币（2026-10-30 16:45 主人拍板恢复照发；走 ResourceWallet 入账，胜局结算面板有金币格）。
+    /// 【2026-12-27 起真源 = activity_drop.csv】（mode=Arena, key=*, dropType=Gold）；改数值只改表。</summary>
+    public static int WinGold => ActivityDropTable.GetFixed(ActivityDropTable.ModeArena, "*", ActivityDropTable.DropKind.Gold);
     /// <summary>对战记录条数上限（新→旧存，超出裁尾；弹窗展示用，2026-10-29 晚主人拍板新增）。</summary>
     public const int BattleRecordMax = 30;
 

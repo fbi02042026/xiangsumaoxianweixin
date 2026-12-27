@@ -132,6 +132,9 @@ public class SaveSystem : Singleton<SaveSystem>
             if (_data == null)
                 throw new Exception("反序列化返回null");
             FinalizeLoadedData(_data);
+            // 【2026-12-27】功能解锁「一次体验」试用包：老档（改版前已解锁相关功能）载入时一次性补发，
+            // 幂等（featureTrialMask 位）；新档未解锁任何功能 → 这里 0 条不触发写盘。
+            if (FeatureTrialDefs.TryGrantAll() > 0) Save();
             Debug.Log($"[SaveSystem] 存档加载成功，金币：{_data.totalGold}，天赋数：{_data.talents.Count}");
         }
         catch (Exception e)

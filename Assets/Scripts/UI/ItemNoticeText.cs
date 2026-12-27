@@ -26,6 +26,26 @@ public static class ItemNoticeText
     /// </summary>
     public const string TalentStoneDesc = "用于升级天赋右侧节点。\nBoss 关卡掉落。";
 
+    /// <summary>
+    /// 史莱姆农场诱饵说明（2026-12-27 主人拍板「要写明在哪个功能里用」）：
+    /// 城镇仓库与战斗背包两处诱饵告知窗共用一份，防止文案漂移。
+    /// </summary>
+    public const string FarmBaitDesc = "用于史莱姆农场放诱饵。\n主线战斗掉落。";
+
+    /// <summary>
+    /// 洗练石说明（2026-12-27 主人拍板三条来源：高品质装备拆解 / 关卡 / 史莱姆农场抽奖）：
+    /// 城镇仓库洗练石展示位告知窗用。
+    /// </summary>
+    public const string EnchantStoneDesc = "用于装备洗练。\n高品质装备拆解、关卡掉落、史莱姆农场抽奖可获得。";
+
+    /// <summary>是否史莱姆农场诱饵（id 前缀 bait_，与 FarmBaitDefs.Baits / item_defs.csv 同源）。</summary>
+    public static bool IsFarmBait(string defId)
+        => !string.IsNullOrEmpty(defId) && defId.StartsWith("bait_", System.StringComparison.Ordinal);
+
+    /// <summary>道具告知窗说明唯一出口：诱饵写明功能用途，其余沿用道具表 desc。</summary>
+    public static string DescForItem(string defId, string fallbackDesc)
+        => IsFarmBait(defId) ? FarmBaitDesc : fallbackDesc;
+
     /// <summary>数量行：深琥珀 + 加粗（2026-12-27 换浅米底框后由报喜金改深琥珀，色值只取 RarityPalette，不抄 hex）。</summary>
     public static string CountLine(string label, long count)
     {

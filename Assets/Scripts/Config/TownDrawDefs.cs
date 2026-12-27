@@ -45,6 +45,23 @@ public static class TownDrawDefs
     /// <summary>技能已全解锁时，技能档转金币。</summary>
     public const int SkillFallbackGold = 150;
 
+    // ── 场上史莱姆 / 抽取 / 史诗史莱姆王（2026-12-27 主人拍板：不按压扁、抽一只少一只；去诱饵与升级，只有单抽 / 10连）──
+    /// <summary>【2026-12-27】诱饵经营 + 农田升级开关：停用后界面只有单抽 / 10连，战斗结算不再掉诱饵。</summary>
+    public const bool BaitEnabled = false;
+    /// <summary>场上一批普通史莱姆数量（抽一只少一只；不够下一次抽取时清场补满这一批）。</summary>
+    public const int FieldSlimeCount = 12;
+    /// <summary>【2026-12-27】史诗史莱姆王：每次抽奖收尾出现概率（很小；已在场不重复掷；落 SaveData.townDrawKingActive）。</summary>
+    public const float KingSpawnChance = 0.05f;
+    // 【2026-12-27 主人口径「单抽也有几率抽到王，10连只是概率大但并不是必出」】王是场上 12+1 只里的一只：
+    // 单抽随机抽 1 只（1/13 概率抽中王）、十连随机抽 10 只（10/13 概率抽中王，非必出）；抽中王才吃加成、王才消失。
+    /// <summary>单抽抽到史莱姆王时走「史诗档奖池」（Tier≥2 的传说装备 / 史诗道具）的概率（高概率但非必出）。</summary>
+    public const float KingSingleGoodChance = 0.80f;
+    /// <summary>十连抽到史莱姆王时：保底那只特殊史莱姆变史诗的概率（否则稀有；高概率但非必出）。</summary>
+    public const float KingGuaranteeLegendChance = 0.80f;
+    /// <summary>十连抽到史莱姆王时：额外特殊史莱姆概率提升（本常量）、其中史诗概率提升（KingExtraLegendChance）。</summary>
+    public const float KingExtraSpecialChance = 0.60f;
+    public const float KingExtraLegendChance = 0.50f;
+
     // ── 普通史莱姆主奖池大类权重（装备 / 道具 / 金币 / 钻石，合计 100）──
     // 【2026-12-23 主人拍板「抽奖不该抽出技能」】技能档整体移出史莱姆农场奖池。
     // 【2026-12-24 17:08 主人拍板】装备 55 / 道具 25 / 金币 15 / 钻石 5（合计 100）；
@@ -64,6 +81,14 @@ public static class TownDrawDefs
     public const int FreeEquipWeight = 75;
     public const int FreeItemWeight = 25;
 
+    // ── 道具池内权重（合计 100；普通池 / 免费池共用 RollFreeItemPrize，与公示同源）──
+    // 【2026-12-27 主人拍板「史莱姆农场抽奖有几率掉」】道具池新增洗练石（钱包资源，1~2 颗）。
+    public const int FreeItemDecomposeWeight = 55;   // 分解材料 3~6
+    public const int FreeItemForgetWeight = 20;      // 遗忘药水 1
+    public const int FreeItemEnchantStoneWeight = 25; // 洗练石 1~2
+    public const int FreeItemEnchantStoneMin = 1;
+    public const int FreeItemEnchantStoneMax = 2;
+
     // ── 稀有 / 史诗史莱姆「品质奖」权重（装备 / 道具；技能档已移出）──
     // 【2026-12-24】公示与掷奖同源：公开供概率公示直引，不写死第二份。
     public const int RareWeightEquip = 70;
@@ -71,7 +96,7 @@ public static class TownDrawDefs
     public const int LegendWeightEquip = 75;
     public const int LegendWeightItem = 25;
 
-    public enum PrizeKind { Equip, Skill, Item, Gold, Diamond }
+    public enum PrizeKind { Equip, Skill, Item, Gold, Diamond, EnchantStone }
 
     /// <summary>史莱姆品质：普通（蓝）/ 稀有（紫）/ 史诗（金），与主人给的三套序列帧一一对应。</summary>
     public enum SlimeColor { Normal, Rare, Legend }
@@ -241,19 +266,27 @@ public static class TownDrawDefs
     public static string FramePath(SlimeColor c, FrameState s, int index1)
         => AnimRoot + AnimFolder(c) + "/" + StateFolder(s) + "/" + index1.ToString("0000");
 
-    /// <summary>概率自检：打印奖池 / 保底口径，供配平核对。</summary>
+    /// <summary>概率自检：打印奖池 / 保底 / 史莱姆王口径，供配平核对（全部直引常量，不写死第二份数字）。</summary>
     public static void LogDiagnostics()
     {
         float goldEV = WeightGold / 100f * 115f;
         Debug.Log("[TownDraw] 单抽 " + SingleCostGold + " 金币 / 十连 " + TenCostGold + " 金币；"
-            + "场上常驻普通史莱姆 " + AmbientSlimeCount + " 只；"
+            + "场上一批普通史莱姆 " + FieldSlimeCount + " 只（抽一只少一只，不够下一次抽取清场补满）；"
             + "十连 = 普通 " + TenNormalCount + " 只 + 保底 1 只特殊"
             + " + " + (TenExtraSpecialChance * 100f).ToString("F0") + "% 额外 1 只特殊（其中 "
-            + (TenExtraLegendChance * 100f).ToString("F0") + "% 史诗），最终奖励恒 " + TenRewardCount + " 件（宝箱+1 恒 "
-            + TenRewardCount + " 个）；"
-            + "普通池 装备55/道具25/金币15/钻石5（合计100，无技能），装备档 普通45/优秀30/稀有20/传说5；"
+            + (TenExtraLegendChance * 100f).ToString("F0") + "% 史诗），最终奖励恒 " + TenRewardCount + " 件；"
+            + "普通池 装备" + WeightEquip + "/道具" + WeightItem + "/金币" + WeightGold + "/钻石" + WeightDiamond
+            + "（合计" + (WeightEquip + WeightItem + WeightGold + WeightDiamond) + "，无技能），"
+            + "道具池 分解材料" + FreeItemDecomposeWeight + "/遗忘药水" + FreeItemForgetWeight + "/洗练石" + FreeItemEnchantStoneWeight + "，"
+            + "装备档 普通" + EquipCommonWeight + "/优秀" + EquipUncommonWeight + "/稀有" + EquipRareWeight + "/传说" + EquipLegendWeight + "；"
             + "金币回血期望≈" + goldEV.ToString("F1") + "/件；"
             + "保底 每" + PityLegendPulls + "抽必出史诗（单抽+1/十连+10/免费抽+1，出史诗清零）；"
-            + "历史累计" + SkipVideoUnlockPulls + "抽解锁跳过抽奖视频");
+            + "史诗史莱姆王 每次抽奖收尾 " + (KingSpawnChance * 100f).ToString("F0") + "% 出现（场上 12+1 只之一），"
+            + "单抽 " + 1 + "/" + (FieldSlimeCount + 1) + "、十连 " + TenRewardCount + "/" + (FieldSlimeCount + 1) + " 概率抽中王（非必出）；"
+            + "抽中王：单抽 " + (KingSingleGoodChance * 100f).ToString("F0") + "% 走史诗档，"
+            + "十连保底位 " + (KingGuaranteeLegendChance * 100f).ToString("F0") + "% 变史诗、额外特殊 "
+            + (KingExtraSpecialChance * 100f).ToString("F0") + "% 其中史诗 " + (KingExtraLegendChance * 100f).ToString("F0") + "%，抽中即王消失；"
+            + "历史累计" + SkipVideoUnlockPulls + "抽解锁跳过抽奖视频；"
+            + "诱饵经营/农田升级 " + (BaitEnabled ? "开启" : "停用"));
     }
 }

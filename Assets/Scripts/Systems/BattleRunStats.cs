@@ -30,6 +30,8 @@ public class BattleRunStats
     /// 写回城镇的也是它 —— 抽奖花的是抽奖币池（currentGold），碰不到这本账。</summary>
     public long GoldEarned;
     public int TalentGained;
+    /// <summary>本局实际入账的洗练石（2026-12-27：通关掉落 / 拆解掉落，结算与「获得奖励」展示用）。</summary>
+    public int EnchantStoneGained;
     /// <summary>本关实际发放的玩家经验量（唯一来源 = LevelSystem.AddStageClearExp 返回值）</summary>
     public int ExpGained;
     public int EquipCount;
@@ -120,6 +122,7 @@ public class BattleRunStats
         GoldGained = 0;
         GoldEarned = 0;
         TalentGained = 0;
+        EnchantStoneGained = 0;
         ExpGained = 0;
         EquipCount = 0;
         DecomposeMatDelta = 0;

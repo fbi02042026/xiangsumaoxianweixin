@@ -4,33 +4,33 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 局外「史莱姆农场」抽奖界面（2026-12-16 主人拍板形式 E；同日 17:26 三次改版：宝箱 +1 / 凑满 10 奖 / 庆典横幅）。
-/// <para>【最新玩法口径】界面打开即农场：场上有几只普通史莱姆走动；底部是「抽奖 / 10连抽」两个按钮
-/// （主界面美术自带按钮，命中区透明叠在上面）。</para>
-/// <para>压扁是等待 / 演出过程：十连里每只史莱姆**可能带一个宝箱**（稀有 / 史诗必有，普通有几率），
-/// 被压扁时头顶向上飘「宝箱 +1」（玩家看不到具体奖励）；宝箱总数恒为 10 个。</para>
-/// <para>全部压扁后：统一结算 → 统一发放 → 先弹「抽奖完成」金色庆典横幅（约 0.9s 自动收起，点击可跳过）
-/// → 再弹获得弹窗（RewardPopupUI，展示本场 1 / 10 份奖励）→ 关窗后恢复农场。</para>
-/// <para>单抽：扣金币 → 场上随机一只史莱姆被压扁（squash 序列帧，不飘宝箱）→ 横幅 → 获得弹窗（1 件）
-/// → 关后补一只新的普通史莱姆。</para>
-/// <para>十连：扣金币 → 场上史莱姆清空、重新出现 12 只普通 + 1~2 只特殊（稀有 / 史诗，保底规则见 TownDrawDefs）
-/// → 它们随机先后自动被压扁，玩家也可以点任意一只手动按扁 → 全压扁后横幅 → 获得弹窗（10 件）→ 关后恢复常驻普通史莱姆。</para>
-/// <para>界面形式与其它城镇弹窗一致：顶栏标题 + 右上角关闭 + 顶部资源条（ResourceStrip 借用 / 归还）；
-/// 庆典横幅层见 .Result.cs；宝箱飘字见 .Fx.cs；建树见 .Build.cs；付款 / 掷奖 / 发放走 TownDrawSystem。</para>
+/// 局外「史莱姆农场」抽奖界面（2026-12-27 主人拍板改版：不按压扁、改「抽取」抽一只少一只；
+/// 去掉诱饵与农田升级，只有单抽 / 10连；新增「史诗史莱姆王」）。
+/// <para>【玩法口径】界面打开即农场：场上一批普通史莱姆（<see cref="TownDrawDefs.FieldSlimeCount"/> 只）走动；
+/// 底部只有「抽奖 / 10连抽」两个按钮。抽奖 = 从场上随机抽走史莱姆（抽一只少一只，不够下一次抽取时清场补一批）；
+/// 每次抽完有很小几率（<see cref="TownDrawDefs.KingSpawnChance"/>）出现「史诗史莱姆王」并留在场上（场上变 12+1 只），
+/// 王是其中一只：单抽随机 1 只（1/13 概率抽中王）、十连随机 10 只（10/13 概率抽中王，非必出）；抽中王才吃加成
+/// （高概率拿到史诗奖励，<see cref="TownDrawDefs.KingSingleGoodChance"/> / <see cref="TownDrawDefs.KingGuaranteeLegendChance"/>），
+/// 抽中王后王消失、抽不中王则王留在场上。</para>
+/// <para>演出：有全屏视频（见 <see cref="SlimeFarmDrawUI.Video"/>）时点按钮先抽走史莱姆 → 播视频 → 发奖弹窗 → 回农场；
+/// 勾选跳过视频 / 无视频时走「抽走动画 → 抽奖完成横幅 → 获得弹窗」回退流程。发奖唯一出口仍为 <see cref="TownDrawSystem"/>。</para>
 /// </summary>
 public partial class SlimeFarmDrawUI : MonoBehaviour
 {
     static SlimeFarmDrawUI _instance;
 
-    /// <summary>场上的一只史莱姆（走动 / 压扁都作用在它身上）。</summary>
+    /// <summary>场上的一只史莱姆（走动 / 被抽走都作用在它身上）。</summary>
     class SlimeView
     {
         public int Index;
         public RectTransform Rt;
         public Button Btn;
         public SlimeFrameAnimator Anim;
-        public bool Squashed;
-        /// <summary>【2026-12-20】农场攒着的史莱姆（放诱饵出土）：可点 → 免费抽奖；常驻氛围史莱姆恒 false。</summary>
+        /// <summary>已被抽走（不再参与走动 / 计数，等待销毁）。</summary>
+        public bool Taken;
+        /// <summary>【2026-12-27】史诗史莱姆王（十连加成；抽完消失）。</summary>
+        public bool IsKing;
+        /// <summary>【2026-12-20 诱饵经营停用，字段保留】农场攒着的史莱姆（放诱饵出土）。</summary>
         public bool FarmOwned;
         // 走动
         public Vector2 Pos;
@@ -39,8 +39,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         public float TurnTimer;
         public bool Moving;
         public float PauseTimer;
-        /// <summary>十连自动压扁时刻（<= 0 表示不自动压扁；单抽常驻史莱姆恒 0）。</summary>
-        public float AutoAt;
     }
 
     GameObject _root;
@@ -49,12 +47,17 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     Button _btnTen;
 
     readonly List<SlimeView> _slimes = new List<SlimeView>();
+    /// <summary>史莱姆王头顶名牌（挂 _field 跟随移动，不吃史莱姆左右翻转镜像）。</summary>
+    RectTransform _kingNameplate;
     TownDrawSession _session;
     Coroutine _flowCo;
     bool _busy;          // 结算 / 弹获得窗期间：按钮不可点
-    bool _tenRunning;    // 十连自动压扁进行中（此时点史莱姆 = 手动按扁）
-    bool _tenFinishing;  // 已进入十连收尾（防重复触发）
-    float _tenClock;
+
+    // 抽取动画（不按压扁）：轻微上浮放大 → 收缩淡出消失
+    const float TakeAwayTime = 0.36f;
+    const float TakeAwayRise = 70f;
+    /// <summary>无视频回退：抽走动画播完再弹横幅 / 结果（秒）。</summary>
+    const float TakeAwayWait = 0.5f;
 
     // 【2026-12-21 主人拍板】农场弹窗专用 BGM：开窗顶掉大厅曲，关窗恢复进窗前的曲子。
     GameBgm.Track _bgmBeforeFarm;
@@ -127,21 +130,13 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
         if (_session != null) SettleAbandoned();
         _busy = false;
-        _tenRunning = false;
-        _tenFinishing = false;
-        _tenClock = 0f;
 
-        // 界面打开：初始几只普通史莱姆在上面走动
+        // 开窗铺一批普通史莱姆（存档里有王在场则一并上场；王只由抽奖收尾掷出，反复开关窗刷不出来）
         HideCompleteBanner();
-        ClearSlimes();
-        SpawnAmbient();
+        ClearChestFloats();
+        SpawnField();
         SetButtonsEnabled(true);
         UpdateHint();
-
-        // 【2026-12-20 诱饵经营】背包满暂存的诱饵先补入；同步农场攒着的史莱姆
-        FarmBaitDrop.TryGrantPending();
-        SyncFarmSlimes();
-        RefreshFarmCount();
 
         // 【2026-10-24 主人拍板】城镇弹窗顶条资源条统一借全局唯一 ResourceStrip（开窗借、关窗归还）
         if (_root != null)
@@ -154,11 +149,9 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         // 中途关闭不能吞已付款的奖励：把当前场次静默结算发放掉
         if (_session != null) SettleAbandoned();
         AbortDrawVideo();  // 视频播放中点关闭：收掉原生视频层（已付款奖励上面已静默发放）
-        OnPanelClosed();   // 【2026-12-20】停掉出怪窗口协程（关掉农场不算浪费已用诱饵——史莱姆已入账）
+        OnPanelClosed();   // 【2026-12-20】停掉出怪窗口协程（诱饵经营已停用，保留收尾）
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
         _busy = false;
-        _tenRunning = false;
-        _tenFinishing = false;
         HideCompleteBanner();
         ClearChestFloats();
         ResourceStrip.Release();
@@ -194,7 +187,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     }
 
     // ============================================================
-    // 每帧：史莱姆走动 + 十连自动压扁
+    // 每帧：史莱姆走动
     // ============================================================
 
     void Update()
@@ -203,7 +196,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         float dt = Time.unscaledDeltaTime;
         if (dt > 0.1f) dt = 0.1f;
         TickWalk(dt);
-        TickTenAuto(dt);
     }
 
     void TickWalk(float dt)
@@ -211,7 +203,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         for (int i = 0; i < _slimes.Count; i++)
         {
             var v = _slimes[i];
-            if (v == null || v.Rt == null || v.Squashed) continue;
+            if (v == null || v.Rt == null || v.Taken) continue;
             if (!v.Rt.gameObject.activeSelf) continue;
 
             if (v.Moving)
@@ -239,6 +231,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
                 v.Pos = p;
                 v.Rt.anchoredPosition = p;
                 ApplyFlip(v);
+                if (v.IsKing) FollowKingNameplate(v.Pos);
             }
             else
             {
@@ -248,35 +241,21 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         }
     }
 
-    void TickTenAuto(float dt)
-    {
-        if (!_tenRunning || _session == null) return;
-        _tenClock += dt;
-        for (int i = 0; i < _slimes.Count; i++)
-        {
-            var v = _slimes[i];
-            if (v == null || v.Squashed) continue;
-            if (v.AutoAt > 0f && _tenClock >= v.AutoAt)
-                SquashSlime(v);
-        }
-        if (_session.AllSquashed && !_tenFinishing)
-        {
-            _tenFinishing = true;
-            _tenRunning = false;
-            _flowCo = StartCoroutine(CoTenFinish());
-        }
-    }
-
     // ============================================================
     // 按钮入口
     // ============================================================
 
-    /// <summary>单抽：开抽即预掷 → 有全屏视频则播普通/史诗片、播完发奖弹窗；无视频回退压扁流程。</summary>
+    /// <summary>单抽：先在场上一批里随机选 1 只（1/13 概率是史莱姆王）→ 扣费预掷 → 抽走选中的那只 → 有全屏视频则播普通/史诗片；无视频回退。</summary>
     void OnSingleClick()
     {
         if (_busy || _session != null) return;
+        // 先选目标（不先抽走）：抽中王才吃王加成、王才消失；扣费失败则场上原样不动
+        EnsureFieldForSingle();
+        var target = PickRandomFieldSlime();
+        bool kingDrawn = target != null && target.IsKing;
+
         TownDrawSession session;
-        if (!TownDrawSystem.TryBegin(false, out session)) return;
+        if (!TownDrawSystem.TryBegin(false, out session, null, kingDrawn)) return;
 
         _session = session;
         _busy = true;
@@ -284,41 +263,47 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
 
         // 先预掷一次（缓存进 session）：视频按普通/史诗选片，发奖与选片必须是同一份奖励。
         session.PreRolledPrizes = TownDrawSystem.Resolve(session);
+
+        // 抽取：抽走选中的那只（抽一只少一只；抽中王则王消失）
+        TakeSlimeAway(target);
+
         // 【2026-12-24】勾选「跳过抽奖视频」：不弹视频，直接发奖 + 弹获得窗（复用视频收尾）。
         if (ShouldSkipDrawVideo())
         {
-            OnDrawVideoFinished(false);
+            OnDrawVideoFinished();
             UpdateHint();
             return;
         }
         bool epic = HasEpicPrizes(session.PreRolledPrizes);
-        if (TryPlayDrawVideo(false, epic, () => OnDrawVideoFinished(false)))
+        if (TryPlayDrawVideo(false, epic, OnDrawVideoFinished))
         {
             UpdateHint();
             return;
         }
 
-        var target = PickLiveSlime();
-        if (target == null) target = SpawnSlime(0, TownDrawDefs.SlimeColor.Normal, RandomFieldPos(0f), false);
+        // 无视频回退：等抽走动画播完 → 「抽奖完成」横幅 → 获得弹窗
+        if (_flowCo == null) _flowCo = StartCoroutine(CoResolveAndPopup(TakeAwayWait));
         UpdateHint();
-        SquashSlime(target, OnSingleSquashed);
     }
 
-    void OnSingleSquashed()
-    {
-        if (_session == null) return;
-        _session.MarkSquashed(0);
-        if (_flowCo == null) _flowCo = StartCoroutine(CoResolveAndPopup(false));
-    }
-
-    /// <summary>十连：扣钱前先预检随身仓库空间（不足则提示、不扣钱不消耗次数）→ 预掷 → 有全屏视频则播 10 连普通/史诗片、播完发奖弹窗；无视频回退压扁流程。</summary>
+    /// <summary>十连：先在场上一批里随机选 10 只（王在场时 10/13 概率被选中，非必出）→ 预检随身仓库空间 → 扣费预掷 → 抽走选中的 10 只 → 有全屏视频则播 10 连普通/史诗片；无视频回退。</summary>
     void OnTenClick()
     {
         if (_busy || _session != null) return;
+        // 先选 10 只（不先抽走）：抽中王才吃王加成、王才消失；抽不中王则王留在场上
+        EnsureFieldFullForTen();
+        var picked = PickTenFieldSlimes();
+        bool kingDrawn = false;
+        for (int i = 0; i < picked.Count; i++)
+        {
+            if (picked[i] != null && picked[i].IsKing) { kingDrawn = true; break; }
+        }
+
         // 【2026-12-24 主人拍板「背包空间不足 10 连要提示」】扣钱前预检，不足直接提示并阻止开抽
         List<TownDrawPrize> preview;
         int needCells, freeCells;
-        if (!TownDrawSystem.PreviewTen(out preview, out needCells, out freeCells))
+        TownDrawSession previewSession;
+        if (!TownDrawSystem.PreviewTen(out preview, out needCells, out freeCells, out previewSession, kingDrawn))
         {
             StaminaConfirmPopup.ShowNotice("背包空间不足",
                 "随身仓库剩余 " + freeCells + " 格，本次十连预计需要 " + needCells + " 格。\n请先整理背包或解锁更多格子后再抽。",
@@ -327,38 +312,37 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         }
 
         TownDrawSession session;
-        if (!TownDrawSystem.TryBegin(true, out session)) return;
+        // 预检结果直接转正（PreRolledPrizes 已带好）：预检 / 选片 / 发放同一份奖励，不再二次掷奖
+        if (!TownDrawSystem.TryBegin(true, out session, previewSession)) return;
 
         _session = session;
         _busy = true;
         SetButtonsEnabled(false);
 
-        // 预检与选片/发放同源：直接用预掷结果，避免二次掷奖导致「预检够、实发不够」
-        session.PreRolledPrizes = preview;
+        // 抽取：抽走选中的 10 只（抽一只少一只；抽中王则王消失）
+        for (int i = 0; i < picked.Count; i++) TakeSlimeAway(picked[i], i * 0.02f);
+
         // 【2026-12-24】勾选「跳过抽奖视频」：不弹视频，直接发奖 + 弹获得窗（复用视频收尾）。
         if (ShouldSkipDrawVideo())
         {
-            OnDrawVideoFinished(true);
+            OnDrawVideoFinished();
             UpdateHint();
             return;
         }
         bool epic = HasEpicPrizes(session.PreRolledPrizes);
-        if (TryPlayDrawVideo(true, epic, () => OnDrawVideoFinished(true)))
+        if (TryPlayDrawVideo(true, epic, OnDrawVideoFinished))
         {
             UpdateHint();
             return;
         }
 
-        _tenRunning = true;
-        _tenFinishing = false;
-        _tenClock = 0f;
-        ClearSlimes();
-        BuildTenSlimes(session);
+        // 无视频回退：等抽走动画播完 → 「抽奖完成」横幅 → 获得弹窗
+        if (_flowCo == null) _flowCo = StartCoroutine(CoResolveAndPopup(TakeAwayWait));
         UpdateHint();
     }
 
     /// <summary>全屏视频播完：同步发放（与关窗结算互斥，防重复/空发）→ 弹获得弹窗 → 恢复农场。</summary>
-    void OnDrawVideoFinished(bool rebuildAmbient)
+    void OnDrawVideoFinished()
     {
         if (_flowCo != null) { StopCoroutine(_flowCo); _flowCo = null; }
         var session = _session;
@@ -367,10 +351,10 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         var prizes = TownDrawSystem.Resolve(session);
         TownDrawSystem.GrantAll(prizes);
         _session = null;
-        _flowCo = StartCoroutine(CoVideoPopup(rebuildAmbient, prizes, session.IsTen));
+        _flowCo = StartCoroutine(CoVideoPopup(prizes, session.IsTen));
     }
 
-    IEnumerator CoVideoPopup(bool rebuildAmbient, List<TownDrawPrize> prizes, bool isTen)
+    IEnumerator CoVideoPopup(List<TownDrawPrize> prizes, bool isTen)
     {
         bool popupClosed = false;
         ShowDrawResultPopup(prizes, isTen, () => popupClosed = true);
@@ -380,102 +364,216 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             guard += Time.unscaledDeltaTime;
             yield return null;
         }
+        FinishDrawFlow();
+    }
 
+    /// <summary>抽奖收尾（视频 / 回退共用）：解锁按钮 → 场上空则补一批 → 很小概率掷出史莱姆王 → 刷新提示。</summary>
+    void FinishDrawFlow()
+    {
         _flowCo = null;
         _busy = false;
         SetButtonsEnabled(true);
-        if (rebuildAmbient)
-        {
-            ClearSlimes();
-            SpawnAmbient();
-        }
-        else
-        {
-            EnsureAmbientCount();
-        }
+        EnsureFieldForSingle();
+        TrySpawnKingAfterDraw();
         UpdateHint();
     }
 
-    /// <summary>玩家点中一只史莱姆：农场攒的 → 免费抽奖；十连期间 → 手动压扁。</summary>
-    void OnSlimeClicked(SlimeView v)
-    {
-        if (_root == null || !_root.activeSelf) return;
-        if (v != null && v.FarmOwned) { DoFreeDraw(v); return; }
-        if (!_tenRunning || _session == null) return;
-        SquashSlime(v);
-    }
-
     // ============================================================
-    // 生成 / 压扁
+    // 场上史莱姆（抽一只少一只）
     // ============================================================
 
-    void SpawnAmbient()
+    /// <summary>铺满一整批普通史莱姆（存档里王在场则一并放上）。</summary>
+    void SpawnField()
     {
-        for (int i = 0; i < TownDrawDefs.AmbientSlimeCount; i++)
-        {
-            var v = SpawnSlime(i, TownDrawDefs.SlimeColor.Normal, RandomFieldPos(110f), false);
-            StartWalking(v);
-        }
+        ClearSlimes();
+        for (int i = 0; i < TownDrawDefs.FieldSlimeCount; i++)
+            SpawnFieldSlime(i, TownDrawDefs.SlimeColor.Normal, RandomFieldPos(110f));
+        var data = SaveSystem.Instance?.Data;
+        if (data != null && data.townDrawKingActive) SpawnKing();
     }
 
-    /// <summary>单抽之后补回常驻普通史莱姆（补到 AmbientSlimeCount 只，多余的被压扁的一并清掉）。</summary>
-    void EnsureAmbientCount()
+    SlimeView SpawnFieldSlime(int index, TownDrawDefs.SlimeColor color, Vector2 pos)
     {
-        for (int i = _slimes.Count - 1; i >= 0; i--)
+        var v = SpawnSlime(index, color, pos, false);
+        if (v != null)
         {
-            var v = _slimes[i];
-            if (v == null || v.Rt == null || v.Squashed)
-            {
-                if (v != null && v.Rt != null) Destroy(v.Rt.gameObject);
-                _slimes.RemoveAt(i);
-            }
-        }
-        int need = TownDrawDefs.AmbientSlimeCount - _slimes.Count;
-        for (int i = 0; i < need; i++)
-        {
-            int idx = _slimes.Count > 0 ? _slimes[_slimes.Count - 1].Index + 1 : 0;
-            var v = SpawnSlime(idx, TownDrawDefs.SlimeColor.Normal, RandomFieldPos(110f), false);
-            StartWalking(v);
-        }
-    }
-
-    void BuildTenSlimes(TownDrawSession session)
-    {
-        int n = session.Slimes.Count;
-        // 十连场上 12 只普通 + 1~2 只特殊（共 13~14 只）：5 列 × 3 行铺在草地活动区（见 .Build.cs 的 TenSlotW/H）
-        const int cols = 5;
-        for (int i = 0; i < n; i++)
-        {
-            int row = i / cols;
-            int col = i % cols;
-            int inRow = (i / cols == (n - 1) / cols) ? (n - (n - 1) / cols * cols) : cols;
-            float x = (col - (inRow - 1) * 0.5f) * TenSlotW + Random.Range(-10f, 10f);
-            float y = 100f - row * TenSlotH + Random.Range(-10f, 10f);
-            var v = SpawnSlime(i, session.Slimes[i], new Vector2(x, y), true);
             var captured = v;
-            // 先播 spawn，再进入走动（若中途被压扁则不再走）
+            // 先播 spawn 再进入走动（若中途被抽走则不再走）
             v.Anim.PlayOnce(TownDrawDefs.FrameState.Spawn, TownDrawDefs.FpsSpawn, () =>
             {
-                if (captured != null && !captured.Squashed) StartWalking(captured);
+                if (captured != null && !captured.Taken) StartWalking(captured);
             });
         }
+        return v;
+    }
 
-        // 随机先后自动压扁：随机排列 → 依次排时刻
-        var order = new List<int>();
-        for (int i = 0; i < n; i++) order.Add(i);
-        for (int i = order.Count - 1; i > 0; i--)
+    /// <summary>场上活着的史莱姆数量（含史莱姆王、不含已抽走）。</summary>
+    int CountAliveAll()
+    {
+        int n = 0;
+        for (int i = 0; i < _slimes.Count; i++)
+        {
+            var v = _slimes[i];
+            if (v != null && !v.Taken && v.Rt != null) n++;
+        }
+        return n;
+    }
+
+    /// <summary>单抽前：场上一只都没有才清场补一批（12 只普通 + 存档有王则一并上场）。</summary>
+    void EnsureFieldForSingle()
+    {
+        if (CountAliveAll() >= 1) return;
+        SpawnField();
+    }
+
+    /// <summary>
+    /// 十连前：场上不足一整批（12 普通 + 王在场再 +1）就清场补满。
+    /// 保证「王在场 = 12 普通 + 1 王」共 13 只里抽 10 只 → 抽中王概率恒 10/13，不会因场上剩得少而被逼必出。
+    /// </summary>
+    void EnsureFieldFullForTen()
+    {
+        int need = TownDrawDefs.FieldSlimeCount + (FindKing() != null ? 1 : 0);
+        if (CountAliveAll() >= need) return;
+        SpawnField();
+    }
+
+    /// <summary>单抽目标：场上随机一只（含史莱姆王 → 1/13 概率抽中王）。</summary>
+    SlimeView PickRandomFieldSlime()
+    {
+        var live = new List<SlimeView>();
+        for (int i = 0; i < _slimes.Count; i++)
+        {
+            var v = _slimes[i];
+            if (v != null && !v.Taken && v.Rt != null) live.Add(v);
+        }
+        if (live.Count == 0) return null;
+        return live[Random.Range(0, live.Count)];
+    }
+
+    /// <summary>十连目标：场上随机 10 只（王在场 13 只里抽 10 只 → 10/13 概率抽中王，非必出）。</summary>
+    List<SlimeView> PickTenFieldSlimes()
+    {
+        var live = new List<SlimeView>();
+        for (int i = 0; i < _slimes.Count; i++)
+        {
+            var v = _slimes[i];
+            if (v != null && !v.Taken && v.Rt != null) live.Add(v);
+        }
+        for (int i = live.Count - 1; i > 0; i--)
         {
             int j = Random.Range(0, i + 1);
-            int tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+            var tmp = live[i]; live[i] = live[j]; live[j] = tmp;
         }
-        float t = TenAutoStartDelay;
-        for (int k = 0; k < order.Count; k++)
+        if (live.Count > TownDrawDefs.TenRewardCount) live.RemoveRange(TownDrawDefs.TenRewardCount, live.Count - TownDrawDefs.TenRewardCount);
+        return live;
+    }
+
+    SlimeView FindKing()
+    {
+        for (int i = 0; i < _slimes.Count; i++)
         {
-            int idx = order[k];
-            if (idx >= 0 && idx < _slimes.Count && _slimes[idx] != null)
-                _slimes[idx].AutoAt = t + Random.Range(0f, 0.08f);
-            t += TenAutoStep;
+            var v = _slimes[i];
+            if (v != null && v.IsKing && !v.Taken && v.Rt != null) return v;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// 史莱姆王上场：复用史诗史莱姆序列帧放大 1.35 倍 + 金色名牌「史莱姆王」。
+    /// 项目暂无史莱姆王专属美术资源（不造图，缺资源先复用史诗档，后续有专属图再替换）。
+    /// </summary>
+    SlimeView SpawnKing()
+    {
+        var exist = FindKing();
+        if (exist != null) return exist;
+        float x = Random.Range(FieldMinX + 50f, FieldMaxX - 50f);
+        var v = SpawnSlime(-1, TownDrawDefs.SlimeColor.Legend, new Vector2(x, FieldMinY + 75f), false);
+        if (v == null) return null;
+        v.IsKing = true;
+        v.Rt.sizeDelta = SlimeSize(TownDrawDefs.SlimeColor.Legend) * 1.35f;
+        if (_field != null)
+        {
+            var label = MakeText(_field, "KingNameplate", "史莱姆王", 24, TextAnchor.MiddleCenter,
+                v.Pos + new Vector2(0f, 74f), new Vector2(220f, 36f));
+            label.color = new Color(1f, 0.86f, 0.28f, 1f);
+            _kingNameplate = label.rectTransform;
+        }
+        var captured = v;
+        v.Anim.PlayOnce(TownDrawDefs.FrameState.Spawn, TownDrawDefs.FpsSpawn, () =>
+        {
+            if (captured != null && !captured.Taken) StartWalking(captured);
+        });
+        return v;
+    }
+
+    void FollowKingNameplate(Vector2 pos)
+    {
+        if (_kingNameplate != null) _kingNameplate.anchoredPosition = pos + new Vector2(0f, 74f);
+    }
+
+    /// <summary>抽奖收尾掷「史莱姆王」：每次抽完很小几率出现；已在场不重复掷。</summary>
+    void TrySpawnKingAfterDraw()
+    {
+        var data = SaveSystem.Instance?.Data;
+        if (data == null || data.townDrawKingActive) return;
+        if (Random.value >= TownDrawDefs.KingSpawnChance) return;
+        data.townDrawKingActive = true;
+        SaveSystem.Instance?.Save();
+        if (FindKing() == null) SpawnKing();
+        UIManager.Instance?.ShowToast("史诗史莱姆王现身！抽中它有高概率拿到史诗奖励");
+    }
+
+    /// <summary>抽走一只史莱姆（不按压扁）：轻微上浮放大 → 收缩淡出消失（delay 为错峰延迟，十连用）。</summary>
+    void TakeSlimeAway(SlimeView v, float delay = 0f)
+    {
+        if (v == null || v.Taken || v.Rt == null) return;
+        v.Taken = true;
+        v.Moving = false;
+        if (v.Btn != null) v.Btn.interactable = false;
+        if (v.IsKing && _kingNameplate != null)
+        {
+            Destroy(_kingNameplate.gameObject);
+            _kingNameplate = null;
+        }
+        StartCoroutine(CoTakeAway(v, delay));
+    }
+
+    IEnumerator CoTakeAway(SlimeView v, float delay)
+    {
+        if (delay > 0f)
+        {
+            float w = delay;
+            while (w > 0f && v != null && v.Rt != null) { w -= Time.unscaledDeltaTime; yield return null; }
+        }
+        var rt = v != null ? v.Rt : null;
+        if (rt == null) { RemoveView(v); yield break; }
+        var cg = rt.GetComponent<CanvasGroup>();
+        if (cg == null) cg = rt.gameObject.AddComponent<CanvasGroup>();
+        cg.blocksRaycasts = false;
+        Vector2 start = rt.anchoredPosition;
+        float signX = rt.localScale.x >= 0f ? 1f : -1f;   // 保留左右翻转方向
+        float t = 0f;
+        while (t < TakeAwayTime)
+        {
+            if (rt == null) break;
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / TakeAwayTime);
+            float scale = k < 0.25f
+                ? Mathf.Lerp(1f, 1.18f, k / 0.25f)
+                : Mathf.Lerp(1.18f, 0f, (k - 0.25f) / 0.75f);
+            rt.localScale = new Vector3(signX * scale, scale, 1f);
+            rt.anchoredPosition = start + new Vector2(0f, TakeAwayRise * (1f - (1f - k) * (1f - k)));
+            cg.alpha = 1f - Mathf.Clamp01((k - 0.35f) / 0.65f);
+            yield return null;
+        }
+        RemoveView(v);
+    }
+
+    void RemoveView(SlimeView v)
+    {
+        if (v == null) return;
+        if (v.Rt != null) Destroy(v.Rt.gameObject);
+        _slimes.Remove(v);
     }
 
     SlimeView SpawnSlime(int index, TownDrawDefs.SlimeColor color, Vector2 pos, bool clickable)
@@ -499,6 +597,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         var btn = go.GetComponent<Button>();
         btn.targetGraphic = img;
         btn.transition = Selectable.Transition.None;
+        btn.interactable = clickable;
 
         var view = new SlimeView
         {
@@ -507,18 +606,14 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             Btn = btn,
             Anim = anim,
             Pos = pos,
-            AutoAt = 0f,
         };
-        btn.onClick.RemoveAllListeners();
-        btn.onClick.AddListener(() => OnSlimeClicked(view));
-        btn.interactable = clickable;
         _slimes.Add(view);
         return view;
     }
 
     void StartWalking(SlimeView v)
     {
-        if (v == null || v.Squashed) return;
+        if (v == null || v.Taken) return;
         v.Moving = true;
         v.Dir = RandomDir();
         v.Speed = Random.Range(MinWalkSpeed, MaxWalkSpeed);
@@ -534,31 +629,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         v.Rt.localScale = new Vector3(sx, 1f, 1f);
     }
 
-    /// <summary>压扁一只史莱姆：锁点击 + 记压扁 +（十连带宝箱则头顶飘「宝箱 +1」）+ 播 squash 一次性序列帧 → 播完隐藏并回调。</summary>
-    void SquashSlime(SlimeView v, System.Action onDone = null)
-    {
-        if (v == null || v.Squashed) return;
-        v.Squashed = true;
-        v.Moving = false;
-        if (v.Btn != null) v.Btn.interactable = false;
-        if (_session != null && v.Index >= 0 && v.Index < _session.Total)
-        {
-            _session.MarkSquashed(v.Index);
-            // 十连：带宝箱的史莱姆（稀有 / 史诗必有，普通有几率）被压扁时头顶飘「宝箱 +1」；单抽不涉及宝箱不飘
-            if (_session.IsTen && v.Index < _session.HasChest.Count && _session.HasChest[v.Index])
-            {
-                float h = v.Rt != null ? v.Rt.sizeDelta.y : 75f;
-                SpawnChestFloat(v.Pos, h);
-            }
-        }
-        UpdateHint();
-        v.Anim.PlayOnce(TownDrawDefs.FrameState.Squash, TownDrawDefs.FpsSquash, () =>
-        {
-            if (v.Rt != null) v.Rt.gameObject.SetActive(false);
-            onDone?.Invoke();
-        });
-    }
-
     void ClearSlimes()
     {
         for (int i = 0; i < _slimes.Count; i++)
@@ -567,16 +637,12 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             if (v != null && v.Rt != null) Destroy(v.Rt.gameObject);
         }
         _slimes.Clear();
+        if (_kingNameplate != null)
+        {
+            Destroy(_kingNameplate.gameObject);
+            _kingNameplate = null;
+        }
         ClearChestFloats();
-    }
-
-    SlimeView PickLiveSlime()
-    {
-        var live = new List<SlimeView>();
-        for (int i = 0; i < _slimes.Count; i++)
-            if (_slimes[i] != null && !_slimes[i].Squashed && _slimes[i].Rt != null) live.Add(_slimes[i]);
-        if (live.Count == 0) return null;
-        return live[Random.Range(0, live.Count)];
     }
 
     Vector2 RandomDir()
@@ -595,7 +661,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             for (int i = 0; i < _slimes.Count; i++)
             {
                 var v = _slimes[i];
-                if (v == null || v.Squashed) continue;
+                if (v == null || v.Taken) continue;
                 if ((v.Pos - p).sqrMagnitude < minGap * minGap) { tooClose = true; break; }
             }
             if (!tooClose) return p;
@@ -607,20 +673,18 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
     // 结算 + 获得弹窗
     // ============================================================
 
-    IEnumerator CoTenFinish()
+    /// <summary>无视频回退：等抽走动画播完 → 统一结算 → 统一发放 → 弹「抽奖完成」庆典横幅 → 再弹获得弹窗 → 关后恢复农场。</summary>
+    IEnumerator CoResolveAndPopup(float preWait)
     {
-        float wait = 0.35f;
-        while (wait > 0f) { wait -= Time.unscaledDeltaTime; yield return null; }
-        yield return CoResolveAndPopup(true);
-    }
-
-    /// <summary>全部压扁后：统一结算 → 统一发放 → 弹「抽奖完成」庆典横幅 → 再弹获得弹窗 → 关后恢复农场。</summary>
-    IEnumerator CoResolveAndPopup(bool rebuildAmbient)
-    {
-        // 压扁只是等待过程：这里才一次性结算本场全部史莱姆，发一次奖。
+        if (preWait > 0f)
+        {
+            float w = preWait;
+            while (w > 0f) { w -= Time.unscaledDeltaTime; yield return null; }
+        }
+        // 抽取动画只是等待过程：这里一次性结算本场全部奖励并发放
         bool isTen = _session != null && _session.IsTen;
         var prizes = TownDrawSystem.Resolve(_session);
-        // 发放在弹横幅 / 获得窗之前做完：玩家看到奖励时装备已永久入库、技能已解锁、道具已进随身仓库。
+        // 发放在弹横幅 / 获得窗之前做完：玩家看到奖励时装备已永久入库、道具已进随身仓库。
         TownDrawSystem.GrantAll(prizes);
         _session = null;
 
@@ -644,22 +708,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             guard += Time.unscaledDeltaTime;
             yield return null;
         }
-
-        _flowCo = null;
-        _busy = false;
-        _tenRunning = false;
-        _tenFinishing = false;
-        SetButtonsEnabled(true);
-        if (rebuildAmbient)
-        {
-            ClearSlimes();
-            SpawnAmbient();
-        }
-        else
-        {
-            EnsureAmbientCount();
-        }
-        UpdateHint();
+        FinishDrawFlow();
     }
 
     /// <summary>
@@ -675,7 +724,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
             RewardPopupUI.Show(entries, onClosed);
     }
 
-    /// <summary>把本场奖品转成获得弹窗条目（装备走稀有度框体 + 品质色；技能 / 道具 / 金币 / 钻石各自图标与颜色）。</summary>
+    /// <summary>把本场奖品转成获得弹窗条目（装备走稀有度框体 + 品质色；道具 / 洗练石 / 金币 / 钻石各自图标与颜色）。</summary>
     List<RewardPopupUI.Entry> BuildEntries(List<TownDrawPrize> prizes)
     {
         var list = new List<RewardPopupUI.Entry>();
@@ -708,12 +757,19 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
                 case TownDrawDefs.PrizeKind.Item:
                     icon = ItemDefs.LoadIcon(p.ItemId);
                     label = p.Title + " ×" + p.Amount;
-                    nameColor = RarityPalette.Get(p.Tier >= 2 ? Rarity.Epic : Rarity.Rare);
+                    // 【2026-12-27】普通池道具 Tier0 按普通白、稀有道具 Tier1 按稀有紫、史诗道具 Tier≥2 按史诗色
+                    nameColor = RarityPalette.Get(p.Tier >= 2 ? Rarity.Epic : (p.Tier == 1 ? Rarity.Rare : Rarity.Common));
                     break;
                 case TownDrawDefs.PrizeKind.Gold:
                     icon = CommonIconSprites.Load("icon_gold");
                     label = "金币 ×" + p.Amount;
                     nameColor = RarityPalette.Gold;
+                    break;
+                case TownDrawDefs.PrizeKind.EnchantStone:
+                    // 【2026-12-27】洗练石：与 MailDetailUI / DailyLoginUI / 洗练弹窗同源图标（蓝晶体带锤）
+                    icon = CommonIconSprites.Load("icon_weapon_enhance");
+                    label = "洗练石 ×" + p.Amount;
+                    nameColor = RarityPalette.Get(Rarity.Rare);
                     break;
                 default:
                     icon = CommonIconSprites.Load("icon_diamond_blue");
@@ -748,6 +804,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         if (_btnTen != null) _btnTen.interactable = on;
     }
 
-    /// <summary>2026-12-20 主人拍板去掉顶部介绍文字；保留壳，收尾统一刷新「跳过视频」勾选框显隐（2026-12-24）。</summary>
-    void UpdateHint() { RefreshSkipVideo(); RefreshPityProgress(); }
+    /// <summary>2026-12-20 主人拍板去掉顶部介绍文字；保留壳，收尾统一刷新「跳过视频」勾选框 / 保底进度 / 史莱姆王提示。</summary>
+    void UpdateHint() { RefreshSkipVideo(); RefreshPityProgress(); RefreshKingHint(); }
 }

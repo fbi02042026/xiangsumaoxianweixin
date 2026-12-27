@@ -158,14 +158,10 @@ public static class MercGrowInventory
 
     // ── 徽记副本发放（2026-10-23 主人拍板「活动副本一拆二」，施工单 T6/T8）──────────
     //
-    // 🔴 概率/数量真源只在这一个函数内（T8 选「硬编码在 T6 函数内」，未提 GameConfig 常量）。
+    // 【2026-12-27 起真源 = activity_drop.csv】档位概率 / 数量区间全在表里（mode=BadgeDungeon, key=难度，
+    //   dropType=Badge, param=档位, rate=档位权重, countMin..countMax=数量区间）；本函数只负责查表掷骰与发放。
+    //   原硬编码挡位：普通 90/10；困难 55/40/5；噩梦 25/60/15；数量 普通3~5 / 稀有2~4 / 传奇1~2（已迁入表）。
     // 🔴 只发徽记：不给金币、不给碎片、不给道具（金币本专属金币，徽记本专属徽记）。
-    // 档位概率表（difficulty：0=普通 / 1=困难 / 2=噩梦，越界按 0 处理；BattleDifficulty 已在
-    // BattleManager.StartNewRunInternal 被 Clamp 到 0~2）：
-    //   普通 → 90% 普通档 / 10% 稀有档
-    //   困难 → 55% / 40% / 5%（普通/稀有/传奇）
-    //   噩梦 → 25% / 60% / 15%
-    // 数量区间（含端点）：普通档 3~5、稀有档 2~4、传奇档 1~2。
     // 职业 key 与 MercGrowSprites.JobKey 同套字符串（badge:{职业key}:{档位}，档位 = 普通/稀有/传奇）。
 
     /// <summary>
@@ -181,20 +177,23 @@ public static class MercGrowInventory
         // 6 职业等权随机（真源 = BadgeJobKeys，2026-10-24 提为公共字段供 DevGiftMail 共用）
         string jobKey = BadgeJobKeys[Random.Range(0, BadgeJobKeys.Length)];
 
-        // 档位概率（§〇-2 表，真源仅此一处）
-        string tier;
-        float roll = Random.value;
-        if (difficulty == 2)        // 噩梦 25/60/15
-            tier = roll < 0.25f ? "普通" : roll < 0.85f ? "稀有" : "传奇";
-        else if (difficulty == 1)   // 困难 55/40/5
-            tier = roll < 0.55f ? "普通" : roll < 0.95f ? "稀有" : "传奇";
-        else                        // 普通 90/10
-            tier = roll < 0.90f ? "普通" : "稀有";
-
-        // 数量区间随机（UnityEngine.Random.Range 整数版含下不含上，故 max +1 取到含端点）
-        int n = tier == "传奇" ? Random.Range(1, 3)
-              : tier == "稀有" ? Random.Range(2, 5)
-              : Random.Range(3, 6);
+        // 档位 / 数量口径 = activity_drop.csv（mode=BadgeDungeon, key=难度, dropType=Badge；
+        // param=档位 普通/稀有/传奇，rate=档位权重，countMin..countMax=数量区间）。
+        // 【2026-12-27 主人「整理到数据表里 不要写死到代码里」】原先写死在这的 90/10、55/40/5、25/60/15 概率与 3~5/2~4/1~2 数量全部移入表。
+        var tierRows = ActivityDropTable.FindAll(ActivityDropTable.ModeBadgeDungeon, difficulty.ToString(), ActivityDropTable.DropKind.Badge);
+        var pick = ActivityDropTable.PickWeighted(tierRows);
+        if (pick == null)
+        {
+            Debug.LogError("[MercGrow] 徽记副本掉落失败：activity_drop.csv 缺 BadgeDungeon 难度" + difficulty + " 的 Badge 行（缺真值不发，铁律 14）");
+            return 0;
+        }
+        string tier = pick.param;
+        int n = ActivityDropTable.RollCount(pick);
+        if (n <= 0)
+        {
+            Debug.LogError("[MercGrow] 徽记副本掉落失败：activity_drop.csv 的 BadgeDungeon 难度" + difficulty + " 行数量为 0（缺真值不发，铁律 14）");
+            return 0;
+        }
 
         Add(BadgeId(jobKey, tier), n);
         SaveSystem.Instance?.Save();
@@ -215,14 +214,13 @@ public static class MercGrowInventory
     // ── 卷轴副本发放（2026-10-24 主人拍板「第三章通关开启 · 每周五 · 每次15体力 · 每日2次」）──────────
     //
     // 🔴 只发招募卷轴：不给金币、不给碎片、不给道具、不给装备（金币本专属金币、徽记本专属徽记、卷轴本专属卷轴）。
-    // 档位口径（2026-10-24 主人拍板「普通只掉普通的3-5个 困难掉3-5普通 0-1高级 噩梦1-3高级」）：
-    //   普通(0) → 普通招募卷轴 ×3~5
-    //   困难(1) → 普通招募卷轴 ×3~5 + 高级招募卷轴 ×0~1
-    //   噩梦(2) → 高级招募卷轴 ×1~3（只掉高级，不给普通）
+    // 【2026-12-27 起真源 = activity_drop.csv】（mode=ScrollDungeon, key=难度；dropType=ScrollCommon / ScrollLegendary，
+    //   countMin..countMax=数量区间，没有该行 = 该难度不掉该卷）。原拍板口径 普通 普通3~5 / 困难 普通3~5+高级0~1 /
+    //   噩梦 高级1~3 已原样迁入表。
     // （difficulty 越界按 0 处理，照 GrantBadgeDungeonDrops 口径。）
 
     /// <summary>
-    /// 卷轴副本通关发放：按难度掉普通/高级招募卷轴（档位表见上，真源仅此一处）。
+    /// 卷轴副本通关发放：按难度掉普通/高级招募卷轴（口径见 activity_drop.csv）。
     /// 加存档计数 + 落盘 + Toast。
     /// </summary>
     public static void GrantScrollDungeonDrops(int difficulty)
@@ -235,27 +233,22 @@ public static class MercGrowInventory
         }
         if (difficulty < 0 || difficulty > 2) difficulty = 0;   // 越界按普通难度处理（照徽记本口径）
 
-        // UnityEngine.Random.Range 整数版含下不含上，故 max +1 取到含端点
-        int common = 0, legendary = 0;
+        // 【2026-12-27 主人「整理到数据表里 不要写死到代码里」】普通/高级数量区间移入 activity_drop.csv
+        //（mode=ScrollDungeon, key=难度；ScrollCommon / ScrollLegendary 行，没有该行 = 该难度不掉该卷）。
+        int common = ActivityDropTable.Roll(ActivityDropTable.ModeScrollDungeon, difficulty.ToString(), ActivityDropTable.DropKind.ScrollCommon);
+        int legendary = ActivityDropTable.Roll(ActivityDropTable.ModeScrollDungeon, difficulty.ToString(), ActivityDropTable.DropKind.ScrollLegendary);
+        if (common <= 0 && legendary <= 0)
+        {
+            Debug.LogError("[MercGrow] 卷轴副本掉落失败：activity_drop.csv 缺 ScrollDungeon 难度" + difficulty + " 的卷轴行或数量为 0（缺真值不发，铁律 14）");
+            return;
+        }
         string msg;
-        if (difficulty == 2)          // 噩梦：高级 ×1~3
-        {
-            legendary = Random.Range(1, 4);
+        if (common > 0 && legendary > 0)
+            msg = "获得 普通招募卷轴 ×" + common + "、高级招募卷轴 ×" + legendary;
+        else if (legendary > 0)
             msg = "获得 高级招募卷轴 ×" + legendary;
-        }
-        else if (difficulty == 1)     // 困难：普通 ×3~5 + 高级 ×0~1
-        {
-            common = Random.Range(3, 6);
-            legendary = Random.Range(0, 2);
-            msg = legendary > 0
-                ? "获得 普通招募卷轴 ×" + common + "、高级招募卷轴 ×" + legendary
-                : "获得 普通招募卷轴 ×" + common;
-        }
-        else                          // 普通：普通 ×3~5
-        {
-            common = Random.Range(3, 6);
+        else
             msg = "获得 普通招募卷轴 ×" + common;
-        }
 
         if (common > 0) data.mercScrollCommon += common;
         if (legendary > 0) data.mercScrollLegendary += legendary;
@@ -281,18 +274,24 @@ public static class MercGrowInventory
     // ── 礼物副本发放（2026-10-26 主人拍板「新加一个掉落礼物的活动副本周六开启」）──────────
     //
     // 🔴 只发好感礼物：不给金币、不给碎片、不给道具、不给装备（金币本专属金币、礼物本专属礼物）。
-    // 数量口径（未单独拍板，先照卷轴本「难度越高越多」的阶梯给，主人要调改这里一处）：
-    //   普通(0) → 随机礼物 ×2 / 困难(1) → ×3 / 噩梦(2) → ×4
+    // 【2026-12-27 起真源 = activity_drop.csv】（mode=GiftDungeon, key=难度, dropType=Gift；原 普通2/困难3/噩梦4 已迁入表）。
     // （difficulty 越界按 0 处理，照 GrantBadgeDungeonDrops 口径。）
 
     /// <summary>
-    /// 礼物副本通关发放：按难度随机掉好感礼物（数量表见上，真源仅此一处）。
+    /// 礼物副本通关发放：按难度随机掉好感礼物（数量见 activity_drop.csv）。
     /// 发放/Toast/落盘全走 <c>MercFavorSystem.GrantRandomGifts</c> 唯一出口（一次结算一条 Toast）。
     /// </summary>
     public static void GrantGiftDungeonDrops(int difficulty)
     {
         if (difficulty < 0 || difficulty > 2) difficulty = 0;   // 越界按普通难度处理（照徽记/卷轴口径）
-        int n = difficulty == 2 ? 4 : difficulty == 1 ? 3 : 2;
+        // 【2026-12-27 主人「整理到数据表里 不要写死到代码里」】礼物数量移入 activity_drop.csv
+        //（mode=GiftDungeon, key=难度, dropType=Gift；原先写死的 普通2/困难3/噩梦4）。
+        int n = ActivityDropTable.Roll(ActivityDropTable.ModeGiftDungeon, difficulty.ToString(), ActivityDropTable.DropKind.Gift);
+        if (n <= 0)
+        {
+            Debug.LogError("[MercGrow] 礼物副本掉落失败：activity_drop.csv 缺 GiftDungeon 难度" + difficulty + " 的 Gift 行或数量为 0（缺真值不发，铁律 14）");
+            return;
+        }
         // 礼物副本是「副本」来源：允许掉传奇（includeLegendary=true）；传奇只在副本 / 里程商店获得
         var granted = MercFavorSystem.GrantRandomGifts(n, true);
         // 【2026-11-10 主人拍板「徽记 卷轴 礼物都要进奖励格」】按实际掷出的礼物逐种记一格（同名合并）

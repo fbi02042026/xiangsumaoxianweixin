@@ -179,6 +179,8 @@ public partial class BattleManager
         if (eq == null) return;
         int stones = GameConfig.EquipScrapGold(eq.rarity, eq.star);
         if (stones <= 0) return;
+        // 【2026-12-27 主人拍板「高品质装备拆解后有几率掉」】被折算掉的掉落件视同拆解，同走拆解掉洗练石
+        EnchantStoneSource.OnDecompose(eq.rarity, save: false, notify: true);
         Debug.Log($"[BattleManager.EquipDrop] 掉落不如当前同槽，折强化石 ×{stones}（{eq.equipName} {eq.rarity}）");
     }
 

@@ -188,9 +188,10 @@ public partial class BattleManager
 
     /// <summary>
     /// 2026-09-18：关卡掉落徽记（stage_drop.csv，见 StageDropTable / MercGrowInventory）。
-    /// Boss 关且「本章首次通关」额外给 §7.4 的保底（+2 自选徽记）。
-    /// 【2026-11-05】首通口径按难度独立：普通读 chapterClearCounts（≤1 防 IncrementChapterClearCount 时序），
-    /// 困难/噩梦读该难度自己的 <see cref="SaveData.HasClearedChapterAtDiff"/>，绝不读普通次数。
+    /// 大 Boss（章末关 10）且「该章该难度首次通关」额外给 §7.4 的保底（+2 徽记）；
+    /// 【2026-12-27 修保底】关 5 小 Boss 不吃保底（只算普通 Boss 掉落），普通难度首通判 chapterClearCounts == 0。
+    /// 第 1 章整章只掉金币、经验：表里无第 1 章徽记行、卷轴改第 2 章起（见下方），天赋石在 MonsterDeath 按章关停。
+    /// 【2026-11-05】首通口径按难度独立：困难/噩梦读该难度自己的 <see cref="SaveData.HasClearedChapterAtDiff"/>。
     /// </summary>
     void GrantStageGrowDrops()
     {
@@ -229,13 +230,16 @@ public partial class BattleManager
         if (IsBondDungeon) return;
         string stageType = currentStage.type == StageType.Boss ? "Boss"
                          : currentStage.type == StageType.Elite ? "Elite" : "Normal";
-        // 【2026-11-05 难度隔离·建议修】Boss 首通保底按**难度独立**判定：
-        // · 普通：沿用 chapterClearCounts（那是普通口径，≤1 防 IncrementChapterClearCount 时序）；
-        // · 困难/噩梦：绝不读普通 chapterClearCounts —— 改读该难度自己的真源
-        //   HasClearedChapterAtDiff（整篇该难度首次通关才为 false → 首通）。
-        //   该难度重复通关时 clearedChapterDiffKeys 已有本条 → 不再给保底。
+        // 【2026-12-27 修保底】「本章首次通关 +2 徽记」只在**大 Boss（章末关 10，BossKindOfStage==2）**且该章该难度
+        // 此前没通关过时给：
+        // · 旧写法只判 currentStage.type == Boss → 关 5 小 Boss 也是 Boss，会误吃一次保底；
+        // · 普通难度旧判 `clearCount <= 1` 在 GrantStageGrowDrops 早于 OnStageComplete 的时序下
+        //   （进本前计数：首通 0 / 第二遍 1）会把第二次通关也算首通 → 改严格 `== 0`（只有第 1 次整章通关给）。
+        // 困难/噩梦仍读该难度自己的 <see cref="SaveData.HasClearedChapterAtDiff"/>（同一时序下首通为 false → 给）。
+        bool isChapterFinalBoss = currentStage.type == StageType.Boss
+                                  && ActProgressionDefs.BossKindOfStage(currentStage.stageIndex) == 2;
         bool firstClear;
-        if (currentStage.type != StageType.Boss)
+        if (!isChapterFinalBoss)
         {
             firstClear = false;
         }
@@ -247,7 +251,7 @@ public partial class BattleManager
         else
         {
             firstClear = ChapterManager.Instance == null
-                        || ChapterManager.Instance.GetChapterClearCount(CurrentChapter) <= 1;
+                        || ChapterManager.Instance.GetChapterClearCount(CurrentChapter) == 0;
         }
         // 2026-09-26 主人拍板：按本关物理/魔法击杀占比推导主导类型，透传给掉落分池（平局=不限制）。
         string dropBias = null;
@@ -257,22 +261,35 @@ public partial class BattleManager
         if (got > 0)
             GlobalToastUI.Show("获得养成掉落 ×" + got, true);   // 2026-10-06 主人拍板：物品/掉落获得，force 弹出
 
-        // —— Boss 掉落卷轴（2026-10-17 主人拍板）：普通卷轴几率掉，高级招募卷轴几率很低 ——
+        // —— Boss 掉落招募卷轴（2026-10-17 主人拍板；2026-12-27 起单一真源＝stage_drop_rule.csv 的 Boss 行）——
+        // 概率 / 数量全查表（第 1 章无行 → 不掉；第 2 章起普通 10% / 高级 2%），改表即生效，不再写死章节门槛。
         if (currentStage.type == StageType.Boss)
         {
             var data = SaveSystem.Instance?.Data;
-            if (data != null)
+            var commonRule = StageDropRuleTable.Find(CurrentChapter, "Boss", StageDropRuleTable.DropKind.ScrollCommon);
+            var advRule = StageDropRuleTable.Find(CurrentChapter, "Boss", StageDropRuleTable.DropKind.ScrollLegendary);
+            bool rollCommon = commonRule != null && commonRule.rate > 0f;
+            bool rollAdv = advRule != null && advRule.rate > 0f;
+            if (data != null && (rollCommon || rollAdv))
             {
                 string scrollMsg = null;
-                if (Random.value < GameConfig.BOSS_SCROLL_DROP_RATE)
+                if (rollCommon && Random.value < commonRule.rate)
                 {
-                    data.mercScrollCommon++;
-                    scrollMsg = "普通卷轴×1";
+                    int n = StageDropRuleTable.RollCount(commonRule);
+                    if (n > 0)
+                    {
+                        data.mercScrollCommon += n;
+                        scrollMsg = "普通卷轴×" + n;
+                    }
                 }
-                if (Random.value < GameConfig.BOSS_ADV_SCROLL_DROP_RATE)
+                if (rollAdv && Random.value < advRule.rate)
                 {
-                    data.mercScrollLegendary++;
-                    scrollMsg = scrollMsg == null ? "高级招募卷轴×1" : scrollMsg + "、高级招募卷轴×1";
+                    int n = StageDropRuleTable.RollCount(advRule);
+                    if (n > 0)
+                    {
+                        data.mercScrollLegendary += n;
+                        scrollMsg = scrollMsg == null ? "高级招募卷轴×" + n : scrollMsg + "、高级招募卷轴×" + n;
+                    }
                 }
                 if (scrollMsg != null)
                 {
@@ -491,9 +508,22 @@ public partial class BattleManager
 
         // 【2026-12-20 史莱姆农场诱饵经营】每回战斗结算后掉落一支该章诱饵（主线章节战唯一结算出口，
         // 掷点见 FarmBaitDefs.RollForChapter；背包满暂存 pending 不丢）。
+        // 【2026-12-27 口径·单一真源】是否投诱饵查 stage_drop_rule.csv 的 FarmBait 行（第 1 章无行 → 不投）。
         {
             int farmChapter = ChapterManager.Instance != null ? ChapterManager.Instance.currentChapter : 1;
-            FarmBaitDrop.RollAndGrant(farmChapter);
+            if (StageDropRuleTable.Has(farmChapter, "*", StageDropRuleTable.DropKind.FarmBait))
+                FarmBaitDrop.RollAndGrant(farmChapter);
+        }
+
+        // 【2026-12-27 洗练石前移】关卡洗练石掉落已前移到 FinishStageAfterPortalReached（通关瞬间入账）：
+        // ① 获得奖励记录（RecordStageRewardNoticeIfFirstClear）要含洗练石差值，必须已入账；
+        // ② 原此处 save:false 依赖后续 Save，前移后直接 save:true 落盘。本处不再重复掷点/发放。
+
+        // 【2026-12-27 主人拍板】功能解锁「一次体验」试用包：本关刚解锁的功能自动发一份一次量的包
+        // （洗炼=洗练石+金币 / 招募=金币 / 农场=诱饵，真源 FeatureTrialDefs）。幂等（位记存档），
+        // 老档在其他入口已补发过的不重复。静默入账，不弹任何提示（主人口径：开启后自动给，不单独发消息）。
+        {
+            if (FeatureTrialDefs.TryGrantAll() > 0) SaveSystem.Instance?.Save();
         }
 
         bool isBoss = currentStage != null && currentStage.type == StageType.Boss;
@@ -568,6 +598,8 @@ public partial class BattleManager
             gold = (RunStats != null ? RunStats.GoldEarned : 0) - _stageGoldEarnedAtStart,
             talent = (RunStats != null ? RunStats.TalentGained : 0) - _stageTalentAtStart,
             mats = (RunStats != null ? RunStats.DecomposeMatDelta : 0) - _stageMatsAtStart,
+            // 【2026-12-27】本关获得的洗练石（通关掉落 + 拆解掉落，RunStats 差值同源）→ 获得奖励弹窗显示
+            enchantStones = (RunStats != null ? RunStats.EnchantStoneGained : 0) - _stageEnchantAtStart,
         };
         if (RunStats != null && RunStats.EquipGains != null)
             for (int i = _stageEquipCountAtStart; i < RunStats.EquipGains.Count; i++)

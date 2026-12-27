@@ -1209,6 +1209,13 @@ public partial class AdventureUI
                 entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_talent_stone"), $"天赋石 ×{n.talent}"));
             if (n.mats > 0)
                 entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("icon_decompose_mat"), $"强化材料 ×{n.mats}"));
+            // 【2026-12-27 主人拍板「装备和道具只有通关后掉落，在获得奖励界面显示」】本关洗练石（按稀有档展示）
+            if (n.enchantStones > 0)
+            {
+                var stoneEntry = new RewardPopupUI.Entry(CommonIconSprites.Load("icon_weapon_enhance"), $"洗练石 ×{n.enchantStones}");
+                stoneEntry.nameColor = RarityPalette.Get(Rarity.Rare);
+                entries.Add(stoneEntry);
+            }
             for (int i = 0; i < n.equips.Count; i++)
             {
                 var g = n.equips[i];

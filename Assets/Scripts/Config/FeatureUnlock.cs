@@ -1,33 +1,33 @@
 /// <summary>
-/// 【2026-10-31 立；2026-11-27 主人拍板门槛重排】功能开启顺序 · **唯一出口**。
+/// 【2026-10-31 立；2026-11-27 / 12-13 / 12-15 / 12-20 多次重排；2026-12-27 主人拍板「洗炼放第 10 关 + 其他功能分散往后」】
+/// 功能开启顺序 · **唯一出口**。
 ///
 /// 起因（历史）：B2 关卡层落地后 HasClearedChapter(N) 语义从「打完 5 关」变成「打完 50 关」，
 /// 所有挂在它上面的功能门槛集体后移，出现「标签能点、进本被拦」的假开门状态。
 /// 故把所有门槛收成一处，业务代码不许再自己写 HasClearedChapter(N) 判功能开没开。
 ///
-/// 【2026-12-13 门槛重排；2026-12-15 主人再拍板重排前期】关卡一律用**全局关号 1~80**
-/// （路线 B：8 章 × 每章 10 关）。节奏按「一类一起给、每批≤3、批间隔≥2 关」，
-/// 深度玩法跨章疏散。定稿节奏：
+/// 关卡一律用**全局关号 1~80**（路线 B：8 章 × 每章 10 关）。
+/// 【2026-12-27 定稿节奏】单关最多开 2 个功能、隔一关解锁一次，每个功能都有前置关卡；
+/// 开启时另发一份「一次体验」试用包（真源 <see cref="FeatureTrialDefs"/>，幂等 + 老档补发）：
 /// ├ 引导结束 → 佣兵队列 + 日常 / 周常任务
-/// ├ 通关第 3 关 → 宠物（第 3 关营救剧情同关开；【2026-12-15】结算独立弹窗列「宠物」，指路气泡另挂）
+/// ├ 第 3 关 → 宠物（通关第 3 关开；结算独立弹窗列「宠物」，指路气泡另挂）
 /// ├ 第 4 关（= 通关第 3 关）→ 每日登录（D1 送塔克，第 5 关数值墙前必须领了才打得过）
-/// ├ 第 5 关 → 小白剧情入队（H011 记已获得，**不占功能清单**）+ 史莱姆农场（金币抽奖 / 诱饵经营，2026-12-23 主人拍板）
-/// │            + 通关第 5 关解锁「自动」勾选（自动打怪 / 自动放技能 / 自动行走，2026-12-24 主人拍板）
+/// ├ 第 5 关 → 小白剧情入队 + 史莱姆农场 + 「自动」勾选
 /// ├ 第 6 关 → 支线岛（按剧情提示，不占本清单）
-/// ├ 第 8 关 → 佣兵招募 / 羁绊 + 免费三选一（没招募就没羁绊对象，同批开）
-/// ├ 第 10 关 → 试炼场 / 进阶升星 / 徽记副本（升阶+徽记配对）
-/// ├ 第 14 关 → 无限裂隙（世界地图、城镇入口均已隐藏，不报）
-/// ├ 第 16 关 → 金币副本 / 卷轴副本 / 礼物副本（活动副本放一起）
-/// ├ 第 18 关 → 佣兵情报（靠后）
-/// └ 第 20 关 → 换职业（账号级深度，最末；「抽池第 4 格」已作废）
+/// ├ 第 8 关 → 佣兵招募 · 佣兵羁绊（没招募就没羁绊对象，同批开；首通另送一次免费三选一）
+/// ├ 第 10 关 → 装备洗炼（打完第一章 Boss 拿好装备后开，配 1 次洗炼试用包）
+/// ├ 第 12 关 → 试炼场
+/// ├ 第 14 关 → 进阶升星 · 徽记副本（升阶 + 徽记配对）
+/// ├ 第 16 关 → 无限裂隙
+/// ├ 第 18 关 → 金币副本
+/// ├ 第 20 关 → 卷轴副本 · 礼物副本
+/// ├ 第 22 关 → 佣兵情报
+/// └ 第 24 关 → 换职业（账号级深度，最末；「抽池第 4 格」已作废）
 ///
-/// 【2026-12-20 主人拍板「功能提前，别太往后」】小游戏端深度节点收在第二章内 14/16/18/20 关：
-/// 比 D7 倒推方案建议的 20/30/40/50 提前得多（玩家第 2 天就能陆续玩到裂隙/副本/情报），
-/// 又比 11-27 定稿的 12/14/16/18 舒展 2 关，避「还没试就开下一个」的密集感。
 /// 老档天然兼容（判定实时推导 HasStageCleared，已通关关数不变，已解锁不回收）。
 ///
 /// 🔴 本文件只做**判定**，不改存档、不碰 UI、不写文案以外的副作用。
-/// 🔴 提示文案与判定同源：改门槛常量时同步改下面的 LockHint / LockDesc 文案。
+/// 🔴 提示文案与判定同源：文案里的关号一律用 GlobalStageOf(常量) 算，不许再写死数字。
 /// </summary>
 public static class FeatureUnlock
 {
@@ -39,6 +39,12 @@ public static class FeatureUnlock
     public const int MERC_RECRUIT_CHAPTER = 1;
     public const int MERC_RECRUIT_SUB0 = 7;
 
+    /// <summary>装备洗炼：全局第 10 关（第 1 章下标 0 基 9 = 打完第一章 Boss）。
+    /// 【2026-12-27 主人拍板】「可以在第一章以后，玩家打完第一章获得一件好的装备后再开启」——
+    /// 通关第 10 关解锁；开启时发 1 次洗炼的试用包（洗练石 + 金币，见 <see cref="FeatureTrialDefs"/>）。</summary>
+    public const int REFINE_CHAPTER = 1;
+    public const int REFINE_SUB0 = 9;
+
     /// <summary>
     /// 每日登录：全局第 4 关开启 = 通关第 3 关（第 1 章下标 0 基 2）。
     /// 【2026-12-13 主人拍板】「第 4 关开启每日登录功能，让玩家能领取塔克；如果没有领取，大概率打不过」——
@@ -47,9 +53,10 @@ public static class FeatureUnlock
     public const int DAILY_LOGIN_CHAPTER = 1;
     public const int DAILY_LOGIN_SUB0 = 2;
 
-    /// <summary>试炼场：全局第 10 关（第 1 章节下标 0 基 9）。2026-12-13 主人拍板「试炼放第 10 关」。</summary>
-    public const int ARENA_UNLOCK_CHAPTER = 1;
-    public const int ARENA_UNLOCK_SUB0 = 9;
+    /// <summary>试炼场：全局第 12 关（第 2 章下标 0 基 1）。【2026-12-27 主人拍板】第 10 关让位给装备洗炼，
+    /// 试炼场后移到第 12 关（隔一关解锁一次，单关最多 2 个功能）。</summary>
+    public const int ARENA_UNLOCK_CHAPTER = 2;
+    public const int ARENA_UNLOCK_SUB0 = 1;
 
     /// <summary>史莱姆农场（金币抽奖 / 诱饵经营）：全局第 5 关 = 第 1 章下标 0 基 4。
     /// 【2026-12-23 主人拍板「史莱姆农场不是后面才开吗，怎么引导完就有了」】
@@ -66,32 +73,38 @@ public static class FeatureUnlock
     /// <summary>早档：通关第 6 关（第 1 章节下标 0 基 5）—— 现只有支线岛（按剧情提示）。</summary>
     public const int EARLY_GATE_SUB0 = 5;
 
-    /// <summary>中档：通关第 10 关（第 1 章节下标 0 基 9）—— 进阶升星 + 徽记副本（配对）。</summary>
-    public const int MID_GATE_SUB0 = 9;
+    /// <summary>中档：通关第 14 关（第 2 章下标 0 基 3）—— 进阶升星 + 徽记副本（配对）。
+    /// 【2026-12-27 主人拍板】原第 10 关 → 第 14 关（第 10 关给装备洗炼，节奏隔一关一解锁）。</summary>
+    public const int MID_GATE_CHAPTER = 2;
+    public const int MID_GATE_SUB0 = 3;
 
-    /// <summary>活动副本档：全局第 16 关 = 第 2 章节下标 0 基 5 —— 金币 / 卷轴 / 礼物副本。
-    /// 【2026-12-20 主人拍板「功能提前，别太往后」】小游戏端深度节点收在第二章内（原 D7 方案的 30 关太晚，玩家会流失）。</summary>
+    /// <summary>活动副本档（金币副本）：全局第 18 关 = 第 2 章下标 0 基 7 —— 金币副本。
+    /// 【2026-12-27 主人拍板】原 16 关三本同开 → 拆两批：金币本 18 关、卷轴+礼物 20 关（单关≤2 个功能）。</summary>
     public const int DUNGEON_CHAPTER = 2;
-    public const int DUNGEON_SUB0 = 5;
+    public const int DUNGEON_SUB0 = 7;
 
-    /// <summary>佣兵社交档（情报）：全局第 18 关 = 第 2 章节下标 0 基 7 —— 佣兵情报（靠后）。
-    /// 【2026-12-20】原 40 关收回第 18 关。</summary>
-    public const int MERC_SOCIAL_CHAPTER = 2;
-    public const int MERC_SOCIAL_SUB0 = 7;
+    /// <summary>活动副本后档（卷轴副本 + 礼物副本）：全局第 20 关 = 第 2 章下标 0 基 9。</summary>
+    public const int DUNGEON_LATE_CHAPTER = 2;
+    public const int DUNGEON_LATE_SUB0 = 9;
+
+    /// <summary>佣兵社交档（情报）：全局第 22 关 = 第 3 章下标 0 基 1 —— 佣兵情报（靠后）。
+    /// 【2026-12-27 主人拍板】原 18 关 → 第 22 关（随整体节奏后移）。</summary>
+    public const int MERC_SOCIAL_CHAPTER = 3;
+    public const int MERC_SOCIAL_SUB0 = 1;
 
     /// <summary>佣兵羁绊：全局第 8 关 = 第 1 章节下标 0 基 7 —— 随招募同批开启（没招募就没羁绊对象）。</summary>
     public const int MERC_BOND_CHAPTER = 1;
     public const int MERC_BOND_SUB0 = 7;
 
-    /// <summary>账号级深度档：全局第 20 关 = 第 2 章节下标 0 基 9 —— 换职业（抽池第 4 格已作废，队列恒 3 固定）。
-    /// 【2026-12-20】原 50 关收回第 20 关（第二章末）；判定真源在 TalentSystem.CHANGE_JOB_* 常量（同值）。</summary>
-    public const int DEEP_CHAPTER = 2;
-    public const int DEEP_SUB0 = 9;
+    /// <summary>账号级深度档：全局第 24 关 = 第 3 章下标 0 基 3 —— 换职业（抽池第 4 格已作废，队列恒 3 固定）。
+    /// 【2026-12-27 主人拍板】原 20 关 → 第 24 关；判定真源在 TalentSystem.CHANGE_JOB_* 常量（同值）。</summary>
+    public const int DEEP_CHAPTER = 3;
+    public const int DEEP_SUB0 = 3;
 
-    /// <summary>主档：全局第 14 关 = 第 2 章节下标 0 基 3 —— 无限裂隙。
-    /// 【2026-12-20】原 20 关收回第 14 关（第二章初，玩家第 2 天就能玩到）。</summary>
+    /// <summary>主档：全局第 16 关 = 第 2 章下标 0 基 5 —— 无限裂隙。
+    /// 【2026-12-27 主人拍板】原 14 关 → 第 16 关（随整体节奏后移）。</summary>
     public const int MAIN_GATE_CHAPTER = 2;
-    public const int MAIN_GATE_SUB0 = 3;
+    public const int MAIN_GATE_SUB0 = 5;
     public const int MAIN_GATE_GRAND = 1;  // 退役兼容常量，判定走 MAIN_GATE_CHAPTER/SUB0
 
     // 旧常量保留兼容（外部若有引用不断链）；判定一律走上面各档，不再读这些值。
@@ -115,30 +128,38 @@ public static class FeatureUnlock
     static bool EarlyGate(SaveData data)
         => data != null && data.HasStageCleared(1, EARLY_GATE_SUB0);
 
-    /// <summary>中档：通关第 8 关（进阶升星 + 徽记副本）。</summary>
+    /// <summary>中档：通关第 14 关（进阶升星 + 徽记副本）。</summary>
     static bool MidGate(SaveData data)
-        => data != null && data.HasStageCleared(1, MID_GATE_SUB0);
+        => data != null && data.HasStageCleared(MID_GATE_CHAPTER, MID_GATE_SUB0);
 
-    /// <summary>活动副本档：通关第 16 关（金币 / 卷轴 / 礼物）。【2026-12-20】原 30 关收回。</summary>
+    /// <summary>活动副本档（金币副本）：通关第 18 关。</summary>
     static bool DungeonGate(SaveData data)
         => data != null && data.HasStageCleared(DUNGEON_CHAPTER, DUNGEON_SUB0);
 
-    /// <summary>佣兵社交档（情报）：通关第 18 关（情报）。【2026-12-20】原 40 关收回。</summary>
+    /// <summary>活动副本后档（卷轴副本 + 礼物副本）：通关第 20 关。</summary>
+    static bool DungeonLateGate(SaveData data)
+        => data != null && data.HasStageCleared(DUNGEON_LATE_CHAPTER, DUNGEON_LATE_SUB0);
+
+    /// <summary>佣兵社交档（情报）：通关第 22 关（情报）。</summary>
     static bool MercSocialGate(SaveData data)
         => data != null && data.HasStageCleared(MERC_SOCIAL_CHAPTER, MERC_SOCIAL_SUB0);
 
-    // 注：账号级深度档（第 20 关 = 换职业；抽池第 4 格已作废）的真源分别在
+    /// <summary>装备洗炼：通关第 10 关（第 1 章 Boss）解锁；开启时由 FeatureTrialDefs 发 1 次洗炼试用包。</summary>
+    public static bool RefineOpen(SaveData data)
+        => data != null && data.HasStageCleared(REFINE_CHAPTER, REFINE_SUB0);
+
+    // 注：账号级深度档（第 24 关 = 换职业；抽池第 4 格已作废）的真源分别在
     // SaveData.DrawPoolSlots 与 TalentSystem.CanChangeJobByProgress 各自判 HasStageCleared(DEEP_CHAPTER, DEEP_SUB0)，
     // 本文件只提供常量与「新开启」文案，不放判定（避免 SaveData 反向依赖本类）。
 
-    /// <summary>主档：全局第 12 关 = 第 2 章节下标 1。无限裂隙。2026-12-13 主人拍板往后延。</summary>
+    /// <summary>主档：全局第 16 关 = 第 2 章下标 0 基 5。无限裂隙。2026-12-27 主人拍板随整体节奏后移。</summary>
     static bool MainGate(SaveData data)
         => data != null && data.HasStageCleared(MAIN_GATE_CHAPTER, MAIN_GATE_SUB0);
 
     /// <summary>无限裂隙是否开放（标签可切 + 可进本，两者必须同源，否则就是假开门）。</summary>
     public static bool RiftOpen(SaveData data) => MainGate(data);
 
-    /// <summary>竞技场（试炼场）：第 10 关。2026-12-13 主人拍板「试炼放第 10 关」。</summary>
+    /// <summary>竞技场（试炼场）：第 12 关（2026-12-27 随整体节奏后移，原第 10 关让位给装备洗炼）。</summary>
     public static bool ArenaOpen(SaveData data)
         => data != null && data.HasStageCleared(ARENA_UNLOCK_CHAPTER, ARENA_UNLOCK_SUB0);
 
@@ -164,7 +185,7 @@ public static class FeatureUnlock
     public static int DungeonGateChapter(ActivityDungeonKind kind) => 1;
 
     /// <summary>某类活动副本是否已解锁（只判关卡门槛，不管开放日）。
-    /// 徽记 = 第 8 关（随升阶），金币/卷轴/礼物 = 第 12 关（活动副本放一起）。</summary>
+    /// 徽记 = 第 14 关（随升阶），金币 = 第 18 关，卷轴 / 礼物 = 第 20 关（2026-12-27 拆两批）。</summary>
     public static bool DungeonOpen(SaveData data, ActivityDungeonKind kind)
     {
         switch (kind)
@@ -172,10 +193,11 @@ public static class FeatureUnlock
             case ActivityDungeonKind.Badge:
                 return MidGate(data);
             case ActivityDungeonKind.Gold:
+                return DungeonGate(data);
             case ActivityDungeonKind.Scroll:
             case ActivityDungeonKind.Gift:
             default:
-                return DungeonGate(data);
+                return DungeonLateGate(data);
         }
     }
 
@@ -197,10 +219,10 @@ public static class FeatureUnlock
     public static bool MercRecruitOpen(SaveData data)
         => data != null && data.HasStageCleared(MERC_RECRUIT_CHAPTER, MERC_RECRUIT_SUB0);
 
-    /// <summary>佣兵情报（每日答题）：第 16 关（靠后）。</summary>
+    /// <summary>佣兵情报（每日答题）：第 22 关（靠后）。</summary>
     public static bool MercIntelOpen(SaveData data) => MercSocialGate(data);
 
-    /// <summary>进阶 / 升星：第 10 关（与徽记副本同批）。</summary>
+    /// <summary>进阶 / 升星：第 14 关（与徽记副本同批）。</summary>
     public static bool MercAscendOpen(SaveData data) => MidGate(data);
 
     /// <summary>佣兵羁绊 / 酒馆闲话：第 8 关（随招募同批开启；闲话是输入，羁绊是出口）。</summary>
@@ -211,31 +233,42 @@ public static class FeatureUnlock
     // 提示文案（与判定同源，不许各写一份；全局关号 1~80）
     // ────────────────────────────────────────────────────────────────
 
-    public static string RiftLockHint() => "通关第 14 关后开启无限裂隙";
-    public static string ArenaLockHint() => "通关第 10 关后开启试炼场";
-    /// <summary>活动标签页锁定提示：标签页判据是 AnyDungeonOpen，最早开的是徽记副本（第 10 关随升阶），
-    /// 故这里写第 10 关，不是金币/卷轴/礼物的第 16 关。单个副本的下标仍走 <see cref="DungeonLockHint"/>。</summary>
-    public static string ActivityTabLockHint() => "通关第 10 关后开启活动副本";
+    /// <summary>门槛常量 → 全局关号 1~80（文案统一走这里，改常量自动跟着改，不许写死数字）。</summary>
+    public static int GlobalStageOf(int chapter, int sub0) => ActProgressionDefs.GlobalStageNumber(chapter, sub0);
+
+    public static string RiftLockHint() => "通关第 " + GlobalStageOf(MAIN_GATE_CHAPTER, MAIN_GATE_SUB0) + " 关后开启无限裂隙";
+    public static string ArenaLockHint() => "通关第 " + GlobalStageOf(ARENA_UNLOCK_CHAPTER, ARENA_UNLOCK_SUB0) + " 关后开启试炼场";
+    public static string RefineLockHint() => "通关第 " + GlobalStageOf(REFINE_CHAPTER, REFINE_SUB0) + " 关后开启装备洗炼";
+    /// <summary>活动标签页锁定提示：标签页判据是 AnyDungeonOpen，最早开的是徽记副本（第 14 关随升阶），
+    /// 故这里写第 14 关，不是金币/卷轴/礼物的第 18/20 关。单个副本的下标仍走 <see cref="DungeonLockHint"/>。</summary>
+    public static string ActivityTabLockHint() => "通关第 " + GlobalStageOf(MID_GATE_CHAPTER, MID_GATE_SUB0) + " 关后开启活动副本";
 
     public static string DungeonLockHint(ActivityDungeonKind kind)
-        => kind == ActivityDungeonKind.Badge
-           ? "通关第 10 关后开启" + ActivityDungeonRules.DungeonName(kind)
-           : "通关第 16 关后开启" + ActivityDungeonRules.DungeonName(kind);
+    {
+        int stage;
+        switch (kind)
+        {
+            case ActivityDungeonKind.Badge: stage = GlobalStageOf(MID_GATE_CHAPTER, MID_GATE_SUB0); break;
+            case ActivityDungeonKind.Gold: stage = GlobalStageOf(DUNGEON_CHAPTER, DUNGEON_SUB0); break;
+            default: stage = GlobalStageOf(DUNGEON_LATE_CHAPTER, DUNGEON_LATE_SUB0); break;
+        }
+        return "通关第 " + stage + " 关后开启" + ActivityDungeonRules.DungeonName(kind);
+    }
 
-    public static string MercRecruitLockHint() => "通关第 8 关后开启佣兵招募（免费三选一）";
+    public static string MercRecruitLockHint() => "通关第 " + GlobalStageOf(MERC_RECRUIT_CHAPTER, MERC_RECRUIT_SUB0) + " 关后开启佣兵招募（免费三选一）";
     public static string MercQueueLockHint() => "完成新手引导后开启佣兵队列";
     /// <summary>每日登录未开启提示：判定 = 通关第 3 关（第 4 关开启）。</summary>
-    public static string DailyLoginLockHint() => "通关第 3 关后开启每日登录";
-    public static string DailyLoginLockDesc() => "通关第 3 关开启";
-    public static string AutoBattleLockHint() => "通关第 5 关后开启自动战斗";
-    public static string MercIntelLockHint() => "通关第 18 关后开启佣兵情报";
-    public static string MercAscendLockHint() => "通关第 10 关后开启佣兵进阶";
-    public static string MercBondLockHint() => "通关第 8 关后开启佣兵羁绊";
+    public static string DailyLoginLockHint() => "通关第 " + GlobalStageOf(DAILY_LOGIN_CHAPTER, DAILY_LOGIN_SUB0) + " 关后开启每日登录";
+    public static string DailyLoginLockDesc() => "通关第 " + GlobalStageOf(DAILY_LOGIN_CHAPTER, DAILY_LOGIN_SUB0) + " 关开启";
+    public static string AutoBattleLockHint() => "通关第 " + GlobalStageOf(AUTO_BATTLE_CHAPTER, AUTO_BATTLE_SUB0) + " 关后开启自动战斗";
+    public static string MercIntelLockHint() => "通关第 " + GlobalStageOf(MERC_SOCIAL_CHAPTER, MERC_SOCIAL_SUB0) + " 关后开启佣兵情报";
+    public static string MercAscendLockHint() => "通关第 " + GlobalStageOf(MID_GATE_CHAPTER, MID_GATE_SUB0) + " 关后开启佣兵进阶";
+    public static string MercBondLockHint() => "通关第 " + GlobalStageOf(MERC_BOND_CHAPTER, MERC_BOND_SUB0) + " 关后开启佣兵羁绊";
 
-    public static string MercRecruitLockDesc() => "通关第 8 关后开启";
+    public static string MercRecruitLockDesc() => "通关第 " + GlobalStageOf(MERC_RECRUIT_CHAPTER, MERC_RECRUIT_SUB0) + " 关后开启";
     public static string MercQueueLockDesc() => "完成新手引导开启";
-    public static string MercIntelLockDesc() => "通关第 18 关开启";
-    public static string MercBondLockDesc() => "通关第 8 关开启";
+    public static string MercIntelLockDesc() => "通关第 " + GlobalStageOf(MERC_SOCIAL_CHAPTER, MERC_SOCIAL_SUB0) + " 关开启";
+    public static string MercBondLockDesc() => "通关第 " + GlobalStageOf(MERC_BOND_CHAPTER, MERC_BOND_SUB0) + " 关开启";
 
     // ────────────────────────────────────────────────────────────────
     // 通关结算「本关新开启」清单（2026-11-27 主人拍板：结算界面下方加一条框写开启的功能）
@@ -262,10 +295,10 @@ public static class FeatureUnlock
                     return "宠物";
                 case SLIME_FARM_SUB0:           // 全局第 5 关：史莱姆农场 + 自动战斗勾选（2026-12-24）
                     return "史莱姆农场 · 自动战斗";
-                case MERC_RECRUIT_SUB0:         // 全局第 8 关
-                    return "佣兵招募 · 羁绊 · 免费三选一";
-                case MID_GATE_SUB0:             // 全局第 10 关
-                    return "试炼场 · 进阶升星 · 徽记副本";
+                case MERC_RECRUIT_SUB0:         // 全局第 8 关（2026-12-27 主人拍板文案：佣兵招募 · 佣兵羁绊）
+                    return "佣兵招募 · 佣兵羁绊";
+                case REFINE_SUB0:               // 全局第 10 关：装备洗炼（2026-12-27 主人拍板）
+                    return "装备洗炼";
                 default:
                     return null;
             }
@@ -274,13 +307,27 @@ public static class FeatureUnlock
         {
             switch (stageIndex0)
             {
-                case MAIN_GATE_SUB0:              // 全局第 14 关
+                case ARENA_UNLOCK_SUB0:           // 全局第 12 关：试炼场（原第 10 关让位给洗炼）
+                    return "试炼场";
+                case MID_GATE_SUB0:               // 全局第 14 关：进阶升星 + 徽记副本
+                    return "进阶升星 · 徽记副本";
+                case MAIN_GATE_SUB0:              // 全局第 16 关：无限裂隙
                     return "无限裂隙";
-                case DUNGEON_SUB0:                // 全局第 16 关
-                    return "金币副本 · 卷轴副本 · 礼物副本";
-                case MERC_SOCIAL_SUB0:            // 全局第 18 关
+                case DUNGEON_SUB0:                // 全局第 18 关：金币副本
+                    return "金币副本";
+                case DUNGEON_LATE_SUB0:           // 全局第 20 关：卷轴副本 + 礼物副本
+                    return "卷轴副本 · 礼物副本";
+                default:
+                    return null;
+            }
+        }
+        if (chapter == 3)
+        {
+            switch (stageIndex0)
+            {
+                case MERC_SOCIAL_SUB0:            // 全局第 22 关：佣兵情报
                     return "佣兵情报";
-                case DEEP_SUB0:                   // 全局第 20 关（抽池第 4 格已作废）
+                case DEEP_SUB0:                   // 全局第 24 关：换职业（抽池第 4 格已作废）
                     return "换职业";
                 default:
                     return null;
@@ -347,7 +394,7 @@ public static class FeatureUnlock
         var items = new System.Collections.Generic.List<string>(4);
         // ① 天赋：有剩点 = 去加点，没剩点 = 去解锁新天赋
         items.Add(data != null && data.talentPoints > 0 ? "天赋加点" : "解锁天赋");
-        // ② 佣兵升星：第 10 关随「进阶升星」一起开
+        // ② 佣兵升星：第 14 关随「进阶升星」一起开
         if (MercAscendOpen(data)) items.Add("佣兵升星");
         // ③ 招募新佣兵：第 8 关开
         if (MercRecruitOpen(data)) items.Add("招募佣兵");

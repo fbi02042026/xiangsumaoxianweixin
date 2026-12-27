@@ -11,6 +11,12 @@ public static class FarmBaitDrop
     /// <summary>结算后掉落一支诱饵（chapter = ChapterManager.currentChapter）。返回掉落名；无池返回 null。</summary>
     public static string RollAndGrant(int chapter)
     {
+        // 【2026-12-27 主人拍板「不要诱饵和升级，只有单抽和 10连」】诱饵经营停用（TownDrawDefs.BaitEnabled=false）→ 不再掉诱饵
+        if (!TownDrawDefs.BaitEnabled) return null;
+        // 【2026-12-27 主人拍板「没有这个功能可以暂时不要出现这种奖励」】
+        // 史莱姆农场未开放（通关全局第 5 关前）不投诱饵，避免背包里出现看不懂用法的奖励；
+        // 与入口显隐 SlimeFarmEntryUI / SlimeFarmDrawUI 同源 FeatureUnlock.SlimeFarmOpen。
+        if (!FeatureUnlock.SlimeFarmOpen(SaveSystem.Instance?.Data)) return null;
         var def = FarmBaitDefs.RollForChapter(chapter);
         if (def.id == null) return null;
         if (!GrantOne(def.id))

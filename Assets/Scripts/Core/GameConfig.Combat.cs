@@ -1577,18 +1577,15 @@ public static partial class GameConfig
 
     /// <summary>
     /// 金币副本通关固定金（2026-10-24 主人拍板「金币副本给的金币是500 800 1200」）：
-    /// 三档固定值，只按难度、不随章节 / 难度倍率浮动。diff：0 普通 500 / 1 困难 800 / 2 噩梦 1200。
-    /// chapter 参数保留（调用点：BattleQuestConfig / 冒险页掉落预览），数值不再依赖它。
+    /// 三档固定值，只按难度、不随章节 / 难度倍率浮动。diff：0 普通 / 1 困难 / 2 噩梦。
+    /// 【2026-12-27 主人「整理到数据表里 不要写死到代码里」】数值真源＝activity_drop.csv
+    /// （mode=GoldDungeon, key=难度, dropType=Gold）；改数值只改表。chapter 参数保留（调用点同前）。
     /// </summary>
     public static int GetGoldDungeonClearGold(int chapter, int diff)
     {
         _ = chapter;
-        switch (Mathf.Clamp(diff, 0, 2))
-        {
-            case 1: return 800;
-            case 2: return 1200;
-            default: return 500;
-        }
+        return ActivityDropTable.GetFixed(ActivityDropTable.ModeGoldDungeon,
+            Mathf.Clamp(diff, 0, 2).ToString(), ActivityDropTable.DropKind.Gold);
     }
 
     /// <summary>

@@ -92,6 +92,28 @@ public static class RiftEquipTables
         return _ranges.TryGetValue(attrId, out range);
     }
 
+    /// <summary>
+    /// 装备品质 → 词条品质修正（equip_rarity_rules.csv 第 6 列「随机属性品质修正」）。
+    /// 2026-12-27 词条池统一后：词条数值档位由「词条品质」决定，装备品质只保留这一档系数（系数仍走原表，不另写一份）。
+    /// Epic 在表里没有独立行 → 沿用稀有（1.0）；缺表 fail closed 返回 1.0。
+    /// </summary>
+    public static float AffixMulOf(Rarity rarity)
+    {
+        EnsureLoaded();
+        string id;
+        switch (rarity)
+        {
+            case Rarity.Uncommon: id = "UNCOMMON"; break;
+            case Rarity.Rare:
+            case Rarity.Epic: id = "RARE"; break;
+            case Rarity.Legendary: id = "LEGEND"; break;
+            default: id = "NORMAL"; break;
+        }
+        for (int i = 0; i < _rarities.Count; i++)
+            if (_rarities[i] != null && _rarities[i].Id == id) return _rarities[i].AffixMul;
+        return 1f;
+    }
+
     static void LoadSlots()
     {
         string raw = GameTableStore.LoadText(ContentPaths.Data.EquipSlotPools);

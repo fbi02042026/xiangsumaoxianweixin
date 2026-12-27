@@ -674,6 +674,12 @@ public class TownBackpackGrid : MonoBehaviour
                 eq.icon = tpl.icon;
                 eq.template = tpl;
                 eq.templateId = tpl.templateId;
+                // 【2026-12-27 修】展示实例补齐槽位/武器类型：原来漏拷 → weaponType 落默认值 OneHand(0)、
+                // weaponKindOverride 落 -1，IsLoadoutItem 把所有防具误判成武器（格子上出现「【武器】」标）。
+                eq.slotType = tpl.slotType;
+                eq.weaponType = tpl.weaponType;
+                eq.weaponHand = tpl.weaponHand;
+                eq.weaponKindOverride = tpl.weaponKindOverride;
                 // 【2026-12-24 主人拍板】装备统一 1×1，UI 展示实例不再读模板多格
                 eq.gridWidth = 1;
                 eq.gridHeight = 1;

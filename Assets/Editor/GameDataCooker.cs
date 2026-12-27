@@ -55,6 +55,8 @@ public class GameDataCooker : IPreprocessBuildWithReport
         CookMonsterUnlockTier();
         CookStageSpawn();
         CookStageDrop();
+        CookStageDropRule();
+        CookActivityDrop();
         CookTutorialBattle();
         CookBattleQuest();
         CookStageRollerWeights();
@@ -67,6 +69,9 @@ public class GameDataCooker : IPreprocessBuildWithReport
         CookEquipSlotPools();
         CookEquipRarityRules();
         CookEquipAttrRanges();
+        CookAffixPool();
+        CookAffixQualityRules();
+        CookAffixValueBand();
         // rift_equip_gen_steps：未启用，运行时无读取，不再 Cook
         CookPlayerJobBaseStats();
         CookAttackRange();
@@ -190,6 +195,18 @@ public class GameDataCooker : IPreprocessBuildWithReport
         CookTableFromSource(ContentPaths.Source.Tables + "/stage_drop.csv", null, "stage_drop");
     }
 
+    /// <summary>主线关卡掉落规则表（2026-12-27 新增）：stage_drop_rule.csv → .bytes，加载器 StageDropRuleTable.cs。</summary>
+    static void CookStageDropRule()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/stage_drop_rule.csv", null, "stage_drop_rule");
+    }
+
+    /// <summary>活动/支线/竞技场掉落规则表（2026-12-27 新增）：activity_drop.csv → .bytes，加载器 ActivityDropTable.cs。</summary>
+    static void CookActivityDrop()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/activity_drop.csv", null, "activity_drop");
+    }
+
     static void CookTutorialBattle()
     {
         CookTableFromSource(ContentPaths.Source.Tables + "/tutorial_battle.csv", null, "tutorial_battle");
@@ -249,6 +266,22 @@ public class GameDataCooker : IPreprocessBuildWithReport
     static void CookEquipAttrRanges()
     {
         CookTableFromSource(ContentPaths.Source.Tables + "/equip_attr_ranges.csv", null, "equip_attr_ranges");
+    }
+
+    /// <summary>词条池三表（2026-12-27 新增）：affix_pool / affix_quality_rules / affix_value_band，加载器 AffixPoolTables.cs。</summary>
+    static void CookAffixPool()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/affix_pool.csv", null, "affix_pool");
+    }
+
+    static void CookAffixQualityRules()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/affix_quality_rules.csv", null, "affix_quality_rules");
+    }
+
+    static void CookAffixValueBand()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/affix_value_band.csv", null, "affix_value_band");
     }
 
     /// <summary>未启用：无运行时读取。保留方法以免旧菜单引用，CookAll 不再调用。</summary>

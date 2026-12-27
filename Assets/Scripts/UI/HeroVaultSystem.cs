@@ -246,8 +246,13 @@ public static class HeroVaultSystem
                     continue;
                 }
                 bool isFrag = kv.Key.StartsWith(MercStarDefs.FragmentIdPrefix);
+                // 【2026-12-27 主人拍板「诱饵要等史莱姆农场开放后才会出现这个道具」】农场未开放时
+                // 旧存档里已持有的诱饵也不上架（数据保留在 townBagItems，农场一开自动显示），
+                // 与 FarmBaitDrop.RollAndGrant / SlimeFarmEntryUI 同源 FeatureUnlock.SlimeFarmOpen。
+                if (ItemNoticeText.IsFarmBait(kv.Key) && !FeatureUnlock.SlimeFarmOpen(data)) continue;
                 // 2026-10-27 统一模板：说明 + 数量行（ItemNoticeText 唯一出口）
-                string info = ItemNoticeText.Build(def.desc, "持有", kv.Value);
+                // 【2026-12-27 主人拍板】诱饵写明「用于史莱姆农场放诱饵」，其余沿用道具表 desc
+                string info = ItemNoticeText.Build(ItemNoticeText.DescForItem(kv.Key, def.desc), "持有", kv.Value);
                 entries.Add(new DisplayEntry
                 {
                     category = isFrag ? 0 : 4,
@@ -298,6 +303,21 @@ public static class HeroVaultSystem
             });
         }
 
+        // ③-b 洗练石（钱包总持有；2026-12-27 主人拍板补齐三条来源：高品质装备拆解 / 关卡 / 史莱姆农场抽奖）
+        long enchantStones = ResourceWallet.Get(data, ResourceWallet.ResourceType.EnchantStone);
+        if (enchantStones > 0)
+        {
+            entries.Add(new DisplayEntry
+            {
+                category = 4,
+                rarityRank = 1,
+                name = "洗练石",
+                info = ItemNoticeText.Build(ItemNoticeText.EnchantStoneDesc, "持有", enchantStones),
+                icon = CommonIconSprites.Load("icon_weapon_enhance"),
+                count = (int)enchantStones
+            });
+        }
+
         // 【2026-11-13 主人拍板「没有重生护符这个道具了」】原「④ 重生护符（当前持有）」展示位整段删除；
         // 道具表行已删、reviveCharms 载入即清零，城镇仓库不再有这一格。
 
@@ -322,7 +342,8 @@ public static class HeroVaultSystem
                     category = 1,
                     rarityRank = tier == "传奇" ? 2 : tier == "稀有" ? 1 : 0,
                     name = jobKey + "·" + tierName + "徽记",
-                    info = ItemNoticeText.Build("佣兵升星消耗。\n徽记副本掉落。", "持有", kv.Value),
+                    // 【2026-12-27 主人拍板】信息框写明是「佣兵徽记」；掉落来源补主线（第 2 章起精英关/Boss 关）
+                    info = ItemNoticeText.Build("佣兵徽记，用于佣兵升星。\n徽记副本与主线掉落。", "持有", kv.Value),
                     // 图标路径与 MercGrowSprites.LoadBadge 同源：Icons/JobBadge/{jobKey}{档位}
                     icon = Resources.Load<Sprite>(ContentPaths.Icons.JobBadge + "/" + jobKey + tier),
                     count = kv.Value

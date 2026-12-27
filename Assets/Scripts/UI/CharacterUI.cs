@@ -21,6 +21,13 @@ public partial class CharacterUI : MonoBehaviour, ITownPage
             Instance.RefreshBag();
     }
 
+    /// <summary>【2026-12-27】洗练 / 换上·替换装备后刷新角色页属性面板（仅页面在屏时）；未打开时空操作。</summary>
+    public static void RefreshAttrsIfOpen()
+    {
+        if (Instance != null && Instance.gameObject.activeInHierarchy)
+            Instance.RefreshAttrs();
+    }
+
     const float TopReserve = 120f;
     const float BottomReserve = 150f;
 

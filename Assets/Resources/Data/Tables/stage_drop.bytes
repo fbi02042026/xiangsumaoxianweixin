@@ -1,6 +1,7 @@
 # stage_drop：关卡掉落表（徽记 / 本命碎片）2026-09-18 新建
-# dropType = Badge 徽记 | Fragment 本命碎片
-# jobKey   = 剑盾 / 狂战 / 游侠 / 法师 / 牧师 / 重武；* = 本章主产职业里随机抽
+# 2026-12-27 口径：第 1 章整章只掉金币、经验；第 2 章起精英/Boss 关掉徽记（Normal 行 rate 全设 0，只作本章主产职业/档位池，供 Elite/Boss 行抽取）。
+# 钻石 / 天赋石 / 招募卷轴 / 农场诱饵 / 敌对乱入卷轴 的「哪章掉什么」不在本表 → 见 stage_drop_rule.csv（发放与预览同源那一张）
+# dropType = Badge 徽记（本命碎片/材料已停用，见文末）
 # tier     = 普通 / 稀有 / 传奇（对应养成文档 v4 的低 / 中 / 高档）
 # rate     每次通关判定一次的概率（0~1）。Normal 关 0.10 ≈ 10 只怪 × 1%（见养成文档 §7.2）
 # countMin/countMax  命中时的数量区间
@@ -12,107 +13,119 @@
 #   *,Boss,Item,item_orb_essence,,1.0,1,1,0,magic   ← 魔法怪主导的 Boss 关额外掉魔法精华
 # 章 × 主产职业 × 档位分布 出自 Docs/佣兵养成_随机化与抗性_2026-09-17.md §7.3
 gameChapter,stageType,dropType,jobKey,tier,rate,countMin,countMax,firstClearBonus,monsterType,note
-1,Normal,Badge,剑盾,普通,0.10,1,1,0,ch1暮影森林·主产
-1,Normal,Badge,游侠,普通,0.10,1,1,0,ch1暮影森林·主产
-1,Normal,Badge,重武,普通,0.10,1,1,0,ch1暮影森林·主产
-2,Normal,Badge,剑盾,普通,0.10,1,1,0,ch2墓园·主产
-2,Normal,Badge,狂战,普通,0.10,1,1,0,ch2墓园·主产
-2,Normal,Badge,游侠,普通,0.10,1,1,0,ch2墓园·主产
-3,Normal,Badge,狂战,普通,0.085,1,1,0,ch3雨林·低85%
-3,Normal,Badge,狂战,稀有,0.015,1,1,0,ch3雨林·中15%
-3,Normal,Badge,游侠,普通,0.085,1,1,0,ch3雨林·低85%
-3,Normal,Badge,游侠,稀有,0.015,1,1,0,ch3雨林·中15%
-3,Normal,Badge,重武,普通,0.085,1,1,0,ch3雨林·低85%
-3,Normal,Badge,重武,稀有,0.015,1,1,0,ch3雨林·中15%
-4,Normal,Badge,狂战,普通,0.065,1,1,0,ch4原野·低65%
-4,Normal,Badge,狂战,稀有,0.035,1,1,0,ch4原野·中35%
-4,Normal,Badge,法师,普通,0.065,1,1,0,ch4原野·低65%
-4,Normal,Badge,法师,稀有,0.035,1,1,0,ch4原野·中35%
-4,Normal,Badge,游侠,普通,0.065,1,1,0,ch4原野·低65%
-4,Normal,Badge,游侠,稀有,0.035,1,1,0,ch4原野·中35%
-5,Normal,Badge,法师,普通,0.035,1,1,0,ch5海渊·低35%
-5,Normal,Badge,法师,稀有,0.065,1,1,0,ch5海渊·中65%
-5,Normal,Badge,牧师,普通,0.035,1,1,0,ch5海渊·低35%
-5,Normal,Badge,牧师,稀有,0.065,1,1,0,ch5海渊·中65%
-5,Normal,Badge,狂战,普通,0.035,1,1,0,ch5海渊·低35%
-5,Normal,Badge,狂战,稀有,0.065,1,1,0,ch5海渊·中65%
-6,Normal,Badge,法师,稀有,0.08,1,1,0,ch6岩窟·中80%
-6,Normal,Badge,法师,传奇,0.02,1,1,0,ch6岩窟·高20%
-6,Normal,Badge,牧师,稀有,0.08,1,1,0,ch6岩窟·中80%
-6,Normal,Badge,牧师,传奇,0.02,1,1,0,ch6岩窟·高20%
-6,Normal,Badge,剑盾,稀有,0.08,1,1,0,ch6岩窟·中80%
-6,Normal,Badge,剑盾,传奇,0.02,1,1,0,ch6岩窟·高20%
-7,Normal,Badge,狂战,稀有,0.055,1,1,0,ch7炼狱·中55%
-7,Normal,Badge,狂战,传奇,0.045,1,1,0,ch7炼狱·高45%
-7,Normal,Badge,牧师,稀有,0.055,1,1,0,ch7炼狱·中55%
-7,Normal,Badge,牧师,传奇,0.045,1,1,0,ch7炼狱·高45%
-7,Normal,Badge,法师,稀有,0.055,1,1,0,ch7炼狱·中55%
-7,Normal,Badge,法师,传奇,0.045,1,1,0,ch7炼狱·高45%
-8,Normal,Badge,剑盾,稀有,0.03,1,1,0,ch8永霜·中30%
-8,Normal,Badge,剑盾,传奇,0.07,1,1,0,ch8永霜·高70%
-8,Normal,Badge,重武,稀有,0.03,1,1,0,ch8永霜·中30%
-8,Normal,Badge,重武,传奇,0.07,1,1,0,ch8永霜·高70%
-8,Normal,Badge,法师,稀有,0.03,1,1,0,ch8永霜·中30%
-8,Normal,Badge,法师,传奇,0.07,1,1,0,ch8永霜·高70%
-*,Elite,Badge,*,*,1.0,1,1,0,精英关额外+1（职业按本章主产随机）
-*,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；首次通关再给2个自选
-# 旧规则作废：*,*,Fragment,*,*,0,0,0,0 —— 2026-09-19 主人拍板：本命碎片改为走掉落（原为商店买重复佣兵转化）
-# ---------------------------------------------------------------------------
-# 本命碎片 Fragment（2026-09-19 新增）：按章 × 职业 × 档位
-#   档位对应 Assets/Resources/Icons/MercFragmentBase 的 普通/稀有/传奇 碎片底图
-#   命中后在该职业的佣兵里随机一个（图标由 MercFragmentBase + MercHead 合成，见 Tools/prefab-analysis/gen_birth_fragment.py）
-#   firstClearBonus = 该关首次通关额外给 1 个（保底，防脸黑）
-# ---------------------------------------------------------------------------
-1,Normal,Fragment,剑盾,普通,0.050,1,1,1,ch1暮影森林·本命碎片普通
-1,Normal,Fragment,游侠,普通,0.050,1,1,1,ch1暮影森林·本命碎片普通
-1,Normal,Fragment,重武,普通,0.050,1,1,1,ch1暮影森林·本命碎片普通
-2,Normal,Fragment,剑盾,普通,0.050,1,1,1,ch2幽冥墓园·本命碎片普通
-2,Normal,Fragment,狂战,普通,0.050,1,1,1,ch2幽冥墓园·本命碎片普通
-2,Normal,Fragment,游侠,普通,0.050,1,1,1,ch2幽冥墓园·本命碎片普通
-3,Normal,Fragment,狂战,普通,0.040,1,1,1,ch3翡翠秘境·本命碎片普通
-3,Normal,Fragment,狂战,稀有,0.012,1,1,0,ch3翡翠秘境·本命碎片稀有
-3,Normal,Fragment,游侠,普通,0.040,1,1,1,ch3翡翠秘境·本命碎片普通
-3,Normal,Fragment,游侠,稀有,0.012,1,1,0,ch3翡翠秘境·本命碎片稀有
-3,Normal,Fragment,重武,普通,0.040,1,1,1,ch3翡翠秘境·本命碎片普通
-3,Normal,Fragment,重武,稀有,0.012,1,1,0,ch3翡翠秘境·本命碎片稀有
-4,Normal,Fragment,狂战,普通,0.038,1,1,1,ch4晨曦草原·本命碎片普通
-4,Normal,Fragment,狂战,稀有,0.016,1,1,0,ch4晨曦草原·本命碎片稀有
-4,Normal,Fragment,法师,普通,0.038,1,1,1,ch4晨曦草原·本命碎片普通
-4,Normal,Fragment,法师,稀有,0.016,1,1,0,ch4晨曦草原·本命碎片稀有
-5,Normal,Fragment,牧师,普通,0.030,1,1,1,ch5海岛遗迹·本命碎片普通
-5,Normal,Fragment,牧师,稀有,0.018,1,1,0,ch5海岛遗迹·本命碎片稀有
-5,Normal,Fragment,游侠,普通,0.030,1,1,1,ch5海岛遗迹·本命碎片普通
-5,Normal,Fragment,游侠,稀有,0.018,1,1,0,ch5海岛遗迹·本命碎片稀有
-5,Normal,Fragment,剑盾,传奇,0.004,1,1,0,ch5海岛遗迹·本命碎片传奇
-6,Normal,Fragment,重武,普通,0.030,1,1,1,ch6巨岩深窟·本命碎片普通
-6,Normal,Fragment,重武,稀有,0.018,1,1,0,ch6巨岩深窟·本命碎片稀有
-6,Normal,Fragment,法师,普通,0.030,1,1,1,ch6巨岩深窟·本命碎片普通
-6,Normal,Fragment,法师,稀有,0.018,1,1,0,ch6巨岩深窟·本命碎片稀有
-6,Normal,Fragment,狂战,传奇,0.004,1,1,0,ch6巨岩深窟·本命碎片传奇
-7,Normal,Fragment,牧师,普通,0.025,1,1,1,ch7赤焰炼狱·本命碎片普通
-7,Normal,Fragment,牧师,稀有,0.022,1,1,0,ch7赤焰炼狱·本命碎片稀有
-7,Normal,Fragment,法师,普通,0.025,1,1,1,ch7赤焰炼狱·本命碎片普通
-7,Normal,Fragment,法师,稀有,0.022,1,1,0,ch7赤焰炼狱·本命碎片稀有
-7,Normal,Fragment,游侠,传奇,0.008,1,1,0,ch7赤焰炼狱·本命碎片传奇
-8,Normal,Fragment,剑盾,普通,0.025,1,1,1,ch8永霜雪境·本命碎片普通
-8,Normal,Fragment,剑盾,稀有,0.022,1,1,0,ch8永霜雪境·本命碎片稀有
-8,Normal,Fragment,重武,普通,0.025,1,1,1,ch8永霜雪境·本命碎片普通
-8,Normal,Fragment,重武,稀有,0.022,1,1,0,ch8永霜雪境·本命碎片稀有
-8,Normal,Fragment,法师,传奇,0.008,1,1,0,ch8永霜雪境·本命碎片传奇
-*,Elite,Fragment,*,普通,0.600,1,1,1,精英关高概率（职业按本章主产随机）
-*,Boss,Fragment,*,稀有,1.000,1,1,1,Boss必掉1稀有；首次通关再给1
-# ---------------------------------------------------------------------------
-# 道具 Item（2026-09-19 新增）：dropType=Item 时，jobKey 列复用为 itemId（见 item_defs.csv）
-#   tier 列留空
-# ---------------------------------------------------------------------------
-*,Normal,Item,item_mat_decompose,,0.350,1,3,0,分解材料·普通关
-# 2026-10-07 主人拍板：以下 4 个道具「先不要掉」，主人还没想好在哪用。
-#   要恢复 = 把该行行首的 # 去掉（rate / countMin / countMax / firstClearBonus 均保持原值，不用重填）。
-#   涉及：item_potion_hp 治疗药水 / item_fragment_log 日志碎片 /
-#         item_fragment_skill 技能残卷 / item_merc_grow 佣兵养成道具
-#*,Normal,Item,item_potion_hp,,0.120,1,2,0,治疗药水·普通关
-#*,Normal,Item,item_fragment_log,,0.080,1,1,0,日志碎片·普通关
-#*,Elite,Item,item_enchant_stone,,0.500,1,2,1,附魔石·精英关
-*,Elite,Item,item_mat_decompose,,0.800,2,5,0,分解材料·精英关（更多）
-#*,Boss,Item,item_fragment_skill,,1.000,1,2,1,技能残卷·Boss必掉；首次通关再给1
-#*,Boss,Item,item_merc_grow,,0.600,1,2,1,佣兵养成道具·Boss关
+1,Normal,Badge,剑盾,普通,0,1,1,0,ch1暮影森林·主产
+1,Normal,Badge,游侠,普通,0,1,1,0,ch1暮影森林·主产
+1,Normal,Badge,重武,普通,0,1,1,0,ch1暮影森林·主产
+2,Normal,Badge,剑盾,普通,0,1,1,0,ch2墓园·主产
+2,Normal,Badge,狂战,普通,0,1,1,0,ch2墓园·主产
+2,Normal,Badge,游侠,普通,0,1,1,0,ch2墓园·主产
+3,Normal,Badge,狂战,普通,0,1,1,0,ch3雨林·低85%
+3,Normal,Badge,狂战,稀有,0,1,1,0,ch3雨林·中15%
+3,Normal,Badge,游侠,普通,0,1,1,0,ch3雨林·低85%
+3,Normal,Badge,游侠,稀有,0,1,1,0,ch3雨林·中15%
+3,Normal,Badge,重武,普通,0,1,1,0,ch3雨林·低85%
+3,Normal,Badge,重武,稀有,0,1,1,0,ch3雨林·中15%
+4,Normal,Badge,狂战,普通,0,1,1,0,ch4原野·低65%
+4,Normal,Badge,狂战,稀有,0,1,1,0,ch4原野·中35%
+4,Normal,Badge,法师,普通,0,1,1,0,ch4原野·低65%
+4,Normal,Badge,法师,稀有,0,1,1,0,ch4原野·中35%
+4,Normal,Badge,游侠,普通,0,1,1,0,ch4原野·低65%
+4,Normal,Badge,游侠,稀有,0,1,1,0,ch4原野·中35%
+5,Normal,Badge,法师,普通,0,1,1,0,ch5海渊·低35%
+5,Normal,Badge,法师,稀有,0,1,1,0,ch5海渊·中65%
+5,Normal,Badge,牧师,普通,0,1,1,0,ch5海渊·低35%
+5,Normal,Badge,牧师,稀有,0,1,1,0,ch5海渊·中65%
+5,Normal,Badge,狂战,普通,0,1,1,0,ch5海渊·低35%
+5,Normal,Badge,狂战,稀有,0,1,1,0,ch5海渊·中65%
+6,Normal,Badge,法师,稀有,0,1,1,0,ch6岩窟·中80%
+6,Normal,Badge,法师,传奇,0,1,1,0,ch6岩窟·高20%
+6,Normal,Badge,牧师,稀有,0,1,1,0,ch6岩窟·中80%
+6,Normal,Badge,牧师,传奇,0,1,1,0,ch6岩窟·高20%
+6,Normal,Badge,剑盾,稀有,0,1,1,0,ch6岩窟·中80%
+6,Normal,Badge,剑盾,传奇,0,1,1,0,ch6岩窟·高20%
+7,Normal,Badge,狂战,稀有,0,1,1,0,ch7炼狱·中55%
+7,Normal,Badge,狂战,传奇,0,1,1,0,ch7炼狱·高45%
+7,Normal,Badge,牧师,稀有,0,1,1,0,ch7炼狱·中55%
+7,Normal,Badge,牧师,传奇,0,1,1,0,ch7炼狱·高45%
+7,Normal,Badge,法师,稀有,0,1,1,0,ch7炼狱·中55%
+7,Normal,Badge,法师,传奇,0,1,1,0,ch7炼狱·高45%
+8,Normal,Badge,剑盾,稀有,0,1,1,0,ch8永霜·中30%
+8,Normal,Badge,剑盾,传奇,0,1,1,0,ch8永霜·高70%
+8,Normal,Badge,重武,稀有,0,1,1,0,ch8永霜·中30%
+8,Normal,Badge,重武,传奇,0,1,1,0,ch8永霜·高70%
+8,Normal,Badge,法师,稀有,0,1,1,0,ch8永霜·中30%
+8,Normal,Badge,法师,传奇,0,1,1,0,ch8永霜·高70%
+2,Elite,Badge,*,*,1.0,1,1,0,精英关掉1（职业/档位按本章主产随机）
+2,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；本章首次通关再给2（首通保底）
+3,Elite,Badge,*,*,1.0,1,1,0,精英关掉1（职业/档位按本章主产随机）
+3,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；本章首次通关再给2（首通保底）
+4,Elite,Badge,*,*,1.0,1,1,0,精英关掉1（职业/档位按本章主产随机）
+4,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；本章首次通关再给2（首通保底）
+5,Elite,Badge,*,*,1.0,1,1,0,精英关掉1（职业/档位按本章主产随机）
+5,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；本章首次通关再给2（首通保底）
+6,Elite,Badge,*,*,1.0,1,1,0,精英关掉1（职业/档位按本章主产随机）
+6,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；本章首次通关再给2（首通保底）
+7,Elite,Badge,*,*,1.0,1,1,0,精英关掉1（职业/档位按本章主产随机）
+7,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；本章首次通关再给2（首通保底）
+8,Elite,Badge,*,*,1.0,1,1,0,精英关掉1（职业/档位按本章主产随机）
+8,Boss,Badge,*,*,1.0,1,1,2,Boss必掉1；本章首次通关再给2（首通保底）
+# 2026-12-27 口径校正：本命碎片不走关卡掉落（来源＝三选一佣兵 / 邮件 / 登录 / 商店复购等）；关卡也不掉分解材料等任何材料。下方 60~118 行原 Fragment/Item 配置整块停用，注释保留便于回退。
+## ---------------------------------------------------------------------------
+## 本命碎片 Fragment（2026-09-19 新增）：按章 × 职业 × 档位
+##   档位对应 Assets/Resources/Icons/MercFragmentBase 的 普通/稀有/传奇 碎片底图
+##   命中后在该职业的佣兵里随机一个（图标由 MercFragmentBase + MercHead 合成，见 Tools/prefab-analysis/gen_birth_fragment.py）
+##   firstClearBonus = 该关首次通关额外给 1 个（保底，防脸黑）
+## ---------------------------------------------------------------------------
+#1,Normal,Fragment,剑盾,普通,0.050,1,1,1,ch1暮影森林·本命碎片普通
+#1,Normal,Fragment,游侠,普通,0.050,1,1,1,ch1暮影森林·本命碎片普通
+#1,Normal,Fragment,重武,普通,0.050,1,1,1,ch1暮影森林·本命碎片普通
+#2,Normal,Fragment,剑盾,普通,0.050,1,1,1,ch2幽冥墓园·本命碎片普通
+#2,Normal,Fragment,狂战,普通,0.050,1,1,1,ch2幽冥墓园·本命碎片普通
+#2,Normal,Fragment,游侠,普通,0.050,1,1,1,ch2幽冥墓园·本命碎片普通
+#3,Normal,Fragment,狂战,普通,0.040,1,1,1,ch3翡翠秘境·本命碎片普通
+#3,Normal,Fragment,狂战,稀有,0.012,1,1,0,ch3翡翠秘境·本命碎片稀有
+#3,Normal,Fragment,游侠,普通,0.040,1,1,1,ch3翡翠秘境·本命碎片普通
+#3,Normal,Fragment,游侠,稀有,0.012,1,1,0,ch3翡翠秘境·本命碎片稀有
+#3,Normal,Fragment,重武,普通,0.040,1,1,1,ch3翡翠秘境·本命碎片普通
+#3,Normal,Fragment,重武,稀有,0.012,1,1,0,ch3翡翠秘境·本命碎片稀有
+#4,Normal,Fragment,狂战,普通,0.038,1,1,1,ch4晨曦草原·本命碎片普通
+#4,Normal,Fragment,狂战,稀有,0.016,1,1,0,ch4晨曦草原·本命碎片稀有
+#4,Normal,Fragment,法师,普通,0.038,1,1,1,ch4晨曦草原·本命碎片普通
+#4,Normal,Fragment,法师,稀有,0.016,1,1,0,ch4晨曦草原·本命碎片稀有
+#5,Normal,Fragment,牧师,普通,0.030,1,1,1,ch5海岛遗迹·本命碎片普通
+#5,Normal,Fragment,牧师,稀有,0.018,1,1,0,ch5海岛遗迹·本命碎片稀有
+#5,Normal,Fragment,游侠,普通,0.030,1,1,1,ch5海岛遗迹·本命碎片普通
+#5,Normal,Fragment,游侠,稀有,0.018,1,1,0,ch5海岛遗迹·本命碎片稀有
+#5,Normal,Fragment,剑盾,传奇,0.004,1,1,0,ch5海岛遗迹·本命碎片传奇
+#6,Normal,Fragment,重武,普通,0.030,1,1,1,ch6巨岩深窟·本命碎片普通
+#6,Normal,Fragment,重武,稀有,0.018,1,1,0,ch6巨岩深窟·本命碎片稀有
+#6,Normal,Fragment,法师,普通,0.030,1,1,1,ch6巨岩深窟·本命碎片普通
+#6,Normal,Fragment,法师,稀有,0.018,1,1,0,ch6巨岩深窟·本命碎片稀有
+#6,Normal,Fragment,狂战,传奇,0.004,1,1,0,ch6巨岩深窟·本命碎片传奇
+#7,Normal,Fragment,牧师,普通,0.025,1,1,1,ch7赤焰炼狱·本命碎片普通
+#7,Normal,Fragment,牧师,稀有,0.022,1,1,0,ch7赤焰炼狱·本命碎片稀有
+#7,Normal,Fragment,法师,普通,0.025,1,1,1,ch7赤焰炼狱·本命碎片普通
+#7,Normal,Fragment,法师,稀有,0.022,1,1,0,ch7赤焰炼狱·本命碎片稀有
+#7,Normal,Fragment,游侠,传奇,0.008,1,1,0,ch7赤焰炼狱·本命碎片传奇
+#8,Normal,Fragment,剑盾,普通,0.025,1,1,1,ch8永霜雪境·本命碎片普通
+#8,Normal,Fragment,剑盾,稀有,0.022,1,1,0,ch8永霜雪境·本命碎片稀有
+#8,Normal,Fragment,重武,普通,0.025,1,1,1,ch8永霜雪境·本命碎片普通
+#8,Normal,Fragment,重武,稀有,0.022,1,1,0,ch8永霜雪境·本命碎片稀有
+#8,Normal,Fragment,法师,传奇,0.008,1,1,0,ch8永霜雪境·本命碎片传奇
+#*,Elite,Fragment,*,普通,0.600,1,1,1,精英关高概率（职业按本章主产随机）
+#*,Boss,Fragment,*,稀有,1.000,1,1,1,Boss必掉1稀有；首次通关再给1
+## ---------------------------------------------------------------------------
+## 道具 Item（2026-09-19 新增）：dropType=Item 时，jobKey 列复用为 itemId（见 item_defs.csv）
+##   tier 列留空
+## ---------------------------------------------------------------------------
+#*,Normal,Item,item_mat_decompose,,0.350,1,3,0,分解材料·普通关
+## 2026-10-07 主人拍板：以下 4 个道具「先不要掉」，主人还没想好在哪用。
+##   要恢复 = 把该行行首的 # 去掉（rate / countMin / countMax / firstClearBonus 均保持原值，不用重填）。
+##   涉及：item_potion_hp 治疗药水 / item_fragment_log 日志碎片 /
+##         item_fragment_skill 技能残卷 / item_merc_grow 佣兵养成道具
+##*,Normal,Item,item_potion_hp,,0.120,1,2,0,治疗药水·普通关
+##*,Normal,Item,item_fragment_log,,0.080,1,1,0,日志碎片·普通关
+##*,Elite,Item,item_enchant_stone,,0.500,1,2,1,附魔石·精英关
+#*,Elite,Item,item_mat_decompose,,0.800,2,5,0,分解材料·精英关（更多）
+##*,Boss,Item,item_fragment_skill,,1.000,1,2,1,技能残卷·Boss必掉；首次通关再给1
+##*,Boss,Item,item_merc_grow,,0.600,1,2,1,佣兵养成道具·Boss关

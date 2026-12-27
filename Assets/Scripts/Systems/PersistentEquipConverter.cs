@@ -28,6 +28,8 @@ public static class PersistentEquipConverter
             qualityScore = qualityScore,
             enhanceLevel = eq.enhanceLevel,
             baseAttrCount = eq.baseAttrCount,
+            reforgeCount = eq.reforgeCount,
+            sourceChapter = eq.sourceChapter,
             gridWidth = eq.gridWidth,
             gridHeight = eq.gridHeight,
             slotType = (int)eq.slotType,
@@ -86,6 +88,8 @@ public static class PersistentEquipConverter
             star = d.star,
             enhanceLevel = d.enhanceLevel,
             baseAttrCount = d.baseAttrCount,
+            reforgeCount = d.reforgeCount,
+            sourceChapter = d.sourceChapter,
             requireLevel = d.requireLevel,
             // 【2026-12-24 主人拍板】装备统一 1×1，老存档里可能残留的多格值不再还原
             gridWidth = 1,
@@ -164,6 +168,8 @@ public static class PersistentEquipConverter
         pool.RemoveAt(index);
         // 与城镇主动分解同一出口（BattleBagSystem.DecomposeItem）：save:false 由本方法末尾统一 Save()
         ResourceWallet.Add(ResourceWallet.ResourceType.Gold, gold, save: false, notify: true);
+        // 【2026-12-27 主人拍板「高品质装备拆解后有几率掉」】拆解掉洗练石（统一出口 EnchantStoneSource，随末尾 Save 落盘）
+        EnchantStoneSource.OnDecompose((Rarity)d.rarity, save: false, notify: true);
         SaveSystem.Instance.Save();
         return gold;
     }

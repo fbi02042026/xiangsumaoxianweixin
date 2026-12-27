@@ -157,6 +157,8 @@ public class SaveData
     public int townDrawTotalPulls = 0;
     /// <summary>【2026-12-24 主人拍板】是否勾选「跳过抽奖视频，直接出结果」（累计抽满 100 抽后出现并持久化）。</summary>
     public bool townDrawSkipVideo = false;
+    /// <summary>【2026-12-27 主人拍板】史诗史莱姆王是否在场：抽奖收尾很小概率置 true，十连（享加成）后置 false；关窗重开仍在场。</summary>
+    public bool townDrawKingActive = false;
     /// <summary>【2026-12-20 史莱姆农场诱饵经营】农场当前攒着的史莱姆数（点史莱姆抽奖消耗；上限见 FarmBaitDefs.FarmCap）。</summary>
     public int farmSlimeCount = 0;
     /// <summary>【2026-12-20】下次可放诱饵的时刻（Unix 秒；0 = 随时可放）。冷却真源 = FarmBaitDefs.CooldownMin。</summary>
@@ -198,6 +200,8 @@ public class SaveData
     public string talentUpgradeSeenIds = "";
     public bool worldTabSeen = false; // 2026-11-12 世界页红点：打开即记已看，红点灭
     public int diamond = 0;
+    /// <summary>洗练石（2026-12-27 按安卓端补齐洗炼功能恢复；28bfdd7c 曾随附魔石一并清除）。旧档缺省 0。</summary>
+    public int enchantStones = 0;
     public int decomposeMats = 0;   // 分解材料
     /// <summary>体力（特殊上限 GameConfig.STAMINA_MAX，2026-11-29 新档默认 100 → 80）</summary>
     public int stamina = 80;
@@ -565,6 +569,9 @@ public class SaveData
     public bool finaleStoryPlayed = false;
     /// <summary>【2026-11-02 主人拍板】试炼场解锁提示已弹：显示关卡 2-5 通关后第一次进冒险页 toast 一次，记档防重弹。</summary>
     public bool arenaUnlockToastShown = false;
+    /// <summary>【2026-12-27】功能解锁试用包已发位（位定义见 <see cref="FeatureTrialDefs.Bit*"/>）。
+    /// JsonUtility 老档缺省 0 → 载入时按「已解锁但未领」一次性补发，幂等不重复。</summary>
+    public int featureTrialMask = 0;
     /// <summary>【2026-11-09】首次「可升星」箭头气泡已弹（酒馆图标上方，账号全局一次，记档防重弹）。</summary>
     public bool mercStarReadyHintShown = false;
     /// <summary>
@@ -930,9 +937,10 @@ public class SaveData
     [NonSerialized] public Dictionary<string, int> mainQuestBase = new Dictionary<string, int>();
 
     // === 装备洗练（2026-12-11）===
-    /// <summary>当日已洗练次数（跨天由 EquipReforgeSystem 按 reforgeDayKey 清零；上限 EquipReforgeDefs.DAILY_LIMIT）。</summary>
+    /// <summary>【已停用·2026-12-27 改按单件装备累加】旧「当日已洗练次数」字段，保留仅为老档兼容（不再读写）；
+    /// 现行洗练次数记在装备自己的 EquipmentData.reforgeCount。</summary>
     public int reforgeUsedToday = 0;
-    /// <summary>洗练次数日键 yyyyMMdd（DayKeyUtil.TodayKey 口径）；老档缺字段默认空 → 首次读取即跨天重置。</summary>
+    /// <summary>【已停用·2026-12-27】旧洗练次数日键，保留仅为老档兼容（不再读写）。</summary>
     public string reforgeDayKey = "";
 
     /// <summary>洗点次数（天赋系统只读，本文件只负责加字段）。</summary>
@@ -3140,6 +3148,10 @@ public class EquipmentData
     public int qualityScore = 0;
     public int enhanceLevel = 0;
     public int baseAttrCount = 0;
+    /// <summary>该装备已洗练次数（2026-12-27 按单件装备累加洗练石消耗；JsonUtility 旧档缺省 0）。</summary>
+    public int reforgeCount = 0;
+    /// <summary>掉落来源章节（1~8，2026-12-27 词条池统一：洗炼按它取池；JsonUtility 旧档缺省 0 → 回退玩家当前章）。</summary>
+    public int sourceChapter = 0;
     public int gridWidth = 0;
     public int gridHeight = 0;
     public int slotType = 0;
@@ -3163,8 +3175,12 @@ public class AttrBonusData
     public AttrType attrType;
     public float value;
     public bool isPercent;
-    /// <summary>核心词条打标（2026-12-11 洗练）：UI 据此上橙金★色 + 呼吸放大。JsonUtility 老档缺字段默认 false。</summary>
+    /// <summary>核心词条打标（2026-12-11 洗练）：UI 据此上橙金★色 + 呼吸放大。JsonUtility 老档缺字段默认 false。
+    /// 2026-12-27 起 = 该词条为传奇词条（见 affixQuality）。</summary>
     public bool isCore;
+    /// <summary>词条品质（2026-12-27 词条池统一）：1 普通 / 2 优秀 / 3 稀有 / 4 史诗 / 5 传奇（与 Rarity 同号）；
+    /// 0 = 老档词条或非随机词条（主属性 / 被动 / 全局加成）。</summary>
+    public int affixQuality = 0;
 }
 
 [Serializable]

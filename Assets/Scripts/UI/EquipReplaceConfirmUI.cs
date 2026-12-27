@@ -67,6 +67,16 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     Button _replaceBtn;
     Button _keepBtn;
     Button _dimBtn;
+    // 【2026-12-27】城镇「装上/替换」复用本弹窗：标题/提示/按钮文案按场景覆盖，战斗口径默认值启动时缓存一次，每次 Fill 先还原
+    Text _biaoti;
+    Text _hint;
+    Text _replaceLabel;
+    Text _keepLabel;
+    string _defaultBiaoti, _defaultHint, _defaultReplaceLabel, _defaultKeepLabel;
+    bool _defaultsCached;
+    bool _townMode;
+    System.Action _townOnReplace;
+    System.Action _townOnCancel;
 
     /// <summary>
     /// 弹窗当前是否在屏。【2026-11-11 主人报「佣兵说的话挡住替换装备弹窗了」】
@@ -103,6 +113,9 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         ui._discarded = true;
         ui._answer = false;
         ui._answered = true;   // 放行 CoShow（别挂满 60s），配合 _discarded 表示「不是玩家选的」
+        ui._townMode = false;
+        ui._townOnReplace = null;
+        ui._townOnCancel = null;
         ui.Hide();
     }
 
@@ -125,6 +138,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     {
         var ui = _inst;
         if (ui == null || ui._root == null || !ui._root.activeSelf || ui._pendingNew == null) return;
+        if (ui._townMode) { ui.Answer(false); return; }   // 城镇确认框：剧情开播按「取消」收窗走回调
         ui._discarded = false;   // 剧情是「立即结算」，不是作废（与 CloseIfOpen 的分界）
         ui._answer = AutoPickByPower(ui._pendingNew, ui._pendingOld);
         ui._answered = true;
@@ -154,8 +168,13 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         ui._answered = false;
         ui._answer = false;
         ui._discarded = false;
+        ui._townMode = false;   // 战斗口径：清掉可能残留的城镇回调
+        ui._townOnReplace = null;
+        ui._townOnCancel = null;
         ui._pendingNew = newEq;   // 【2026-11-22】供 CloseForStory 剧情强制收窗时按战力自动结算
         ui._pendingOld = oldEq;
+        var canvas = ui.GetComponent<Canvas>();
+        if (canvas != null) UICanvasSetup.RefreshPopup(canvas, GameConfig.UiSort.EquipReplaceConfirm);
         // 【2026-11-11 主人报「佣兵说的话挡住替换装备弹窗了」】气泡在 Effects 层 13001 盖着本弹窗，
         // 弹窗打开瞬间先收掉正在播的头顶气泡；在屏期间新台词由 BattleHeadTalkUI.CoPlayLine 入口闸拦掉。
         if (BattleHeadTalkUI.Instance != null && BattleHeadTalkUI.Instance.IsShowing)
@@ -197,6 +216,50 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         Debug.Log($"[EquipReplaceConfirm] 弹窗结束：{how}｜新={newEq?.equipName} 旧={oldEq?.equipName}");
         ui.Hide();
         onDone?.Invoke(discarded ? Outcome.Discarded : result ? Outcome.Replace : Outcome.KeepOld);
+    }
+
+    /// <summary>
+    /// 【2026-12-27】城镇「装上 / 替换」确认：直接复用本替换弹窗（同一预制体、同一 Fill：新旧两栏 +
+    /// 品质框 + 属性对比），不走战斗协程那套（无 60s 自动选、不接局末作废）。
+    /// 点「替换/装上」回调 <paramref name="onReplace"/>，点「取消」回调 <paramref name="onCancel"/>；每次只回调一次。
+    /// 弹窗建不起来返回 false（缺预制体已在 Ensure 里 LogError）。
+    /// </summary>
+    public static bool ShowTown(EquipInstance newEq, EquipInstance oldEq, string title, string okLabel, string hint,
+        System.Action onReplace, System.Action onCancel = null)
+    {
+        var ui = Ensure();
+        if (ui == null)
+        {
+            Debug.LogError("[EquipReplaceConfirm] 城镇替换弹窗建不起来");
+            return false;
+        }
+        ui.BeginTown(newEq, oldEq, title, okLabel, hint, onReplace, onCancel);
+        return true;
+    }
+
+    void BeginTown(EquipInstance newEq, EquipInstance oldEq, string title, string okLabel, string hint,
+        System.Action onReplace, System.Action onCancel)
+    {
+        _townMode = true;
+        _townOnReplace = onReplace;
+        _townOnCancel = onCancel;
+        _answered = false;
+        _answer = false;
+        _discarded = false;
+        _pendingNew = newEq;
+        _pendingOld = oldEq;
+
+        // 城镇层级：必须高于城镇弹窗段（TownPopup 900 / TownConfirm 910），否则被角色页等界面压住
+        var canvas = GetComponent<Canvas>();
+        if (canvas != null) UICanvasSetup.RefreshPopup(canvas, GameConfig.UiSort.TownConfirm);
+        // Fill 先还原战斗默认文案，再覆盖成城镇场景文案；城镇不走战斗换装真值（那是 BattleBagSystem 的背包），
+        // 用两张装备卡面预估之差当战力差（只有一个出口 EquipPowerDelta）。
+        int townDelta = PowerCalc.EquipPowerDelta(newEq) - (oldEq != null ? PowerCalc.EquipPowerDelta(oldEq) : 0);
+        Fill(newEq, oldEq, townDelta);
+        if (_biaoti != null) _biaoti.text = string.IsNullOrEmpty(title) ? _defaultBiaoti : title;
+        if (_replaceLabel != null) _replaceLabel.text = string.IsNullOrEmpty(okLabel) ? _defaultReplaceLabel : okLabel;
+        if (_keepLabel != null) _keepLabel.text = "取消";
+        if (_hint != null) _hint.text = hint ?? "";
     }
 
     /// <summary>局是否已收尾（唯一判据 = <see cref="BattleManager._runClosed"/>，每局开始自动复位）。</summary>
@@ -290,6 +353,19 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         _replaceBtn = FindDeep(_root.transform, "ReplaceButton")?.GetComponent<Button>();
         _keepBtn = FindDeep(_root.transform, "KeepButton")?.GetComponent<Button>();
         _dimBtn = FindDeep(_root.transform, "Dim")?.GetComponent<Button>();
+        // 【2026-12-27】城镇复用需要覆盖的文案节点（预制体真值启动时缓存一次，之后谁改都能还原）
+        _biaoti = Text_(FindDeep(_root.transform, "biaoti"));
+        _hint = Text_(FindDeep(_root.transform, "Hint"));
+        _replaceLabel = Text_(FindDeep(FindDeep(_root.transform, "ReplaceButton"), "Label"));
+        _keepLabel = Text_(FindDeep(FindDeep(_root.transform, "KeepButton"), "Label"));
+        if (!_defaultsCached)
+        {
+            _defaultBiaoti = _biaoti != null ? _biaoti.text : null;
+            _defaultHint = _hint != null ? _hint.text : null;
+            _defaultReplaceLabel = _replaceLabel != null ? _replaceLabel.text : null;
+            _defaultKeepLabel = _keepLabel != null ? _keepLabel.text : null;
+            _defaultsCached = true;
+        }
     }
 
     void Wire()
@@ -313,10 +389,19 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     /// <summary>
     /// 只<b>填数据</b>，不碰排版：所有位置 / 字体 / 图片都是预制体里主人调好的。
     /// </summary>
-    void Fill(EquipInstance newEq, EquipInstance oldEq)
+    /// <param name="deltaOverride">非空时战力净差用它（城镇穿戴走卡面预估差），空走战斗换装真值。</param>
+    void Fill(EquipInstance newEq, EquipInstance oldEq, int? deltaOverride = null)
     {
         BindRefs();
         Wire();
+        // 每次填充先还原预制体默认文案（城镇复用会覆盖标题/提示/按钮文案，切回战斗不能带过去）
+        if (_defaultsCached)
+        {
+            if (_biaoti != null) _biaoti.text = _defaultBiaoti;
+            if (_hint != null) _hint.text = _defaultHint;
+            if (_replaceLabel != null) _replaceLabel.text = _defaultReplaceLabel;
+            if (_keepLabel != null) _keepLabel.text = _defaultKeepLabel;
+        }
 
         if (_title != null) _title.text = "换上新装备吗？";
         Debug.Log($"[EquipReplaceConfirm] 弹窗打开：新={newEq?.equipName}({newEq?.templateId})｜旧={oldEq?.equipName}({oldEq?.templateId})");
@@ -327,7 +412,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         // 旧判据 EquipCompare（品质>星级>强化）不看属性数值，曾出现「战力 -6 却说新的更强」的
         // 自相矛盾（2026-10-25 主人截图报障），弹窗不再用它；背包排序等场景仍可调用 EquipCompare。
         // 2026-10-11 的「着色与文案同一出口」拍板不变，只是出口从 EquipCompare 换成战力净差。
-        int d = PowerCalc.EquipSwapPowerDelta(newEq);
+        int d = deltaOverride ?? PowerCalc.EquipSwapPowerDelta(newEq);
         bool newBetter = d > 0;
         if (_verdict != null)
         {
@@ -557,6 +642,16 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         Debug.Log($"[EquipReplaceConfirm] 玩家点击：{(replace ? "换上新的" : "留着旧的")}");
         _answer = replace;
         _answered = true;
+        if (!_townMode) return;
+        // 【2026-12-27】城镇模式：点一次即关窗并回调调用方（不再等 CoShow 轮询/超时）
+        _townMode = false;
+        var onReplace = _townOnReplace;
+        var onCancel = _townOnCancel;
+        _townOnReplace = null;
+        _townOnCancel = null;
+        Hide();
+        if (replace) onReplace?.Invoke();
+        else onCancel?.Invoke();
     }
 
     void Hide()

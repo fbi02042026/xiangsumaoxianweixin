@@ -154,7 +154,9 @@ public static class TownEquipWearSystem
         return found;
     }
 
-    /// <summary>点随身仓库里的装备格 → 弹「装上 / 替换」确认框（复用通用双按钮确认弹窗，不造新窗）。</summary>
+    /// <summary>点随身仓库里的装备格 → 弹「装上 / 替换」确认框。
+    /// 【2026-12-27】改回复用项目现成的装备替换弹窗（EquipReplaceConfirmUI，预制体 EquipReplaceConfirmPopup：
+    /// 新旧两栏 + 品质框 + 属性对比），不再借通用文字确认框 StaminaConfirmPopup。</summary>
     public static void PromptEquip(int poolIndex)
     {
         var data = SaveSystem.Instance?.Data;
@@ -171,28 +173,29 @@ public static class TownEquipWearSystem
         var oldInst = oldRec != null ? PersistentEquipConverter.FromPersistent(oldRec) : null;
 
         string newName = !string.IsNullOrEmpty(inst.equipName) ? inst.equipName : inst.templateId;
-        string body;
         string okLabel;
         string title;
+        string hint;
         int gold = oldInst != null ? GameConfig.EquipScrapDraftCoin(oldInst.rarity, slot) : 0;
         if (oldInst != null)
         {
-            string oldName = !string.IsNullOrEmpty(oldInst.equipName) ? oldInst.equipName : oldInst.templateId;
             title = "替换装备";
             okLabel = "替换";
-            body = "将装上「" + newName + "」\n替换当前穿戴的「" + oldName + "」\n旧装备折算 " + gold + " 金币";
+            hint = "旧装备折算 " + gold + " 金币";
         }
         else
         {
             title = "装上装备";
             okLabel = "装上";
-            body = "将装上「" + newName + "」";
+            hint = "确认穿上「" + newName + "」吗？";
         }
 
         var capturedNew = inst;
-        StaminaConfirmPopup.ShowChoice(title, body, okLabel, "取消",
+        bool shown = EquipReplaceConfirmUI.ShowTown(inst, oldInst, title, okLabel, hint,
             () => ApplyEquip(poolIndex, oldIdx, capturedNew, gold),
             null);
+        if (!shown)
+            Debug.LogError("[TownEquipWear] 替换弹窗建不起来，本次穿戴取消");
     }
 
     /// <summary>确认装上 / 替换：旧穿戴件按品质折金并从池移除，新件打 worn → 上装备栏，落盘并刷新界面。</summary>
@@ -215,10 +218,8 @@ public static class TownEquipWearSystem
         SetWorn(rec, true);
         SaveSystem.Instance?.Save();
 
-        // 刷新角色页：装备栏 + 随身仓库装备格 + 城镇 HUD
-        CharacterEquipBar.RefreshIfBound();
-        CharacterUI.RefreshBagIfOpen();
-        GuildHallUI.RefreshAllHudStatic();
+        // 刷新角色页 + 城镇 HUD + 战力重新换算（Hero 属性重算 / 角色页属性面板 / 冒险页我方战力）
+        NotifyEquipChanged();
 
         string name = newInst != null && !string.IsNullOrEmpty(newInst.equipName)
             ? newInst.equipName : (newInst != null ? newInst.templateId : "装备");
@@ -226,5 +227,22 @@ public static class TownEquipWearSystem
             ? "已替换「" + name + "」，旧装备折算 " + scrapGold + " 金币"
             : "已装上「" + name + "」");
         Debug.Log("[TownEquipWear] 装上/替换：" + name + "，旧件折金 " + scrapGold);
+    }
+
+    /// <summary>
+    /// 局外装备数据变化（洗练 / 换上·替换）后的统一刷新出口（2026-12-27 主人拍板「装备属性洗炼后战力要重新换算，
+    /// 替换装备后也要重新换算」）：战力真源 <see cref="PowerCalc.TownTeamPower"/> / <see cref="PowerCalc.TownPlayerPower"/>
+    /// 每次现读存档穿戴件，这里负责把已经显示出来的数字与面板立即跟上：
+    /// ① 战内 Hero 属性重算（与 <see cref="EquipEnhanceSystem.TryEnhance"/> 同口径）→ ② 角色页装备栏
+    /// → ③ 角色页属性面板（若在屏）→ ④ 随身仓库（若在屏）→ ⑤ 城镇 HUD → ⑥ 冒险页「我方战力」（若在屏）。
+    /// </summary>
+    public static void NotifyEquipChanged()
+    {
+        Hero.Instance?.RecalcAttr();
+        CharacterEquipBar.RefreshIfBound();
+        CharacterUI.RefreshAttrsIfOpen();
+        CharacterUI.RefreshBagIfOpen();
+        GuildHallUI.RefreshAllHudStatic();
+        AdventureUI.RefreshPowerIfOpen();
     }
 }

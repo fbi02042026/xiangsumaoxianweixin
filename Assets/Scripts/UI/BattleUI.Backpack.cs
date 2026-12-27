@@ -378,6 +378,9 @@ public partial class BattleUI : MonoBehaviour
                 // 不弹「使用/丢弃」浮层（与天赋石/碎片/金币同口径）——战斗内没有任何可用道具。
                 if (def != null)
                 {
+                    // 【2026-12-27】史莱姆农场未开放时诱饵不占格（同源 FeatureUnlock.SlimeFarmOpen）
+                    if (ItemNoticeText.IsFarmBait(bip.item.defId)
+                        && !FeatureUnlock.SlimeFarmOpen(SaveSystem.Instance?.Data)) continue;
                     placements.Add(new BackpackGridVisual.ItemPlacement
                     {
                         x = bip.x, y = bip.y, w = 1, h = 1,
@@ -506,6 +509,9 @@ public partial class BattleUI : MonoBehaviour
     /// <summary>战斗背包里「不可用道具」展示位的告知正文：道具说明 + 不可用原因 + 数量行（统一模板）。</summary>
     static string BuildBattleItemDisplayInfo(ItemDef def, int count)
     {
+        // 【2026-12-27 主人拍板】诱饵写明功能用途（与城镇仓库同源），不再叠「材料类道具不能使用」
+        if (ItemNoticeText.IsFarmBait(def.id))
+            return ItemNoticeText.Build(ItemNoticeText.FarmBaitDesc, "持有", count);
         string why = def.type == ItemType.Material
             ? "材料类道具，不能直接使用。"
             : "战斗中不可使用。";

@@ -13,6 +13,9 @@ public class TownDrawSession
     public int Cost;
     /// <summary>本次是否命中 100 抽史诗保底（单抽时据此处走史诗奖池）。</summary>
     public bool PityLegend;
+    /// <summary>【2026-12-27】本场是否抽中「史诗史莱姆王」（王是场上 12+1 只之一，单抽 1/13、十连 10/13 概率抽中；
+    /// 抽中才吃加成、王才消失，抽不中王留在场上）。</summary>
+    public bool KingBonus;
     public readonly List<TownDrawDefs.SlimeColor> Slimes = new List<TownDrawDefs.SlimeColor>();
     /// <summary>每只史莱姆是否已被压扁（自动压扁 / 玩家手动点扁都记这里，不重复计）。</summary>
     public readonly List<bool> Squashed = new List<bool>();
@@ -98,6 +101,7 @@ public class TownDrawPrize
             if (Kind == TownDrawDefs.PrizeKind.Skill) return string.IsNullOrEmpty(SkillName) ? "技能" : SkillName;
             if (Kind == TownDrawDefs.PrizeKind.Item) return string.IsNullOrEmpty(ItemName) ? "道具" : ItemName;
             if (Kind == TownDrawDefs.PrizeKind.Gold) return "金币";
+            if (Kind == TownDrawDefs.PrizeKind.EnchantStone) return "洗练石";
             return "钻石";
         }
     }
@@ -110,6 +114,7 @@ public class TownDrawPrize
             if (Kind == TownDrawDefs.PrizeKind.Skill) return "技能 · 已解锁";
             if (Kind == TownDrawDefs.PrizeKind.Item) return "道具 · 已放入随身仓库";
             if (Kind == TownDrawDefs.PrizeKind.Gold) return "金币";
+            if (Kind == TownDrawDefs.PrizeKind.EnchantStone) return "洗练石 · 已存入钱包";
             return "钻石";
         }
     }
@@ -130,11 +135,14 @@ public static class TownDrawSystem
 
     /// <summary>
     /// 开一场抽奖。扣款成功才生成史莱姆；余额不足返回 false 且不生成。
-    /// 单抽：1 只普通史莱姆（对应场上被随机压扁的那一只），不带宝箱。
-    /// 十连：12 只普通 + 保底 1 只特殊（稀有；第 10 次十连为史诗）+ 概率额外 1 只特殊，
+    /// 单抽：1 只普通史莱姆（命中 100 抽保底时为史诗）。
+    /// 十连：12 只普通 + 保底 1 只特殊（命中 100 抽史诗保底为史诗，否则稀有）+ 概率额外 1 只特殊，
     /// 带宝箱的恰好 10 只（特殊必有、普通随机）→ 最终奖励恒 10 件。
+    /// <para>【2026-12-27】preview 非空时（十连预检已掷好整场）直接复用，不再二次掷奖——预检 / 选片 / 发奖同一份。</para>
+    /// <para>【2026-12-27】kingDrawn = 本场从场上抽中的史莱姆里含「史诗史莱姆王」（由 UI 选场决定：单抽 1/13、十连 10/13，非必出）；
+    /// 抽中王才置 KingBonus 并消耗王（王消失），抽不中王不受影响、王留在场上。</para>
     /// </summary>
-    public static bool TryBegin(bool ten, out TownDrawSession session)
+    public static bool TryBegin(bool ten, out TownDrawSession session, TownDrawSession preview = null, bool kingDrawn = false)
     {
         session = null;
         int cost = ten ? TownDrawDefs.TenCostGold : TownDrawDefs.SingleCostGold;
@@ -146,18 +154,33 @@ public static class TownDrawSystem
         int pity = data != null ? data.townDrawPityPulls : 0;
         bool pityLegend = pity + pulls >= TownDrawDefs.PityLegendPulls;
 
-        session = new TownDrawSession { IsTen = ten, Cost = cost, PityLegend = pityLegend };
-        if (ten)
+        if (preview != null && preview.IsTen == ten)
         {
-            RollTenSlimes(session, pityLegend);
+            // 预检结果直接转正（PreRolledPrizes 已带好）；选片 / 发奖与预检同一份奖励
+            session = preview;
+            session.Cost = cost;
+            session.PityLegend = pityLegend;
         }
         else
         {
-            // 单抽命中保底抽数时，也让这只史莱姆按史诗档结算（否则普通档）
-            session.Slimes.Add(pityLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Normal);
-            session.Squashed.Add(false);
-            session.HasChest.Add(false);
+            bool kingBonus = kingDrawn && data != null && data.townDrawKingActive;
+            session = new TownDrawSession { IsTen = ten, Cost = cost, PityLegend = pityLegend, KingBonus = kingBonus };
+            if (ten)
+            {
+                RollTenSlimes(session, pityLegend, kingBonus);
+            }
+            else
+            {
+                // 单抽命中保底抽数时，也让这只史莱姆按史诗档结算（否则普通档）
+                session.Slimes.Add(pityLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Normal);
+                session.Squashed.Add(false);
+                session.HasChest.Add(false);
+            }
         }
+
+        // 【2026-12-27】抽中史莱姆王才消耗（王消失）；抽不中王则王留在场上
+        if (session.KingBonus && data != null)
+            data.townDrawKingActive = false;
 
         // 推进计数（单抽 +1 / 十连 +10）：历史累计永不清零；保底计数出史诗清零。
         if (data != null)
@@ -168,7 +191,7 @@ public static class TownDrawSystem
             SaveSystem.Instance?.Save();
         }
 
-        Debug.Log("[TownDraw] 开场 " + (ten ? "十连" : "单抽") + "，扣金币 " + cost
+        Debug.Log("[TownDraw] 开场 " + (ten ? "十连" : "单抽") + (session.KingBonus ? "（抽中史莱姆王）" : "") + "，扣金币 " + cost
                   + "，史莱姆 " + session.Total + " 只（稀有" + session.CountColor(TownDrawDefs.SlimeColor.Rare)
                   + " 史诗" + session.CountColor(TownDrawDefs.SlimeColor.Legend) + "，宝箱 " + session.ChestCount + " 个），"
                   + "保底计数 " + (data != null ? data.townDrawPityPulls : 0) + "/" + TownDrawDefs.PityLegendPulls
@@ -181,15 +204,20 @@ public static class TownDrawSystem
     /// 【2026-12-24 主人拍板「背包空间不足 10 连要提示」】十连容量预检（扣钱前调用，不扣钱、不推进计数、不落盘）。
     /// 按同一套掷奖分布预掷一次，算出装备占格 + 道具种类占格与随身仓库剩余格比较；
     /// 不足时由调用方提示并阻止开抽（装备永不丢：放不下的仍留在池里，可在装备栏/下局注入使用）。
+    /// <para>【2026-12-27】previewSession 输出整场预掷结果（含 PreRolledPrizes / KingBonus），TryBegin 直接复用，杜绝二次掷奖。</para>
+    /// <para>【2026-12-27】kingDrawn = 本场从场上选中的 10 只里含史莱姆王（10/13 概率，非必出）；含王才按王加成掷奖。</para>
     /// </summary>
-    public static bool PreviewTen(out List<TownDrawPrize> prizes, out int needCells, out int freeCells)
+    public static bool PreviewTen(out List<TownDrawPrize> prizes, out int needCells, out int freeCells, out TownDrawSession previewSession, bool kingDrawn = false)
     {
         var data = SaveSystem.Instance?.Data;
         int pity = data != null ? data.townDrawPityPulls : 0;
         bool pityLegend = pity + TownDrawDefs.TenRewardCount >= TownDrawDefs.PityLegendPulls;
-        var tmp = new TownDrawSession { IsTen = true, PityLegend = pityLegend };
-        RollTenSlimes(tmp, pityLegend);
+        bool kingBonus = kingDrawn && data != null && data.townDrawKingActive;
+        var tmp = new TownDrawSession { IsTen = true, PityLegend = pityLegend, KingBonus = kingBonus };
+        RollTenSlimes(tmp, pityLegend, kingBonus);
         prizes = Resolve(tmp);
+        tmp.PreRolledPrizes = prizes;
+        previewSession = tmp;
 
         needCells = 0;
         var itemKinds = new HashSet<string>();
@@ -256,12 +284,12 @@ public static class TownDrawSystem
     /// <summary>
     /// 十连生成史莱姆：
     /// ① 固定 12 只普通（>10，保证普通足够凑满 10 个宝箱）；
-    /// ② 保底 1 只特殊：命中 100 抽史诗保底（pityLegend）为史诗，否则稀有；
-    /// ③ 35% 概率额外再多 1 只特殊（其中 30% 为史诗，否则稀有）；
+    /// ② 保底 1 只特殊：命中 100 抽史诗保底（pityLegend）必为史诗；抽中史莱姆王（kingBonus）时 80% 变史诗（否则稀有）；
+    /// ③ 概率额外再多 1 只特殊（普通 35% / 王加成 60%；其中史诗 普通 30% / 王加成 50%，否则稀有）；
     /// ④ 普通里随机挑 (10 - 特殊数) 只带宝箱 → 宝箱总数恒 10；
     /// ⑤ 计数推进在 TryBegin 统一处理；最后打乱排列，特殊史莱姆不固定站最后。
     /// </summary>
-    static void RollTenSlimes(TownDrawSession s, bool pityLegend)
+    static void RollTenSlimes(TownDrawSession s, bool pityLegend, bool kingBonus = false)
     {
         int normal = TownDrawDefs.TenNormalCount;
 
@@ -272,17 +300,20 @@ public static class TownDrawSystem
             s.HasChest.Add(false);
         }
 
-        // ② 保底 1 只特殊
-        s.Slimes.Add(pityLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Rare);
+        // ② 保底 1 只特殊（100 抽保底必史诗；抽中王时高概率史诗，非必出）
+        bool guaranteeLegend = pityLegend || (kingBonus && Random.value < TownDrawDefs.KingGuaranteeLegendChance);
+        s.Slimes.Add(guaranteeLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Rare);
         s.Squashed.Add(false);
         s.HasChest.Add(true);
         if (pityLegend)
             Debug.Log("[TownDraw] 史诗保底触发（累计抽数达 " + TownDrawDefs.PityLegendPulls + "）");
 
-        // ③ 额外特殊（0 / 1 只）
-        if (Random.value < TownDrawDefs.TenExtraSpecialChance)
+        // ③ 额外特殊（0 / 1 只）：抽中王时概率与史诗率提升
+        float extraChance = kingBonus ? TownDrawDefs.KingExtraSpecialChance : TownDrawDefs.TenExtraSpecialChance;
+        float extraLegendChance = kingBonus ? TownDrawDefs.KingExtraLegendChance : TownDrawDefs.TenExtraLegendChance;
+        if (Random.value < extraChance)
         {
-            bool extraLegend = Random.value < TownDrawDefs.TenExtraLegendChance;
+            bool extraLegend = Random.value < extraLegendChance;
             s.Slimes.Add(extraLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Rare);
             s.Squashed.Add(false);
             s.HasChest.Add(true);
@@ -333,12 +364,18 @@ public static class TownDrawSystem
 
         if (!s.IsTen)
         {
-            var single = s.PityLegend ? RollHigh(true)
-                : (s.IsFree ? RollFreePrize()
-                : (s.Slimes.Count > 0 && s.Slimes[0] == TownDrawDefs.SlimeColor.Legend ? RollHigh(true) : RollNormal()));
+            TownDrawPrize single;
+            if (s.PityLegend) single = RollHigh(true);
+            else if (s.IsFree) single = RollFreePrize();
+            else if (s.KingBonus)
+            {
+                // 【2026-12-27】单抽抽中史莱姆王：高概率走史诗档奖池（Tier≥2 传说装备 / 史诗道具），否则正常池
+                single = Random.value < TownDrawDefs.KingSingleGoodChance ? RollHigh(true) : RollNormal();
+            }
+            else single = s.Slimes.Count > 0 && s.Slimes[0] == TownDrawDefs.SlimeColor.Legend ? RollHigh(true) : RollNormal();
             prizes.Add(single);
             Debug.Log("[TownDraw] 结算：" + (s.IsFree ? "农场免费单抽" : "单抽") + (s.PityLegend ? "（史诗保底）" : "")
-                      + " → " + prizes.Count + " 件奖励");
+                      + (s.KingBonus ? "（抽中史莱姆王）" : "") + " → " + prizes.Count + " 件奖励");
             return prizes;
         }
 
@@ -403,6 +440,10 @@ public static class TownDrawSystem
             case TownDrawDefs.PrizeKind.Diamond:
                 ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, p.Amount);
                 break;
+            case TownDrawDefs.PrizeKind.EnchantStone:
+                // 【2026-12-27 主人拍板「史莱姆农场抽奖有几率掉」】洗练石是钱包资源，不进随身仓库
+                ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, p.Amount);
+                break;
         }
     }
 
@@ -421,25 +462,44 @@ public static class TownDrawSystem
         return RollFreeItemPrize();
     }
 
-    /// <summary>消耗道具池（普通池 / 免费池共用）：分解材料 3~6 / 遗忘药水 1（消耗品，局内反复烧，不溢出）。</summary>
+    /// <summary>
+    /// 消耗道具池（普通池 / 免费池共用）：分解材料 3~6（55）/ 遗忘药水 1（20）/ 洗练石 1~2（25）。
+    /// 【2026-12-27 主人拍板「史莱姆农场抽奖有几率掉」】洗练石走 PrizeKind.EnchantStone（钱包资源，不进随身仓库）；
+    /// 权重常量在 TownDrawDefs，改权重两边同步。
+    /// </summary>
     static TownDrawPrize RollFreeItemPrize()
     {
-        string[] ids = { "item_mat_decompose", "item_forget_potion" };
-        int[] min = { 3, 1 };
-        int[] max = { 6, 1 };
-        int i = Random.Range(0, ids.Length);
-        var def = ItemDefs.Get(ids[i]);
+        int total = TownDrawDefs.FreeItemDecomposeWeight + TownDrawDefs.FreeItemForgetWeight + TownDrawDefs.FreeItemEnchantStoneWeight;
+        int r = Random.Range(0, total);
+        if (r < TownDrawDefs.FreeItemEnchantStoneWeight)
+        {
+            int amount = Random.Range(TownDrawDefs.FreeItemEnchantStoneMin, TownDrawDefs.FreeItemEnchantStoneMax + 1);
+            return new TownDrawPrize
+            {
+                Kind = TownDrawDefs.PrizeKind.EnchantStone,
+                Amount = amount,
+                Tier = 1,
+                RarityLabel = "稀有",
+                Detail = "用于装备洗练。",
+                Note = "已存入钱包",
+            };
+        }
+        r -= TownDrawDefs.FreeItemEnchantStoneWeight;
+        string id = r < TownDrawDefs.FreeItemDecomposeWeight ? "item_mat_decompose" : "item_forget_potion";
+        int minAmount = id == "item_mat_decompose" ? 3 : 1;
+        int maxAmount = id == "item_mat_decompose" ? 6 : 1;
+        var def = ItemDefs.Get(id);
         if (def == null)
         {
-            Debug.LogError("[TownDraw] 免费池道具表缺行：" + ids[i] + "（转装备兜底）");
+            Debug.LogError("[TownDraw] 免费池道具表缺行：" + id + "（转装备兜底）");
             return MakeEquipPrize(TownDrawDefs.RollEquipRarity(false, false));
         }
         return new TownDrawPrize
         {
             Kind = TownDrawDefs.PrizeKind.Item,
-            ItemId = ids[i],
+            ItemId = id,
             ItemName = def.name,
-            Amount = Random.Range(min[i], max[i] + 1),
+            Amount = Random.Range(minAmount, maxAmount + 1),
             Tier = 0,
             RarityLabel = "普通",
             Detail = def.desc,

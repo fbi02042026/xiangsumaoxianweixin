@@ -6,20 +6,19 @@ using UnityEngine;
 /// 冒险日志怪物 Tip（AdventureUI.ShowMonsterTip）与战斗内词条怪首次登场提示（AffixMonsterNoticeUI）
 /// 共用同一份内容与排版，禁止各自再拼一份字符串。
 ///
-/// 排布（段间空一行，标签行金色、说明行奶白，配合 MonsterTipPanel 的左对齐 + 自动高度）：
-///   攻击 12 · 生命 45
-///   攻击方式：近战
+/// 排布（段间空一行，标签行金色、说明行奶白，配合 MonsterTipPanel 的左对齐 + 自动宽高）：
+///   出现：暮影森林
+///   攻击方式：物理远程
 ///
-///   词条                      ← 金色标签
+///   词条                      ← 金色标签（仅表定词条怪有）
 ///   荆棘：近战攻击它会被反弹 15% 伤害
 ///   属性：生命 +30%
 ///
 ///   弱点 · 法术伤害            ← 「弱点 · 」金色，物/法字样分色
-///   魔防 0 · 法系打它 +10%
 ///
-/// 行长约束：MonsterTipPanel 正文净宽 398px、22 号字约 18 个汉字/行。
-/// 最长的固定句「荆棘：被近战攻击反弹 15% 伤害」实测 297px，稳稳一行；
-/// 新增文案前先量一下，别超过 390px，否则 Unity 会在空格处提前断行（=「一行没写完就换行」）。
+/// 【2026-12-27 主人当场口径】不写攻击/防御/生命数值，不写魔防与加成百分数；
+/// 上面写「出现」（取冒险日志图鉴现成地点）+ 攻击方式简短简介，弱点只写「弱点 · 法术/物理伤害」。
+/// 行长约束：MonsterTipPanel 正文净宽按实测行宽自适应（320~470px），22 号字。
 ///
 /// 弱点口径（真源 = 战斗公式，不另编设定）：
 ///   怪物只分物理型 / 法术型，攻击与防御二选一（Monster.Init）：物理型物防有值、魔防 0；
@@ -53,23 +52,15 @@ public static class MonsterTipContent
         if (cfg == null) return "";
         int monsterChapter = GameConfig.GetMonsterChapter(gameChapter);
 
-        // —— 第一段：战力速览（生命按章首实战值，与 Monster.Init 的倍率链同源）——
-        // 攻击/生命挤一行、攻击方式另起一行：两条语义不同，且 Boss 那行（BOSS · 攻击 22 · 生命 900）
-        // 与攻击方式放一起会超过正文净宽 382px。
-        // 【2026-11-22 主人拍板「图鉴尽量对齐」】补上动态难度的静态基准（+10%），
-        // 只吃 GetPreviewScale（不含按局的失败放水/橡皮筋/送暖——图鉴在城镇看，没有「当前哪一关」上下文）。
-        // 注意本行仍是示意值：不含波次/偏差层/后期加强/词缀，攻击列也仍取原始表值，不改既有结构。
-        float hpScale = GameConfig.GetStatScale(gameChapter, 0) * GameConfig.MONSTER_HP_GLOBAL_MUL
-            * AdaptiveDifficulty.GetPreviewScale();
-        float shownHp = cfg.baseHp * hpScale;
+        // —— 第一段：简短简介（出现地点取冒险日志图鉴 + 攻击方式；攻击/防御/生命数值不写）——
+        // 出现地点真源 = AdventureLogCatalog（与图鉴详情「出现：暮影森林」同一处，SceneTitle 已去「·普通关」后缀）；
+        // 攻击方式按表内 style 固定（与 Monster.Init 同一真源），方便玩家一眼预判该带什么职业。
         string styleName = StyleName(MonsterAttackStyleTable.Get(monsterChapter, cfg.spriteIndex));
         var sb = new StringBuilder();
-        if (cfg.isBoss) sb.Append("BOSS · ");
-        sb.Append("攻击 ").Append(cfg.baseAttack.ToString("0"));
-        sb.Append(" · 生命 ").Append(shownHp.ToString("0"));
-        // 【2026-11-16 主人拍板】掷骰整体停用，Boss 也按表内 style 固定（与 Monster.Init 同一真源），
-        // 攻击方式不再随机 → 所有怪都如实写攻击方式，方便玩家预判。
-        sb.Append("\n攻击方式：").Append(styleName);
+        string place = CodexPlaceOf(cfg, monsterChapter);
+        if (!string.IsNullOrEmpty(place))
+            sb.Append("出现：").Append(place).Append('\n');
+        sb.Append("攻击方式：").Append(styleName);
 
         // —— 第二段：词条（表定词条怪才有；精英/Boss 的词缀是当局掷骰，不在 cfg 上）——
         var affixes = MonsterAffixDefs.ParseAffixList(cfg.tableAffix);
@@ -90,33 +81,43 @@ public static class MonsterTipContent
         }
 
         // —— 第三段：弱点（与战斗真源 MonsterAttackTypeResolver / Monster.Init 同一判定，按表固定，不随机）——
+        // 只写「弱点 · 法术/物理伤害」，不写魔防/物防数值与加成百分数。
         sb.Append("\n\n");
         bool magicType = MonsterAttackTypeResolver.IsMagicMonster(monsterChapter, cfg.spriteIndex);
-        int bonus = Mathf.RoundToInt(DamageFormula.CrossTypeDamageBonus * 100f);
         if (magicType)
-        {
             sb.Append(Label("弱点 · ")).Append(Tint(PhysicalHex, "物理伤害"));
-            sb.Append("\n物防 0 · 物理打它 +").Append(bonus).Append("%");
-        }
         else
-        {
             sb.Append(Label("弱点 · ")).Append(Tint(MagicHex, "法术伤害"));
-            sb.Append("\n魔防 0 · 法系打它 +").Append(bonus).Append("%");
-        }
         return sb.ToString();
+    }
+
+    /// <summary>冒险日志图鉴里的出现地点（按 AssetId = monster_stats.id 匹配，96/96 全覆盖）；无条目则不写。</summary>
+    static string CodexPlaceOf(MonsterConfig cfg, int monsterChapter)
+    {
+        string assetId = !string.IsNullOrEmpty(cfg.id)
+            ? cfg.id
+            : AdventureCodex.GuessAssetIdFromSprite(monsterChapter, cfg.spriteIndex);
+        if (string.IsNullOrEmpty(assetId)) return "";
+        var list = AdventureLogCatalog.Monsters;
+        for (int i = 0; i < list.Length; i++)
+        {
+            if (list[i].AssetId == assetId)
+                return AdventureCodex.SceneTitle(list[i]);
+        }
+        return "";
     }
 
     static string Label(string text) => Tint(LabelHex, text);
 
     static string Tint(string hex, string text) => "<color=" + hex + ">" + text + "</color>";
 
-    /// <summary>攻击方式（近战 / 远程弓 / 远程法术）——图鉴里玩家最关心的就是这条决定弱点。</summary>
+    /// <summary>攻击方式（近战 / 物理远程 / 法术远程）——按物法口径，与弱点对应。</summary>
     static string StyleName(MonsterAttackStyle style)
     {
         switch (style)
         {
-            case MonsterAttackStyle.Ranged: return "远程 · 法术";
-            case MonsterAttackStyle.Bow: return "远程 · 弓";
+            case MonsterAttackStyle.Ranged: return "法术远程";
+            case MonsterAttackStyle.Bow: return "物理远程";
             default: return "近战";
         }
     }

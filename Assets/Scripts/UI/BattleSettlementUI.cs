@@ -492,6 +492,9 @@ public class BattleSettlementUI : MonoBehaviour
             list.Add(MakeCell("天赋石", s.TalentGained, CommonIconSprites.Load("icon_talent_stone"), new Color(0.55f, 0.4f, 0.75f)));
         if (s.DecomposeMatDelta > 0)
             list.Add(MakeCell("强化材料", s.DecomposeMatDelta, CommonIconSprites.Load("icon_decompose_mat"), new Color(0.5f, 0.55f, 0.45f)));
+        // 【2026-12-27】本局洗练石（通关掉落 + 拆解掉落，按稀有档展示）
+        if (s.EnchantStoneGained > 0)
+            list.Add(MakeCell("洗练石", s.EnchantStoneGained, CommonIconSprites.Load("icon_weapon_enhance"), RarityPalette.Get(Rarity.Rare)));
 
         // 本局实际获得的装备（弹出「恭喜获得」时记录），不再倒出整个背包
         if (s.EquipGains != null)

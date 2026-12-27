@@ -220,10 +220,8 @@ public static class WeaponAffixSystem
     }
 
     /// <summary>
-    /// 【洗练唯一原语】给武器重随单条词缀（2026-12-11）：按 attr 走本文件池子/数值/钳制口径，
-    /// 不重命名、不追加、只产出一条新的 AttrBonusData 交给调用方替换指定下标。
-    /// <para>inst 仅用于副手攻击衰减与钳制的 category 判定；valueMul 传核心词条加成（普通 1f）。</para>
-    /// <para>属性不在武器可掷池时返回 null（fail closed，不静默造数）。</para>
+    /// 【已停用·2026-12-27 词条池统一】洗练重随已改走唯一出口 <see cref="EquipAffixRoller.RollOne"/>
+    /// （与掉落同池同品质概率同区间，章节 = 装备 sourceChapter）。本函数保留仅为旧引用兼容，不得再接回洗练。
     /// </summary>
     public static AttrBonusData RollAffixForReforge(AttrType attr, EquipInstance inst, float valueMul = 1f)
     {
@@ -241,7 +239,7 @@ public static class WeaponAffixSystem
         };
     }
 
-    /// <summary>洗练掷属性用：本职业武器可掷属性池（供核心资格过滤），公开只读副本。</summary>
+    /// <summary>【已停用】旧洗练属性池查询；洗练属性池真源改为 affix_pool.csv（<see cref="AffixPoolTables.PoolOf"/>）。</summary>
     public static List<AttrType> RollableAttrsForReforge(EquipInstance inst)
     {
         if (inst == null || inst.template == null) return new List<AttrType>();

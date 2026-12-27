@@ -33,6 +33,9 @@ public partial class SlimeFarmDrawUI
 
     void BuildFarmButtons()
     {
+        // 【2026-12-27 主人拍板「不要诱饵和升级，只有单抽和 10连」】停用：整段不建，农场界面只剩单抽 / 10连
+        if (!TownDrawDefs.BaitEnabled) return;
+
         // 农场史莱姆计数（叠在弹窗面板下方）
         var countGo = new GameObject("FarmCount", typeof(RectTransform), typeof(Text), typeof(Outline));
         countGo.transform.SetParent(_panel, false);
@@ -450,42 +453,6 @@ public partial class SlimeFarmDrawUI
         var data = SaveSystem.Instance?.Data;
         int n = data != null ? data.farmSlimeCount : 0;
         _farmCountText.text = "农场史莱姆 ×" + n + "（点它们免费抽奖）";
-    }
-
-    // ============================================================
-    // 点史莱姆 → 免费抽奖（复用压扁 + 结算链）
-    // ============================================================
-
-    void DoFreeDraw(SlimeView v)
-    {
-        if (_busy || _session != null) return;
-        var data = SaveSystem.Instance?.Data;
-        if (data == null || data.farmSlimeCount <= 0) return;
-        TownDrawSession session;
-        if (!TownDrawSystem.TryBeginFree(null, out session)) return;
-        _session = session;
-        _busy = true;
-        SetButtonsEnabled(false);
-        SquashSlime(v, OnFreeSquashed);
-    }
-
-    void OnFreeSquashed()
-    {
-        if (_session == null) return;
-        _session.MarkSquashed(0);
-        var data = SaveSystem.Instance?.Data;
-        if (data != null)
-        {
-            data.farmSlimeCount = Mathf.Max(0, data.farmSlimeCount - 1);
-            SaveSystem.Instance.Save();
-        }
-        for (int i = _farmViews.Count - 1; i >= 0; i--)
-        {
-            var v = _farmViews[i];
-            if (v != null && v.Squashed) { _farmViews.RemoveAt(i); break; }
-        }
-        RefreshFarmCount();
-        if (_flowCo == null) _flowCo = StartCoroutine(CoResolveAndPopup(false));
     }
 
     // ============================================================

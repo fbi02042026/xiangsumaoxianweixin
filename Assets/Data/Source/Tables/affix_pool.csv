@@ -1,0 +1,95 @@
+# 词条属性池（2026-12-27 新增，《词条池与洗炼统一规则》表1）：掉落与洗炼「抽什么属性」的唯一真源
+# 抽取顺序（EquipAffixRoller）：先按 affix_quality_rules 抽本次词条品质 → 再按本表过滤后加权抽属性 → 再按 affix_value_band 抽数值。
+# 过滤：slotId 匹配 → fromChapter ≤ 章节 ≤ toChapter → minQuality ≤ 词条品质 ≤ maxQuality → 已落地属性(IsCombatLanded) + 职业白名单(equip_attr_ranges 适用职业) → 不在本件已占用属性内。
+# slotId = 部位/武器池 ID，与 equip_slot_pools.csv 一致（HEAD/CHEST/HAND/FOOT/CAPE + WEAPON_SWORD/HEAVY/DUAL/BOW/STAFF/MACE/OFFHAND）。
+# minQuality/maxQuality = 可出现的词条品质范围（普通/优秀/稀有/史诗/传奇）：好属性只给高品质词条。
+# fromChapter/toChapter = 章节闸（1~8，含端）：前期解锁 / 后期退役（toChapter < 8 即「后期不再出现」）。
+# jobs = 额外职业白名单（填职业 DisplayName，多职业用 |，空 = 沿用 equip_attr_ranges 适用职业，不在这里重复抄第二份）。
+# ⚠ 每槽位在任一 章节 × 词条品质 下都必须至少留一条可用行（否则回退忽略品质闸并告警），改表后跑 Tools/Guardrails.py。
+slotId,attrId,weight,minQuality,maxQuality,fromChapter,toChapter,jobs,note
+HEAD,HP,25,普通,传奇,1,8,,基础
+HEAD,DEF,25,普通,传奇,1,8,,基础
+HEAD,DMG_RED,16,优秀,传奇,1,8,,减伤
+HEAD,DODGE,10,优秀,传奇,1,6,,闪避（第6章后不再出现）
+HEAD,CRIT_RATE,8,优秀,传奇,2,8,,暴击（第2章起）
+HEAD,LIFE_STEAL,6,稀有,传奇,3,8,,吸血（第3章起·稀有声望）
+HEAD,ELE_DMG,7,稀有,传奇,4,8,,元素伤害（第4章起）
+HEAD,ATK,4,传奇,传奇,5,8,,头部攻击只出现在第5章后的传奇词条
+CHEST,HP,30,普通,传奇,1,8,,基础
+CHEST,DEF,25,普通,传奇,1,8,,基础
+CHEST,DMG_RED,20,优秀,传奇,1,8,,减伤
+CHEST,MAGIC_DEF,8,优秀,传奇,2,8,,魔防（第2章起）
+CHEST,DODGE,8,优秀,传奇,1,6,,闪避（第6章后不再出现）
+CHEST,LIFE_STEAL,6,稀有,传奇,3,8,,吸血（第3章起）
+HAND,ATK,22,普通,传奇,1,8,,物理手套攻击
+HAND,INTELLIGENCE,10,普通,传奇,1,8,,法系主属性（白名单 法师|牧师）
+HAND,STRENGTH,10,普通,传奇,1,8,,物理主属性（白名单 物理系）
+HAND,CRIT_RATE,18,优秀,传奇,1,8,,暴击
+HAND,CRIT_DMG,16,优秀,传奇,1,8,,暴伤
+HAND,ATK_SPD,14,优秀,传奇,1,8,,攻速
+HAND,RANGE,8,稀有,传奇,2,8,,射程
+HAND,ELE_DMG,10,稀有,传奇,3,8,,元素
+HAND,LIFE_STEAL,5,稀有,传奇,4,8,,吸血
+FOOT,MS,25,普通,传奇,1,8,,移速
+FOOT,DEF,18,普通,传奇,1,8,,防御
+FOOT,HP,8,普通,传奇,1,5,,生命（第5章后不再出现）
+FOOT,DODGE,18,优秀,传奇,1,6,,闪避（第6章后不再出现）
+FOOT,ATK_SPD,15,优秀,传奇,1,8,,攻速
+FOOT,CRIT_RATE,10,优秀,传奇,2,8,,暴击
+FOOT,INTELLIGENCE,10,优秀,传奇,1,8,,法系主属性
+FOOT,STRENGTH,10,优秀,传奇,1,8,,物理主属性
+FOOT,LIFE_STEAL,5,稀有,传奇,4,8,,吸血
+WEAPON_SWORD,ATK,25,普通,传奇,1,8,,主输出
+WEAPON_SWORD,HP,15,普通,传奇,1,6,,生命（第6章后不再出现）
+WEAPON_SWORD,CRIT_RATE,12,优秀,传奇,1,8,,暴击
+WEAPON_SWORD,ATK_SPD,10,优秀,传奇,1,8,,攻速
+WEAPON_SWORD,CRIT_DMG,10,优秀,传奇,2,8,,暴伤
+WEAPON_SWORD,LIFE_STEAL,8,稀有,传奇,3,8,,吸血
+WEAPON_SWORD,DMG_RED,6,史诗,传奇,5,8,,减伤（第5章起·史诗以上）
+WEAPON_HEAVY,ATK,30,普通,传奇,1,8,,主输出
+WEAPON_HEAVY,HP,15,普通,传奇,1,6,,生命（第6章后不再出现）
+WEAPON_HEAVY,CRIT_DMG,15,优秀,传奇,1,8,,暴伤
+WEAPON_HEAVY,CRIT_RATE,10,优秀,传奇,2,8,,暴击
+WEAPON_HEAVY,LIFE_STEAL,10,稀有,传奇,3,8,,吸血
+WEAPON_HEAVY,DMG_RED,6,史诗,传奇,5,8,,减伤（第5章起·史诗以上）
+WEAPON_DUAL,ATK,28,普通,传奇,1,8,,主输出
+WEAPON_DUAL,ATK_SPD,22,优秀,传奇,1,8,,攻速
+WEAPON_DUAL,CRIT_RATE,15,优秀,传奇,1,8,,暴击
+WEAPON_DUAL,CRIT_DMG,15,优秀,传奇,2,8,,暴伤
+WEAPON_DUAL,LIFE_STEAL,12,稀有,传奇,3,8,,吸血
+WEAPON_DUAL,DMG_RED,6,史诗,传奇,5,8,,减伤
+WEAPON_BOW,ATK,28,普通,传奇,1,8,,主输出
+WEAPON_BOW,RANGE,18,优秀,传奇,1,8,,射程
+WEAPON_BOW,CRIT_RATE,15,优秀,传奇,1,8,,暴击
+WEAPON_BOW,ATK_SPD,15,优秀,传奇,1,8,,攻速
+WEAPON_BOW,CRIT_DMG,15,优秀,传奇,2,8,,暴伤
+WEAPON_BOW,POISON,10,稀有,传奇,3,8,,中毒（白名单 游侠）
+WEAPON_BOW,LIFE_STEAL,6,稀有,传奇,4,8,,吸血
+WEAPON_STAFF,MAGIC_ATK,30,普通,传奇,1,8,,主输出
+WEAPON_STAFF,ELE_DMG,25,优秀,传奇,1,8,,元素
+WEAPON_STAFF,ATK_SPD,12,优秀,传奇,1,8,,攻速
+WEAPON_STAFF,CRIT_DMG,15,优秀,传奇,2,8,,暴伤
+WEAPON_STAFF,CRIT_RATE,12,优秀,传奇,2,8,,暴击
+WEAPON_STAFF,LIFE_STEAL,5,稀有,传奇,4,8,,吸血
+WEAPON_STAFF,DMG_RED,5,史诗,传奇,5,8,,减伤
+WEAPON_MACE,HP,25,普通,传奇,1,8,,牧师向
+WEAPON_MACE,MAGIC_ATK,20,普通,传奇,1,8,,主输出
+WEAPON_MACE,ATK_SPD,15,优秀,传奇,1,8,,攻速
+WEAPON_MACE,ELE_DMG,12,优秀,传奇,2,8,,元素
+WEAPON_MACE,CRIT_DMG,10,优秀,传奇,2,8,,暴伤
+WEAPON_MACE,DMG_RED,8,稀有,传奇,3,8,,减伤
+WEAPON_MACE,LIFE_STEAL,5,稀有,传奇,4,8,,吸血
+WEAPON_OFFHAND,HP,25,普通,传奇,1,8,,盾牌生命
+WEAPON_OFFHAND,DEF,25,普通,传奇,1,8,,盾牌防御
+WEAPON_OFFHAND,ATK_SPD,15,优秀,传奇,1,8,,攻速
+WEAPON_OFFHAND,DODGE,12,优秀,传奇,1,6,,闪避（第6章后不再出现）
+WEAPON_OFFHAND,CRIT_RATE,12,优秀,传奇,2,8,,暴击
+WEAPON_OFFHAND,CRIT_DMG,12,优秀,传奇,2,8,,暴伤
+WEAPON_OFFHAND,LIFE_STEAL,8,稀有,传奇,3,8,,吸血
+WEAPON_OFFHAND,DMG_RED,8,稀有,传奇,3,8,,减伤
+CAPE,HP,30,普通,传奇,1,8,,披风
+CAPE,DEF,20,普通,传奇,1,8,,披风
+CAPE,DMG_RED,15,优秀,传奇,1,8,,减伤
+CAPE,DODGE,10,优秀,传奇,1,6,,闪避（第6章后不再出现）
+CAPE,ELE_DMG,10,稀有,传奇,3,8,,元素
+CAPE,LIFE_STEAL,8,稀有,传奇,3,8,,吸血

@@ -18,6 +18,13 @@ public class EquipInstance
     public int enhanceLevel;
     /// <summary>attrBonus 中前 N 条为基础属性（可吃强化/稀有度系数），其后为随机词条。</summary>
     public int baseAttrCount;
+    /// <summary>该装备已洗练次数（2026-12-27 主人拍板按单件装备累加洗练石消耗，不按天；落盘见 EquipmentData.reforgeCount）。</summary>
+    public int reforgeCount;
+    /// <summary>
+    /// 掉落来源章节（1~8，2026-12-27 词条池统一）：洗炼按「装备掉落章节」取词条池与数值区间（第一章掉的就在第一章池子里洗）。
+    /// 0 = 老档/模板生成件未记录 → 洗炼回退玩家当前章节（见 EquipAffixRoller.ResolveChapter）。
+    /// </summary>
+    public int sourceChapter;
     public int requireLevel;
     public List<AttrBonusData> attrBonus = new List<AttrBonusData>();
     public List<EnchantData> enchants = new List<EnchantData>();
@@ -333,7 +340,8 @@ public class EquipInstance
                 var b = attrBonus[i];
                 c.attrBonus.Add(b == null ? null : new AttrBonusData
                 {
-                    attrType = b.attrType, value = b.value, isPercent = b.isPercent, isCore = b.isCore
+                    attrType = b.attrType, value = b.value, isPercent = b.isPercent, isCore = b.isCore,
+                    affixQuality = b.affixQuality
                 });
             }
         }
@@ -345,7 +353,8 @@ public class EquipInstance
                 var b = skillPassives[i];
                 c.skillPassives.Add(b == null ? null : new AttrBonusData
                 {
-                    attrType = b.attrType, value = b.value, isPercent = b.isPercent, isCore = b.isCore
+                    attrType = b.attrType, value = b.value, isPercent = b.isPercent, isCore = b.isCore,
+                    affixQuality = b.affixQuality
                 });
             }
         }
@@ -366,7 +375,8 @@ public class EquipInstance
             var g = globalBonus;
             c.globalBonus = new AttrBonusData
             {
-                attrType = g.attrType, value = g.value, isPercent = g.isPercent, isCore = g.isCore
+                attrType = g.attrType, value = g.value, isPercent = g.isPercent, isCore = g.isCore,
+                affixQuality = g.affixQuality
             };
         }
         return c;

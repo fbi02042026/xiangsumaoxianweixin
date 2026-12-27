@@ -1,0 +1,58 @@
+# activity_drop：活动副本 / 羁绊本 / 支线岛 / 竞技场 掉落规则表（2026-12-27 新建）
+# 为什么有这张表：金币本金币、徽记本档位概率、卷轴本数量、礼物本数量、羁绊本钻石、支线岛通关奖励与击杀天赋石、竞技场金币，
+#   原先全部写死在 MercGrowInventory / GameConfig / ActivityDungeonDefs / MercFavorDefs / SideIslandDefs / ArenaRules / MonsterDeath 里，
+#   改一处漏一处。现在实际发放全部读本表，改数值只改这张表。
+# 不在本表：主线掉落 → stage_drop_rule.csv + stage_drop.csv；无限裂隙 → endless_reward.csv；执照考核 → LicenceDefs.cs（定稿表）。
+# 列说明：
+#   mode     GoldDungeon 金币本 / BadgeDungeon 徽记本 / ScrollDungeon 卷轴本 / GiftDungeon 礼物本 / BondDungeon 羁绊本 / SideIsland 支线岛 / Arena 竞技场
+#   key      查询键：资源副本=难度 0普通/1困难/2噩梦；羁绊本=佣兵稀有度 Common/Rare/Legendary；
+#            支线岛=岛号 1~8（通关奖励）或 Elite/Boss（击杀掉天赋石）；* = 任意
+#   dropType Gold 金币 / TalentStone 天赋石 / Badge 徽记 / ScrollCommon 普通招募卷 / ScrollLegendary 高级招募卷 /
+#            Gift 好感礼物 / Diamond 钻石 / KillWeight 金币本逐怪分摊权重（param=Normal/Elite/Boss）
+#   param    Badge 行=徽记档位（普通/稀有/传奇）；KillWeight 行=怪档（Normal/Elite/Boss）；其余 *
+#   rate     概率 / 权重：普通行=触发概率（1=必掉）；Badge 行=档位权重（同难度多行按权重归一化抽 1 个，和不必等于 1）
+#   countMin/countMax = 数量区间（含端点，整数均匀随机）
+mode,key,dropType,param,rate,countMin,countMax,note
+GoldDungeon,0,Gold,*,1,500,500,金币本 普通 通关金币
+GoldDungeon,1,Gold,*,1,800,800,金币本 困难 通关金币
+GoldDungeon,2,Gold,*,1,1200,1200,金币本 噩梦 通关金币
+GoldDungeon,*,KillWeight,Normal,1,1,1,金币本 普通怪逐怪分摊权重
+GoldDungeon,*,KillWeight,Elite,1,2,2,金币本 精英逐怪分摊权重
+GoldDungeon,*,KillWeight,Boss,1,5,5,金币本 Boss逐怪分摊权重
+BadgeDungeon,0,Badge,普通,0.90,3,5,徽记本 普通 普通档90% 3~5个
+BadgeDungeon,0,Badge,稀有,0.10,2,4,徽记本 普通 稀有档10% 2~4个
+BadgeDungeon,1,Badge,普通,0.55,3,5,徽记本 困难 普通档55% 3~5个
+BadgeDungeon,1,Badge,稀有,0.40,2,4,徽记本 困难 稀有档40% 2~4个
+BadgeDungeon,1,Badge,传奇,0.05,1,2,徽记本 困难 传奇档5% 1~2个
+BadgeDungeon,2,Badge,普通,0.25,3,5,徽记本 噩梦 普通档25% 3~5个
+BadgeDungeon,2,Badge,稀有,0.60,2,4,徽记本 噩梦 稀有档60% 2~4个
+BadgeDungeon,2,Badge,传奇,0.15,1,2,徽记本 噩梦 传奇档15% 1~2个
+ScrollDungeon,0,ScrollCommon,*,1,3,5,卷轴本 普通 普通卷3~5
+ScrollDungeon,1,ScrollCommon,*,1,3,5,卷轴本 困难 普通卷3~5
+ScrollDungeon,1,ScrollLegendary,*,1,0,1,卷轴本 困难 高级卷0~1
+ScrollDungeon,2,ScrollLegendary,*,1,1,3,卷轴本 噩梦 高级卷1~3
+GiftDungeon,0,Gift,*,1,2,2,礼物本 普通 随机礼物×2
+GiftDungeon,1,Gift,*,1,3,3,礼物本 困难 随机礼物×3
+GiftDungeon,2,Gift,*,1,4,4,礼物本 噩梦 随机礼物×4
+BondDungeon,Common,Diamond,*,1,50,50,羁绊本首通 普通佣兵
+BondDungeon,Rare,Diamond,*,1,100,100,羁绊本首通 稀有佣兵
+BondDungeon,Legendary,Diamond,*,1,200,200,羁绊本首通 传奇佣兵
+SideIsland,Elite,TalentStone,*,1,2,2,支线岛 精英击杀掉2颗天赋石
+SideIsland,Boss,TalentStone,*,1,5,5,支线岛 Boss击杀掉5颗天赋石
+SideIsland,1,Gold,*,1,400,400,支线岛1 迷雾屿 通关金币
+SideIsland,1,TalentStone,*,1,10,10,支线岛1 迷雾屿 通关天赋石
+SideIsland,2,Gold,*,1,600,600,支线岛2 沉船湾 通关金币
+SideIsland,2,TalentStone,*,1,12,12,支线岛2 沉船湾 通关天赋石
+SideIsland,3,Gold,*,1,800,800,支线岛3 藤蔓屿 通关金币
+SideIsland,3,TalentStone,*,1,14,14,支线岛3 藤蔓屿 通关天赋石
+SideIsland,4,Gold,*,1,1000,1000,支线岛4 伏草原 通关金币
+SideIsland,4,TalentStone,*,1,16,16,支线岛4 伏草原 通关天赋石
+SideIsland,5,Gold,*,1,1200,1200,支线岛5 搁浅地 通关金币
+SideIsland,5,TalentStone,*,1,18,18,支线岛5 搁浅地 通关天赋石
+SideIsland,6,Gold,*,1,1400,1400,支线岛6 王座间 通关金币
+SideIsland,6,TalentStone,*,1,20,20,支线岛6 王座间 通关天赋石
+SideIsland,7,Gold,*,1,1600,1600,支线岛7 深渊口 通关金币
+SideIsland,7,TalentStone,*,1,22,22,支线岛7 深渊口 通关天赋石
+SideIsland,8,Gold,*,1,1800,1800,支线岛8 黑曜祭坛 通关金币
+SideIsland,8,TalentStone,*,1,24,24,支线岛8 黑曜祭坛 通关天赋石
+Arena,*,Gold,*,1,200,200,竞技场 胜利金币

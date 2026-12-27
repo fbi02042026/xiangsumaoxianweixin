@@ -1,0 +1,75 @@
+# stage_drop_rule：主线关卡掉落规则表（钻石 / 天赋石 / 招募卷轴 / 农场诱饵 / 敌对乱入卷轴 / 洗练石）2026-12-27 新建
+# 为什么有这张表：2026-12-27 之前「第 1 章只掉金币经验、第 2 章起 Boss 掉钻石/卷轴、精英掉天赋石」写死在 5 个 .cs 里
+#   （Settlement / MonsterDeath / StagePortal / AdventureUI.Drops），改一处漏一处、预览和真掉落反复对不上。
+#   现在：实际发放（BattleManager.*）与冒险页「可能掉落」预览都只读本表 —— 改哪章掉什么只改这一张表。
+# 规则：
+#   表里没有的行 = 该章该关型不掉该物；第 1 章除 EnchantStone 外无其它行 = 只掉金币、经验 + 概率掉洗练石
+#   （金币/经验为全章全关固定项，不进本表）。
+#   chapter  = 章号（1~8），写 * = 全章通配
+#   stageType = Normal 普通关 / Elite 精英关（关 3、8）/ Boss 关（关 5、10）/ * 任意关型
+#   dropType  = Diamond 钻石 / TalentStone 天赋石 / ScrollCommon 普通招募卷 / ScrollLegendary 高级招募卷 /
+#               FarmBait 农场诱饵（主线通关结算投，概率种类见 FarmBaitDefs）/ IntruderScroll 敌对乱入击杀掉普通招募卷（数量按难度）/
+#               EnchantStone 洗练石（2026-12-27 主人拍板「关卡也有几率掉」：主线通关概率掉，发放走 EnchantStoneSource.OnStageClear）
+#               ※ 佣兵徽记不在这张表：徽记是「职业 × 档位」池，见 stage_drop.csv
+#   rate      = 触发概率 0~1（1 = 必掉）
+#   countMin/countMax = 触发时发放数量区间（均匀随机）；0/0 表示由各自系统算（本表目前无此用法）
+#   showInPreview = 1 进冒险页「可能掉落」图标列表 / 0 不上图标（诱饵、乱入卷轴）
+#   「可能掉落」的图标顺序 = 本表行顺序（金币、经验恒排最前，徽记候选排最后）
+chapter,stageType,dropType,rate,countMin,countMax,showInPreview,note
+1,*,EnchantStone,0.20,1,1,1,ch1主线通关概率掉1颗洗练石
+2,Boss,Diamond,1,10,10,1,ch2Boss必掉10钻
+2,Boss,TalentStone,1,5,5,1,ch2Boss必掉5颗天赋石
+2,Boss,ScrollCommon,0.10,1,1,1,ch2Boss概率掉普通招募卷
+2,Boss,ScrollLegendary,0.02,1,1,1,ch2Boss低概率掉高级招募卷
+2,Elite,TalentStone,1,2,2,1,ch2精英必掉2颗天赋石
+2,*,FarmBait,1,1,1,0,ch2主线通关投1支本章诱饵
+2,*,IntruderScroll,1,1,1,0,ch2敌对乱入击杀掉普通招募卷（数量按难度1/2/3）
+2,*,EnchantStone,0.20,1,1,1,ch2主线通关概率掉1颗洗练石
+3,Boss,Diamond,1,10,10,1,ch3Boss必掉10钻
+3,Boss,TalentStone,1,5,5,1,ch3Boss必掉5颗天赋石
+3,Boss,ScrollCommon,0.10,1,1,1,ch3Boss概率掉普通招募卷
+3,Boss,ScrollLegendary,0.02,1,1,1,ch3Boss低概率掉高级招募卷
+3,Elite,TalentStone,1,2,2,1,ch3精英必掉2颗天赋石
+3,*,FarmBait,1,1,1,0,ch3主线通关投1支本章诱饵
+3,*,IntruderScroll,1,1,1,0,ch3敌对乱入击杀掉普通招募卷（数量按难度1/2/3）
+3,*,EnchantStone,0.20,1,1,1,ch3主线通关概率掉1颗洗练石
+4,Boss,Diamond,1,10,10,1,ch4Boss必掉10钻
+4,Boss,TalentStone,1,5,5,1,ch4Boss必掉5颗天赋石
+4,Boss,ScrollCommon,0.10,1,1,1,ch4Boss概率掉普通招募卷
+4,Boss,ScrollLegendary,0.02,1,1,1,ch4Boss低概率掉高级招募卷
+4,Elite,TalentStone,1,2,2,1,ch4精英必掉2颗天赋石
+4,*,FarmBait,1,1,1,0,ch4主线通关投1支本章诱饵
+4,*,IntruderScroll,1,1,1,0,ch4敌对乱入击杀掉普通招募卷（数量按难度1/2/3）
+4,*,EnchantStone,0.20,1,1,1,ch4主线通关概率掉1颗洗练石
+5,Boss,Diamond,1,10,10,1,ch5Boss必掉10钻
+5,Boss,TalentStone,1,5,5,1,ch5Boss必掉5颗天赋石
+5,Boss,ScrollCommon,0.10,1,1,1,ch5Boss概率掉普通招募卷
+5,Boss,ScrollLegendary,0.02,1,1,1,ch5Boss低概率掉高级招募卷
+5,Elite,TalentStone,1,2,2,1,ch5精英必掉2颗天赋石
+5,*,FarmBait,1,1,1,0,ch5主线通关投1支本章诱饵
+5,*,IntruderScroll,1,1,1,0,ch5敌对乱入击杀掉普通招募卷（数量按难度1/2/3）
+5,*,EnchantStone,0.20,1,1,1,ch5主线通关概率掉1颗洗练石
+6,Boss,Diamond,1,10,10,1,ch6Boss必掉10钻
+6,Boss,TalentStone,1,5,5,1,ch6Boss必掉5颗天赋石
+6,Boss,ScrollCommon,0.10,1,1,1,ch6Boss概率掉普通招募卷
+6,Boss,ScrollLegendary,0.02,1,1,1,ch6Boss低概率掉高级招募卷
+6,Elite,TalentStone,1,2,2,1,ch6精英必掉2颗天赋石
+6,*,FarmBait,1,1,1,0,ch6主线通关投1支本章诱饵
+6,*,IntruderScroll,1,1,1,0,ch6敌对乱入击杀掉普通招募卷（数量按难度1/2/3）
+6,*,EnchantStone,0.20,1,1,1,ch6主线通关概率掉1颗洗练石
+7,Boss,Diamond,1,10,10,1,ch7Boss必掉10钻
+7,Boss,TalentStone,1,5,5,1,ch7Boss必掉5颗天赋石
+7,Boss,ScrollCommon,0.10,1,1,1,ch7Boss概率掉普通招募卷
+7,Boss,ScrollLegendary,0.02,1,1,1,ch7Boss低概率掉高级招募卷
+7,Elite,TalentStone,1,2,2,1,ch7精英必掉2颗天赋石
+7,*,FarmBait,1,1,1,0,ch7主线通关投1支本章诱饵
+7,*,IntruderScroll,1,1,1,0,ch7敌对乱入击杀掉普通招募卷（数量按难度1/2/3）
+7,*,EnchantStone,0.20,1,1,1,ch7主线通关概率掉1颗洗练石
+8,Boss,Diamond,1,10,10,1,ch8Boss必掉10钻
+8,Boss,TalentStone,1,5,5,1,ch8Boss必掉5颗天赋石
+8,Boss,ScrollCommon,0.10,1,1,1,ch8Boss概率掉普通招募卷
+8,Boss,ScrollLegendary,0.02,1,1,1,ch8Boss低概率掉高级招募卷
+8,Elite,TalentStone,1,2,2,1,ch8精英必掉2颗天赋石
+8,*,FarmBait,1,1,1,0,ch8主线通关投1支本章诱饵
+8,*,IntruderScroll,1,1,1,0,ch8敌对乱入击杀掉普通招募卷（数量按难度1/2/3）
+8,*,EnchantStone,0.20,1,1,1,ch8主线通关概率掉1颗洗练石

@@ -251,6 +251,9 @@ public partial class DailyLoginUI
                 return CommonIconSprites.Load("icon_diamond_blue");
             case ResourceWallet.ResourceType.TalentPoint:
                 return CommonIconSprites.Load("icon_talent_stone");
+            // 2026-12-27 按安卓端补齐洗炼功能：洗练石图标按主人指定用蓝晶体带锤 icon_weapon_enhance
+            case ResourceWallet.ResourceType.EnchantStone:
+                return CommonIconSprites.Load("icon_weapon_enhance");
             case ResourceWallet.ResourceType.DecomposeMat:
                 return CommonIconSprites.Load("icon_decompose_mat");
             case ResourceWallet.ResourceType.ScrollCommon:

@@ -7,7 +7,7 @@ using UnityEngine.UI;
 /// 背包多格装备：在 GridContainer 上铺 Overlay，图标视觉铺满占格区域。
 /// 已穿戴的装备仍显示在背包，变暗并叠「已装备」。
 /// </summary>
-public static class BackpackGridVisual
+public static partial class BackpackGridVisual
 {
     const string LayerName = "ItemOverlayLayer";
     const float IconPad = 2f;
@@ -109,8 +109,8 @@ public static class BackpackGridVisual
     // 战斗侧 3 张图原身在 Assets/Art/UI/... 下，是 BattleUI.prefab 里直接引用（GUID 直连），
     // 运行时代码侧 Resources.Load 取不到，所以在 Assets/Resources/UI/Battle 下放了同名副本。
     // 加载失败一律返回 null，调用方保留原来的纯色块兜底（颜色/尺寸/层级都不动）。
-    // 【2026-12-27 主人口径】背包格底图统一走默认道具图标框（无品质道具/空白格用这个；
-    // 有品质的装备仍由 EquipRarityRim 描边表达档位，不走方框图，避免跨格装备留空）。
+    // 【2026-12-27 主人口径】背包格底图统一走默认道具图标框（无品质道具/空白格用这个）；
+    // 有品质的装备格改走 EquipRarityFrame.SpriteOf 五档品质框替换（不再只靠 EquipRarityRim 细描边）。
     const string PanelBgRes = "UI/Battle/恢复底框";
     const string GridBgRes = "UI/Battle/图层 8";
 
@@ -170,6 +170,7 @@ public static class BackpackGridVisual
         ResetBoundCellIcons(layer);
         var bound = BindingsFor(layer);
         ClearLayer(layer);
+        ResetCellRarityFrames(gridContainer);
 
         if (items == null) return;
         bool canUseCells = cellAt != null && cellAt(0, 0) != null;
@@ -296,7 +297,7 @@ public static class BackpackGridVisual
                 {
                     // 【2026-11-05 主人指令】传奇（金色）装备图标挂 SSU Shine 流光
                     // （EquipRarityMaterials UI 品质重载：传奇才挂材质，其余仍内置默认材质）；
-                    // 稀有度描边照旧走 EquipRarityRim.Apply，两者不混用。
+                    // 【2026-12-27】传奇流光彩照旧；稀有度框改由 EquipRarityFrame 在格子底层铺。
                     EquipRarityMaterials.Apply(img, p.equip != null ? p.equip.rarity : (Rarity?)null);
                     img.color = !hasIcon
                         ? (p.equipped ? new Color(0.35f, 0.35f, 0.4f, 0.95f) : new Color(0.45f, 0.5f, 0.62f, 0.95f))
@@ -304,8 +305,18 @@ public static class BackpackGridVisual
                 }
             }
 
-            // 稀有度描边：只有装备有稀有度，道具/展示位不画。压在图标之上、角标之下（所以放在角标之前）。
-            EquipRarityRim.Apply(go.transform, (isItem || p.IsDisplay) ? (Rarity?)null : p.equip.rarity);
+            // 【2026-12-27 主人口径】装备格按品质替换框：单格走宿主格（Cell 根，框垫在图标下），
+            // 多格/无格兜底挂到 Overlay 宿主（同为框在图标下）。道具/展示位不画品质框，保留默认框。
+            bool isEquip = !isItem && !p.IsDisplay && p.equip != null;
+            Transform frameHost = go.transform;
+            if (isEquip && p.w == 1 && p.h == 1 && canUseCells)
+            {
+                var cellRt = cellAt(p.x, p.y);
+                if (cellRt != null) frameHost = cellRt;
+            }
+            ApplyCellRarityFrame(frameHost, isEquip ? (Rarity?)p.equip.rarity : null);
+            // 旧 3px 稀有度描边退役（被五档品质框取代），有残留就收起
+            EquipRarityRim.Apply(go.transform, null);
 
             // ownerFragCard 路径整卡就是视觉本体，不走名字兜底
             // 【2026-11-01 修 NRE】展示位（IsDisplay）没有 equip，原三元 false 分支直接取 p.equip.rarity
@@ -329,9 +340,8 @@ public static class BackpackGridVisual
             }
             else
             {
-                if (WeaponLoadoutRules.IsLoadoutItem(p.equip))
-                    AddHandBadge(go.transform, p.equip);
-
+                // 【2026-12-27】不再叠「【武器】」手位标：格子顶层标签与品质框抢位、容易被当成品质标；
+                // 武器手位信息在装备详情/替换弹窗里看。
                 if (p.equipped)
                     AddEquippedBadge(go.transform, p.h);
             }
@@ -620,42 +630,13 @@ public static class BackpackGridVisual
         tr.offsetMax = new Vector2(-4f, -4f);
     }
 
-    static void AddHandBadge(Transform parent, EquipInstance equip)
-    {
-        string badge = EquipUiText.WeaponHandBadge(equip);
-        if (string.IsNullOrEmpty(badge)) return;
+    const string RarityFrameNode = "EquipRarityFrame";
 
-        var go = new GameObject("HandBadge", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        go.transform.SetParent(parent, false);
-        var bg = go.GetComponent<Image>();
-        bg.color = new Color(0.1f, 0.12f, 0.2f, 0.75f);
-        bg.raycastTarget = false;
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(0f, 1f);
-        rt.pivot = new Vector2(0f, 1f);
-        rt.anchoredPosition = new Vector2(2f, -2f);
-        rt.sizeDelta = new Vector2(68f, 24f);
-
-        var textGo = new GameObject("Label", typeof(RectTransform));
-        textGo.transform.SetParent(go.transform, false);
-        var t = textGo.AddComponent<Text>();
-        t.text = badge;
-        t.alignment = TextAnchor.MiddleCenter;
-        t.fontSize = 18;
-        t.color = new Color(0.85f, 0.95f, 1f, 1f);
-        t.raycastTarget = false;
-        t.font = GameFonts.GetChinese();
-        if (t.font == null) t.font = GameFonts.GetDefault();
-        var tr = t.rectTransform;
-        tr.anchorMin = Vector2.zero;
-        tr.anchorMax = Vector2.one;
-        tr.offsetMin = Vector2.zero;
-        tr.offsetMax = Vector2.zero;
-    }
 
     /// <summary>
-    /// 堆叠道具/展示位右下角的数量，如「×12」。2026-10-24 主人拍板：字号 15 → 22（原来看不清）。
+    /// 堆叠道具/展示位右下角的数量，如「12」。
+    /// 2026-10-24 主人拍板：字号 15 → 22（原来看不清）；
+    /// 【2026-12-27 主人拍板】字号 22 → 32、去掉「×」号，只显示数字（右下角更大更清楚）。
     /// 上限规则归收集方管（一格最多 99，超了分格），这里只照实画数。
     /// </summary>
     static void AddCountBadge(Transform parent, int count)
@@ -663,9 +644,9 @@ public static class BackpackGridVisual
         var go = new GameObject("CountBadge", typeof(RectTransform));
         go.transform.SetParent(parent, false);
         var t = go.AddComponent<Text>();
-        t.text = "×" + count;
+        t.text = count.ToString();
         t.alignment = TextAnchor.LowerRight;
-        t.fontSize = 22;
+        t.fontSize = 32;
         t.color = Color.white;
         t.raycastTarget = false;
         t.font = GameFonts.GetChinese();
@@ -674,13 +655,13 @@ public static class BackpackGridVisual
         // 描边，保证压在任何道具/装备底图上都能看清
         var outline = go.AddComponent<Outline>();
         outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
-        outline.effectDistance = new Vector2(1.2f, -1.2f);
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
 
         var tr = t.rectTransform;
         tr.anchorMin = Vector2.zero;
         tr.anchorMax = Vector2.one;
-        tr.offsetMin = new Vector2(2f, 1f);
-        tr.offsetMax = new Vector2(-3f, -1f);
+        tr.offsetMin = new Vector2(3f, 2f);
+        tr.offsetMax = new Vector2(-4f, -2f);
     }
 
     /// <summary>

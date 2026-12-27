@@ -534,10 +534,134 @@ def check_g10_ui_match_single_source():
                                        % (rel, i, s[:96]))
 
 
+# ---------------------------------------------------------------------------
+# G11 主线掉落单一真源（2026-12-27）
+#     历史：「第 1 章整章只掉金币经验 / 第 2 章起 Boss 掉钻石·卷轴·天赋石」这类规则曾写死在 5 个 .cs 里，
+#     预览与真掉落各写一套 → 反复对不上（主人原话「不要写死到代码里 要不总是改错了」）。
+#     现在真源 = Assets/Data/Source/Tables/stage_drop_rule.csv，实际发放（Settlement / MonsterDeath /
+#     StagePortal）与冒险页「可能掉落」预览都只读 StageDropRuleTable。
+#     本断言拦三类复发：
+#       ① 掉落代码里又出现写死的章节门槛（CurrentChapter / _selectedChapter / farmChapter 与 1 比较）
+#       ② 规则表 csv / bytes 缺失或不同步（改了 csv 忘了同步 bytes）
+#       ③ 预览不再走 StageDropRuleTable（又自己写一套掉落清单）
+# ---------------------------------------------------------------------------
+def check_g11_stage_drop_rule():
+    name = "G11 主线掉落单一真源"
+    csv_rel = "Assets/Data/Source/Tables/stage_drop_rule.csv"
+    bytes_rel = "Assets/Resources/Data/Tables/stage_drop_rule.bytes"
+    csv_p = os.path.join(ROOT, csv_rel)
+    bytes_p = os.path.join(ROOT, bytes_rel)
+    if not os.path.exists(csv_p):
+        err(name, "规则表缺失：%s（主线掉落真源，缺了主线除金币/经验外全不掉）" % csv_rel)
+    if not os.path.exists(bytes_p):
+        err(name, "规则表 bytes 缺失：%s（跑 Tools/sync_table_bytes.py stage_drop_rule）" % bytes_rel)
+    if os.path.exists(csv_p) and os.path.exists(bytes_p):
+        with open(csv_p, "rb") as f:
+            cb = f.read()
+        with open(bytes_p, "rb") as f:
+            bb = f.read()
+        if cb[:3] == b"\xef\xbb\xbf":
+            cb = cb[3:]
+        if cb != bb:
+            err(name, "规则表 csv 与 bytes 不一致（改了 csv 没跑 Tools/sync_table_bytes.py stage_drop_rule）：%s"
+                % csv_rel)
+
+    gate = re.compile(r"(?:CurrentChapter|_selectedChapter|farmChapter)\s*(?:>=|<=|==|!=|>|<)\s*1\b")
+    watch = [
+        "Assets/Scripts/Managers/BattleManager.Settlement.cs",
+        "Assets/Scripts/Managers/BattleManager.MonsterDeath.cs",
+        "Assets/Scripts/Managers/BattleManager.StagePortal.cs",
+        "Assets/Scripts/UI/AdventureUI.Drops.cs",
+    ]
+    for rel in watch:
+        txt = read(rel)
+        if txt is None:
+            continue
+        for i, line in enumerate(txt.splitlines(), 1):
+            code = line.split("//", 1)[0]
+            if gate.search(code):
+                err(name, "掉落代码又写死章节门槛（应改 stage_drop_rule.csv，不要写死 chapter>1）：%s:%d  %s"
+                    % (rel, i, line.strip()[:96]))
+
+    drops = read("Assets/Scripts/UI/AdventureUI.Drops.cs")
+    if drops is not None and "StageDropRuleTable.GetPreviewRules(" not in drops:
+        err(name, "AdventureUI.Drops.cs 没走 StageDropRuleTable.GetPreviewRules"
+                  "（预览自己写一套掉落清单会再次和真掉落对不上）")
+    if not os.path.exists(os.path.join(SCRIPTS, "Config", "StageDropRuleTable.cs")):
+        err(name, "缺少 Assets/Scripts/Config/StageDropRuleTable.cs（规则表加载器）")
+
+
+def check_g12_activity_drop_rule():
+    """活动副本 / 羁绊 / 支线岛 / 竞技场 掉落单一真源（2026-12-27 新增）。
+
+    背景：这些数值原先写死在 MercGrowInventory / GameConfig / ActivityDungeonDefs / MercFavorDefs /
+    SideIslandDefs / ArenaRules / MonsterDeath 七个文件里，主人反复说「整理到数据表里 不要写死到代码里」。
+    正确样子：数值只在 Assets/Data/Source/Tables/activity_drop.csv，代码一律查 ActivityDropTable。
+    谁再写死这个检查会叫。
+    """
+    name = "G12 活动/支线/竞技场掉落单一真源"
+    csv_rel = "Assets/Data/Source/Tables/activity_drop.csv"
+    bytes_rel = "Assets/Resources/Data/Tables/activity_drop.bytes"
+    csv_p = os.path.join(ROOT, csv_rel)
+    bytes_p = os.path.join(ROOT, bytes_rel)
+    if not os.path.exists(csv_p):
+        err(name, "规则表缺失：%s（活动/支线/竞技场掉落真源）" % csv_rel)
+    if not os.path.exists(bytes_p):
+        err(name, "规则表 bytes 缺失：%s（跑 Tools/sync_table_bytes.py activity_drop）" % bytes_rel)
+    if os.path.exists(csv_p) and os.path.exists(bytes_p):
+        with open(csv_p, "rb") as f:
+            cb = f.read()
+        with open(bytes_p, "rb") as f:
+            bb = f.read()
+        if cb[:3] == b"\xef\xbb\xbf":
+            cb = cb[3:]
+        if cb != bb:
+            err(name, "规则表 csv 与 bytes 不一致（改了 csv 没跑 Tools/sync_table_bytes.py activity_drop）")
+
+    for rel in [
+        "Assets/Scripts/Systems/MercGrowInventory.cs",
+        "Assets/Scripts/Core/GameConfig.Combat.cs",
+        "Assets/Scripts/Config/ActivityDungeonDefs.cs",
+        "Assets/Scripts/Config/MercFavorDefs.cs",
+        "Assets/Scripts/Config/SideIslandDefs.cs",
+        "Assets/Scripts/Managers/BattleManager.MonsterDeath.cs",
+        "Assets/Scripts/Combat/ArenaRules.cs",
+        "Assets/Scripts/UI/AdventureUI.Drops.cs",
+    ]:
+        txt = read(rel)
+        if txt is not None and "ActivityDropTable" not in txt:
+            err(name, "%s 没走 ActivityDropTable（活动/支线/竞技场掉落数值应读 activity_drop.csv，不要写死）" % rel)
+
+    bans = [
+        ("Assets/Scripts/Systems/MercGrowInventory.cs", re.compile(r"difficulty\s*==\s*[12]\b"),
+         "副本掉落又按 difficulty 写死概率/数量"),
+        ("Assets/Scripts/Core/GameConfig.Combat.cs", re.compile(r"case\s+1:\s*return\s+800"),
+         "金币本三档通关金又写死"),
+        ("Assets/Scripts/Config/ActivityDungeonDefs.cs", re.compile(r"GoldWeight(Normal|Elite|Boss)\s*=\s*\d"),
+         "金币本逐怪分摊权重又写死"),
+        ("Assets/Scripts/Config/MercFavorDefs.cs", re.compile(r"BondClearDiamond(Common|Rare|Legendary)\s*=\s*\d"),
+         "羁绊首通钻石又写死"),
+        ("Assets/Scripts/Config/SideIslandDefs.cs", re.compile(r"goldReward\s*=\s*\d"),
+         "支线岛通关奖励又写死"),
+        ("Assets/Scripts/Combat/ArenaRules.cs", re.compile(r"WinGold\s*=\s*\d"),
+         "竞技场胜利金币又写死"),
+        ("Assets/Scripts/UI/AdventureUI.Drops.cs", re.compile(r"BadgePreviewTiersByDropRate"),
+         "活动副本预览又写死档位表（应读 ActivityDropTable）"),
+    ]
+    for rel, pat, msg in bans:
+        txt = read(rel)
+        if txt is None:
+            continue
+        for i, line in enumerate(txt.splitlines(), 1):
+            code = line.split("//", 1)[0]
+            if pat.search(code):
+                err(name, "%s（应改 activity_drop.csv）：%s:%d  %s" % (msg, rel, i, line.strip()[:96]))
+
+
 CHECKS = [check_g1_job_icon, check_g2_singleton, check_g3_prefab,
           check_g4_fallback_inventory, check_g5_new_singleton, check_g6_new_playerprefs,
           check_g7_ui_fit_location, check_g8_ui_single_writer, check_g9_wallet_single_writer,
-          check_g10_ui_match_single_source]
+          check_g10_ui_match_single_source, check_g11_stage_drop_rule, check_g12_activity_drop_rule]
 
 
 def main():

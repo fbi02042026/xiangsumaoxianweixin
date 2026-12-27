@@ -309,6 +309,7 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     enum PreviewDropKind
     {
         Gold,
+        Exp,          // 主线通关经验（LevelSystem.AddStageClearExp，结算同源 exp 图标）
         DraftCoin,
         Diamond,     // 无限裂隙 10 层 BOSS 存档层钻石（EndlessBossDiamond，2026-12-27 补）
         TalentStone,
@@ -317,8 +318,9 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
         ScrollLegendary,
         Badge,   // 徽记副本掉落预览：具体职业/档位由 PreviewDropItem 携带
         Gift,    // 礼物副本掉落预览（2026-10-26 主人拍板「掉落礼物的活动副本周六开启」）
-        Fragment,     // 主线 stage_drop.csv：本命碎片底版（档位由 BadgeRarity 携带）
-        DecomposeMat  // 主线 stage_drop.csv：分解材料 item_mat_decompose
+        Fragment,     // 主线 stage_drop.csv：本命碎片（职业 key + 档位由 PreviewDropItem 携带，图标取代表佣兵头像）
+        EnchantStone, // 主线 stage_drop_rule.csv：洗练石（2026-12-27 新增，图标 icon_weapon_enhance）
+        // DecomposeMat 已剔除（2026-12-27：没有分解材料这个道具，不进可能掉落预览）
     }
 
     /// <summary>
@@ -527,7 +529,7 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
 
         if (!warmupOnly)
         {
-            // 【2026-11-02 立；11-27 定稿第 8 关】试炼场解锁提示：通关第 8 关后第一次进冒险页 toast 一次（主界面入口同刻亮出）。
+            // 【2026-11-02 立；2026-12-27 门槛重排】试炼场解锁提示：通关第 12 关后第一次进冒险页弹一次（入口显隐走 FeatureUnlock.ArenaOpen，同源）。
             // 放 warmupOnly 块内：进镇预热点亮那遍不触发、不写标记（同 SideIslandGuide 口径）。
             TryShowArenaUnlockToast();
 

@@ -539,6 +539,7 @@ public partial class BattleManager
         {
             RunStats.DecomposeMatDelta = Mathf.Max(0, data.decomposeMats - _matsAtRunStart);
             RunStats.TalentGained = Mathf.Max(0, data.talentPoints - _talentAtRunStart);
+            RunStats.EnchantStoneGained = Mathf.Max(0, data.enchantStones - _enchantAtRunStart);
             RunStats.Chapter = ChapterManager.Instance != null
                 ? ChapterManager.Instance.currentChapter
                 : CurrentChapter;

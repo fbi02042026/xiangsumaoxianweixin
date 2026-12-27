@@ -46,6 +46,8 @@ public partial class BattleManager
     public long RunEarnedGold => RunStats.GoldEarned + _runStageGoldPending;
     int _matsAtRunStart;
     int _talentAtRunStart;
+    /// <summary>本局开始时钱包里的洗练石（2026-12-27：通关/拆解掉石进「获得奖励」与结算展示，差值同 TalentGained 口径）。</summary>
+    int _enchantAtRunStart;
     public BattleRunStats RunStats { get; private set; } = new BattleRunStats();
     public bool isInBattle = false;
     /// <summary>

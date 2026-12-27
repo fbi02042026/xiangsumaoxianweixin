@@ -30,7 +30,13 @@ public static class ResourceWallet
         MercGold,
         /// <summary>2026-11-18 主人拍板：招募卷轴收编为资源，底层映射存档 mercScrollCommon / mercScrollLegendary（存档零迁移）。</summary>
         ScrollCommon,
-        ScrollLegendary
+        ScrollLegendary,
+        /// <summary>
+        /// 洗练石（2026-12-27 按安卓端补齐洗炼功能）：装备洗练唯一消耗资源，对外「洗练石」，
+        /// 图标 = UI/Art/Icons/Common/icon_weapon_enhance（主人指定「蓝色带锤子那个」）。
+        /// 追加在枚举末尾，不改变既有枚举值（28bfdd7c 曾把 EnchantStone 从 Stamina 后删除）。
+        /// </summary>
+        EnchantStone
     }
 
     /// <summary>
@@ -82,6 +88,7 @@ public static class ResourceWallet
             case ResourceType.MercGold: return data.mercGold;
             case ResourceType.ScrollCommon: return data.mercScrollCommon;
             case ResourceType.ScrollLegendary: return data.mercScrollLegendary;
+            case ResourceType.EnchantStone: return data.enchantStones;
             default: return 0;
         }
     }
@@ -99,6 +106,7 @@ public static class ResourceWallet
             case ResourceType.MercGold: data.mercGold = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
             case ResourceType.ScrollCommon: data.mercScrollCommon = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
             case ResourceType.ScrollLegendary: data.mercScrollLegendary = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
+            case ResourceType.EnchantStone: data.enchantStones = (int)Mathf.Clamp(value, 0, int.MaxValue); break;
         }
     }
 
@@ -118,6 +126,7 @@ public static class ResourceWallet
             case ResourceType.MercGold: return "佣兵币";
             case ResourceType.ScrollCommon: return "普通招募卷轴";
             case ResourceType.ScrollLegendary: return "高级招募卷轴";
+            case ResourceType.EnchantStone: return "洗练石";
             default: return "资源";
         }
     }

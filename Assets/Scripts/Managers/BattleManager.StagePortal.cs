@@ -20,18 +20,25 @@ public partial class BattleManager
     /// </summary>
     void GrantStageClearDiamondWithoutChest()
     {
-        if (currentStage != null && currentStage.type == StageType.Boss
-            && StageClearRewardDirector.BossChestDiamond > 0)
+        if (currentStage == null || currentStage.type != StageType.Boss) return;
+        // 【2026-12-27 口径·单一真源】主线正式关 Boss 钻查 stage_drop_rule.csv 的 Boss/Diamond 行
+        //（第 1 章无行 → 不发；第 2 章起必掉 10 钻，概率/数量都按表）；其它模式沿用 BossChestDiamond 常量不变。
+        int diamond = StageClearRewardDirector.BossChestDiamond;
+        if (IsFormalMainRun)
         {
-            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond,
-                StageClearRewardDirector.BossChestDiamond, save: false, notify: false);
-            // 【2026-11-29 主人「结算界面显示了钻石就不要单独再加 toast 获得钻石」】
-            // 删掉原来的 GlobalToastUI.Show($"Boss 关 钻石 +N")：同一笔钻石已在结算奖励格显示，
-            // 再弹 toast 重复。入账与奖励格照旧，只去掉这条独立播报。
-            // 【2026-11-24 主人拍板「Boss 钻石也按奖励发放」】跳过宝箱链也要进胜利奖励格
-            RunStats?.AddActivityReward("钻石", StageClearRewardDirector.BossChestDiamond,
-                CommonIconSprites.Load("icon_diamond_blue"));
+            var rule = StageDropRuleTable.Find(CurrentChapter, "Boss", StageDropRuleTable.DropKind.Diamond);
+            diamond = (rule != null && rule.rate > 0f && Random.value < rule.rate)
+                ? StageDropRuleTable.RollCount(rule)
+                : 0;
         }
+        if (diamond <= 0) return;
+        ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, diamond, save: false, notify: false);
+        // 【2026-11-29 主人「结算界面显示了钻石就不要单独再加 toast 获得钻石」】
+        // 删掉原来的 GlobalToastUI.Show($"Boss 关 钻石 +N")：同一笔钻石已在结算奖励格显示，
+        // 再弹 toast 重复。入账与奖励格照旧，只去掉这条独立播报。
+        // 【2026-11-24 主人拍板「Boss 钻石也按奖励发放」】跳过宝箱链也要进胜利奖励格
+        RunStats?.AddActivityReward("钻石", diamond,
+            CommonIconSprites.Load("icon_diamond_blue"));
     }
 
     /// <summary>
@@ -217,12 +224,24 @@ public partial class BattleManager
         // ⚠【2026-11-25 主人拍板「无限关卡不要清空」】唯一例外 = 无限裂隙：整次进本算一局，
         //   层与层之间按现值结转（resetPool:false），撤离/死亡出本才清（EndRunLoadout 那条）。
         PersistBattleGold(resetPool: !IsEndlessRift);
+        // 【2026-12-27 主人拍板「装备和道具只有通关后掉落，在获得奖励界面显示」】主线章节战通关即掷关卡洗练石
+        // （stage_drop_rule.csv 的 EnchantStone 行，单一真源；从 SettleNormalStageClear 前移到这里：
+        // ① 获得奖励记录在下面紧接着推，必须先入账差值才含洗练石；② 通关瞬间即落盘，不再依赖后续 Save）。
+        if (Mode != null && Mode.Id == BattleModeId.Normal)
+        {
+            int stoneChapter = ChapterManager.Instance != null ? ChapterManager.Instance.currentChapter : 1;
+            EnchantStoneSource.OnStageClear(stoneChapter, "*", save: true, notify: true);
+        }
         // 【2026-11-24 主人报「弹胜利界面时没有显示天赋石道具」】胜利结果界面读 RunStats.TalentGained，
         // 该字段原本只在局末 FillSettlementSnapshot（Death.cs:538）赋值 → 通关先播的胜利界面恒 0 不出格。
         // 与金币同口径，此处提前按钱包快照差补一次；局末 FillSettlementSnapshot 会重算同值，幂等无副作用。
         var victorySaveData = SaveSystem.Instance?.Data;
         if (victorySaveData != null)
+        {
             RunStats.TalentGained = Mathf.Max(0, victorySaveData.talentPoints - _talentAtRunStart);
+            // 【2026-12-27】洗练石同口径：胜利界面 / 获得奖励弹窗读 EnchantStoneGained
+            RunStats.EnchantStoneGained = Mathf.Max(0, victorySaveData.enchantStones - _enchantAtRunStart);
+        }
         // 冒险页「获得奖励」弹窗：主线小关首次通关记一条本关实际掉落。
         // 必须夹在 PersistBattleGold（关卡金先进 GoldEarned）与 OnStageComplete（写 clearedStages）之间，
         // 否则首通判定/金币差值都会少一笔（见 RecordStageRewardNoticeIfFirstClear）。
@@ -637,6 +656,7 @@ public partial class BattleManager
         var runData = SaveSystem.Instance?.Data;
         _matsAtRunStart = runData != null ? runData.decomposeMats : 0;
         _talentAtRunStart = runData != null ? runData.talentPoints : 0;
+        _enchantAtRunStart = runData != null ? runData.enchantStones : 0;
         _stageQuestGoldGranted = false;
         _defeatedMonsterKills = 0;
         RunStats.Reset();

@@ -19,10 +19,10 @@ public static class ActivityDungeonDefs
     public const string BadgeEliteName = "金徽记";
     public const string BadgeBossName = "徽记王";
 
-    // —— 金币本逐怪分摊权重（2026-11-09，可调）——
-    public const int GoldWeightNormal = 1;
-    public const int GoldWeightElite = 2;
-    public const int GoldWeightBoss = 5;
+    // —— 金币本逐怪分摊权重（2026-11-09，可调；2026-12-27 改查 activity_drop.csv：mode=GoldDungeon, dropType=KillWeight）——
+    public static int GoldWeightNormal => ActivityDropTable.KillWeight("Normal");
+    public static int GoldWeightElite => ActivityDropTable.KillWeight("Elite");
+    public static int GoldWeightBoss => ActivityDropTable.KillWeight("Boss");
 
     /// <summary>
     /// 副本怪显示名单一出口：金币/徽记本按槽位（Boss 优先于精英）返回专属名；

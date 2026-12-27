@@ -677,6 +677,8 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
         // 换新带来的属性净增并入头顶「战力提升 XX」飘字（BattleManager.EquipDrop 链）。
         // BuildScrapToast 保留不删，便于回退。
         WeaponLoadoutRules.GrantScrapGold(equip, save: false);
+        // 【2026-12-27 主人拍板「高品质装备拆解后有几率掉」】消耗/顶掉旧件同走拆解掉洗练石（稀有及以上）
+        EnchantStoneSource.OnDecompose(equip.rarity, save: false, notify: true);
         Hero.Instance?.RecalcAttr();
     }
 
@@ -986,6 +988,8 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
         // 【2026-12-17 主人拍板】去掉「XX 折成强化石 +N」toast：强化石照发，
         // 换新带来的属性净增并入头顶「战力提升 XX」飘字（BattleManager.EquipDrop 链）。
         WeaponLoadoutRules.GrantScrapGold(equip, save: false);
+        // 【2026-12-27 主人拍板「高品质装备拆解后有几率掉」】战斗内替换/分解旧件同走拆解掉洗练石（稀有及以上）
+        EnchantStoneSource.OnDecompose(equip.rarity, save: false, notify: true);
         OnBackpackChanged?.Invoke();
     }
 
@@ -1214,6 +1218,8 @@ public class BattleBagSystem : Singleton<BattleBagSystem>
             ResourceWallet.Add(ResourceWallet.ResourceType.Gold, gold, save: false, notify: true);
         }
         DropItem(item);
+        // 【2026-12-27 主人拍板「高品质装备拆解后有几率掉」】主动分解同走拆解掉洗练石（稀有及以上）
+        EnchantStoneSource.OnDecompose(item.equip.rarity, save: false, notify: true);
         // 【2026-10-18 双钱包拆分】战斗内分解走 GrantRunGold →「本局获得金币」，与城镇分解同叫金币
         UIManager.Instance?.ShowToast($"分解{item.equip.equipName}获得{gold}金币", true);
     }

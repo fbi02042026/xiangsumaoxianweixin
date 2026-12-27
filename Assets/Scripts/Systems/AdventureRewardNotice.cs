@@ -23,6 +23,8 @@ public static class AdventureRewardNotice
         public long gold;          // 本关实际入账金币（局内 + 局外合计，与结算同账）
         public int talent;         // 天赋石
         public int mats;           // 强化材料
+        /// <summary>本关实际入账的洗练石（2026-12-27：通关掉落 + 拆解掉落，RunStats 差值；获得奖励弹窗展示）。</summary>
+        public int enchantStones;
         public readonly List<EquipGainEntry> equips = new List<EquipGainEntry>();
     }
 

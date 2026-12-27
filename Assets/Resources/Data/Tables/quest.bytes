@@ -111,7 +111,7 @@ daily_boss,日常,0,讨伐首领,首领 {0}/{1},daily_kill_boss,,1,0,6,经验 ×
 daily_activity_clear,日常,0,资源副本,副本 {0}/{1},daily_activity_clear,,2,0,10,经验 ×70,2026-11-25 新增限定日(周16出现=金币本开放日)；计数=ActivityDungeonRules.MarkCleared(四本共同出口)；功能门槛=任一副本解锁(FeatureUnlock.AnyDungeonOpen),70,,0,16
 daily_rift_clear,日常,0,裂隙探底,裂隙 {0}/{1},daily_rift_clear,,1,0,11,经验 ×70,2026-11-25 新增限定日(周37出现)；计数=BattleManager.SettleEndlessStageClear(每层通关)；功能门槛=FeatureUnlock.RiftOpen,70,,0,37
 daily_merc_talk,日常,0,佣兵闲话,闲话 {0}/{1},daily_merc_talk,,1,0,12,经验 ×70,2026-11-25 新增限定日(周25出现)；计数=MercFavorSystem.Talk 成功；功能门槛=通关第2章(FeatureUnlock.MercBondOpen),70,,0,25
-daily_arena,日常,0,试炼场,对战 {0}/{1},daily_arena_battle,,1,0,13,经验 ×50,2026-11-25 重新加入日常(每天出现)；计数=ArenaRules.ResolveChallenge 一场一计不论胜负(SaveData.CountArenaBattle)；功能门槛=通关第5关(FeatureUnlock.ArenaOpen),50,,0,,
+daily_arena,日常,0,试炼场,对战 {0}/{1},daily_arena_battle,,1,0,13,经验 ×50,2026-11-25 重新加入日常(每天出现)；计数=ArenaRules.ResolveChallenge 一场一计不论胜负(SaveData.CountArenaBattle)；功能门槛=FeatureUnlock.ArenaOpen(2026-12-27重排：通关第12关开启),50,,0,,
 daily_pet_feed,日常,0,喂养宠物,喂养 {0}/{1},daily_pet_feed,,1,0,7,经验 ×30,计数=PetUI.Actions.TryFeed 成功扣费后(每日)；日常门槛=通关1-3(见 SaveData.DailyTasksUnlocked),30,,0,
 daily_talent_click,日常,0,点亮天赋,天赋 {0}/{1},daily_talent_click,,1,0,8,经验 ×30,计数=TalentSystem 点亮/升级成功各+1(每日)；日常门槛=通关1-3(见 SaveData.DailyTasksUnlocked),30,,0,
 daily_starup,日常,0,百战精锐,升星 {0}/{1},daily_merc_starup,,1,0,9,钻石 ×50,2026-11-25 由周常改为日常限定日(周456出现)；奖励=钻石50(走 reward_diamond 列，原周常口径)；计数=MercStarSystem.TryStarUp 成功；功能门槛=FeatureUnlock.MercAscendOpen；以后接激励视频翻倍,0,,0,456,50

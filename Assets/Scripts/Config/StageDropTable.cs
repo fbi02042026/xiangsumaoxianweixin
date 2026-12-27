@@ -6,8 +6,10 @@ using UnityEngine;
 /// 关卡掉落表：Assets/Data/Source/Tables/stage_drop.csv → Resources/Data/Tables/stage_drop.bytes
 ///
 /// 2026-09-18 新增。掉落率口径出自 Docs/佣兵养成_随机化与抗性_2026-09-17.md §7：
-///   徽记    按「章 × 关卡类型 × 主产职业 × 档位」掷，Normal 关 0.10 ≈ 10 只怪 × 1%
-///   本命碎片 **不走掉落**，来源是商店买重复佣兵转化（见 MercGrowInventory.ConvertDuplicateMerc）
+///   徽记    只由 Elite / Boss 行发（Normal 行 rate=0，只作本章主产职业/档位池）；
+///           **第 1 章整章只掉金币、经验**（表里没有第 1 章的 Elite/Boss 行），第 2 章起精英/Boss 关才掉徽记
+///   本命碎片 **不走关卡掉落**（来源＝三选一佣兵 / 邮件 / 登录 / 商店复购等）
+///   材料     **不走关卡掉落**（stage_drop.csv 中 Item 行已于 2026-12-27 全部停用）
 ///
 /// 通配写法：gameChapter / stageType / jobKey / tier 写 `*` 表示通配。
 /// jobKey / tier 为通配时，从该章 Normal 行的主产组合里随机抽一个。
@@ -100,7 +102,9 @@ public static class StageDropTable
         }
     }
 
-    /// <summary>该章的主产组合（Normal 行、jobKey 明确的行），通配抽取用。</summary>
+    /// <summary>该章的主产组合（Normal 行、jobKey 明确的行），供 Elite/Boss 通配行抽取。
+    /// 2026-12-27：Normal 行 rate 已全设 0（普通关不掉徽记），但仍保留作「本章主产职业/档位池」，
+    /// 所以这里不再按 rate 过滤，否则 *,Elite/Boss 通配行取不到职业而完全不掉徽记。</summary>
     static List<Row> MainPool(int chapter)
     {
         var pool = new List<Row>();
@@ -112,18 +116,17 @@ public static class StageDropTable
             if (!string.IsNullOrEmpty(r.stageType) &&
                 !r.stageType.Equals("Normal", StringComparison.OrdinalIgnoreCase)) continue;
             if (string.IsNullOrEmpty(r.jobKey) || string.IsNullOrEmpty(r.tier)) continue;
-            if (r.rate <= 0f) continue;
             pool.Add(r);
         }
         return pool;
     }
 
     /// <summary>
-    /// 掷一次关卡掉落（徽记 / 本命碎片 / 道具）。firstClear 传 true 时徽记额外给保底。
-    /// 返回的 DropResult.type 区分三类；id 已是存档口径：
+    /// 掷一次关卡掉落（当前有效行仅 Badge 徽记）。firstClear 传 true 时徽记额外给保底。
+    /// 返回的 DropResult.type 区分三类（Fragment / Item 分支保留兼容，表里已无 rate&gt;0 行）：
     ///   Badge  → badge:{职业}:{档位}（MercGrowInventory.Add）
-    ///   Fragment → frag:{hireId}（按职业随机抽取本命碎片归属的佣兵）
-    ///   Item   → itemId（jobKey 列复用为 itemId，喂背包系统）
+    ///   Fragment → frag:{hireId}（已停用）
+    ///   Item   → itemId（已停用）
     /// </summary>
     public static List<DropResult> RollDrops(int gameChapter, string stageType, bool firstClear)
     {
@@ -218,12 +221,14 @@ public static class StageDropTable
             }
             else if (r.type == DropType.Fragment)
             {
+                // 携带 csv 的职业短名（如 剑盾/游侠），供「可能掉落」预览取该职业代表佣兵头像；
+                // 通配行（*,Elite/Boss）jobKey 为空，预览侧回退到花名册首位。
                 if (string.IsNullOrEmpty(r.tier))
                 {
                     for (int p = 0; p < pool.Count; p++)
-                        AddPreview(res, new PreviewRow { type = DropType.Fragment, tier = pool[p].tier });
+                        AddPreview(res, new PreviewRow { type = DropType.Fragment, jobKey = r.jobKey, tier = pool[p].tier });
                 }
-                else AddPreview(res, new PreviewRow { type = DropType.Fragment, tier = r.tier });
+                else AddPreview(res, new PreviewRow { type = DropType.Fragment, jobKey = r.jobKey, tier = r.tier });
             }
             else // Badge
             {
@@ -303,8 +308,8 @@ public static class StageDropTable
         return hireIds[rng.Next(hireIds.Count)];
     }
 
-    /// <summary>csv 短职业名 → 花名册 JobName 口径。</summary>
-    static string MapShortJob(string s)
+    /// <summary>csv 短职业名 → 花名册 JobName 口径（预览侧取代表头像也复用本映射）。</summary>
+    public static string MapShortJob(string s)
     {
         if (string.IsNullOrEmpty(s)) return "";
         switch (s.Trim())
