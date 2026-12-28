@@ -221,6 +221,7 @@ public class TownHubController : MonoBehaviour
         }
         ShowGuildOnly(); // 恢复大厅底图状态（清掉预热期间页面设置的 overlay 模式）
         _warmupDone = true;   // Loading 已收起，此后才允许弹玩家可见提示
+        GlobalToastUI.FlushHeldToast();   // 放出预热期间攥住的 toast（如宠物引导第一拍）
     }
 
     /// <summary>预热用的 Loading 实例（自己持有，不抢 BattleLoadingOverlay 的单例，避免被场景流程提前 Hide）。</summary>

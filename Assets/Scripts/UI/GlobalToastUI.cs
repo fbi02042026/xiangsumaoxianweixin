@@ -110,6 +110,14 @@ public class GlobalToastUI : MonoBehaviour
             Hold(msg, force);   // 【12-15】多条一起攥着，收起后并入同一底图（原先只留最后一条）
             return;
         }
+        // 【2026-12-28 修「进镇预热 Loading 上弹宠物引导 toast」】进镇预热 Loading 是
+        // TownHubController 自持的 LoadingUI 实例，不抢 BattleLoadingOverlay 单例，故上面那道闸门挡不住；
+        // 预热未收起时同样攥住，CoWarmupPages 收起后由 FlushHeldToast 放出（只延迟不吞）。
+        if (!TownHubController.WarmupDone)
+        {
+            Hold(msg, force);
+            return;
+        }
         // 【2026-11-14 主人报「这个字怎么在这出来了」】进关氛围横幅（BattleAmbienceBanner）
         // 展示期间 toast 攥住，横幅淡出销毁时经 OnTextBannerFinished 放出 ——
         // toast 底板(anchor 0.55)与横幅文字(正中略偏上)同位，同时显示会两组字叠在一起。
@@ -293,6 +301,8 @@ public class GlobalToastUI : MonoBehaviour
         while (t < 1.2f)
         {
             if (BattleLoadingOverlay.IsShowing) yield break;
+            // 预热 Loading 还没收时先不计缓冲，防止 BattleLoadingOverlay.Hide 抢跑放出
+            if (!TownHubController.WarmupDone) { yield return null; continue; }
             t += Time.unscaledDeltaTime;
             yield return null;
         }

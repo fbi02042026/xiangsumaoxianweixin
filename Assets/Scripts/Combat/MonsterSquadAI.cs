@@ -9,7 +9,8 @@ using UnityEngine;
 ///      全员上前打；近战按槽位在出手车道闸内散开、远程按槽位分车道（令牌名单仅留喊话/选人用）
 ///   03 装瞎延迟：近战普攻不再贴脸秒结算，先冒头顶预警再落刀（Monster.Tactics.TickBasicAttackWindup）
 ///   04 职责站位：近战令牌怪顶正面并道，远程/无令牌怪保持站距、被推离目标正后方走侧翼
-///   05 战术喊话：绕侧翼 / 残血催促 / 同伴阵亡 / 外围让位 / 重刀 / 放水，纯演出不改行为
+///   05 战术喊话：绕侧翼 / 残血催促 / 同伴阵亡 / 放水，纯演出不改行为
+///      （2026-12-28 清理「看刀！」重刀喊话与「先让你上！」外围让位喊话，同 NotifyMonsterDied 口径）
 ///   06 快慢刀：每第 3 刀为重刀（长前摇 + 红光「!!」+ 高伤害），快刀短前摇；读招走位可让重刀落空
 ///   07 情绪反应：同伴阵亡 → 附近小怪惊慌后撤；自身残血 → 后撤一次（带冷却）
 ///   08 暗中放水：主角残血时本场第一次普攻故意打偏（不结算伤害），只一次
@@ -44,7 +45,6 @@ public static class MonsterSquadAI
     static float _nextCalloutTime;
     static bool _saidHeroLow;
     static bool _saidFlank;
-    static bool _saidWait;
 
     /// <summary>每场战斗开始（铺波时）重置：清令牌、清喊话去重、清放水状态。</summary>
     public static void ResetForBattle()
@@ -63,7 +63,6 @@ public static class MonsterSquadAI
         _mercyUsed = false;
         _saidHeroLow = false;
         _saidFlank = false;
-        _saidWait = false;
     }
 
     /// <summary>总开关 + 正式战斗（非引导）才生效。引导局整条小队 AI 不介入。</summary>
@@ -366,18 +365,6 @@ public static class MonsterSquadAI
     }
 
     // ===== 05 战术喊话 =====
-
-    /// <summary>外围待命怪喊一句「先让你上！」（每场一次）。返回 true = 本次已成功播出。</summary>
-    public static bool TrySayWait(Monster m)
-    {
-        if (_saidWait) return false;
-        if (!TryCallout(m, "先让你上！", GameConfig.MONSTER_SQUAD_CALLOUT_GAP)) return false;
-        _saidWait = true;
-        return true;
-    }
-
-    /// <summary>「先让你上！」本场是否已经喊过（供外围怪判断不必再试）。</summary>
-    public static bool WaitSaid => _saidWait;
 
     /// <summary>
     /// 统一喊话出口：正式战斗 + 非引导 + 非裂隙 + 非冻场 + 气泡空闲 + 全局冷却。

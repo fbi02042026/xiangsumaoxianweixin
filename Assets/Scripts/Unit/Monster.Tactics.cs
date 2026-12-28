@@ -48,9 +48,6 @@ public partial class Monster
     float _windupHitMul = 1f;
     int _attackCounter;
 
-    // 外围徘徊（05 喊话去重）
-    float _hoverSince;
-    bool _squadWaitSaid;
     // 近战外围前进迟滞（2026-12-27 晚）：true = 正在压上，压到环位才停；false = 站定，被推开 0.15 以上才再迈步
     bool _squadHoverAdvancing;
 
@@ -70,8 +67,6 @@ public partial class Monster
         _selfRetreatUntil = 0f;
         _selfRetreatCd = 0f;
         _revengeUntil = 0f;
-        _hoverSince = 0f;
-        _squadWaitSaid = false;
         _squadHoverAdvancing = false;
         TacticsGen = MonsterSquadAI.Generation;
     }
@@ -155,21 +150,7 @@ public partial class Monster
         if (tgt == null) return;
         if (IsRangedStyle) RunSquadRangedHover(tgt);
         else RunSquadMeleeHover(tgt);
-
-        // 05 假装交流：刚被挤到外围待命的怪偶尔喊一句（纯演出，不改任何走位/出手逻辑）
-        if (!_squadWaitSaid)
-        {
-            if (_hoverSince <= 0f) _hoverSince = Time.time;
-            else if (Time.time - _hoverSince > 1.1f)
-            {
-                if (MonsterSquadAI.TrySayWait(this))
-                    _squadWaitSaid = true;
-                else if (MonsterSquadAI.WaitSaid)
-                    _squadWaitSaid = true;          // 别的怪已经喊过，本怪不再试
-                else
-                    _hoverSince = Time.time;        // 气泡忙/冷却中：隔 1.1s 再试
-            }
-        }
+        // 【2026-12-28】外围待命已取消（全员上前打），原「先让你上！」让位喊话一并停用
     }
 
     /// <summary>近战普通怪并道：在出手车道闸（MELEE_LANE_ALIGN_TOL=0.22）内按槽位上下错开，
@@ -377,7 +358,8 @@ public partial class Monster
         if (rb != null) rb.velocity = Vector2.zero;
         if (unitAnim != null) unitAnim.SetMove(false, facingDir);
         ShowWindupMark(heavy);
-        if (heavy) MonsterSquadAI.TryCallout(this, "看刀！", 7f);
+        // 【2026-12-28】重刀只走头顶红「!!」预警，不喊「看刀！」（同 12-26「大哥倒了」口径：
+        // 普通虫兽怪不喊武侠人话，且头顶预警已足够表达重刀）
         return true;
     }
 
