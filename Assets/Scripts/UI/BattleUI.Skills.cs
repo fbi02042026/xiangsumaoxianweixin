@@ -276,7 +276,8 @@ public partial class BattleUI : MonoBehaviour
     // 统一改弹 <see cref="SkillObtainPopupUI"/>（与抽中技能、佣兵头像点弹详情同一套获得类弹窗）。
 
     /// <summary>
-    /// 给技槽补一层透明点击层 + Button，点一下弹「技能详情」弹窗（手动模式下先尝试施放技能）。
+    /// 给技槽补一层透明点击层 + Button：手动模式（含引导局）点一下 = 尝试施放技能，
+    /// 放不出去提示具体原因；自动模式点携带技能弹「技能详情」弹窗。
     /// 与佣兵头像点弹详情（WireMercAvatarClick）同一范式：不碰预制体、不加美术，
     /// 透明 Image 只负责接射线（槽位底图 raycastTarget 未必开着）；Button 挂在它上面，
     /// 与槽里原有的图标 / 「新」角标共存。幂等：已有就复用，只重绑 onClick。
@@ -318,10 +319,9 @@ public partial class BattleUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 技槽点击：按下标取本局技能 id（与 <see cref="UpdateRunSkillSlots"/> 同一取法），
-    /// 弹技能详情弹窗（<see cref="SkillObtainPopupUI.ShowFromId"/>；2026-12-16 起标题「技能详情」——
-    /// 技槽里是开局自带的技能，不是掉落获得的）。空槽不弹。
-    /// 点击<b>不会施放</b>技能（手动模式下先尝试施放，放不出去才退回详情）。
+    /// 技槽点击：按下标取本局技能 id（与 <see cref="UpdateRunSkillSlots"/> 同一取法）。空槽不响应。
+    /// 手动模式（含引导局）= 释放：放得出去直接生效；放不出去按具体原因给明确轻提示，不再弹技能详情。
+    /// 自动模式下点携带技能仍弹「技能详情」（此时技能由自动链释放）。
     /// </summary>
     void OnSkillSlotClick(int index, GameObject slotRoot)
     {
@@ -329,14 +329,19 @@ public partial class BattleUI : MonoBehaviour
         string id = ids != null && index < ids.Count ? ids[index] : null;
         if (string.IsNullOrEmpty(id)) return;
 
-        // 【2026-11-24 主人拍板】手动模式下点击 = 释放：放得出去就不弹详情；
-        // 放不出去（CD 中 / 蓝不够 / 场上没目标 / 冻结中）再退回详情 —— 两个功能都不丢。
         // 【2026-12-24 主人拍板「职业技能也是玩家手动释放」】职业技能（槽 0）任何模式下点击都优先尝试手动施放；
         // 其他携带技能仍按「自动」开关分流（手动模式点了就放，自动模式点图标看详情）。
+        // 【2026-12-28 主人拍板】引导局也放开（能放就放）；放不出去改为提示具体原因，
+        // 不再一律退回 SkillObtainPopupUI 详情弹窗 —— 原兜底把 CD / 无目标 / 满血等失败原因全吞掉了。
         if (PlayerSkillCastMode.IsManual || RunLoadout.IsCareerSkillId(id))
         {
             var bm = BattleManager.Instance;
-            if (bm != null && bm.TryUsePlayerSkillAt(index)) return;
+            string failReason = null;
+            if (bm != null && bm.TryUsePlayerSkillAt(index, out failReason)) return;
+            string hint = string.IsNullOrEmpty(failReason) ? "当前无法释放技能" : failReason;
+            Debug.Log($"[BattleUI] 技能点击释放失败: slot={index} id={id} reason={hint}");
+            UIManager.Instance?.ShowToast(hint);
+            return;
         }
 
         SkillObtainPopupUI.ShowFromId(id);

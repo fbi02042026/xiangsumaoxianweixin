@@ -258,12 +258,12 @@ public static class StaminaConfirmPopup
     /// 带图标告知（可选重载）：icon 传 null 时与四参版完全一致。
     /// 图标挂在正文上方居中；正文下移 <see cref="NoticeIconBlock"/>，底框按占位允许涨高。
     /// </summary>
-    public static void ShowNotice(string title, string body, string okLabel, Action onClose, Sprite icon)
+    public static void ShowNotice(string title, string body, string okLabel, Action onClose, Sprite icon, Color? titleColor = null)
     {
-        ShowNotice(title, body, okLabel, onClose, icon, false);
+        ShowNotice(title, body, okLabel, onClose, icon, false, titleColor);
     }
 
-    static void ShowNotice(string title, string body, string okLabel, Action onClose, Sprite icon, bool itemNotice)
+    static void ShowNotice(string title, string body, string okLabel, Action onClose, Sprite icon, bool itemNotice, Color? titleColor = null)
     {
         Ensure();
         if (_rootPanel == null)
@@ -297,6 +297,7 @@ public static class StaminaConfirmPopup
             bodyRt.sizeDelta = new Vector2(ItemBodyWidth, _bodyPrefabSize.y);
         }
         ApplyUnifiedTextStyle(_title, _body);   // 2026-10-24 统一排版（先设行距再算底框自适应）
+        if (titleColor.HasValue && _title != null) _title.color = titleColor.Value;   // 2026-12-28：技能未解锁信息框按品阶上色
         if (itemNotice) ApplyItemNoticeTextStyle(_title, _body);   // 浅米底框专用深棕字/加粗/描边
         _onOk = onClose;
         _onCancel = null;           // 告知窗没有副按钮语义

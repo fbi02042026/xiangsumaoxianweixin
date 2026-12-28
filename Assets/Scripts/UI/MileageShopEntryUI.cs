@@ -317,7 +317,7 @@ public static class MileageShopEntryUI
         var log = AdventureLogUI.Instance;
         if (log != null && log.gameObject.activeInHierarchy)
         {
-            log.OpenMileageShop();
+            log.OpenMileageShop(returnToMainOnClose: true);
             return;
         }
         // ② 切页（第二次以后是下一帧完成；首次要等罩子一帧）
@@ -331,7 +331,7 @@ public static class MileageShopEntryUI
         // ③ 切页已当帧完成：直接弹
         if (log.gameObject.activeInHierarchy)
         {
-            log.OpenMileageShop();
+            log.OpenMileageShop(returnToMainOnClose: true);
             return;
         }
         // ④ 还在等 ShowPage：挂待办，ShowPage 末尾同帧弹商店（不闪日志页）

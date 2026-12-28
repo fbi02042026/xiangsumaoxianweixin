@@ -87,6 +87,25 @@ public static class SkillDraftMeta
     public static SynergyTag Tag(string skillId) => Get(skillId).Tag;
     public static bool InDraftPool(string skillId) => Get(skillId).InDraftPool;
 
+    /// <summary>
+    /// 技能品质 → 基础冷却秒数（唯一出口）。
+    /// 【2026-12-28 主人拍板「技能冷却时间有点短 按品质来定 注意还要有个短的公共cd 防止连放」】
+    /// 职业技能（底部槽 0）冷却不再用 player_skills 表里的 2.5~4 秒（可连放），统一按品质从本表取值；
+    /// 品质越高技能越强 → 冷却越长。携带技能（抽卡池）仍按表内各自的 15~24 秒，不在此覆盖。
+    /// 公共 CD（任意两次技能释放的最小间隔）另见 <see cref="GameConfig.PLAYER_SKILL_GCD"/>。
+    /// </summary>
+    public static float CooldownOf(SkillRarity r)
+    {
+        switch (r)
+        {
+            case SkillRarity.Legendary: return 12f;
+            case SkillRarity.Epic: return 8f;       // 已废弃档，保留兜底
+            case SkillRarity.Rare: return 8f;
+            case SkillRarity.Uncommon: return 6f;
+            default: return 5f;
+        }
+    }
+
     /// <summary>当前所选职业是否吃满该技能的亲和加成。</summary>
     public static bool IsAffinity(string skillId, PlayerJobId job)
     {

@@ -39,8 +39,11 @@ public class TavernLandladyTease : MonoBehaviour,
     // 超长句仍由 growHeightOnly 自动加高。
     static readonly Vector2 BubbleBaseSize = new Vector2(260f, 140f);
     static readonly Color BubbleTextColor = new Color(0.3396f, 0.2651f, 0.1906f, 1f);
-    // x 随基准宽 +20 外移（左缘与 220 宽时基本同位置，不盖老板娘的脸）；y 不动
-    static readonly Vector2 BubbleOffset = new Vector2(155f, 400f);   // 立绘头部右侧，实测可调
+    // 【2026-12-28 主人「对话框应该再往上点 不要挡住人物」】气泡放大到 260×140 后仍压在脸/头发右侧，
+    // 由 (155,400) 上抬并右移至 (200,500)：气泡落在人物右上方，底边离开脸部；
+    // 四边自检（画布 720×1280、立绘中心 y=-24）：基准态右缘 330≤700、顶 546≤1270；
+    // 长句 growHeightOnly 最高 280 时顶 616≤1270，不出屏，尖角仍指向头部右上方。
+    static readonly Vector2 BubbleOffset = new Vector2(200f, 500f);   // 立绘头部右上方，实测可调
 
     // —— 表情立绘（2026-10-18 主人补图，Resources 路径加载，同 MercPortraitSprites 通道）——
     const string ShyFacePath = "UI/Art/Tavern/酒吧老板娘害羞";
@@ -301,13 +304,17 @@ public class TavernLandladyTease : MonoBehaviour,
         bg.raycastTarget = false;
 
         // BubbleText：字号22、深棕色、居中、行距下限（对齐前台 BubbleText）
+        // 【2026-12-28 主人「注意边框不要让字出去或者压到边框上 有一定的余量」】
+        // speech_bubble 底图 260×136，四角花纹占左右约 24px、上下约 14px；原 inset (6,10) 文字会贴到金边。
+        // 收进内框并留余量：左右 26、上下 20（可用 208×100）；SpeechBubbleFit.ResolvePads 读这组 inset，
+        // 折行/增高/超长截断全部按安全区算，文字不会出框也不会压金边（只改本气泡，不动全局排版规则）。
         var textGo = new GameObject("BubbleText", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
         textGo.transform.SetParent(_bubbleRt, false);
         var trt = textGo.GetComponent<RectTransform>();
         trt.anchorMin = Vector2.zero;
         trt.anchorMax = Vector2.one;
-        trt.offsetMin = new Vector2(6f, 10f);
-        trt.offsetMax = new Vector2(-6f, -10f);
+        trt.offsetMin = new Vector2(26f, 20f);
+        trt.offsetMax = new Vector2(-26f, -20f);
         _bubbleText = textGo.GetComponent<Text>();
         _bubbleText.font = GameFonts.GetChinese();
         _bubbleText.fontSize = 22;

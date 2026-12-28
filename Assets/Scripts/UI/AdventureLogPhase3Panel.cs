@@ -744,12 +744,15 @@ public class AdventureLogPhase3Panel : MonoBehaviour
         if (_panel != null) _panel.SetActive(false);
         if (_dim != null) _dim.SetActive(false);
         if (_renwu != null) _renwu.SetActive(false);
-        // 【2026-12-19 主人拍板「商店关闭回到来源界面」】从主界面借道进来的：连日志页一起收掉、回主界面；
+        // 【2026-12-19 主人拍板「商店关闭回到来源界面」；2026-12-28 覆盖全部入口】
+        // 从主界面借道进来的：连日志页一起收掉、回主界面；
         // 日志页侧栏 Emblem 直开 / 引导路径（已在日志页）直开的：只关商店，留在日志页（冒险界面）。
         var log = AdventureLogUI.Instance;
-        if (log != null && log.ShopReturnToMain)
+        bool returnToMain = log != null && log.ShopReturnToMain;
+        if (log != null) log.ShopReturnToMain = false;   // 先清标记，防重入二次切页
+        if (returnToMain)
         {
-            log.ShopReturnToMain = false;
+            Debug.Log("[Phase3Panel] 商店关闭回主界面");
             log.HidePage();
             TownHubController.Instance?.OpenGuild();
         }

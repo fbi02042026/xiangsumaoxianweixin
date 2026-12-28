@@ -54,30 +54,44 @@ public sealed class SkillCastService
 
     /// <summary>释放指定技能槽的技能（slot 来自 BattleManager.FindReadySkillSlot / IsPlayerSkillSlotReady）。</summary>
     public bool TryUsePlayerSkillSlot(int slot, bool manual = false)
+        => TryUsePlayerSkillSlot(slot, manual, out _);
+
+    /// <summary>
+    /// 手动点击释放入口：失败时通过 <paramref name="failReason"/> 回传具体原因，供 UI 给明确提示。
+    /// 【2026-12-28 主人拍板】放不出去不再一律弹技能详情，改为提示原因。
+    /// </summary>
+    public bool TryUsePlayerSkillSlot(int slot, bool manual, out string failReason)
     {
         // 【2026-11-18】读条期间施法独占：任何技能都点不动（防攻击技插队抢在奶前出特效/左侧条）。
         // 读条本身由 HealCastBar 推进，committed 重入走 Internal 不吃这道闸。
-        if (HealCastBar.IsCasting(hero)) return false;
-        return TryUsePlayerSkillSlotInternal(slot, false, manual);
+        if (HealCastBar.IsCasting(hero))
+        {
+            failReason = "正在读条，稍等一下";
+            return false;
+        }
+        return TryUsePlayerSkillSlotInternal(slot, false, manual, out failReason);
     }
 
     /// <summary>
     /// 治疗技读条重入口：committed=true 表示读条已满、本次为真结算，直接落到下方扣蓝与特效段；
     /// committed=false 是首次点击，走满所有闸后启动读条，读满回调再以 true 重入。
     /// </summary>
-    bool TryUsePlayerSkillSlotInternal(int slot, bool committed, bool manual)
+    bool TryUsePlayerSkillSlotInternal(int slot, bool committed, bool manual, out string failReason)
     {
-        if (slot < 0) return false;
+        failReason = null;
+        if (slot < 0) { failReason = "技能槽无效"; return false; }
         // 纯冷却制下不再看能量（PLAYER_SKILL_USE_ENERGY 置 true 可退回原行为）
-        if (GameConfig.PLAYER_SKILL_USE_ENERGY && bm.GetPlayerSkillEnergy(slot) < 0.99f) return false;
+        if (GameConfig.PLAYER_SKILL_USE_ENERGY && bm.GetPlayerSkillEnergy(slot) < 0.99f)
+        { failReason = "技能能量不足"; return false; }
         // 权威闸：早退闸只在 PlayerSkillPassive 里，任何别的调用方都必须在这里被挡住，
-        // 保证任意两次玩家技能释放至少隔 GameConfig.PLAYER_SKILL_GCD 秒。
-        if (!bm.IsPlayerSkillGcdReady) return false;
-        if (hero == null || hero.isDead) return false;
+        // 保证任意两次玩家技能释放至少隔 GameConfig.PLAYER_SKILL_GCD 秒（短公共 CD，防连放）。
+        // 【2026-12-28】与技能自身冷却区分文案，玩家能看出是「公共 CD」还是「这个技能还在转」。
+        if (!bm.IsPlayerSkillGcdReady) { failReason = "技能公共冷却中，稍等片刻"; return false; }
+        if (hero == null || hero.isDead) { failReason = "当前无法释放技能"; return false; }
 
         // 严格按槽取技能：取不到就本次不放（不放别的技能替补，避免清错能量）
         var skill = ResolvePlayerSkillAt(slot);
-        if (skill == null) return false;
+        if (skill == null) { failReason = "这一格还没有技能"; return false; }
 
         // 【2026-11-24】手动链补冷却检查（single source of truth）：自动链走 FindReadySkillSlot
         // 已先查过 IsOnCooldown 才选中槽位；手动链（BattleManager.TryUsePlayerSkillAt）跳过了它，
@@ -85,7 +99,7 @@ public sealed class SkillCastService
         // 更是直接绕过冷却生效。这里统一拦截：冷却中直接返回 false，由调用方退回弹技能详情。
         // （治疗读条重入口 committed=true 时冷却尚未注册，本检查不拦它，结算后才在下方 RegisterCooldown。）
         if (SkillSystem.Instance != null && SkillSystem.Instance.IsOnCooldown(skill.skillId))
-            return false;
+        { failReason = $"「{skill.skillName}」冷却中"; return false; }
 
         // 2026-10-10：运行时 skillId 是 ally_* 别名（SkillRegistry 按别名索引 VFX）。
         // 查表（耗蓝/触发/冷却）一律用真 id，只有下面 PlaySkillVfx 继续用别名。
@@ -97,8 +111,9 @@ public sealed class SkillCastService
         var jobDef = PlayerJobDefs.Get(PlayerJobDefs.GetSelected());
         if (!string.IsNullOrEmpty(jobDef.CareerSkillId) && realId == jobDef.CareerSkillId)
         {
-            if (CareerSkillExecutor.IsCharging) return false;
-            if (!CareerSkillExecutor.Cast(hero, jobDef.Id, realId)) return false;
+            if (CareerSkillExecutor.IsCharging) { failReason = "冲锋中暂不能释放"; return false; }
+            if (!CareerSkillExecutor.Cast(hero, jobDef.Id, realId))
+            { failReason = "当前无法释放职业技能"; return false; }
             if (SkillSystem.Instance != null)
                 SkillSystem.Instance.RegisterCooldown(realId, skill.cooldown);
             bm.ArmPlayerSkillGcd();
@@ -118,6 +133,7 @@ public sealed class SkillCastService
         // 判空用 FindNearestEnemy（带索敌范围/屏幕过滤），与 SkillSystem 结算时的索敌同口径，屏外怪不算目标。
         if (!isHeal && !isBuff && realId != "holy_barrier" && hero.FindNearestEnemy() == null)
         {
+            failReason = "场上没有可攻击的目标";
             Debug.Log($"[SkillCast] 场上无目标，攻击技 {skill.skillName} ({realId}) 不释放（不扣蓝不进冷却）");
             return false;
         }
@@ -129,6 +145,7 @@ public sealed class SkillCastService
             var stunMerc = FindPreferredHealTarget() as Mercenary;
             if ((stunMerc == null || !stunMerc.TutorialStunned) && !AllyBelowHpRatio(0.92f))
             {
+                failReason = "全员血量充足，无需治疗";
                 Debug.Log($"[SkillCast] 全员接近满血，治疗技 {skill.skillName} ({realId}) 不释放（不扣蓝不进冷却）");
                 return false;
             }
@@ -140,12 +157,12 @@ public sealed class SkillCastService
         // 【2026-12-18 主人拍板】手动点击（manual=true）免读条、点了立即回血；自动链（manual=false）照旧读条。
         if (isHeal && GameConfig.HEAL_CAST_SEC > 0f && !committed && !manual)
         {
-            if (HealCastBar.IsCasting(hero)) return false;
+            if (HealCastBar.IsCasting(hero)) { failReason = "正在读条，稍等一下"; return false; }
             HealCastBar.Begin(hero, () =>
             {
                 // 读满这一帧复核：人没了 / 切关 / 又被眩晕 → 结算作废（回调仍在则条未取消，这里再兜一层）。
                 if (hero == null || hero.isDead || hero.IsStunned) return;
-                TryUsePlayerSkillSlotInternal(slot, true, manual);
+                TryUsePlayerSkillSlotInternal(slot, true, manual, out _);
             });
             return true;
         }

@@ -366,10 +366,12 @@ public static class StoryPortraitLayout
     /// 【2026-12-12 主人「引导前台小姐和会长缩小10%」】0.72 × 0.9 = 0.648；遮罩/位置旋钮仍一律不动。
     /// 【2026-12-25 主人「这个会长这么小，最少要放大一倍」】会长坐姿单独提到 1.6（≈ 0.648 × 2.47，
     /// 按整图分辨率口径放大后可见高度约翻倍）；前台坐姿仍保持 0.648，互不影响。位置旋钮一律不动。
+    /// 【2026-12-28 主人「会长立绘有点大了」】1.6 → 1.35（缩约 16%，仍为旧 0.648 的约 2.08 倍）；
+    /// 只动这一个数，仍比前台坐姿大、不碰遮罩/位置旋钮。要再收一点建议步进 0.05。
     /// </summary>
     public static readonly Dictionary<string, float> PortraitExtraScale = new Dictionary<string, float>
     {
-        { StoryPortraits.GuildMasterSitting, 1.6f },
+        { StoryPortraits.GuildMasterSitting, 1.35f },
         { StoryPortraits.ReceptionistSitting, 0.648f },
     };
 

@@ -557,7 +557,20 @@ public partial class TutorialDirector
         {
             yield return PlayOpeningIntroIfNeeded();
             StoryProgress.MarkOpeningIntroPlayed();
-            ClearTownBlockers();
+            // 【2026-12-28 修「引导战斗回主界面还是会闪一下主界面」】微信端跳过片头视频，
+            // 原来这里 ClearTownBlockers() 把上面刚盖的回城黑幕拆了；紧接的剧情地点揭示黑幕
+            // 是从透明淡入（LocBlackInDur=0.55s），中间就会闪出明亮的主界面。
+            // 引导剧情未走完时只揭大厅控件/收提示，黑幕留到 PlayTownIntroDialogue 里等
+            // 剧情自带黑幕压满（0.55s）再拆（同 :268 的 veilWait 0.7s），实现先纯黑再出剧情。
+            if (GuildHallUI.ShouldHideTownForIntro)
+            {
+                GuildHallUI.SetTownChromeVisible(true);
+                if (StoryDirector.Instance == null || !StoryDirector.Instance.IsPlaying)
+                    DialogueUI.Instance?.Hide();
+                TutorialHintUI.Ensure().Hide();
+            }
+            else
+                ClearTownBlockers();
         }
         // 【2026-12-17 主人拍板·倒叙】开场战斗是「今天」，打完回城倒回「一天前」讲申请入会（会长 → 起名，只有会长戏）。
         // 【2026-12-17 主人拍板·合黑幕】原「一天前」单独播一道 BlackLine 黑幕、紧接着会长戏首拍换背景

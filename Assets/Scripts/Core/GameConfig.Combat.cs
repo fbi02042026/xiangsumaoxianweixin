@@ -817,6 +817,7 @@ public static partial class GameConfig
     /// 顿帧/暂停时两者同步停走，解冻后不会补放。
     /// </summary>
     // 2026-12-13 主人拍板：2.4 → 1（羁绊主动与玩家技共用同一闸门，SquadBondActive 释放后也调 ArmPlayerSkillGcd）
+    // 2026-12-28 主人确认保留 1 秒短公共 CD（防连放）；职业技能自身冷却改为按品质取 SkillDraftMeta.CooldownOf
     public const float PLAYER_SKILL_GCD = 1f;
 
     /// <summary>

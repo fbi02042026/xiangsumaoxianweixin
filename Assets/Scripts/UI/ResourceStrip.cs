@@ -444,7 +444,7 @@ public static class ResourceStrip
         var log = AdventureLogUI.Instance;
         if (log != null && log.gameObject.activeInHierarchy)
         {
-            log.OpenMileageShop();
+            log.OpenMileageShop(returnToMainOnClose: true);
             return;
         }
         // ② 切页（第二次以后下一帧完成；首次要等罩子一帧）
@@ -458,7 +458,7 @@ public static class ResourceStrip
         // ③ 已当帧显示：直接弹
         if (log.gameObject.activeInHierarchy)
         {
-            log.OpenMileageShop();
+            log.OpenMileageShop(returnToMainOnClose: true);
             return;
         }
         // ④ 等 ShowPage：挂待办，页面出现那一帧末尾同帧弹商店

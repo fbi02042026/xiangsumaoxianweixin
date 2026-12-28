@@ -373,6 +373,21 @@ public static class PlayerSkillDefs
                 _all[i].cooldown *= GameConfig.SKILL_COOLDOWN_MUL;
             }
         }
+
+        // 🔴【2026-12-28 主人拍板「技能冷却时间有点短 按品质来定」】
+        // 职业技能（槽 0：破阵冲锋 / 散射箭 / 大法球）表内原值 2.5~4 秒太短、能连放；
+        // 统一按品质从 SkillDraftMeta.CooldownOf 取（唯一出口），战斗结算 / 开局错峰 CD / UI 文案同源。
+        // 携带技能（抽卡池）仍走表内各自的 15~24 秒，不在此覆盖。
+        if (_all != null)
+        {
+            for (int i = 0; i < _all.Length; i++)
+            {
+                var def = _all[i];
+                if (def == null || string.IsNullOrEmpty(def.id)) continue;
+                if (!RunLoadout.IsCareerSkillId(def.id)) continue;
+                def.cooldown = SkillDraftMeta.CooldownOf(SkillDraftMeta.Rarity(def.id));
+            }
+        }
     }
 
     static Def[] CloneFallback()

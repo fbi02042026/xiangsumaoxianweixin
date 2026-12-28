@@ -160,6 +160,22 @@ public partial class TutorialDirector
         // 抽后刷一次头像栏（塔克在救场戏后由 EnlistTutorialMerc 入队，那里也会刷；此行保底）。
         ui?.UpdateCharacterSlots();
 
+        // —— 1c.1)【2026-12-28 主人拍板】第二波（压场波 / 塔克剧情）之前加一波 4 只纯近战怪，引导点技能释放 ——
+        // 节奏：第一波操作摇杆 → 第一抽换装 → 本波 4 近战引导放技能 → 清场 + 技能冷却 → 第三波压场波 / 塔克剧情。
+        // 波次数据在 tutorial_battle.csv order=8（count=4, rangedCount=0）。
+        yield return EnsureTutorialStep(bm, 8);
+        yield return CoTeachSkillCast(bm, hint, ui);
+        yield return WaitFieldClear(strict: true);
+        // 等职业技能冷却走完再进压场波（职业技能 CD 8s，清场期间已走大半；最多再等 3s 不卡流程）
+        float skillCdWait = 0f;
+        while (skillCdWait < 3f && bm != null
+               && ((SkillSystem.Instance != null && SkillSystem.Instance.GetPlayerSkillCooldownRemaining(0) > 0f)
+                   || !bm.IsPlayerSkillGcdReady))
+        {
+            skillCdWait += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
         // —— 1c+) 【2026-12-13 主人拍板「装备是保留的」】原来这里那句
         //   「装备是本局构筑，出战斗就清空……伙伴我给你留着，下次的你会更强。」
         //   与现在的保留口径不符，已删掉，不再弹这条提示。
@@ -547,16 +563,8 @@ public partial class TutorialDirector
             }
             if (idx >= 0)
             {
-                var slot = ui.runSkillSlots[idx];
-                if (slot != null && slot.root != null && slot.root.activeInHierarchy)
-                {
-                    // 【2026-12-19 主人报「引导点技能没反应」】硬遮罩挖洞点击由 TutorialHintUI.OnHoleClicked
-                    // 转发：它只在 highlight 自身/父链找 Button。技槽 Button 挂在子节点 SkillSlotClick 上，
-                    // 旧代码返回 slot.root（自身/父链都无 Button）→ 转发落空 → 点了没反应。
-                    // 改指到真正挂 Button 的 SkillSlotClick；找不到再回退 root（不破坏兜底）。
-                    var clickRt = slot.root.transform.Find("SkillSlotClick");
-                    return (clickRt != null ? clickRt : slot.root.transform) as RectTransform;
-                }
+                var rt = ResolveSkillSlotTarget(ui, idx);
+                if (rt != null) return rt;
             }
         }
 
@@ -564,6 +572,21 @@ public partial class TutorialDirector
         if (ui.skillSlotRoot != null && ui.skillSlotRoot.gameObject.activeInHierarchy)
             return ui.skillSlotRoot as RectTransform;
         return null;
+    }
+
+    /// <summary>
+    /// 按底部槽位下标取技能栏真正挂 Button 的 SkillSlotClick（硬遮罩挖洞点击转发目标）。
+    /// 【2026-12-19 主人报「引导点技能没反应」】TutorialHintUI.OnHoleClicked 只在 highlight 自身/父链找 Button；
+    /// 技槽 Button 挂在子节点 SkillSlotClick 上，返回 slot.root 会让转发落空 → 必须指到 SkillSlotClick。
+    /// </summary>
+    static RectTransform ResolveSkillSlotTarget(BattleUI ui, int slotIndex)
+    {
+        if (ui == null || ui.runSkillSlots == null
+            || slotIndex < 0 || slotIndex >= ui.runSkillSlots.Count) return null;
+        var slot = ui.runSkillSlots[slotIndex];
+        if (slot == null || slot.root == null || !slot.root.activeInHierarchy) return null;
+        var clickRt = slot.root.transform.Find("SkillSlotClick");
+        return (clickRt != null ? clickRt : slot.root.transform) as RectTransform;
     }
 
     struct TalkLine
@@ -729,6 +752,85 @@ public partial class TutorialDirector
         // 触发 BattleJoystick.TickAutoVisibility → ForceRelease 收掉摇杆并停住主角。
         // 收掉演示气泡即可，玩家手指不松摇杆继续跟手，接下来清场阶段保持可操作。
         if (bm != null) bm.UnitsCanAct = true;
+    }
+
+    /// <summary>
+    /// 【2026-12-28 主人拍板】order=8（4 只纯近战）技能点击引导：等本波怪进屏、职业技能就绪时，
+    /// 高亮底部槽 0 引导玩家亲手点一次释放（与后段 CoWatchPlayerSkill 的「受伤回血」形成递进）。
+    /// 复用 ManualHealTutorialOpen（点技能教学窗：屏蔽摇杆/自动链）+ ShowHard 挖洞转发点击；
+    /// 玩家点了立即收，超时 / 英雄阵亡 / 战斗结束即放行，绝不卡引导流程。
+    /// </summary>
+    IEnumerator CoTeachSkillCast(BattleManager bm, TutorialHintUI hint, BattleUI ui)
+    {
+        if (bm == null || hint == null) yield break;
+        var ids = RunLoadout.IsActive ? RunLoadout.SkillBarIds() : null;
+        if (ids == null || ids.Count == 0 || !RunLoadout.IsCareerSkillId(ids[0]))
+            yield break;   // 槽 0 不是职业技能时跳过，避免高亮空槽 / 放不出去的技能
+
+        // 等首波怪进屏且可行动（最多 4 秒），借这段让怪走到可打距离
+        float waitMonster = 0f;
+        while (waitMonster < 4f)
+        {
+            if (bm.UnitsCanAct && Hero.Instance != null && !Hero.Instance.isDead
+                && !CareerSkillExecutor.IsCharging && bm.IsPlayerSkillGcdReady
+                && HasVisibleMonster(bm))
+                break;
+            waitMonster += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        if (!bm.UnitsCanAct || Hero.Instance == null || Hero.Instance.isDead || !HasVisibleMonster(bm))
+            yield break;
+
+        // 清冷却 + 重置 GCD + 刷技能栏：保证引导这一刻图标可点（与 CoWatchPlayerSkill 同口径）
+        SkillSystem.Instance?.ClearPlayerSkillCooldowns();
+        bm.ResetPlayerSkillGcd();
+        RunSkillBarUI.Refresh();
+        yield return null;
+
+        var target = ResolveSkillSlotTarget(ui, 0);
+        if (target == null) yield break;
+
+        _sawPlayerSkillCast = false;
+        ManualHealTutorialOpen = true;
+        bool casted = false;
+        try
+        {
+            hint.ShowHard("别光顾着走位啦～点一下右下角亮着的技能，让它尝尝厉害！", target);
+            float t = 0f;
+            const float wait = 8f;
+            while (t < wait)
+            {
+                if (_sawPlayerSkillCast) break;
+                if (Hero.Instance == null || Hero.Instance.isDead || !bm.isInBattle) break;
+                t += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            casted = _sawPlayerSkillCast;
+        }
+        finally
+        {
+            ManualHealTutorialOpen = false;
+            hint.Hide();
+        }
+        if (casted)
+        {
+            hint.Show("就是这样！技能好了就点一下，别攒着～", null, 2f);
+            yield return new WaitForSecondsRealtime(1.5f);
+        }
+    }
+
+    /// <summary>场上是否有活且在战斗视口内的怪（与 CareerSkillExecutor.PickTarget 同口径）。</summary>
+    static bool HasVisibleMonster(BattleManager bm)
+    {
+        var list = bm.monsters;
+        if (list == null) return false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var m = list[i];
+            if (m != null && !m.isDead && m.gameObject.activeInHierarchy && GameConfig.IsInCombatViewport(m))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>清场后：教程内直接刷下一波，不播正式关的波次预告（避免剩最后一只怪时卡住感）。</summary>

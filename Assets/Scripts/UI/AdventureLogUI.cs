@@ -31,9 +31,9 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
     int _shopAfterShowFrame;   // 请求时的帧号：超过若干帧还没 ShowPage 就作废，防切页被取消后「下次开日志莫名弹商店」
 
     /// <summary>
-    /// 【2026-12-19 主人拍板「商店关闭回到来源界面」】本次商店是不是从主界面左列入口「借道」本页打开的：
+    /// 【2026-12-19 主人拍板「商店关闭回到来源界面」；2026-12-28 显式化】本次商店是不是从主界面入口「借道」本页打开的：
     /// true = 关闭商店后连本页一起收掉、回到主界面；false（日志页侧栏 Emblem 直开 / 引导路径已在日志页）= 关了商店留在日志页。
-    /// 只在 RequestShopOnNextShow → ShowPage 消费待办时置 true；HidePage 一并清掉防残留。
+    /// 由 <see cref="OpenMileageShop(bool)"/> 按入口显式设置，HidePage 一并清掉防残留。
     /// </summary>
     public bool ShopReturnToMain { get; internal set; }
 
@@ -168,11 +168,7 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             bool fresh = Time.frameCount - _shopAfterShowFrame <= ShopAfterShowFrameLimit;
             _shopAfterShow = false;
             if (fresh)
-            {
-                // 【2026-12-19】这次是从主界面借道进来的：关商店要连本页收掉回主界面
-                ShopReturnToMain = true;
-                OpenMileageShop();
-            }
+                OpenMileageShop(returnToMainOnClose: true);   // 主界面借道进来：关商店连本页收掉回主界面
         }
     }
 
@@ -810,9 +806,16 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             Debug.LogError("[AdventureLogUI] 预制体缺 Root/Frame/Sidebar/Emblem，里程商店入口接不上");
     }
 
-    /// <summary>打开里程商店（侧栏 Emblem + 主界面左列 MileageShopEntryUI 共用唯一出口）。</summary>
-    public void OpenMileageShop()
+    /// <summary>从冒险日志页内打开里程商店（侧栏 Emblem / 引导）：关商店留在本页。</summary>
+    public void OpenMileageShop() => OpenMileageShop(returnToMainOnClose: false);
+
+    /// <summary>
+    /// 里程商店唯一打开出口：returnToMainOnClose=true = 从主界面借道进来，关商店回主界面；
+    /// false = 已在冒险日志页内打开，关商店回冒险日志页。
+    /// </summary>
+    public void OpenMileageShop(bool returnToMainOnClose)
     {
+        ShopReturnToMain = returnToMainOnClose;
         _phase3 = AdventureLogPhase3Panel.Ensure(this);
         _phase3?.OpenShopPanel();
     }

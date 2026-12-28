@@ -370,24 +370,23 @@ public partial class BattleManager
     ///
     /// <para>【2026-11-24 主人拍板】与自动链共用 <c>SkillCastService.TryUsePlayerSkillSlot</c> ——
     /// 那里已经统一过 GCD / 蓝量 / 场上目标 / 治疗读条 / 残血闸。这里只补自动链在
-    /// <c>PlayerSkillPassive.TickAutoCast</c> 里做过、而释放函数本身不查的四道「调用方上下文」闸。</para>
+    /// <c>PlayerSkillPassive.TickAutoCast</c> 里做过、而释放函数本身不查的三道「调用方上下文」闸。</para>
     ///
-    /// <para>返回 false 时调用方（技能栏）退回「弹技能详情」，两个功能都不丢。</para>
+    /// <para>【2026-12-28 主人拍板】引导局不再拦非教学拍的携带技能（能放就放）；
+    /// 返回 false 时由 <paramref name="failReason"/> 回传具体原因，调用方（技能栏）给明确提示，
+    /// 不再一律退回「弹技能详情」。</para>
     /// </summary>
-    public bool TryUsePlayerSkillAt(int slot)
-    {
-        if (slot < 0) return false;
-        // 【2026-12-24 主人拍板「职业技能也是玩家手动释放」】职业技能槽在引导局也允许玩家手动点放；
-        // 其余携带技能在引导局仍按原教学拍闸门（ManualHealTutorialOpen）放行。
-        var skillList = SkillSystem.Instance != null ? SkillSystem.Instance.GetPlayerSkills() : null;
-        bool isCareerSlot = skillList != null && slot < skillList.Count && skillList[slot] != null
-                            && RunLoadout.IsCareerSkillId(skillList[slot].skillId);
-        if (!UnitsCanAct) return false;                    // 开战演出 / 结算 / 冻结
-        if (IsTutorialRun && !isCareerSlot && !TutorialDirector.ManualHealTutorialOpen) return false; // 引导局携带技能按教学拍放行
-        if (BattleLootMode.Active) return false;           // 领奖模式
-        if (CareerSkillExecutor.IsCharging) return false;  // 冲锋期间行动权归冲锋协程
+    public bool TryUsePlayerSkillAt(int slot) => TryUsePlayerSkillAt(slot, out _);
 
-        return SkillCast.TryUsePlayerSkillSlot(slot, true);
+    public bool TryUsePlayerSkillAt(int slot, out string failReason)
+    {
+        failReason = null;
+        if (slot < 0) { failReason = "技能槽无效"; return false; }
+        if (!UnitsCanAct) { failReason = "战斗暂不可行动"; return false; }        // 开战演出 / 结算 / 冻结
+        if (BattleLootMode.Active) { failReason = "领奖中暂不能释放"; return false; } // 领奖模式
+        if (CareerSkillExecutor.IsCharging) { failReason = "冲锋中暂不能释放"; return false; }
+
+        return SkillCast.TryUsePlayerSkillSlot(slot, true, out failReason);
     }
 
     /// <summary>释放佣兵技能（槽位 index 0/1）— 手动模式</summary>

@@ -40,6 +40,36 @@ public class Hero : UnitBase
         if (_equipDropHoldCount > 0) _equipDropHoldCount--;
     }
 
+    // 【2026-12-28 主人拍板】「被攻击才自动反击追打」：没操作仍不主动推图（12-25 口径不变），
+    // 但主角一旦挨打就自动锁定攻击者追过去打（并道 + 进距 + 射程内普攻），
+    // 目标死亡 / 失活 / 超出反击窗口后回归原地，不会自动找下一只怪推图。
+    const float RETALIATE_WINDOW = 8f;
+    UnitBase _retaliateTarget;
+    float _retaliateUntil;
+
+    public override void TakeDamage(float damage, bool isCrit, bool ignoreDefense = false,
+        bool showHitVfx = true, int hitVfxFacing = 0, UnitBase source = null,
+        bool suppressDamageText = false, float knockbackDistanceOverride = -1f)
+    {
+        bool wasInvincible = IsInvincibleNow();
+        base.TakeDamage(damage, isCrit, ignoreDefense, showHitVfx, hitVfxFacing,
+            source, suppressDamageText, knockbackDistanceOverride);
+        // 闪避无敌帧 / 友方或关卡机制伤害（source=null）不触发反击；
+        // 护盾全额吸收也算「被攻击」，照样锁定攻击者反击。
+        if (!wasInvincible && !isDead && source != null && !source.isAlly
+            && !source.isDead && source.gameObject.activeInHierarchy)
+        {
+            _retaliateTarget = source;
+            _retaliateUntil = Time.time + RETALIATE_WINDOW;
+        }
+    }
+
+    void ClearRetaliate()
+    {
+        _retaliateTarget = null;
+        _retaliateUntil = 0f;
+    }
+
     [Header("SPUM换装")]
     public HeroCostumeManager costumeManager;
 
@@ -445,6 +475,8 @@ public class Hero : UnitBase
         _acquireLock = null;
         _acquireUntil = 0f;
         _manualReleaseUntil = 0f;
+        // 玩家主动接管走位时交还行动权：松手后不突然冲回旧攻击者
+        ClearRetaliate();
     }
 
     public void ClearManualMove()
@@ -453,6 +485,7 @@ public class Hero : UnitBase
         _manualHeld = false;
         _manualDir = Vector2.zero;
         _manualReleaseUntil = Time.time + GameConfig.HERO_MANUAL_RELEASE_HOLD;
+        ClearRetaliate();
     }
 
     /// <summary>松摇杆：短冷却后再索敌，一律锁最近怪（不按血量追远处）。</summary>
@@ -464,6 +497,7 @@ public class Hero : UnitBase
         _manualReleaseUntil = Time.time + GameConfig.HERO_MANUAL_RELEASE_HOLD;
         _acquireLock = FindNearestEnemyOnField();
         _acquireUntil = Time.time + GameConfig.COMBO_WINDOW;
+        ClearRetaliate();
     }
 
     protected override void AIUpdate()
@@ -647,6 +681,44 @@ public class Hero : UnitBase
         }
         if (!autoWalk && !portalWalk)
         {
+            // 【2026-12-28 主人拍板】「被攻击才自动反击追打」：没操作仍不主动推图、不主动找怪
+            // （12-25 口径不变）；但一旦挨打就锁定攻击者自动追过去打，打完（目标死亡/窗口到）回原地。
+            // 集结期间不抢走位；玩家推摇杆时走上方 _manualMove 分支并已清掉反击锁。
+            if (BattleRally.Active
+                || _retaliateTarget == null || _retaliateTarget.isDead
+                || !_retaliateTarget.gameObject.activeInHierarchy
+                || Time.time > _retaliateUntil)
+                ClearRetaliate();
+
+            if (_retaliateTarget != null)
+            {
+                var foe = _retaliateTarget;
+                target = foe;
+                FaceToward(foe);
+                bool inRange = IsInBasicAttackRange(foe);
+                // 不够得着，或近战车道未对齐 → 并道追击；与勾选「自动」的追敌分支同口径
+                if (!inRange || (UsesMeleeBasicAttack() && !IsMeleeLaneAligned(foe)))
+                    AdjustLaneTowardTarget(foe, dt);
+                if (inRange)
+                {
+                    if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
+                    if (attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
+                    {
+                        Attack(foe);
+                        attackCd = GetAttackCooldown();
+                    }
+                }
+                else if (rb != null)
+                {
+                    rb.velocity = new Vector2(facingDir * GetCombatMoveSpeed(), rb.velocity.y);
+                }
+                if (unitAnim != null) unitAnim.SetMove(!inRange, facingDir);
+                if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
+                    ClampToScreen();
+                ApplyLaneY(dt);
+                return;
+            }
+
             // 【2026-12-25 主人拍板】玩家没操作就原地等、让怪自己走过来：
             // 不再自动走向屏幕内的怪、也不自动并道；只保留「原地站定 + 射程内自动普攻」。
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);

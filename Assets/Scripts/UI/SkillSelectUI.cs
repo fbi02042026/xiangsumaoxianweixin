@@ -7,7 +7,7 @@ using UnityEngine.UI;
 /// 技能选择弹层（参考 Art/UI/Character/skill_select_reference.png）。
 /// 9 个技能格 + 说明；由角色页右侧「技能」或左侧独立按钮打开。
 /// </summary>
-public class SkillSelectUI : MonoBehaviour
+public partial class SkillSelectUI : MonoBehaviour
 {
     /// <summary>【2026-11-08 主人拍板】9 格 = 全部玩家技能，按稀有度从低到高排。</summary>
     public const int MaxSkills = PlayerSkillDefs.TownSelectCount;
@@ -28,22 +28,13 @@ public class SkillSelectUI : MonoBehaviour
     int _selected = 0;
     bool _wired;
 
-    /// <summary>
-    /// 【2026-12-21 主人拍板改版】每格「下方」的独立上阵按钮（运行时建，不动预制体几何）。
-    /// 未解锁 → 禁用态「未解锁」；未上阵 → 「上阵」白字；已上阵 → 「撤下」金字。
-    /// 点按钮 = 点格子（同一 <see cref="OnSlotClicked"/> 出口）。
-    /// </summary>
-    Button[] _carryButtons;
-
-    /// <summary>竖屏自适应总开关：关掉则完全不介入，几何保持预制体（主人手调）原样。</summary>
+    /// <summary>竖屏自适应总开关：关掉则完全不介入。</summary>
     public bool enableFit = true;
-
-    bool _fitCaptured;
 
     /// <summary>防递归守卫：改 rect 会触发 OnRectTransformDimensionsChange，避免重入。</summary>
     bool _applying;
 
-    /// <summary>预制体基准几何快照。主人的几何不许覆盖，这里只做兜底：一切适配都从 base 重算，非瘦屏必须完整还原。</summary>
+    /// <summary>Dim 预制体基准几何快照（只捕一次，非瘦屏还原）。</summary>
     struct FitBase
     {
         public Vector2 anchorMin;
@@ -54,15 +45,7 @@ public class SkillSelectUI : MonoBehaviour
     }
 
     FitBase _dimBase;
-    FitBase _panelBase;
-    FitBase _skillsBase;
-
-    // Skills 上 GridLayoutGroup 的基准（cellSize 只允许缩小，绝不允许放大）
-    Vector2 _gridCellSize;
-    Vector2 _gridSpacing;
-    RectOffset _gridPadding;
-    GridLayoutGroup.Constraint _gridConstraint;
-    int _gridConstraintCount;
+    bool _dimBaseCaptured;
 
     void Awake()
     {
@@ -119,54 +102,22 @@ public class SkillSelectUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 只更新「详情预览」（把 _selected 指到该格）。持久化已改由 <see cref="OnSlotClicked"/> 走
-    /// <see cref="CarriedSkills"/>（上阵/取消），本方法不再写存档 —— persist 参数保留只为不改调用点。
-    /// 【2026-12-22】主人把 DescText 在预制体里停用（界面初始只露图标+名字）—— 本方法只在
-    /// 节点已激活时填字，「点一下才显示技能信息」的激活由 <see cref="ShowDetail"/> 负责。
+    /// 只更新当前选中格（_selected）。持久化已改由 <see cref="OpenSkillInfoPopup"/> 走
+    /// <see cref="CarriedSkills"/>（上阵/下阵），本方法不再写存档 —— persist 参数保留只为不改调用点。
+    /// 【2026-12-28 主人拍板】底部介绍区已去掉，本方法不再填任何说明文字。
     /// </summary>
     public void Select(int index, bool persist)
     {
         index = Mathf.Clamp(index, 0, MaxSkills - 1);
         var def = DefOfSlot(index);
         if (def == null) return;
-
         _selected = index;
-        if (descText != null && descText.gameObject.activeSelf)
-            descText.text = BuildDetailText(def);
     }
 
     /// <summary>
-    /// 【2026-12-22 主人口径】点击技能 → 激活并填充详情区（预制体里 DescText 是停用态，
-    /// 初始界面只显示图标和名字；点了才出技能信息）。
-    /// </summary>
-    void ShowDetail(PlayerSkillDefs.Def def)
-    {
-        if (descText == null || def == null) return;
-        descText.gameObject.SetActive(true);
-        descText.text = BuildDetailText(def);
-    }
-
-    /// <summary>
-    /// 技能详情 + 上阵状态。未解锁显示解锁提示（不带操作指引）。
-    /// 2026-12-13 主人拍板：点格子 = 上阵/取消，最多 2 个。
-    /// </summary>
-    string BuildDetailText(PlayerSkillDefs.Def def)
-    {
-        if (def == null) return "";
-        var data = SaveSystem.Instance?.Data;
-        if (!PlayerSkillDefs.IsUnlocked(def, data))
-            return PlayerSkillDefs.FormatUnlockHint(def);
-
-        string state = CarriedSkills.IsCarried(def.id)
-            ? "【已上阵】点一下撤下"
-            : (CarriedSkills.IsFull ? $"【最多上阵 {CarriedSkills.MaxCarried} 个】先取消一个" : "【未上阵】点一下上阵");
-        return PlayerSkillDefs.FormatDetail(def) + "\n" + state;
-    }
-
-    /// <summary>
-    /// 【2026-12-22 主人口径改版】点格子 = <b>看技能信息</b>（含未解锁弹购买框），<b>不再切换上阵</b> ——
-    /// 上阵 / 撤下走格子下方的独立按钮（<see cref="OnCarryClicked"/>）。
-    /// 旧设计「点格子即切换」会让点开详情把已上阵技能的框点掉（主人报「加血技能没框了」）。
+    /// 【2026-12-28 主人拍板】点格子 = 弹技能信息框：
+    /// 已解锁 → 技能介绍 + 上阵/下阵 + 取消（<see cref="OpenSkillInfoPopup"/>）；
+    /// 未解锁 → 技能介绍 + 只有一个购买按钮、点空白关闭（<see cref="OpenLockedSkillInfoPopup"/>）。
     /// </summary>
     void OnSlotClicked(int index)
     {
@@ -177,52 +128,17 @@ public class SkillSelectUI : MonoBehaviour
         _selected = index;
         var data = SaveSystem.Instance?.Data;
 
-        // 未解锁：购买通道。弹通用确认框（复用默认弹窗皮），成功后重排 + 刷新，该格转「上阵」。
+        // 未解锁：先弹技能信息框（单按钮），点购买再进原购买确认框。
         if (!PlayerSkillDefs.IsUnlocked(def, data))
         {
-            ShowDetail(def);   // 点锁格也出技能信息（解锁提示）+ 弹购买框
             // 【2026-12-21】点锁格不许「亮」：点击路径强制重断言锁定态视觉（压灰 + 锁图 + 禁用按钮）。
             RefreshSlotVisual(index, def, unlocked: false);
-            SkillUnlockPopup.Show(def, () =>
-            {
-                RebuildSlotOrder();   // 解锁后要并入「已解锁段」并重排
-                RefreshSlots();
-                int slot = SlotOfAllIndex(PlayerSkillDefs.IndexOf(def.id));
-                _selected = slot;
-                Select(slot);
-                onSkillSelected?.Invoke(slot);
-            });
+            OpenLockedSkillInfoPopup(def);
             return;
         }
 
-        ShowDetail(def);
         RefreshSlotVisual(index, def, unlocked: true);
-        onSkillSelected?.Invoke(index);
-    }
-
-    /// <summary>
-    /// 格子下方「上阵 / 撤下」按钮的出口（2026-12-22 主人口径：切换只走按钮，不走点格子）。
-    /// 切换 → toast → 存盘 → 详情刷新 → 回调。
-    /// </summary>
-    void OnCarryClicked(int index)
-    {
-        index = Mathf.Clamp(index, 0, MaxSkills - 1);
-        var def = DefOfSlot(index);
-        if (def == null) return;
-        var data = SaveSystem.Instance?.Data;
-        if (!PlayerSkillDefs.IsUnlocked(def, data)) return;   // 按钮禁用态，双保险
-
-        bool changed = CarriedSkills.TryToggle(def.id, out _, out string hint);
-        if (!string.IsNullOrEmpty(hint))
-            UIManager.Instance?.ShowToast(hint);
-        else if (changed)
-            UIManager.Instance?.ShowToast(CarriedSkills.IsCarried(def.id) ? "已上阵" : "已撤下");
-
-        if (changed) SaveSystem.Instance?.Save();
-
-        ShowDetail(def);
-        RefreshSlots();   // 全量重刷（描边 / 压暗 / 按钮态 / 详情一次到位）
-        onSkillSelected?.Invoke(index);
+        OpenSkillInfoPopup(index, def);
     }
 
     /// <summary>
@@ -410,9 +326,10 @@ public class SkillSelectUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 第 i 格「锁定 / 解锁」视觉的唯一出口：压灰 tint + 锁图 + 下方按钮态。
+    /// 第 i 格「锁定 / 解锁」视觉的唯一出口：压灰 tint + 锁图 + 已上阵标记。
     /// <para>【2026-12-21 修「点一下就亮」】开窗（RefreshSlots）与点击路径（OnSlotClicked 点锁格弹购买框）
     /// 都走这里重断言 —— 锁定态视觉永远按 IsUnlocked 重算，任何点击流程都不可能把锁格带亮。</para>
+    /// <para>【2026-12-28】格子下方「上阵/撤下」小按钮已去掉（上阵/下阵改在技能信息框里点）。</para>
     /// </summary>
     void RefreshSlotVisual(int i, PlayerSkillDefs.Def def, bool unlocked)
     {
@@ -420,7 +337,18 @@ public class SkillSelectUI : MonoBehaviour
         ApplySlotTint(i, unlocked, carried);
         ApplyLockIcon(i, !unlocked);   // 未解锁格中心独立锁图（与压灰并列，单一显隐出口）
         EnsureCarryMark(i, carried);  // 已上阵：图标中心「上阵」二字
-        RefreshCarryButtonVisual(i, def, unlocked);
+        ClearLegacyCarryButtons(i);
+    }
+
+    /// <summary>清掉旧版运行时挂在格子下的「上阵/撤下」按钮与文字条（2026-12-28 起不再使用）。</summary>
+    void ClearLegacyCarryButtons(int i)
+    {
+        if (i < 0 || i >= MaxSkills || skillButtons[i] == null) return;
+        var t = skillButtons[i].transform;
+        var btn = t.Find("CarryBtn");
+        if (btn != null) Destroy(btn.gameObject);
+        var chip = t.Find("CarryChip");
+        if (chip != null) Destroy(chip.gameObject);
     }
 
     /// <summary>
@@ -454,12 +382,13 @@ public class SkillSelectUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 格子 tint 唯一出口。未解锁 = 压灰；已上阵 = 图标压暗（主人 2026-12-22：「上阵的图标是暗掉的」）；
-    /// 已解锁未上阵 = 原色。
+    /// 格子 tint 唯一出口（2026-12-28 主人口径）：
+    ///   未拥有（未解锁）= 暗；已拥有未上阵 = 亮（原色）；已上阵 = 亮 + 描边（Selected 发光框，见 ApplyCarriedMarks）。
+    /// 上阵只靠描边区分，不再把图标压暗。
     /// </summary>
     void ApplySlotTint(int i, bool unlocked, bool carried)
     {
-        Color tint = !unlocked ? LockedTint : (carried ? CarriedIconDim : Color.white);
+        Color tint = !unlocked ? LockedTint : Color.white;
         var btn = skillButtons[i];
         if (btn != null)
         {
@@ -469,12 +398,8 @@ public class SkillSelectUI : MonoBehaviour
         if (skillIcons[i] != null)
             skillIcons[i].color = tint;
         if (skillNames[i] != null)
-            skillNames[i].color = !unlocked ? LockedTint
-                                : (carried ? CarriedIconDim : NameColorOf(AllIndexOfSlot(i)));
+            skillNames[i].color = !unlocked ? LockedTint : NameColorOf(AllIndexOfSlot(i));
     }
-
-    /// <summary>已上阵图标的压暗系数（0.55：暗得出来但图标仍可辨认）。</summary>
-    static readonly Color CarriedIconDim = new Color(0.55f, 0.55f, 0.55f, 1f);
 
     /// <summary>
     /// 已上阵技能图标中心的「上阵」二字（2026-12-22 主人拍板）：运行时按需建、幂等复用，
@@ -530,97 +455,7 @@ public class SkillSelectUI : MonoBehaviour
         }
     }
 
-    /// <summary>第 i 格下方按钮的态（文字 / 颜色 / 禁用）。def 为空时隐藏按钮。
-    /// 【2026-12-21 排版】按钮在格子「下方」独立成钮：未解锁禁用「未解锁」；未上阵「上阵」白字；已上阵「撤下」金字。</summary>
-    void RefreshCarryButtonVisual(int i, PlayerSkillDefs.Def def, bool unlocked)
-    {
-        // 旧版「上沿 CarryChip 文字条」是运行时建的（不是预制体）—— 清掉，避免两层残留。
-        if (skillButtons[i] != null)
-        {
-            var legacy = skillButtons[i].transform.Find("CarryChip");
-            if (legacy != null) Destroy(legacy.gameObject);
-        }
-
-        var btn = EnsureCarryButton(i);
-        if (btn == null) return;
-        if (def == null) { btn.gameObject.SetActive(false); return; }
-        btn.gameObject.SetActive(true);
-
-        bool carried = unlocked && CarriedSkills.IsCarried(def.id);
-
-        var label = btn.transform.Find("Label")?.GetComponent<Text>();
-        if (label != null)
-        {
-            label.text = !unlocked ? "未解锁" : (carried ? "撤下" : "上阵");
-            label.color = !unlocked ? LockedTint : (carried ? CarriedColor : NotCarriedColor);
-        }
-        btn.interactable = unlocked;   // 未解锁：按钮禁用（点格子本身仍弹购买框）
-        var bg = btn.targetGraphic as Image;
-        if (bg != null)
-            bg.color = !unlocked ? new Color(0.18f, 0.16f, 0.14f, 0.85f)
-                                 : new Color(0.10f, 0.07f, 0.05f, 0.92f);
-    }
-
-    static readonly Color CarriedColor = new Color(1f, 0.84f, 0.38f, 1f);      // 金：已上阵（撤下）
-    static readonly Color NotCarriedColor = new Color(1f, 1f, 1f, 0.92f);      // 白：可上阵
-
-    /// <summary>
-    /// 第 i 格「下方」独立按钮（有就复用，没有就建）。
-    /// 几何：挂格子底锚、向下探出行间空隙（GridLayoutGroup spacing y=15），高 20 ——
-    /// 比行间空隙探出 5px，视觉上读作「卡片下挂的标签按钮」，不压上一格图标主体。
-    /// 按钮自身吃点击（raycastTarget 默认 true），点按钮 = 点格子同一出口 OnSlotClicked。
-    /// </summary>
-    Button EnsureCarryButton(int i)
-    {
-        if (i < 0 || i >= MaxSkills) return null;
-        if (_carryButtons == null || _carryButtons.Length != MaxSkills)
-            _carryButtons = new Button[MaxSkills];
-        if (_carryButtons[i] != null) return _carryButtons[i];
-        var cell = skillButtons[i];
-        if (cell == null) return null;
-
-        var t = cell.transform.Find("CarryBtn");
-        if (t != null)
-        {
-            _carryButtons[i] = t.GetComponent<Button>();
-            return _carryButtons[i];
-        }
-
-        var go = new GameObject("CarryBtn", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
-        go.transform.SetParent(cell.transform, false);
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0f, 0f);
-        rt.anchorMax = new Vector2(1f, 0f);
-        rt.pivot = new Vector2(0.5f, 0f);
-        rt.offsetMin = new Vector2(0f, -20f);
-        rt.offsetMax = new Vector2(0f, 0f);
-        var img = go.GetComponent<Image>();
-        img.color = new Color(0.10f, 0.07f, 0.05f, 0.92f);
-
-        var labelGo = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
-        labelGo.transform.SetParent(go.transform, false);
-        var lrt = labelGo.GetComponent<RectTransform>();
-        lrt.anchorMin = Vector2.zero;
-        lrt.anchorMax = Vector2.one;
-        lrt.offsetMin = Vector2.zero;
-        lrt.offsetMax = Vector2.zero;
-        var tx = labelGo.GetComponent<Text>();
-        tx.font = GameFonts.GetChinese();
-        tx.fontSize = 16;
-        tx.alignment = TextAnchor.MiddleCenter;
-        tx.horizontalOverflow = HorizontalWrapMode.Overflow;
-        tx.verticalOverflow = VerticalWrapMode.Overflow;
-        tx.raycastTarget = false;
-
-        var b = go.GetComponent<Button>();
-        b.targetGraphic = img;
-        b.transition = Selectable.Transition.None;
-        int idx = i;
-        b.onClick.AddListener(() => OnCarryClicked(idx));   // 切换只走按钮（点格子=看详情）
-
-        _carryButtons[i] = b;
-        return b;
-    }
+    static readonly Color CarriedColor = new Color(1f, 0.84f, 0.38f, 1f);      // 金：已上阵
 
     void EnsureArrays()
     {
@@ -755,52 +590,37 @@ public class SkillSelectUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 瘦屏（逻辑高 > 1280）兜底适配。主人的几何不许覆盖，这里只做两件兜底：
-    ///   ① Dim 遮罩按 SkillSelectUI 自身 rect 等比放大（只放大不缩小），保证遮罩盖满不露边；
-    ///   ② Skills 网格按 Skills 当前宽高算每行列数，行高溢出时只缩小 cellSize（只缩小不放大）。
-    /// Panel / biaotou / Title / CloseButton / DescText / Skill_N 都在 Panel 内用相对锚点，
-    /// Panel 不动它们自动跟随 —— 一个都不碰（尤其 Skill_N 的 localScale 0.8 绝不改）。
-    /// 判据用项目既有 public 判据 UiLayoutStretch.IsThinnerScreen()（见 UiLayoutStretch.cs）。
+    /// 运行时布局 + 瘦屏兜底：
+    ///   ① 调 <see cref="ApplyPanelLayout"/>（见 SkillSelectUI.PanelLayout.cs）把面板加大到 500×520、
+    ///      技能格固定 3 列 3 行整体下移避开标题条、收起底部介绍与「确定」键、绑定点空白关闭；
+    ///   ② 瘦屏（逻辑高 &gt; 1280）时 Dim 遮罩按自身 rect 等比放大（只放大不缩小），保证盖满不露边。
+    /// 所有写入都是幂等的，每次 Show / 尺寸变化都从同一组常量重算。
     /// </summary>
     void ApplyFit()
     {
         if (!enableFit) return;
         if (_applying) return;
 
-        // 只查不建：找不到节点就原样放弃，绝不在运行时新建任何节点。
-        var dim = transform.Find("Dim") as RectTransform;
-        var panel = transform.Find("Panel") as RectTransform;
-        if (dim == null || panel == null) return;
-        var skills = panel.Find("Skills") as RectTransform;
-        if (skills == null) return;
-
-        var grid = skills.GetComponent<GridLayoutGroup>();
-
-        // 所有写 rect 之前必须先捕基准（只捕一次）。
-        CaptureBase(dim, panel, skills, grid);
-
         _applying = true;
         try
         {
-            // 非瘦屏：完整还原 base（主人的几何一寸不改）。
+            ApplyPanelLayout();
+
+            var dim = transform.Find("Dim") as RectTransform;
+            if (dim == null) return;
+            if (!_dimBaseCaptured)
+            {
+                _dimBase = Snapshot(dim);
+                _dimBaseCaptured = true;
+            }
+
             if (!UiLayoutStretch.IsThinnerScreen())
             {
                 RestoreRect(dim, _dimBase);
-                RestoreRect(panel, _panelBase);
-                RestoreRect(skills, _skillsBase);
-                // 下面几项本文件从不写，diff 判定后实际是 no-op，仅保证「完整还原 base」。
-                if (grid != null)
-                {
-                    if (grid.cellSize != _gridCellSize) grid.cellSize = _gridCellSize;
-                    if (grid.spacing != _gridSpacing) grid.spacing = _gridSpacing;
-                    if (grid.padding != _gridPadding) grid.padding = _gridPadding;
-                    if (grid.constraint != _gridConstraint) grid.constraint = _gridConstraint;
-                    if (grid.constraintCount != _gridConstraintCount) grid.constraintCount = _gridConstraintCount;
-                }
                 return;
             }
 
-            // ① Dim 遮罩覆盖保证：整体等比缩放，绝不拉伸（只写 sizeDelta，anchor/pivot/anchoredPosition 一律不动）。
+            // Dim 遮罩覆盖保证：整体等比缩放，绝不拉伸（只写 sizeDelta，anchor/pivot/anchoredPosition 一律不动）。
             var self = transform as RectTransform;
             float rootW = self != null ? self.rect.width : 0f;
             float rootH = self != null ? self.rect.height : 0f;
@@ -811,33 +631,6 @@ public class SkillSelectUI : MonoBehaviour
                     dim.sizeDelta = new Vector2(800f * k, 1400f * k);
                 else
                     dim.sizeDelta = _dimBase.sizeDelta;   // 只放大不缩小
-            }
-
-            // ② Skills 网格防溢出：只缩小格子，绝不放大；Skills 自身 sizeDelta / anchor / pos 一律不许改。
-            if (grid != null)
-            {
-                float w = skills.rect.width;
-                float h = skills.rect.height;
-                float c = _gridCellSize.x;
-                Vector2 s = _gridSpacing;
-                if (w > 1f && h > 1f && c + s.x > 0.001f)
-                {
-                    int perRow = Mathf.Max(1, Mathf.FloorToInt((w + s.x) / (c + s.x)));
-                    int rows = Mathf.Max(1, Mathf.CeilToInt((float)MaxSkills / perRow));
-                    float need = rows * c + (rows - 1) * s.y;
-                    if (need > h)
-                    {
-                        float nc = (h + s.y) / rows - s.y;
-                        if (nc > 0f && nc < c)
-                            grid.cellSize = new Vector2(nc, nc);
-                        else
-                            grid.cellSize = _gridCellSize;
-                    }
-                    else
-                    {
-                        grid.cellSize = _gridCellSize;   // 放得下就回到基准尺寸
-                    }
-                }
             }
         }
         finally
@@ -851,24 +644,6 @@ public class SkillSelectUI : MonoBehaviour
     {
         if (_applying) return;
         ApplyFit();
-    }
-
-    /// <summary>只捕一次：记下预制体原始几何，之后每次都从 base 重算，保证幂等且可完整还原。</summary>
-    void CaptureBase(RectTransform dim, RectTransform panel, RectTransform skills, GridLayoutGroup grid)
-    {
-        if (_fitCaptured) return;
-        _fitCaptured = true;
-        _dimBase = Snapshot(dim);
-        _panelBase = Snapshot(panel);
-        _skillsBase = Snapshot(skills);
-        if (grid != null)
-        {
-            _gridCellSize = grid.cellSize;
-            _gridSpacing = grid.spacing;
-            _gridPadding = grid.padding;
-            _gridConstraint = grid.constraint;
-            _gridConstraintCount = grid.constraintCount;
-        }
     }
 
     static FitBase Snapshot(RectTransform rt)
@@ -904,40 +679,34 @@ public class SkillSelectUI : MonoBehaviour
         StretchFull(dim.rectTransform);
 
         var panel = CreateImg(transform, "Panel", new Color(0.32f, 0.2f, 0.12f, 1f));
-        Set(panel.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0f, 40f, 620f, 360f);
+        Set(panel.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f, 500f, 540f);
 
-        var titleBg = CreateImg(panel.transform, "TitleBg", new Color(0.25f, 0.45f, 0.75f, 1f));
-        Set(titleBg.rectTransform, 0.5f, 1f, 0.5f, 1f, 0.5f, 1f, 0f, -16f, 220f, 40f);
+        var titleBg = CreateImg(panel.transform, "biaotou", new Color(0.25f, 0.45f, 0.75f, 1f));
+        Set(titleBg.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0f, 247.2f, 230f, 80f);
         var title = CreateTxt(panel.transform, "Title", "技能", 28, Color.white);
-        Set(title.rectTransform, 0.5f, 1f, 0.5f, 1f, 0.5f, 1f, 0f, -16f, 220f, 40f);
+        Set(title.rectTransform, 0.5f, 1f, 0.5f, 1f, 0.5f, 1f, 0f, -2f, 220f, 40f);
 
-        var close = CreateImg(panel.transform, "CloseButton", new Color(0.75f, 0.2f, 0.18f, 1f));
-        Set(close.rectTransform, 1f, 1f, 1f, 1f, 1f, 1f, -12f, -12f, 44f, 44f);
-        close.gameObject.AddComponent<Button>().targetGraphic = close;
-        var cx = CreateTxt(close.transform, "X", "X", 26, Color.white);
-        StretchFull(cx.rectTransform);
-
-        var skills = new GameObject("Skills", typeof(RectTransform));
+        var skills = new GameObject("Skills", typeof(RectTransform), typeof(GridLayoutGroup));
         skills.transform.SetParent(panel.transform, false);
         var srt = skills.GetComponent<RectTransform>();
-        Set(srt, 0.5f, 0.55f, 0.5f, 0.55f, 0.5f, 0.5f, 0f, 20f, 560f, 96f);
+        Set(srt, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0f, -12f, 450.7f, 410f);
+        var grid = skills.GetComponent<GridLayoutGroup>();
+        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        grid.constraintCount = 3;
+        grid.cellSize = new Vector2(110f, 110f);
+        grid.spacing = new Vector2(10f, 40f);
+        grid.childAlignment = TextAnchor.UpperCenter;
 
         for (int i = 0; i < MaxSkills; i++)
         {
-            float x = -230f + i * 92f;
             var sk = CreateImg(skills.transform, "Skill_" + i, new Color(0.55f, 0.4f, 0.25f, 1f));
-            Set(sk.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, x, 0f, 80f, 80f);
+            Set(sk.rectTransform, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f, 110f, 110f);
+            sk.rectTransform.localScale = new Vector3(0.8f, 0.8f, 0.8f);
             sk.gameObject.AddComponent<Button>().targetGraphic = sk;
             var slot = PlayerSkillDefs.Get(i);
-            var icon = CreateImg(sk.transform, "Icon", slot != null ? slot.tint : Color.white);
-            Set(icon.rectTransform, 0.5f, 0.55f, 0.5f, 0.55f, 0.5f, 0.5f, 0f, 4f, 48f, 48f);
             var lab = CreateTxt(sk.transform, "Label", slot != null ? slot.displayName : "", 14, Color.white);
-            Set(lab.rectTransform, 0f, 0f, 1f, 0.28f, 0.5f, 0f, 0f, 2f, 0f, 0f);
+            Set(lab.rectTransform, 0f, 0f, 1f, 0.28f, 0.5f, 0f, 0f, -48f, 0f, 0f);
         }
-
-        var desc = CreateTxt(panel.transform, "DescText", "恢复 30% 最大生命。冷却 12 秒。血量危险时手动点击。", 24, new Color(1f, 0.95f, 0.85f));
-        desc.alignment = TextAnchor.UpperLeft;
-        Set(desc.rectTransform, 0.5f, 0f, 0.5f, 0f, 0.5f, 0f, 0f, 28f, 540f, 100f);
 
         AutoBind();
         Wire();
