@@ -265,6 +265,7 @@
    - `pull`：云端→本地：AS 补齐/以云端为准对齐、CUS 只补缺失（本地已有不覆盖）。
    - `push`（默认，日常用）：先自动 pull，再**只上传本地新增/变更的 CUS**（视频/外部资源）；**不删云端条目**；已一致则不动、不建 Release。
    - `push --with-ab`（AB 发版）：**本机已构建新 AB** 后才用；AS 以本地为准全量对齐（含删云端旧 AS）；成功后记录这次构建时间戳。
+   - **视频 MIME 自动校正（2026-12-28 补）**：`push` / `push --with-ab` 会把 `CUS/**/*.mp4` 条目 `content_type` 校回 `video/mp4`（SDK `UploadToUOS` 会写成 `application/octet-stream`）；有修正即自动重建 Release 重绑 Badge（约 1 分钟 CDN 翻新），无文件变更也建 Release。
    - `push --dry-run`：只打印将做什么。
 5. **凭据**：脚本只读本机 `ProjectSettings/AutoStreamingSettings.asset` 的 `mConfigCCD` 五字段（不入库、不打印）；
    `uosSecret` 必须 32 位 hex（曾因抄成 30 位导致 401）。若报 401 先查该字段是否完整。

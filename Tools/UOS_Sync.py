@@ -214,15 +214,15 @@ def local_as_entries():
     """云端 AS/<name> → 本地文件绝对路径。"""
     out = {}
     for d in AS_SUFFIX_DIRS:
-        root = os.path.join(CACHE_DIR, d, BUILD_TARGET)
-        if not os.path.isdir(root):
-            continue
-        for f in os.listdir(root):
-            if not f.lower().endswith(".abas"):
+        for root in (os.path.join(CACHE_DIR, d, BUILD_TARGET), os.path.join(CACHE_DIR, d)):
+            if not os.path.isdir(root):
                 continue
-            p = os.path.join(root, f)
-            h = hash128_file(p)
-            out["AS/" + os.path.splitext(f)[0] + "_" + h + ".abas"] = p
+            for f in os.listdir(root):
+                if not f.lower().endswith(".abas"):
+                    continue
+                p = os.path.join(root, f)
+                h = hash128_file(p)
+                out["AS/" + os.path.splitext(f)[0] + "_" + h + ".abas"] = p
     for d in AS_PLAIN_DIRS:
         root = os.path.join(CACHE_DIR, d)
         if not os.path.isdir(root):
@@ -427,6 +427,27 @@ def delete_entry(cfg, entryid):
     return api("DELETE", "entries/%s/" % entryid, cfg)
 
 
+def fix_cus_video_mime(cfg, remote, dry_run=False):
+    """CUS 下 *.mp4 条目 content_type 统一为 video/mp4（SDK UploadToUOS 会写成 octet-stream）。"""
+    fixed = []
+    for p, e in sorted(remote.items()):
+        if not p.startswith("CUS/") or not p.lower().endswith(".mp4"):
+            continue
+        if e.get("content_type") == "video/mp4":
+            continue
+        fixed.append(p)
+        if dry_run:
+            continue
+        body = {"path": p, "content_size": e.get("content_size"),
+                "content_type": "video/mp4", "content_hash": e.get("content_hash")}
+        st, txt = api("PUT", "entries/%s/" % e["entryid"], cfg, body)
+        if st != 200:
+            raise RuntimeError("修正视频 content_type 失败 %s HTTP %s: %s" % (p, st, txt[:200]))
+    if fixed:
+        print("视频 MIME 修正 -> video/mp4：%d 个%s" % (len(fixed), "（dry-run 未执行）" if dry_run else ""))
+    return fixed
+
+
 def publish(cfg, notes):
     st, txt = api("POST", "releases/", cfg, {"notes": notes})
     if st != 200:
@@ -480,8 +501,10 @@ def cmd_push(cfg, args):
         print("       若确实是本机刚构建的新 AB 发版，请改跑：python Tools/UOS_Sync.py push --with-ab")
         return 2
 
+    mime_fixed = fix_cus_video_mime(cfg, remote, dry_run=args.dry_run)
+
     to_upload = diff["cus_add"] + diff["cus_upd"] + diff["as_add"] + diff["as_upd"]
-    if not to_upload and not diff["as_del"]:
+    if not to_upload and not diff["as_del"] and not mime_fixed:
         print("已与云端完全一致，无变更（未创建 Release）。")
         return 0
 
@@ -490,6 +513,8 @@ def cmd_push(cfg, args):
             print("  将上传", p, "←", local_paths[p])
         for p in diff["as_del"]:
             print("  将删除云端旧 AS", p)
+        for p in mime_fixed:
+            print("  将把 content_type 改为 video/mp4", p)
         print("（dry-run：未实际执行）")
         return 0
 
@@ -512,7 +537,10 @@ def cmd_push(cfg, args):
         print("  删除旧 AS", p)
 
     print("== 第 4 步：创建 Release 并绑定 Badge %s ==" % cfg["badge"])
-    rid = publish(cfg, args.notes or "Upload")
+    notes = args.notes
+    if mime_fixed and not to_upload and not diff["as_del"] and notes == "Upload":
+        notes = "fix CUS video content_type=video/mp4"
+    rid = publish(cfg, notes)
     print("新 Release：%s（Badge %s 已指向它）" % (rid, cfg["badge"]))
     if args.with_ab:
         _save_state(ab_stamp=time.strftime("%Y-%m-%d %H:%M:%S"), last_release=rid,
@@ -526,6 +554,11 @@ def cmd_push(cfg, args):
     if bad:
         print("[错误] 上传后校验不一致：%s" % bad[:5])
         return 4
+    if mime_fixed:
+        bad_mime = [p for p in mime_fixed if p not in remote2 or remote2[p].get("content_type") != "video/mp4"]
+        if bad_mime:
+            print("[错误] 视频 MIME 修正未生效：%s" % bad_mime[:5])
+            return 5
     print("验收通过：%d 条条目云端哈希与本地一致；公网基址 %s" % (len(to_upload), cdn_url(cfg, "")))
     return 0
 
