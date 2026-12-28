@@ -12,7 +12,7 @@ using UnityEngine.UI;
 /// 拖进预制体不落盘（AGENTS.md §2.3），所以一律 <see cref="Resources.Load{T}(string)"/> 按路径取图。</para>
 /// <para>🔴 头像（2026-12-13 主人改版）：AvatarN/mask/Head——mask 是主人拖的 ImageMask，
 /// Head 运行时按 hireId 填（<see cref="MercPortraitSprites.GetHead"/>）；Avatar 自身的框图主人已拖好，代码不覆盖。</para>
-/// <para>🔴 小队信息：底部「小队信息」节点运行时填 队名·羁绊名 + 被动/主动两行（真源 SquadBondDef）。</para>
+/// <para>🔴 小队信息：底部「小队信息」节点运行时填 队名 + 被动/主动两行（真源 SquadBondDef）。</para>
 /// <para>层级 <see cref="GameConfig.UiSort.BondAchieve"/>(992)：盖过结算，低于 Toast；
 /// 点任意处关闭，剧情开播自动收起（同 <see cref="BondInfoPopupUI"/> 口径）。</para>
 /// </summary>
@@ -308,7 +308,7 @@ public class BondAchievePopupUI : MonoBehaviour
         linkImg.raycastTarget = false;
         link.transform.SetAsFirstSibling();   // 压在头像行后面
 
-        // 小队信息（队名+羁绊名+属性两行，运行时 Fill 填；主人改版后属性文案并入此节点）
+        // 小队信息（队名+属性两行，运行时 Fill 填；主人改版后属性文案并入此节点）
         _squadInfo = AddText(panel.transform, "小队信息", "", 25, Ink, 30f, 470f, PanelW - 60f, 180f);
         _squadInfo.alignment = TextAnchor.MiddleCenter;
     }
@@ -319,7 +319,8 @@ public class BondAchievePopupUI : MonoBehaviour
 
     void Fill(SquadBondId bond, SquadBondDef def, IList<string> members)
     {
-        // 小队信息（2026-12-13 主人改版）：一行队名·羁绊名 + 属性两行（真源 SquadBondDef）
+        // 小队信息（2026-12-13 主人改版）：一行队名 + 属性两行（真源 SquadBondDef）
+        // 2026-12-28 主人：队名只显示新队名（霜蔷薇队），后面「· 双法队」不再拼
         string squadName = "";
         if (members != null && members.Count > 0)
         {
@@ -328,7 +329,7 @@ public class BondAchievePopupUI : MonoBehaviour
         }
         _squadInfo.text = string.Join("\n", new[]
         {
-            string.IsNullOrEmpty(squadName) ? def.Name : squadName + " · " + def.Name,
+            string.IsNullOrEmpty(squadName) ? def.Name : squadName,
             def.PassiveText,
             def.ActiveText,
         });

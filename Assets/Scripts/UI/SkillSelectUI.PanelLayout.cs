@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 技能弹窗主面板布局（2026-12-28 主人拍板）：
-///   ① 技能框加大（500×420 → 500×520），技能格固定 3 列 3 行（110×110 / 间距 10×40）整体下移，
+///   ① 技能框加大（500×420 → 500×600），技能格固定 3 列 3 行（110×110 / 间距 10×40）整体下移，
 ///      第一行不再压标题条、最后一行不再溢出面板底边（旧版瘦屏还会被压成 5×2 小图标）；
 ///   ② 去掉底部技能介绍（DescText）与「确定」按钮（CloseButton），
 ///      点技能改为弹技能信息框（见 SkillSelectUI.InfoPopup.cs）；
@@ -13,7 +13,13 @@ using UnityEngine.UI;
 public partial class SkillSelectUI
 {
     const float PanelW = 500f;
-    const float PanelH = 540f;
+    /// <summary>
+    /// 【2026-12-28 主人「上下的高度可以再高点 下面没有空隙快出框了」】540 → 600，
+    /// 只加高面板（九宫格底图自动延展），技能网格位置 / 间距 / 格子尺寸一律不动：
+    /// 标题条按 PanelH*0.5 自动跟随上移，网格中心仍相对面板中心下移 12，
+    /// 上下各多出约 30px 空隙，最后一排技能名不再贴底边金框。
+    /// </summary>
+    const float PanelH = 600f;
     /// <summary>标题条中心离面板顶边的偏移：保持旧版「顶出面板上沿 17.2」的视觉（旧 210-22.8=187.2）。</summary>
     const float BannerTopProtrude = 17.2f;
     const float BannerH = 80f;

@@ -13,6 +13,27 @@ public partial class TalentUI
     /// <summary>模板内解锁粒子节点名（左右模板一致，主人已加）。集中一处，绑定与播放共用。</summary>
     const string UnlockFxNodeName = "shengjieffect";
 
+    /// <summary>粒子 Shader 预热只做一次（进城镇 Prewarm 时随首份节点绑定触发）。</summary>
+    static bool _unlockFxShaderWarmed;
+
+    /// <summary>
+    /// 【2026-12-28】编辑器下第一次点天赋解锁粒子出紫片、第二次正常：
+    /// 根因是 shengjieffect 多层子发射器首次实例化时内置粒子 Shader 尚未编译就绪。
+    /// 在 Prewarm 阶段（绑定首个节点时）预热一次粒子 Shader + 触碰整棵子发射器的材质，
+    /// 把首次编译挪到进城镇 Loading 期间；不改预制体/材质/贴图。
+    /// </summary>
+    static void WarmupUnlockFxShader(ParticleSystem fx)
+    {
+        if (_unlockFxShaderWarmed) return;
+        _unlockFxShaderWarmed = true;
+        Shader.WarmupAllShaders();
+        // shengjieffect 是多层子发射器，逐个触碰渲染器材质，确保所有子材质/贴图都已绑定
+        var renderers = fx.GetComponentsInChildren<ParticleSystemRenderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+            if (renderers[i] != null && renderers[i].sharedMaterial != null)
+                renderers[i].sharedMaterial.GetInstanceID();
+    }
+
     /// <summary>
     /// 【2026-11-20】绑定期取粒子引用并立即停掉：prefab 里 playOnAwake=1，
     /// 列表实例化出 80+13 个节点时会全部自动播一遍。StopEmittingAndClear 连已发射的也清掉。
@@ -27,6 +48,7 @@ public partial class TalentUI
             Debug.LogError("[TalentUI] 节点缺 " + UnlockFxNodeName + " 粒子（模板应有）：" + (go != null ? go.name : "null"));
             return null;
         }
+        WarmupUnlockFxShader(fx);
         // 🔴 只 Stop 不够：playOnAwake 在每次 GameObject 重新激活时都会再播一遍（Prewarm/Hide/Show）。
         // 直接把运行实例的标志关掉，之后只有 PlayUnlockFx 能播；不写 prefab。
         var fxMain = fx.main;

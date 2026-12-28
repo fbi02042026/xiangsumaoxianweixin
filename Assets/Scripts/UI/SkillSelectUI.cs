@@ -117,7 +117,7 @@ public partial class SkillSelectUI : MonoBehaviour
     /// <summary>
     /// 【2026-12-28 主人拍板】点格子 = 弹技能信息框：
     /// 已解锁 → 技能介绍 + 上阵/下阵 + 取消（<see cref="OpenSkillInfoPopup"/>）；
-    /// 未解锁 → 技能介绍 + 只有一个购买按钮、点空白关闭（<see cref="OpenLockedSkillInfoPopup"/>）。
+    /// 未解锁 → 直接弹「获得技能」皮的购买窗：技能介绍 + 获得途径行 + 居中购买按钮（<see cref="OpenLockedSkillInfoPopup"/>）。
     /// </summary>
     void OnSlotClicked(int index)
     {
@@ -128,7 +128,7 @@ public partial class SkillSelectUI : MonoBehaviour
         _selected = index;
         var data = SaveSystem.Instance?.Data;
 
-        // 未解锁：先弹技能信息框（单按钮），点购买再进原购买确认框。
+        // 未解锁：一步到位，直接弹「获得技能」皮的购买窗（不再先信息框再点购买）。
         if (!PlayerSkillDefs.IsUnlocked(def, data))
         {
             // 【2026-12-21】点锁格不许「亮」：点击路径强制重断言锁定态视觉（压灰 + 锁图 + 禁用按钮）。

@@ -173,9 +173,12 @@ public static partial class GameConfig
         public const int BattleResult = 355;
         /// <summary>
         /// 【2026-12-15 主人拍板「新功能开启是单独的界面」】新功能开启独立弹窗（FeatureUnlockPopupUI）：
-        /// 独立 Canvas，盖过战斗结果(355)与其界面粒子(356)，低于分享(360)/结算(365)/升级窗(996)。
+        /// 独立 Canvas，盖过战斗结果(355)与其界面粒子(356)。
+        /// 【2026-12-28 主人「新功能开启界面是单独的界面，不要在获得奖励弹窗下面」】
+        /// 抬到 BattleSettlement(365) 之上（=367），以半透明暗幕 + 居中横幅作为独立弹窗盖在结算/奖励页之上；
+        /// 低于「佣兵入队」横幅(375)/升级窗(996)/Toast(11000)。
         /// </summary>
-        public const int FeatureUnlockPopup = 358;
+        public const int FeatureUnlockPopup = BattleSettlement + 2;
         /// <summary>
         /// 通用分享界面（SharePanelUI，2026-10-25 主人拍板）：盖过战斗结果(355)（从胜利界面点「分享」弹出）、
         /// 低于结算面板(365)。预制体 meta 的 sortingOrder 由 ApplyPopup 覆盖到此值（meta 原写 985，随本次同步为 355）。
@@ -329,6 +332,19 @@ public static partial class GameConfig
     /// 想回调节奏只改这里；1f = 恢复改前（12-20 前）。
     /// </summary>
     public const float BATTLE_PACE_MUL = 2f;
+    /// <summary>
+    /// 【2026-12-28 主人「现在攻击速度有点快 都减50%」+「我方的减」】我方单位攻速总倍率 0.5：
+    /// 攻击频率减半、攻击间隔翻倍。唯一消费点 = UnitBase.GetAttackCooldown 的 isAlly 分支
+    /// （覆盖 Hero / Mercenary / Pet；敌方 Monster / Boss / 竞技场敌方一律不吃），
+    /// 不动 BATTLE_PACE_MUL 管的全体节奏与怪物移速、出海 stagger、波衔接。
+    /// 想回调节奏只改这里；1f = 恢复改前。
+    /// </summary>
+    public const float ALLY_ATTACK_SPEED_MUL = 0.5f;
+    /// <summary>
+    /// 【2026-12-28】我方弹道速度倍率 0.75：只作用我方弹道（含竞技场佣兵 projectileVfxAsAlly），
+    /// 敌方保持原速；与 PROJECTILE_SPEED_GLOBAL_MUL 叠乘。想调只改这里；1f = 恢复改前。
+    /// </summary>
+    public const float ALLY_PROJECTILE_SPEED_MUL = 0.75f;
     /// <summary>进战斗后首波刷怪延迟（秒）</summary>
     public const float FIRST_WAVE_SPAWN_DELAY = 1.5f;
     /// <summary>

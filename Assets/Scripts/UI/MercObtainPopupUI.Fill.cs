@@ -227,7 +227,7 @@ public partial class MercObtainPopupUI : MonoBehaviour
         // 6) 技能：【2026-11-25 主人拍板】没有主动技不再藏整栏，「无技能」写在下行技能信息位；有则填名字/简介/图标
         FillSkill(def.ActiveSkillId);
 
-        // 7)【2026-12-06 主人改预制体】羁绊页：两个队友头像（拥有=亮/没有=灰）+ 羁绊队名 + 主动/被动；
+        // 7)【2026-12-06 主人改预制体】羁绊页：两个队友头像（拥有=亮/没有=黑剪影）+ 队名 + 主动/被动；
         //    野队 / 不在小队写「无羁绊队伍」。数据真源 MercSquadDefs + SquadBondDefs（见 .Bond.cs）。
         ApplyBondPage(hireId);
         return true;

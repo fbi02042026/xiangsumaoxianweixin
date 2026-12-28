@@ -583,7 +583,7 @@ public class BattleResultScreenUI : MonoBehaviour
 
     /// <summary>
     /// 【2026-11-28 主人拍板「失败了的话把新开功能那个框换成可提升战力的方式」】
-    /// 失败界面下方挂金框（2026-12-12 起底图改通用窗体2，与新功能框分开）：标题「提升战力」+ 按存档已开放系统挑出的 2~3 条提升途径
+    /// 失败界面下方挂金框（2026-12-12 起底图独立，2026-12-28 改引导底框，与新功能框分开）：标题「提升战力」+ 按存档已开放系统挑出的 2~3 条提升途径
     /// （文案真源 = <see cref="FeatureUnlock.PowerUpAdviceItems"/>，本类只负责画），底部一颗「去提升」钮。
     /// 【2026-11-28 主人「分成4列 有几种就分几列」】清单由「逐条换行」改成「一行 N 列」：
     /// N = 当前已开放的途径数（1~4），列宽 = 安全区宽 / N，列间一条暗金细线；框高因此不再随条数变化。
@@ -604,10 +604,12 @@ public class BattleResultScreenUI : MonoBehaviour
 
         // 【2026-12-12 主人「这个框不好看 换个别的」】底框换成通用窗体2：深藏青底 + 四角金铜包角，
         // 比原角色_图层-7（暗橄榄底+细金角）干净、金黄字压在深底上对比更强；九宫格边已配好，拉伸不变形。
-        // 九宫格边宽（x=左 y=下 z=右 w=上，单位=UI 像素）：通用窗体2 = 40/57/46/62，缺图时按此兜底。
+        // 【2026-12-28 主人「这个面板有点难看 优化排版或换素材」】换引导底框：粗金边 + 蓝宝石镶嵌，
+        // 与外围主界面同一套装饰语言；同时字号/按钮放大、标题加描边、间距匀称，修掉单条建议时的空旷感。
+        // 九宫格边宽（x=左 y=下 z=右 w=上，单位=UI 像素）：引导底框 = 93/55/92/45，缺图时按此兜底。
         // 内边距必须按 border 实算，写死小数值就会压边（旧版踩过）。
         var frame = Resources.Load<Sprite>(PowerUpFrameRes);
-        float bL = 40f, bB = 57f, bR = 46f, bT = 62f;
+        float bL = 93f, bB = 55f, bR = 92f, bT = 45f;
         if (frame != null) { bL = frame.border.x; bB = frame.border.y; bR = frame.border.z; bT = frame.border.w; }
         float padL = bL + PowerInnerPadX, padR = bR + PowerInnerPadX;
         float padT = bT + PowerInnerPadY, padB = bB + PowerInnerPadY;
@@ -681,6 +683,11 @@ public class BattleResultScreenUI : MonoBehaviour
         title.horizontalOverflow = HorizontalWrapMode.Overflow;
         title.verticalOverflow = VerticalWrapMode.Overflow;
         title.text = PowerBannerTitle;
+        // 【2026-12-28】2px 深紫褐四向描边，像素字在深底上更锐利（口径同 FeatureUnlockPopupUI）
+        var titleOutline = titleGo.AddComponent<Outline>();
+        titleOutline.effectColor = PowerTitleOutlineColor;
+        titleOutline.effectDistance = new Vector2(PowerTitleOutlineDistance, -PowerTitleOutlineDistance);
+        titleOutline.useGraphicAlpha = true;
 
         // 清单：一行 N 列（N = 当前已开放的途径数，最多 4），列间一条细分隔线
         var rowGo = new GameObject("Items", typeof(RectTransform));
@@ -706,7 +713,8 @@ public class BattleResultScreenUI : MonoBehaviour
 
             var cell = cellGo.GetComponent<Text>();
             cell.font = GameFonts.GetChinese();
-            cell.fontSize = PowerColFontSize;
+            // 【2026-12-28】1~3 列时列宽充足，字号放到 24 填住空白；4 列仍用 20 防挤
+            cell.fontSize = cols <= 3 ? PowerColFontSizeFew : PowerColFontSize;
             cell.fontStyle = FontStyle.Normal;
             cell.alignment = TextAnchor.MiddleCenter;
             cell.color = PowerBodyColor;
@@ -734,7 +742,7 @@ public class BattleResultScreenUI : MonoBehaviour
         BuildPowerUpButton(go.transform, padB);
     }
 
-    /// <summary>「去提升」钮：底图与预制体 确定/取消 同一张（绿底、深褐字），尺寸 150×50 并抬离金边。</summary>
+    /// <summary>「去提升」钮：底图与预制体 确定/取消 同一张（绿底、深褐字），尺寸 168×56 并抬离金边。</summary>
     void BuildPowerUpButton(Transform parent, float bottomPad)
     {
         var btnGo = new GameObject("去提升", typeof(RectTransform), typeof(CanvasRenderer),
@@ -775,7 +783,7 @@ public class BattleResultScreenUI : MonoBehaviour
         trt.offsetMax = Vector2.zero;
         var t = txtGo.GetComponent<Text>();
         t.font = GameFonts.GetChinese();
-        t.fontSize = PowerBtnFontSize;                    // 22 号：150×50 的钮上留得出呼吸
+        t.fontSize = PowerBtnFontSize;                    // 24 号：168×56 的钮上留得出呼吸
         t.fontStyle = FontStyle.Normal;
         t.alignment = TextAnchor.MiddleCenter;
         t.color = PowerBannerBtnTextColor;
@@ -824,20 +832,26 @@ public class BattleResultScreenUI : MonoBehaviour
     // 收完 4 列仍放得下（内宽 395 ÷ 4 ≈ 99，4 字 ×20 号 = 80，留 19 的呼吸位）。
     // 【2026-12-12 换框为通用窗体2】该素材九宫格边 = 左40/下57/右46/上62（原角色_图层-7 是 66/32/83/29），
     // 上边更厚（62），标题要往下让一点；下边更厚（57），按钮底衬随之抬高，故纵向余量统一给到 10。
-    /// <summary>本框专用底图：通用窗体2（深藏青 + 四角金铜包角，九宫格边已配好）。与新功能开启独立弹窗分开。</summary>
-    const string PowerUpFrameRes  = "UI/Art/Common/通用窗体2";
+    // 【2026-12-28 主人「这个面板有点难看 优化排版/换素材」】换引导底框：九宫格边 = 左93/下55/右92/上45，
+    // 粗金边 + 蓝宝石镶嵌，与外围主界面同族；框高 283 → 272（padT 52 + 38 + 16 + 30 + 18 + 56 + padB 62），
+    // 标题/正文/按钮字号与按钮尺寸同步放大，单条建议时不再空旷。
+    /// <summary>本框专用底图：引导底框（粗金边 + 蓝宝石镶嵌，九宫格边已配好）。与新功能开启独立弹窗分开。</summary>
+    const string PowerUpFrameRes  = "UI/Art/引导/引导底框";
     const float PowerBannerWidth  = 560f;   // 原 600（与失败大图同宽）；收 40 让整框不那么压屏
-    const float PowerInnerPadX    = 10f;    // 金边内侧再留的横向余量（实际 padX = border.x + 本值）
-    const float PowerInnerPadY    = 10f;    // 同上，纵向；通用窗体2 上下边更厚，留 10 字不贴金边
-    const float PowerTitleH       = 38f;    // 标题行高（30 号字）
+    const float PowerInnerPadX    = 9f;     // 金边内侧再留的横向余量（实际 padX = border.x + 本值）；4 列时内宽 357
+    const float PowerInnerPadY    = 7f;     // 同上，纵向；引导底框上下边 45/55，留 7 字不贴金边
+    const float PowerTitleH       = 38f;    // 标题行高（32 号字）
     /// <summary>标题与清单的间距。
     /// 【2026-11-28】原 2 → 26；18:42「框小点」收到 18。
-    /// 【2026-12-12「排版优化」】原 18 → 12，收掉标题与清单间的一段空档。</summary>
-    const float PowerTitleGap     = 12f;
+    /// 【2026-12-12「排版优化」】原 18 → 12，收掉标题与清单间的一段空档。
+    /// 【2026-12-28】12 → 16，与新框和放大后的字号重新配平呼吸位。</summary>
+    const float PowerTitleGap     = 16f;
     const float PowerBodyLineH    = 30f;    // 清单行高（N 列横排，只有一行）
-    const int   PowerTitleFontSize = 30;
-    /// <summary>清单每列的字号：4 列时列宽约 99，4 字 × 20 号 = 80 刚好留出呼吸位。</summary>
+    const int   PowerTitleFontSize = 32;
+    /// <summary>清单每列的字号（4 列时）：列宽约 89，4 字 × 20 号 = 80 刚好留出呼吸位。</summary>
     const int   PowerColFontSize  = 20;
+    /// <summary>清单 1~3 列时的字号：列宽 ≥119，4 字 × 24 号 = 96 仍留足呼吸，填住单条建议时的空白。</summary>
+    const int   PowerColFontSizeFew = 24;
     /// <summary>最多分几列（现在最多 4 条途径：天赋 / 升星 / 招募 / 宠物）。</summary>
     const int   PowerMaxCols      = 4;
     /// <summary>框底边离屏幕底边的距离。
@@ -846,13 +860,14 @@ public class BattleResultScreenUI : MonoBehaviour
     /// 24 那种小值在真机会压到 home indicator 上）；要更贴底只改这一个常量。
     /// 【2026-11-29 主人截图「这个框往上50」】48 → 98（底边留白 +50 = 整框上移 50 逻辑像素）。</summary>
     const float PowerBottomMarginY = 98f;
-    const float PowerBtnW         = 150f;   // 【2026-11-28 18:42 框小点】170×56 → 150×50
-    const float PowerBtnH         = 50f;    // 宽高比 3.0 ≈ 素材 100×33 的 3.03，拉伸不变形
+    const float PowerBtnW         = 168f;   // 【2026-12-28】150×50 → 168×56，宽高比 3.0 ≈ 素材 100×33 的 3.03
+    const float PowerBtnH         = 56f;
     /// <summary>清单与按钮的纵向间距。
     /// 【2026-11-28】原 12 → 32；18:42「框小点」收到 22。
-    /// 【2026-12-12「排版优化」】原 22 → 14，清单与按钮收紧，配合新框更紧凑。</summary>
-    const float PowerBtnGap       = 14f;
-    const int   PowerBtnFontSize  = 22;
+    /// 【2026-12-12「排版优化」】原 22 → 14，清单与按钮收紧，配合新框更紧凑。
+    /// 【2026-12-28】14 → 18，配合放大后的按钮留匀呼吸位。</summary>
+    const float PowerBtnGap       = 18f;
+    const int   PowerBtnFontSize  = 24;
     /// <summary>按钮底图：与失败界面的 确定/取消 同一张（绿底圆角，文字浅黄）。</summary>
     const string PowerBannerBtnRes = "UI/Art/Common/确定按钮";
     /// <summary>框内标题（固定一句，正文随存档状态变）。
@@ -862,8 +877,11 @@ public class BattleResultScreenUI : MonoBehaviour
     const string PowerBannerBtnText = "去提升";
     /// <summary>标题色：比正文更亮一档，拉开层级。</summary>
     static readonly Color PowerTitleColor = new Color(1f, 0.95f, 0.72f, 1f);
-    /// <summary>正文色：沿用金黄字口径。</summary>
-    static readonly Color PowerBodyColor  = new Color(1f, 0.88f, 0.52f, 1f);
+    /// <summary>标题描边色（2026-12-28）：深紫褐，衬暖金白字；口径同 FeatureUnlockPopupUI。</summary>
+    static readonly Color PowerTitleOutlineColor = new Color(0.22f, 0.10f, 0.30f, 1f);
+    const float PowerTitleOutlineDistance = 2f;
+    /// <summary>正文色：2026-12-28 提亮一档，与标题仍保持层次。</summary>
+    static readonly Color PowerBodyColor  = new Color(1f, 0.91f, 0.66f, 1f);
     /// <summary>列间分隔线色：暗金半透明，只做视觉分栏。</summary>
     static readonly Color PowerSepColor   = new Color(0.79f, 0.64f, 0.15f, 0.45f);
     /// <summary>按钮文字色。

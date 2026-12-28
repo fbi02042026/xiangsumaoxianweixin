@@ -60,7 +60,7 @@ public partial class DailyLoginUI
             bool isFrag = r.grant == DailyLoginDefs.Grant.MercFragment
                        || r.grant == DailyLoginDefs.Grant.LegendaryFragment;
             // 【2026-10-23 主人要求】徽记格奖励名也按稀有度染色（与碎片格 C1 同款；
-            // 塔克=剑盾·稀有→中级徽记，取色走 RarityOfGrant 同一出口，绝不另写一份）
+            // 取色走 RarityOfGrant 同一出口，绝不另写一份；2026-12-28 starter 已撤徽记/碎片，逻辑保留供其它表使用）
             bool isBadge = r.grant == DailyLoginDefs.Grant.Badge;
             // C1: 碎片格奖励名按稀有度染色（主人要求）。只给本格记一个「原色覆盖值」，
             //     不碰 baseRewardColor（预制体原色），所以关开关 / 非碎片格 / 换轮回后都能干净还原。

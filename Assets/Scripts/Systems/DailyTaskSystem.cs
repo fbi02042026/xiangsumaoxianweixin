@@ -68,9 +68,9 @@ using System.Collections.Generic;
             int cap = data.stageLevelUpCapLevel > 0 ? data.stageLevelUpCapLevel : data.playerLevel + 1;
             LevelSystem.AddDirectExp(pending, cap);
             // 【2026-11-14 主人拍板】「今日通关」是日常任务之一（SettleRows 里被 continue 跳过，
-            // 奖在这儿发），它的完成提示同样走左侧横幅；经验按实际发放值写，失败局 1/3 不虚报。
+            // 奖在这儿发），它的完成提示同样走左侧横幅；2026-12-28 起只显示完成任务与任务名称。
             string clearTitle = QuestTable.TryDaily("daily_clear", out var clearRow) ? clearRow.title : null;
-            QuestDoneToast.Show(clearTitle, "经验 ×" + pending);
+            QuestDoneToast.Show(clearTitle);
             Debug.Log("[DailyTask] settle: daily_clear " + (LastRunFailed ? "失败局1/3 " : "") + "回城补发经验 +" + pending);
         }
         LastRunFailed = false;   // 无论本局有无 pending，失败标记都要清，防止漏清污染下一局成功补发
@@ -99,7 +99,7 @@ using System.Collections.Generic;
             data.MarkTaskRewardClaimed(row.id, keyInt);
 
             // 【2026-12-19 主人拍板】日常任务完成发里程点数 3 点/条（防重键含日键，跨天可再完成再发）。
-            int gotMileage = AdventureLogMileage.TryGrantOnce("dailyTask:" + row.id + ":" + keyInt,
+            AdventureLogMileage.TryGrantOnce("dailyTask:" + row.id + ":" + keyInt,
                 AdventureLogMileage.DailyMileagePerTask, save: false, silent: true);
 
             // 发奖：天赋石（日常）/ 钻石（daily:false 分支；周常分类 2026-11-25 取消、分支留作兼容）+ 经验（2026-10-29 扩编）
@@ -124,15 +124,8 @@ using System.Collections.Generic;
                 LevelSystem.AddDirectExp(row.rewardExp, data.playerLevel + 1);
             }
 
-            // 【2026-11-14 主人拍板】任务提示统一走左侧滑入横幅「完成XX任务 / 获得XX奖励」，
-            // 任务名与奖励文案都取 quest.csv 同一行（title / reward_text），不另写死文案。
-            // 【2026-12-19】里程点数并入横幅第二行（rewardText 为空时只显示里程）。
-            string rewardLine = row.rewardText;
-            if (gotMileage > 0)
-                rewardLine = string.IsNullOrEmpty(rewardLine)
-                    ? "里程点数 ×" + gotMileage
-                    : rewardLine + "，里程点数 ×" + gotMileage;
-            QuestDoneToast.Show(row.title, rewardLine);
+            // 【2026-12-28 主人拍板】左侧完成提示只写「完成任务 / 任务名称」，不展示奖励。
+            QuestDoneToast.Show(row.title);
 
             Debug.Log("[DailyTask] settle: " + row.id + " +" + row.rewardStones + (daily ? " 石" : " 钻")
                 + (row.rewardDiamond > 0 ? " +" + row.rewardDiamond + " 钻" : "")

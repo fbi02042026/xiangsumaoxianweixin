@@ -1772,10 +1772,7 @@ public partial class BattleManager
         // 【2026-11-23 主人拍板】黄昏关（以 Phase==Dusk 判定）清完第 1 波后渐变到夜晚；末波/白天关/夜关/引导局由方法内部判定自然不推进。
         BattleAtmosphere.Instance?.OnWaveCleared(Mathf.Max(0, nextIdx), _waves != null ? _waves.Count : 0);
 
-        // 【2026-12-28 主人「那个手 在打完一波后也出现几秒」】波清后单独亮几秒「朝右晃动的手 + 前进」，
-        // 不压暗下面板、不播摇杆画圈；引导局与自动开启跳过（与闲置提醒同口径）。
-        if (!IsTutorialRun && !PlayerSkillCastMode.IsAutoEnabled(this))
-            BattleJoystick.PlayForwardHintAfterWave();
+        // 【2026-12-28 主人拍板「去掉朝右的手势」】波清后「右侧屏幕边朝右晃动的手」已停用（原 PlayForwardHintAfterWave 调用移除）。
 
         // 【2026-11-01 主人拍板】抽奖只在每层开始（CoStageEntryDraft），波清一律不弹抽奖窗：
         // 无限裂隙与正式关/金币本同款 —— 旧口径：5 秒倒计时（不冻结）→「下一波来袭」预告出兵（2026-11-12 起停用）。
@@ -1849,6 +1846,15 @@ public partial class BattleManager
         if (_preBattleStoryPlaying) return;
         // 【2026-11-23 统一编排器】演出占用战场期间不流式刷怪，避免 WaitWaveCleared 永远清不完。
         if (CutsceneOccupyingBattlefield) return;
+        // 【2026-12-28 主人「第三关宠物剧情没有了」】狗营救关已激活但演出尚未启动时，流式不叠刷：
+        // 0.5 秒流式（WAVE_STREAM_GAP_SEC/BATTLE_PACE_MUL）会在玩家走近狗入镜前把波次压过 waveIdx=1，
+        // TryPlayDogRescueCutscene 的 _activeWaveIndex==1 门禁随即封死 → 剧情静默跳过（Editor.log 实测零 [Cutscene]）。
+        // 顺延而非放弃：演出启动后由 CutsceneOccupyingBattlefield 闸接管，演完下一拍自然补刷。
+        if (_petRescueStageActive && !_cutsceneActive && _cutsceneCo == null)
+        {
+            ScheduleWaveStreamNext();
+            return;
+        }
         // 2026-11-23 主人「下一波和剧情不要同时出现」：任何剧情正在播（timeScale=0 的全屏对白，
         // 或战场内不冻结时间的插叙演出）都顺延流式刷怪，绝不放弃——剧情收窗后下一拍自然补上。
         // 旧版只看 _preBattleStoryPlaying，覆盖不到羁绊本 Boss 前剧情/敌对乱入等未置该位的剧情。

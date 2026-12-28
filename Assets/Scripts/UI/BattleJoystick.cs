@@ -98,23 +98,13 @@ public class BattleJoystick : MonoBehaviour
     /// <summary>演示球角速度（弧度/秒）与转一圈耗时，圈数停止与提示计时共用真源。</summary>
     const float DemoAngularSpeed = 2.4f;
     public const float DemoSecondsPerTurn = Mathf.PI * 2f / DemoAngularSpeed;
-    /// <summary>摇杆演示提示文案（引导第一步与每关开战提醒唯一真源）。</summary>
+    /// <summary>摇杆演示提示文案（历史保留，2026-12-28 起不再显示：转圈摇杆不带上方的字）。</summary>
     public const string DemoHintText = "来，让我们来操作摇杆前进吧！在下方区域按住滑动，靠近怪自动普攻，松手就停～";
-    /// <summary>【2026-12-28】闲置复现提醒：战斗中玩家无操作达到 <see cref="IdleDemoDelaySeconds"/> 后再演一次摇杆画圈（含「前进」手势）。</summary>
+    /// <summary>【2026-12-28】闲置复现提醒：战斗中玩家无操作达到 <see cref="IdleDemoDelaySeconds"/> 后再演一次摇杆画圈（只有摇杆转圈，无文字/前进手势）。</summary>
     const float IdleDemoDelaySeconds = 5f;
     const float IdleDemoTurns = 2f;
     float _idleNoInputSeconds;
     bool _idleDemoRunning;
-    /// <summary>「朝右晃动的手 + 带描边『前进』大字」提示：与摇杆演示同显同收，挂在摇杆嵌套 Canvas 下（不接射线）。</summary>
-    RectTransform _forwardHintRoot;
-    RectTransform _forwardHand;
-    float _forwardHandBaseX;
-    /// <summary>手 + 字组合相对下面板顶边上移量（避开引导横幅，落在战斗画面中部偏上）。</summary>
-    const float ForwardHintAbovePadY = 330f;
-    const float ForwardHandSize = 110f;
-    const float ForwardSwingAmplitude = 22f;
-    const float ForwardSwingSpeed = 5f;
-    const int ForwardFontSize = 72;
     /// <summary>演示态是否正在播放（引导手指据此贴合摇杆球）。</summary>
     public bool DemoActive => _demoActive;
     /// <summary>演示态下摇杆球当前屏幕坐标。</summary>
@@ -452,7 +442,6 @@ public class BattleJoystick : MonoBehaviour
         TickAutoVisibility();
         TickDemoStick();
         TickIdleDemoReminder();
-        TickForwardHint();
 #if UNITY_EDITOR
         TickKeyboardJoystick();
 #endif
@@ -488,7 +477,6 @@ public class BattleJoystick : MonoBehaviour
         if (!_demoActive) return;
         _demoActive = false;
         _demoTurnsRemaining = 0f;
-        HideForwardHint();   // 演示球收掉时「前进」手势一并收，防弹窗/冻场屏蔽残留
         if (!_held)
         {
             HideStickVisual();
@@ -520,8 +508,10 @@ public class BattleJoystick : MonoBehaviour
     }
 
     /// <summary>
-    /// 【2026-12-27】开启同款摇杆演示视觉（引导第一步 / 每关开战提醒共用唯一入口）：
-    /// 下面板压暗 + 面板中央摇杆球画圈 + 手指贴球 + 提示文字。turns&lt;=0 表示无限循环，&gt;0 转满自动收起。
+    /// 【2026-12-27】开启同款摇杆演示视觉（引导第一步 / 每关开战提醒 / 闲置复现共用唯一入口）：
+    /// 下面板压暗 + 面板中央摇杆球画圈。turns&lt;=0 表示无限循环，&gt;0 转满自动收起。
+    /// 【2026-12-28 主人拍板】战斗中不弹「前进」手势；转圈摇杆不带上方的文字/贴球手指，只有摇杆转圈。
+    /// autoHideSeconds 保留参数兼容调用方（各演示协程自管收尾计时）。
     /// </summary>
     public static BattleJoystick BeginDemoVisual(float turns = -1f, float autoHideSeconds = 5f)
     {
@@ -531,12 +521,6 @@ public class BattleJoystick : MonoBehaviour
         joy.SetVisible(true);
         BattleUI.GuidePanelMaskOn = true;
         joy.ShowDemoStick(turns);
-        joy.ShowForwardHint();   // 【2026-12-28】朝右晃动的手 + 带描边「前进」大字，与摇杆演示同显
-        var hint = TutorialHintUI.Ensure();
-        hint.SetJoystickCircleOnce(true);
-        hint.SetNoSoftDimOnce(true);
-        hint.SetSortOrderOnce(HintOverlaySortOrder);   // 引导手指盖在摇杆球之上
-        hint.Show(DemoHintText, joy.PadArea, autoHideSeconds);
         return joy;
     }
 
@@ -545,16 +529,13 @@ public class BattleJoystick : MonoBehaviour
     {
         BattleUI.GuidePanelMaskOn = false;
         if (Instance != null)
-        {
             Instance.HideDemoStick();
-            Instance.HideForwardHint();
-        }
         TutorialHintUI.Instance?.Hide();
     }
 
     /// <summary>
     /// 【2026-12-28】战斗中玩家几秒无操作 → 再演一次 2 圈摇杆（与开战提醒同一套 BeginDemoVisual，
-    /// 含朝右晃动的「前进」手势）。自动开启 / 引导局 / 弹窗剧情屏蔽期间不计时；玩家一操作即收。
+    /// 只有摇杆转圈，无文字/前进手势）。自动开启 / 引导局 / 弹窗剧情屏蔽期间不计时；玩家一操作即收。
     /// </summary>
     void TickIdleDemoReminder()
     {
@@ -604,124 +585,6 @@ public class BattleJoystick : MonoBehaviour
             _idleDemoRunning = false;
             _idleNoInputSeconds = 0f;
         }
-    }
-
-    /// <summary>朝右晃动的手指 + 大号描边「前进」：挂摇杆嵌套 Canvas（32760，不接射线），与演示同显同收。</summary>
-    void EnsureForwardHint()
-    {
-        if (_forwardHintRoot != null || _pad == null) return;
-
-        var rootGo = new GameObject("ForwardHint", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        rootGo.transform.SetParent(_pad, false);
-        _forwardHintRoot = rootGo.GetComponent<RectTransform>();
-        _forwardHintRoot.anchorMin = _forwardHintRoot.anchorMax = new Vector2(0.5f, 1f);
-        _forwardHintRoot.pivot = new Vector2(0.5f, 0.5f);
-        _forwardHintRoot.anchoredPosition = new Vector2(0f, ForwardHintAbovePadY);
-        _forwardHintRoot.sizeDelta = new Vector2(320f, 140f);
-        var rootImg = rootGo.GetComponent<Image>();
-        rootImg.color = Color.clear;
-        rootImg.raycastTarget = false;
-
-        var handGo = new GameObject("Hand", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        handGo.transform.SetParent(_forwardHintRoot, false);
-        _forwardHand = handGo.GetComponent<RectTransform>();
-        _forwardHand.anchorMin = _forwardHand.anchorMax = new Vector2(0.5f, 0.5f);
-        _forwardHand.pivot = new Vector2(0.5f, 0.5f);
-        _forwardHandBaseX = -98f;
-        _forwardHand.anchoredPosition = new Vector2(_forwardHandBaseX, 0f);
-        _forwardHand.sizeDelta = new Vector2(ForwardHandSize, ForwardHandSize);
-        // TutorialPointerArt 的手指 pivot 在指尖(0.5,1)：旋转 -90° 后指尖朝右，指向右侧「前进」
-        _forwardHand.localRotation = Quaternion.Euler(0f, 0f, -90f);
-        var handImg = handGo.GetComponent<Image>();
-        handImg.raycastTarget = false;
-        handImg.preserveAspect = true;
-        var handSprite = TutorialPointerArt.Get();
-        if (handSprite != null)
-        {
-            handImg.sprite = handSprite;
-            handImg.SetNativeSize();
-            float scale = ForwardHandSize / Mathf.Max(_forwardHand.sizeDelta.x, _forwardHand.sizeDelta.y, 1f);
-            _forwardHand.sizeDelta *= scale;
-        }
-        else
-            handImg.color = new Color(1f, 0.95f, 0.75f, 0.9f);
-
-        var labelGo = new GameObject("ForwardLabel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
-        labelGo.transform.SetParent(_forwardHintRoot, false);
-        var labelRt = labelGo.GetComponent<RectTransform>();
-        labelRt.anchorMin = labelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        labelRt.pivot = new Vector2(0.5f, 0.5f);
-        labelRt.anchoredPosition = new Vector2(42f, 0f);
-        labelRt.sizeDelta = new Vector2(200f, 120f);
-        var label = labelGo.GetComponent<Text>();
-        label.text = "前进";
-        label.fontSize = ForwardFontSize;
-        label.fontStyle = FontStyle.Bold;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.color = new Color(1f, 0.94f, 0.78f, 1f);
-        label.raycastTarget = false;
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        label.verticalOverflow = VerticalWrapMode.Overflow;
-        label.font = GameFonts.GetChinese();
-        if (label.font == null) label.font = GameFonts.GetDefault();
-        var ol = labelGo.AddComponent<Outline>();
-        ol.effectColor = new Color(0.10f, 0.05f, 0.02f, 1f);
-        ol.effectDistance = new Vector2(3f, -3f);
-
-        _forwardHintRoot.gameObject.SetActive(false);
-    }
-
-    /// <summary>【2026-12-28】打完一波后「朝右晃动的手 + 前进」单独亮几秒的时长（不压暗、不画圈、不弹提示条）。</summary>
-    const float WaveClearForwardHintSeconds = 3f;
-    Coroutine _forwardHintCo;
-
-    /// <summary>
-    /// 【2026-12-28】打完一波后再亮几秒「朝右晃动的手 + 前进」：只用手与字，不触发压暗 / 摇杆画圈 / 引导横幅。
-    /// 与摇杆演示共用视觉与屏蔽（弹窗/剧情期间父 CanvasGroup 自动隐去）；正在播演示或本提示时幂等跳过。
-    /// </summary>
-    public static void PlayForwardHintAfterWave(float seconds = WaveClearForwardHintSeconds)
-    {
-        var joy = Instance;
-        if (joy == null || joy._demoActive || joy._idleDemoRunning || joy._forwardHintCo != null) return;
-        joy._forwardHintCo = joy.StartCoroutine(joy.CoForwardHintTimed(seconds));
-    }
-
-    IEnumerator CoForwardHintTimed(float seconds)
-    {
-        ShowForwardHint();
-        try
-        {
-            float elapsed = 0f;
-            while (elapsed < seconds)
-            {
-                if (_demoActive) yield break;   // 摇杆演示接管，显隐交给 BeginDemoVisual/EndDemoVisual
-                elapsed += Time.unscaledDeltaTime;
-                yield return null;
-            }
-        }
-        finally
-        {
-            if (!_demoActive) HideForwardHint();
-            _forwardHintCo = null;
-        }
-    }
-
-    void ShowForwardHint()
-    {
-        EnsureForwardHint();
-        if (_forwardHintRoot != null) _forwardHintRoot.gameObject.SetActive(true);
-    }
-
-    void HideForwardHint()
-    {
-        if (_forwardHintRoot != null) _forwardHintRoot.gameObject.SetActive(false);
-    }
-
-    void TickForwardHint()
-    {
-        if (_forwardHand == null || _forwardHintRoot == null || !_forwardHintRoot.gameObject.activeSelf) return;
-        float x = _forwardHandBaseX + Mathf.Sin(Time.unscaledTime * ForwardSwingSpeed) * ForwardSwingAmplitude;
-        _forwardHand.anchoredPosition = new Vector2(x, 0f);
     }
 
     /// <summary>当前是否处于可推摇杆状态（无弹窗 / 剧情 / 冻场屏蔽）：开战提醒据此等演出收干净再演。</summary>

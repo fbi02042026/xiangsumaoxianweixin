@@ -86,7 +86,8 @@ public partial class MercDrawPoolUI : MonoBehaviour
             {
                 // 【2026-11-01 主人拍板】锁格名字统一显示「未解锁」，解锁条件改由点击 toast 弹
                 // （Swap.OnPoolSlotClick）；原「锁格名字直接显示解锁条件」口径作废。
-                nameT.text = open ? "空格" : "未解锁";
+                // 【2026-12-28 主人拍板】已解锁空槽名从「空格」改「空位」，与项目内空槽叫法统一。
+                nameT.text = open ? "空位" : "未解锁";
                 if (_slotDefaultNameColors.TryGetValue(slot, out var defColor))
                     nameT.color = defColor;
             }
@@ -113,6 +114,8 @@ public partial class MercDrawPoolUI : MonoBehaviour
             HideRoleIcon(slot.transform);
             if (qxTr != null) qxTr.gameObject.SetActive(false);
             if (suoTr != null) suoTr.gameObject.SetActive(!open);
+            // 【2026-12-28 主人拍板】已解锁空槽：卡面压半透明黑 + 中央「空位」，弱化头像框自带的剪影占位
+            SetEmptySlotMask(slot, open);
             return;
         }
 
@@ -156,6 +159,51 @@ public partial class MercDrawPoolUI : MonoBehaviour
         // 换人走已拥有列表卡详情弹窗的「替换」；节点在预制体保留，代码只负责压掉不点亮。
         if (qxTr != null) qxTr.gameObject.SetActive(false);
         if (suoTr != null) suoTr.gameObject.SetActive(false);
+        SetEmptySlotMask(slot, false);
+    }
+
+    /// <summary>
+    /// 【2026-12-28 主人拍板】空槽卡面遮罩：已解锁、未上阵的格子压一层半透明黑，
+    /// 中央居中显示「空位」，把「普通头像框」美术自带的剪影占位弱化成背景。
+    /// 节点一次性建好（按名字幂等复用），填充佣兵/锁格时整体隐藏；矩形对齐 Iconmask 立绘区，
+    /// 不盖名字底牌，也不动预制体手摆值。
+    /// </summary>
+    void SetEmptySlotMask(GameObject slot, bool on)
+    {
+        var maskTr = slot.transform.Find("EmptyMask");
+        if (!on)
+        {
+            if (maskTr != null && maskTr.gameObject.activeSelf) maskTr.gameObject.SetActive(false);
+            return;
+        }
+
+        if (maskTr == null)
+        {
+            var faceTr = slot.transform.Find("Iconmask");
+            var faceRt = faceTr as RectTransform;
+            var faceImg = faceTr != null ? faceTr.GetComponent<Image>() : null;
+            // 复用 Iconmask 的立绘遮罩图做形状（无新美术资源）：黑色块跟随圆角轮廓，不露方角
+            var img = NewImage(slot.transform, "EmptyMask", new Color(0f, 0f, 0f, 0.45f));
+            img.sprite = faceImg != null ? faceImg.sprite : null;
+            img.type = faceImg != null ? faceImg.type : Image.Type.Simple;
+            var rt = img.rectTransform;
+            if (faceRt != null)
+            {
+                rt.anchorMin = faceRt.anchorMin;
+                rt.anchorMax = faceRt.anchorMax;
+                rt.pivot = faceRt.pivot;
+                rt.anchoredPosition = faceRt.anchoredPosition;
+                rt.sizeDelta = faceRt.sizeDelta;
+            }
+
+            var txt = MakeText(rt, "EmptyText", "空位", 40);
+            txt.fontStyle = FontStyle.Bold;
+            txt.color = new Color(1f, 0.96f, 0.9f, 0.95f);
+            maskTr = rt;
+        }
+
+        maskTr.SetAsLastSibling();                   // 盖在立绘/剪影之上
+        if (!maskTr.gameObject.activeSelf) maskTr.gameObject.SetActive(true);
     }
 
     /// <summary>池格缺 Role（Slot1-4）时运行时从 top 池模板 Slot0 克隆一份，布局参数原样复制。

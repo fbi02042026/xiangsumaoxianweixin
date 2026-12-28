@@ -188,7 +188,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
             && ui._replaceBtn != null)
         {
             guideHint = TutorialHintUI.Ensure();
-            guideHint.ShowHard("点「换上新的」，把这件新武器装上！", ui._replaceBtn.GetComponent<RectTransform>());
+            guideHint.ShowHard("点「选取」，把这件新武器装上！", ui._replaceBtn.GetComponent<RectTransform>());
         }
 
         float t = 0f;

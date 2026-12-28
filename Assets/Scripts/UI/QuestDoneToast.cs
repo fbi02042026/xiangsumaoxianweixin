@@ -5,10 +5,8 @@ using UnityEngine.UI;
 /// <summary>
 /// 任务完成左侧滑入横幅（2026-11-04 主人需求：任务完成提示仿新邮件模式，
 /// 从屏幕左外滑入到左侧停靠位，停留后向左滑出）。
-/// 【2026-11-14 主人拍板「把任务相关的都放到左边弹出的toast：完成XX任务 / 获得XX奖励」】
-/// 文案两行：第一行「完成XX任务」（XX = quest.csv 的 title），第二行「获得XX奖励」
-/// （reward_text，只在该任务真有奖励时给）；无奖励的任务只显示第一行。
-/// 本条覆盖 2026-11-12「横幅只写任务完成、不展示具体任务名」的旧口径。
+/// 【2026-12-28 主人拍板】文案固定两行：第一行「完成任务」，第二行任务名称
+/// （quest.csv 的 title）；不展示奖励，主线奖励仍需在冒险日志或主界面任务条领取。
 /// 多个任务连续完成时排队逐条播，同时最多显示一条。
 /// 纯代码插值（无 DOTween），用 Time.unscaledDeltaTime，不受暂停/时间缩放影响。
 ///
@@ -49,23 +47,21 @@ public class QuestDoneToast : MonoBehaviour
     float _xOff;     // 屏外左侧（pivot 左缘对齐：-自身放大后宽 = 完全出屏左）
     float _yFinal;
 
-    /// <summary>弹一条任务完成横幅：第一行「完成XX任务」，第二行「获得XX奖励」（奖励为空则只一行）。
-    /// 【2026-11-14 主人拍板】任务相关提示统一走这条左侧横幅；正在显示时排队（上限 4，超出丢弃）。</summary>
-    public static void Show(string questTitle, string rewardText)
+    /// <summary>弹一条任务完成横幅：第一行「完成任务」，第二行任务名称，不展示奖励。
+    /// 正在显示时排队（上限 4，超出丢弃）。</summary>
+    public static void Show(string questTitle)
     {
         if (Queue.Count >= MaxQueue) return;   // 刷屏保护：直接丢弃
 
         string msg;
         if (string.IsNullOrEmpty(questTitle))
         {
-            Debug.LogError("[QuestDoneToast] 任务名为空（quest.csv 的 title 缺失），横幅退化为「任务完成」");
-            msg = "任务完成";
+            Debug.LogError("[QuestDoneToast] 任务名为空（quest.csv 的 title 缺失），横幅只显示「完成任务」");
+            msg = "完成任务";
         }
         else
         {
-            msg = "完成" + questTitle + "任务";
-            if (!string.IsNullOrEmpty(rewardText))
-                msg += "\n获得" + rewardText;
+            msg = "完成任务\n" + questTitle;
         }
 
         Queue.Enqueue(msg);

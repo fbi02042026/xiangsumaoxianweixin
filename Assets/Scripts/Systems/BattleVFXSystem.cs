@@ -548,7 +548,8 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
             battleZ = BattleManager.Instance.unitRoot.position.z + 0.02f;
         fromPos.z = battleZ;
         float speed = Mathf.Max(0.1f, projectileSpeed * Mathf.Max(0.05f, speedMul)
-                                      * GameConfig.PROJECTILE_SPEED_GLOBAL_MUL);
+                                      * GameConfig.PROJECTILE_SPEED_GLOBAL_MUL
+                                      * (faction == VfxFaction.Ally ? GameConfig.ALLY_PROJECTILE_SPEED_MUL : 1f));
 
         GameObject projectile = Instantiate(projectilePrefab, fromPos, Quaternion.identity);
         projectile.transform.SetParent(null, true);
@@ -575,8 +576,9 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         // 贴地阴影（独立节点，不跟弹体旋转）；起点地面线固定，避免追踪换目标时影子跳动
         float startGroundY = fromPos.y - PROJECTILE_FLIGHT_HEIGHT;
         Sprite shadowSp = ResolveProjectileShadowSprite();
+        float bodyW = MeasureProjectileBodyWidth(projectile);
         ProjectileGroundShadow shadow = shadowSp != null
-            ? new ProjectileGroundShadow(shadowSp, startGroundY, battleZ, scaleMul)
+            ? new ProjectileGroundShadow(shadowSp, startGroundY, battleZ, scaleMul, bodyW)
             : null;
         shadow?.Follow(fromPos, startGroundY);
 
@@ -650,7 +652,8 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
             : Vector3.right * (facingDir >= 0 ? 1f : -1f);
         // 全局降速 20%（GameConfig.PROJECTILE_SPEED_GLOBAL_MUL）；六种弹道共用本协程，一处生效。
         float speed = Mathf.Max(0.1f, projectileSpeed * Mathf.Max(0.05f, speedMul)
-                                      * GameConfig.PROJECTILE_SPEED_GLOBAL_MUL);
+                                      * GameConfig.PROJECTILE_SPEED_GLOBAL_MUL
+                                      * (faction == VfxFaction.Ally ? GameConfig.ALLY_PROJECTILE_SPEED_MUL : 1f));
         // 飞行时间 = 距离 / 速度，即真实的「每秒移动 N 个单位」。
         // 不再用 maxFlightTime 截断（原因见该字段注释）；只保留极近距离的 minFlightTime 下限。
         float duration = Mathf.Max(minFlightTime, distance / speed);
@@ -683,8 +686,9 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         float fromGroundY = fromPos.y - PROJECTILE_FLIGHT_HEIGHT;
         float endGroundY = end.y - PROJECTILE_FLIGHT_HEIGHT;
         Sprite shadowSp = ResolveProjectileShadowSprite();
+        float bodyW = MeasureProjectileBodyWidth(projectile);
         ProjectileGroundShadow shadow = shadowSp != null
-            ? new ProjectileGroundShadow(shadowSp, fromGroundY, battleZ, scaleMul)
+            ? new ProjectileGroundShadow(shadowSp, fromGroundY, battleZ, scaleMul, bodyW)
             : null;
         shadow?.Follow(fromPos, fromGroundY);
 
@@ -760,6 +764,7 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
 
     static Sprite _projectileShadowSprite;
     static bool _projectileShadowMissingLogged;
+    static bool _projectileShadowBodyWidthWarned;
 
     static Sprite ResolveProjectileShadowSprite()
     {
@@ -780,20 +785,96 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
         return _projectileShadowSprite;
     }
 
+    /// <summary>阴影软边贴图在 PPU=100 下的世界单位宽度（glow.png 512px / 100 = 5.12）。
+    /// 阴影的 localScale 是「贴图倍数」而非世界单位，实测弹体宽度（世界单位）必须先除以本值再当 scale，
+    /// 否则会把 5.12 倍的误差直接乘进阴影尺寸 —— 2026-12-28「阴影怎么更大了」的根因。</summary>
+    const float PROJECTILE_SHADOW_SPRITE_WORLD_W = 5.12f;
+    /// <summary>自适应阴影宽度的 scale 上下限（换算到贴图倍数后 clamp），仅防测量异常失控；
+    /// 常态范围足够宽，让阴影真正跟着弹体大小走。对应世界宽 1.28~4.10。</summary>
+    const float PROJECTILE_SHADOW_SCALE_MIN = 0.25f;
+    const float PROJECTILE_SHADOW_SCALE_MAX = 0.80f;
+    /// <summary>自适应阴影高度/宽度比，压成贴地扁椭圆（略低于旧固定值 0.20/0.58 ≈ 0.345）。</summary>
+    const float PROJECTILE_SHADOW_ASPECT = 0.25f;
+
+    /// <summary>实测弹体本体宽度（世界单位）：优先只合并可用 SpriteRenderer（enabled 且 sprite != null），
+    /// 此时完全忽略 ParticleSystemRenderer（PlayAllParticles 同帧粒子 bounds 不稳定，拖尾旋转后还会把 world x 撑大）；
+    /// 仅在没有任何可用 SpriteRenderer 时才合并 ParticleSystemRenderer 的 bounds。
+    /// 【2026-12-28 口径】用 sprite.bounds.size.x × |lossyScale.x|（本地尺寸 × 自身缩放）而非 sr.bounds
+    /// 的世界轴对齐包围盒：弹体根节点会被 AlignProjectileToward 按飞行方向旋转，世界 AABB 的 x 会被旋转撑大，
+    /// 那样测出来的宽度跟着飞行角度变，阴影就会忽大忽小。取本地宽度则与朝向无关、稳定可复现。
+    /// 仍无可用 renderer 返回 0，由阴影退回固定尺寸兜底。需在实例缩放设定与 PlayAllParticles 之后调用。</summary>
+    static float MeasureProjectileBodyWidth(GameObject projectile)
+    {
+        if (projectile == null) return 0f;
+        var renderers = projectile.GetComponentsInChildren<Renderer>(true);
+        float spriteW = 0f;
+        Bounds particleMerged = default;
+        bool hasSprite = false;
+        bool hasParticle = false;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            var r = renderers[i];
+            if (r == null || !r.enabled) continue;
+            if (r is SpriteRenderer sr)
+            {
+                if (sr.sprite == null) continue;
+                float w = sr.sprite.bounds.size.x * Mathf.Abs(r.transform.lossyScale.x);
+                spriteW = Mathf.Max(spriteW, w);
+                hasSprite = true;
+            }
+            else if (r is ParticleSystemRenderer)
+            {
+                if (!hasParticle)
+                {
+                    particleMerged = r.bounds;
+                    hasParticle = true;
+                }
+                else
+                    particleMerged.Encapsulate(r.bounds);
+            }
+        }
+        if (hasSprite) return spriteW;
+        return hasParticle ? particleMerged.size.x : 0f;
+    }
+
     /// <summary>
     /// 单发弹的贴地阴影：独立节点，<b>不挂弹体</b>（弹体会按飞行方向旋转，挂子节点会让椭圆竖起来）。
     /// 每帧只跟弹体 X，Y 钉在地面；按离地高度轻微缩小、变淡；弹体销毁时一起销毁。
+    /// 尺寸严格按实测弹体宽度定（换算成贴图倍数 ÷PROJECTILE_SHADOW_SPRITE_WORLD_W 后 clamp 兜异常），
+    /// 敌我统一、大弹道阴影大、小弹道阴影小；测不到宽度才按 scaleMul 退回固定常量。压扁比走 PROJECTILE_SHADOW_ASPECT。
     /// </summary>
     sealed class ProjectileGroundShadow
     {
         readonly SpriteRenderer _sr;
         readonly float _battleZ;
-        readonly float _baseScale;
+        readonly float _w;
+        readonly float _h;
 
-        public ProjectileGroundShadow(Sprite sp, float groundY, float battleZ, float scaleMul)
+        public ProjectileGroundShadow(Sprite sp, float groundY, float battleZ, float scaleMul, float bodyWidth)
         {
             _battleZ = battleZ;
-            _baseScale = Mathf.Clamp(scaleMul, 0.5f, 2f);
+            if (bodyWidth > 0f)
+            {
+                // 阴影世界宽 = 弹体世界宽：localScale 是「贴图倍数」，阴影 sprite 自身宽 5.12 世界单位，
+                // 故直接 bodyWidth / 5.12 即得到与弹体等宽的 scale。
+                // bodyWidth 取自已应用 scaleMul 的弹体实例（见 ProjectileFlightCoroutine:666 / Homing:558），
+                // 已含缩放，此处不可再乘 scaleMul，否则会把缩放平方、大弹道阴影额外偏大。
+                // clamp 只兜异常测量值（拖尾/多 Sprite 合并），常态区间足够宽，尺寸完全跟弹体大小走。
+                float s = bodyWidth / PROJECTILE_SHADOW_SPRITE_WORLD_W;
+                _w = Mathf.Clamp(s, PROJECTILE_SHADOW_SCALE_MIN, PROJECTILE_SHADOW_SCALE_MAX);
+                _h = _w * PROJECTILE_SHADOW_ASPECT;
+            }
+            else
+            {
+                if (!_projectileShadowBodyWidthWarned)
+                {
+                    _projectileShadowBodyWidthWarned = true;
+                    Debug.LogWarning("[BattleVFXSystem] 弹道阴影：弹体包围盒宽度为 0，退回固定尺寸");
+                }
+                float fallbackScale = Mathf.Clamp(scaleMul, 0.5f, 2f);
+                _w = PROJECTILE_SHADOW_W * fallbackScale;
+                _h = PROJECTILE_SHADOW_H * fallbackScale;
+            }
             // 地图之上、单位与特效之下：黑影压在地面，绝不盖到角色/怪物/弹体身上
             int order = Mathf.Clamp(
                 Mathf.Min(GameConfig.ComputeUnitSortOrder(groundY) - 1, GameConfig.SORT_VFX - 1),
@@ -808,7 +889,7 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
             _sr.sortingOrder = order;
             go.transform.rotation = Quaternion.identity;
             go.transform.position = new Vector3(0f, groundY, battleZ);
-            go.transform.localScale = new Vector3(PROJECTILE_SHADOW_W, PROJECTILE_SHADOW_H, 1f) * _baseScale;
+            go.transform.localScale = new Vector3(_w, _h, 1f);
         }
 
         public void Follow(Vector3 projectilePos, float groundY)
@@ -820,7 +901,7 @@ public class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundSingleton
             float fade = Mathf.Clamp(1.12f - 0.22f * h, 0.55f, 1f);
             var tr = _sr.transform;
             tr.position = new Vector3(projectilePos.x, groundY, _battleZ);
-            tr.localScale = new Vector3(PROJECTILE_SHADOW_W, PROJECTILE_SHADOW_H, 1f) * (_baseScale * shrink);
+            tr.localScale = new Vector3(_w, _h, 1f) * shrink;
             var c = _sr.color;
             c.a = PROJECTILE_SHADOW_ALPHA * fade;
             _sr.color = c;

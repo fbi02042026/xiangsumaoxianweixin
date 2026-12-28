@@ -81,16 +81,17 @@ public static class MonsterAffixDefs
     }
 
     // 【2026-12-22 主人拍板「做属性时也要按相克做数值」】血量档跟词条身份走，不再统一 ×3：
-    //   铁壁（皮厚型）   HpMul 0.5  → 实际 ×3：防御 ×1.15 + 盾 50%（法师绕盾全额吃）
-    //   迅捷（脆皮型）   HpMul 0.25 → 实际 ×1.5：高速低血，攻 ×1.3（游侠点杀、法师贴脸爆发）
-    //   吸血（远程型）   HpMul 0.5  → 实际 ×3：站后排耗（剑盾贴脸+打不动）
-    //   荆棘（中性）     HpMul 0.5  → 实际 ×3：反弹 15%
-    //   物免（护甲型）   HpMul 0.42 → 实际 ×2.5：物理受伤 ×0.1（法师正常打）
-    //   再生（续航型）   HpMul 0.42 → 实际 ×2.5：每秒回 2% MaxHp（剑盾磨死）
-    //   毒雾（腐蚀型）   HpMul 0.33 → 实际 ×2：按目标 MaxHp% 跳毒（重装血厚最疼）
-    //   召唤（群聚型）   HpMul 0.33 → 实际 ×2：每 8 秒召 2 只上限 6（剑盾群伤解）
-    //   嘲讽（挑衅型）   HpMul 0.42 → 实际 ×2.5：重型嘲讽——强制我方打它 3 秒 + 眩晕打断读条（剑盾高防免疫）
-    //   狂暴/暴击/分裂（中性）HpMul 0.5 → 实际 ×3：纯难度
+    //   （2026-12-28 起 FixedAffixHpMul 6→4，下方「实际 ×N」已按 4 重算；身份分档与相克关系不变）
+    //   铁壁（皮厚型）   HpMul 0.5  → 实际 ×2：防御 ×1.15 + 盾 50%（法师绕盾全额吃）
+    //   迅捷（脆皮型）   HpMul 0.25 → 实际 ×1：高速低血，攻 ×1.3（游侠点杀、法师贴脸爆发）
+    //   吸血（远程型）   HpMul 0.5  → 实际 ×2：站后排耗（剑盾贴脸+打不动）
+    //   荆棘（中性）     HpMul 0.5  → 实际 ×2：反弹 15%
+    //   物免（护甲型）   HpMul 0.42 → 实际 ×1.67：物理受伤 ×0.1（法师正常打）
+    //   再生（续航型）   HpMul 0.42 → 实际 ×1.67：每秒回 2% MaxHp（剑盾磨死）
+    //   毒雾（腐蚀型）   HpMul 0.33 → 实际 ×1.33：按目标 MaxHp% 跳毒（重装血厚最疼）
+    //   召唤（群聚型）   HpMul 0.33 → 实际 ×1.33：每 8 秒召 2 只上限 6（剑盾群伤解）
+    //   嘲讽（挑衅型）   HpMul 0.42 → 实际 ×1.67：重型嘲讽——强制我方打它 3 秒 + 眩晕打断读条（剑盾高防免疫）
+    //   狂暴/暴击/分裂（中性）HpMul 0.5 → 实际 ×2：纯难度
     // 压力环强就给双压力（游侠被吸血+物免双克、法师被迅捷+再生+召唤+嘲讽四克），
     // 扛线弱势的剑盾只被铁壁单克 —— 强环多压力、弱环少压力，无死角。
     // 掷骰精英/Boss 走 RollAttrScale=0.6：HpMul 0.25~0.5 → 实际 ×0.85~0.7（机制照常，属可接受口径）。
@@ -109,9 +110,12 @@ public static class MonsterAffixDefs
     // attr（GetStatScale 当关倍率 × 表值），跟着当前关的小怪一起爬坡；不取第一章表值、不写死常量。
     // 【2026-11-23 血 5f → 6f、攻 2f → 2.5f】反馈「词条怪数值可以再提高」。
     // 11-22 血 3→5 解决「1-2 下就死」；这次血攻一起抬，让穿插的词条怪更有存在感。
+    // 【2026-12-28 主人「词条怪还是有点血厚」】血 6f → 4f：只压表定词条怪的整体强度档，
+    // 不动 AFFIX_ELITE_BOSS_HP_MUL（精英/Boss 不受影响）、各词条 HpMul 身份分档与随章增长曲线。
+    // 相对同关普通怪（×0.5）由约 12~14 倍降到约 8~9.7 倍，仍是明显更硬的一档，但不再血牛。
     // 仅表定词条怪（VisualTinted）吃这层，精英/Boss 掷骰词缀不受影响。
     // 消费点唯一 = MonsterAffix.Apply；想调手感只改这两个常量。
-    public const float FixedAffixHpMul = 6f;
+    public const float FixedAffixHpMul = 4f;
     public const float FixedAffixAtkMul = 2.5f;
 
     // 【2026-11-24 主人拍板「随章放大就挺好」】词条机制强度按章递增：第 1 章 1.0 → 第 8 章 1.42。
@@ -125,7 +129,7 @@ public static class MonsterAffixDefs
         return 1f + AffixChapterGrowStep * (ch - 1);
     }
 
-    // 【2026-11-24 主人拍板】表定词条怪血量再补一层温和的随章增长：6 → 第 8 章 ≈ 7.26（+21%）。
+    // 【2026-11-24 主人拍板】表定词条怪血量再补一层温和的随章增长：4 → 第 8 章 ≈ 4.84（+21%）。
     // 只补这一小截，是为了让「6 刀」缓降到 4~5 刀，而不是掉到 3 刀；不让它变成血牛。
     public const float FixedAffixHpGrowPerChapter = 0.03f;
     public static float FixedAffixHpMulFor(int chapter)
@@ -144,14 +148,14 @@ public static class MonsterAffixDefs
                   AtkSpeedMul = 1.45f, MoveSpeedMul = 1f,   DamageTakenMul = 1f, AtkMul = 1.3f, HpMul = 0.5f },
         new Def { Id = MonsterAffixId.Bulwark, Name = "铁壁", Tint = new Color(0.62f, 0.78f, 1.00f),
                   // 【2026-12-22 主人拍板】「不止血厚，也要有机制，否则只是站桩」：
-                  // 纯血量档降下来（表定怪 HpMul 0.5 抵消全局 ×6 → 实际 ×3），换成一次性「举盾 → 破盾 → 破防窗口」。
+                  // 纯血量档降下来（表定怪 HpMul 0.5 抵消全局 ×4 → 实际 ×2），换成一次性「举盾 → 破盾 → 破防窗口」。
                   // 【2026-12-27 主人拍板「盾可抵抗伤害 无论法术还是物理」】护盾物法通吃，不再写「法术穿透」。
                   Desc = "护盾吸收伤害，破盾后 3 秒内防御崩溃",
                   StatDesc = "防御 +15%",
                   AtkSpeedMul = 1f,    MoveSpeedMul = 1f,   DamageTakenMul = 0.80f, DefMul = 1.15f, HpMul = 0.5f,
                   ShieldHpRatio = 0.50f, VulnWindow = 3f, VulnMul = 1.5f },
         // 【2026-11-11 主人拍板】荆棘反弹回到 15%（撤销 11-10 的 15%→22.5% 加成）。
-        // 【2026-12-22】血量统一 ×3 档（HpMul 0.5 抵消全局 ×6），StatDesc 撤掉误导的「生命 +30%」。
+        // 【2026-12-22】血量统一档（HpMul 0.5 抵消全局 ×4 → 实际 ×2），StatDesc 撤掉误导的「生命 +30%」。
         new Def { Id = MonsterAffixId.Thorns,  Name = "荆棘", Tint = new Color(0.55f, 0.95f, 0.55f),
                   Desc = "近战攻击它会被反弹 15% 伤害",
                   StatDesc = null,
@@ -239,7 +243,7 @@ public static class MonsterAffixDefs
     /// 【2026-11-03 主人拍板】把词缀列表拼成「狂暴：攻击速度提升 45%\n…」的展示文本。
     /// 首次登场弹窗与冒险日志怪物 Tip 共用；空列表返回空串。
     /// 【2026-11-12 补】每个词条两行：机制（名称：Desc）+ 属性（属性：StatDesc）；
-    /// 【2026-12-22】血量统一 ×3 档后，迅捷/荆棘/吸血/分裂的 StatDesc 撤空（只有机制一行），狂暴/暴击/铁壁保留属性行。
+    /// 【2026-12-22】血量统一档后，迅捷/荆棘/吸血/分裂的 StatDesc 撤空（只有机制一行），狂暴/暴击/铁壁保留属性行。
     /// </summary>
     public static string Describe(List<MonsterAffixId> list)
     {

@@ -172,13 +172,52 @@ public class SettingsPopupUI : MonoBehaviour
         RefreshHostChrome();
         GameFonts.ApplyToHierarchy(transform);
 
-        // 2026-12-20 移除玩家社区 / 游戏圈入口：不再创建原生游戏圈按钮。
-        // Close / OnDestroy 里仍调 Hide 兜底收掉旧版本可能残留的按钮。
+        // 【2026-12-28 恢复游戏圈入口·流量主条件二】仅城镇/登录设置弹出，战斗设置不弹。
+        // 弹窗激活当帧 Canvas 布局未跑完，下一帧再换算原生按钮坐标（WeChatGameClub.ShowAt 口径）。
+        if (!battle && WeChatGameClub.Available)
+            StartCoroutine(ShowGameClubNextFrame());
+        else
+            WeChatGameClub.Hide();
 
         // #region agent log
         DebugAgentLog.Log("H11", "SettingsPopupUI.Open", "settings_open",
             $"{{\"host\":\"{CurrentHost}\",\"sort\":{ResolvePopupSort(CurrentHost)},\"rootActive\":{(root != null && root.activeSelf ? "true" : "false")}}}");
         // #endregion
+    }
+
+    System.Collections.IEnumerator ShowGameClubNextFrame()
+    {
+        yield return null;
+        if (!IsOpen) yield break;   // 这一帧内被关掉就别再建按钮
+        WeChatGameClub.ShowAt(EnsureGameClubAnchor());
+    }
+
+    /// <summary>
+    /// 游戏圈原生按钮的坐标锚点：纯 RectTransform、无任何 Graphic，不参与 CollectExtraRows
+    /// （该方法只收名字含 "row" 的 ToggleList 子节点，故本节点命名不含 row）。
+    /// 挂在 ToggleList 下 SfxRow 之后的空白区，不动预制体、不动美术排版。
+    /// </summary>
+    RectTransform EnsureGameClubAnchor()
+    {
+        var t = FindDeep(transform, "GameClubAnchor");
+        if (t != null) return t as RectTransform;
+
+        var parent = toggleList != null ? toggleList : FindDeep(transform, "ToggleList");
+        if (parent == null) return null;
+
+        var go = new GameObject("GameClubAnchor", typeof(RectTransform));
+        var rt = go.GetComponent<RectTransform>();
+        rt.SetParent(parent, false);
+        rt.anchorMin = new Vector2(0.5f, 1f);
+        rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        // 纵向定位：ToggleList 下各节点（pivot 0.5,1，y 向下）占用 SoundDivider -58~-76、
+        // MusicRow -103~-167、SfxRow -191~-255、CombatDivider -319~-337、MercSkillAutoRow -358~-422。
+        // 取 MercSkillAutoRow 底(-422) 到 ToggleList 底(-520) 这段 98px 空白的中心，
+        // 48px 高按钮顶边落在 -447、底边 -495，上下各留 25px 空隙，x=0 水平居中。
+        rt.anchoredPosition = new Vector2(0f, -447f);
+        rt.sizeDelta = new Vector2(240f, 48f);
+        return rt;
     }
 
     static int ResolvePopupSort(SettingsHost host)
@@ -225,8 +264,8 @@ public class SettingsPopupUI : MonoBehaviour
         // 清除数据：只在登录 / 城镇设置里出，战斗设置不放（主人 2026-10-19 口径）
         if (clearDataButton != null)
             clearDataButton.gameObject.SetActive(!battle);
-        // 2026-12-20 玩家社区 / 游戏圈入口已撤，任何残留节点都强制隐藏
-        SetNamedActive("GameClubRow", false);
+        // 2026-12-20 撤掉的是旧「玩家社区」行（GameClubRow，预制体已无此节点）；
+        // 2026-12-28 为流量主条件二改用运行时锚点 GameClubAnchor 承载官方原生按钮，故此处不再强制隐藏。
 
         ApplyPanelAndButtonLayout();
         ApplyExtraToggleVisibility();

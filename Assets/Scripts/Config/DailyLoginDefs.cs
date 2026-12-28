@@ -121,31 +121,24 @@ public static class DailyLoginDefs
 
     /// <summary>
     /// 新手 8 日【硬编码兜底】：表 daily_login.csv（starter 段）有数据时被整段覆盖。
-    /// 【2026-10-22 主人拍板】碎片只放在第 2/4/6/8 天（1星×10 / 2星×20 / 3星×20+20，合计正好70、零溢出），
-    /// 【2026-10-23 主人拍板】D1=塔克本体、D3=中级徽记×30（升2星10+升3星20 全包；双倍日已取消）、D5=金币、D7=钻石×200；登录奖励不再发体力。
+    /// 【2026-12-28 主人拍板】8 格全面精简：每格单份奖励、短名（≤5字），取消第二份奖励，
+    /// 避免格子文字超框；D2 本命碎片→普通招募卷轴×3，D3 升星徽记→钻石×100；登录奖励不再发体力。
     /// 塔克（H003）已移出默认解锁名单（SaveData.DefaultUnlockedMercIds，2026-10-20 二次拍板），
-    /// D1 真发佣兵本体+报喜；碎片按 10/20/20/20 放第 2/4/6/8 天（对齐升星消耗 10/20/40：
-    /// D2 后可升1星、D4 后升2星、D6+D8 后升3星——2026-10-23 主人重申口径）。
+    /// D1 真发佣兵本体+报喜。
     /// —— 表优先、缺表 / 空表 / 该行缺失回退本数组（"缺表回退，不让登录奖励开不起来"）。
-    /// 节奏目标：塔克（稀有）满星要 **70 本命碎片**，D2/D4 发 10/20（1星/2星），D6/D8 各发 20 凑齐 3星40，合计正好 70、零溢出。
-    /// 体力给上限一半（50）；强化石已停用。
     /// 老存档已领标记按天记，兼容。注意：本数组是兜底，运行时真正生效看表（见 EnsureTableApplied）。
     /// </summary>
     public static Reward[] Starter = new Reward[]
     {
-        MercGrant("塔克·重盾",   STARTER_MERC_ID),                                // D1 稀有佣兵本体（2026-10-23 主人重申：D1=塔克；塔克移出默认名单真发本体+报喜，领过才折碎片）
-        Frag("塔克碎片×10",    STARTER_MERC_ID,                           10), // D2（2026-10-22 主人拍板：第2天给1星碎片×10；【2026-11-01】道具名改「塔克碎片」，数量×N跟后）
-        // 【2026-10-23 主人拍板】D3 发塔克升星徽记：塔克=剑盾·稀有 →「中级徽记」；双倍日已取消，直发 30 =
-        // 升2星10 + 升3星20 全包（消耗见 MercStarDefs.BadgeCost）。
-        Badge("中级徽记30",    STARTER_MERC_ID,                           30), // D3（双倍日取消后直发30；原金币×120）
-        Res("普通招募卷轴×5",  ResourceWallet.ResourceType.ScrollCommon,   5), // D4（2026-11-18 主人拍板：改普通招募卷轴×5）
-        Res("金币500",         ResourceWallet.ResourceType.Gold,          500), // D5（2026-10-23 主人拍板：800→500）
-        Res("高级招募卷轴×1",  ResourceWallet.ResourceType.ScrollLegendary, 1), // D6（2026-11-29 主人拍板：原 D8 的高级卷轴挪到 D6；遗忘药水下线）
-        Res("钻石200",         ResourceWallet.ResourceType.Diamond,      200), // D7（2026-10-23 主人拍板：改钻石×200，原金币×200）
-        // D8（2026-11-29 主人拍板：传奇主手剑，属性写死在 login_equip.csv）
-        // 【2026-12-13 主人改口「D8 只要技能，给个橙色的，范围伤害最厉害的」】传奇剑下线，只发技能 =
-        // 星落 starfall（橙，AOE 半径 9 / 封顶 5 目标 —— 三橙技里范围与命中数最广，装备不发）。
-        SkillGrant("解锁技能·星落", "starfall"),
+        MercGrant("塔克·重盾",   STARTER_MERC_ID),                                // D1 稀有佣兵本体（2026-10-23 主人重申：D1=塔克；塔克移出默认名单真发本体+报喜）
+        Res("招募卷轴×3",       ResourceWallet.ResourceType.ScrollCommon,   3), // D2（2026-12-28：原「塔克碎片×10」→ 普通招募卷轴×3，取消第二份）
+        Res("钻石×100",         ResourceWallet.ResourceType.Diamond,      100), // D3（2026-12-28：原「中级徽记30」→ 钻石×100，取消第二份）
+        Res("招募卷轴×5",       ResourceWallet.ResourceType.ScrollCommon,   5), // D4（2026-12-28：文案精简；取消第二份守夜战盔）
+        Res("金币×500",         ResourceWallet.ResourceType.Gold,          500), // D5（2026-12-28：文案精简；取消第二份招募卷轴×3）
+        Res("高级卷轴×1",       ResourceWallet.ResourceType.ScrollLegendary, 1), // D6（2026-12-28：文案精简；取消第二份远征胸甲）
+        Res("钻石×200",         ResourceWallet.ResourceType.Diamond,      200), // D7（2026-12-28：文案精简；取消第二份高级卷轴×1）
+        // D8（2026-12-13 主人拍板：只发橙色范围伤害最强技能「星落」，半径9/封顶5目标，装备不发）
+        SkillGrant("技能·星落", "starfall"),
     };
 
     /// <summary>

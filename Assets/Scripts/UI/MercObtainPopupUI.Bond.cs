@@ -7,14 +7,12 @@ using UnityEngine.UI;
 /// <para>· 页签节点 prefab 只有 Image，Button 由代码补挂（同「进阶」钮先例，几何不动）。</para>
 /// <para>· 羁绊真源 = <see cref="MercSquadDefs"/>（小队/队名/队友）+ <see cref="SquadBondDefs"/>
 /// （羁绊名 / 主动 ActiveText / 被动 PassiveText），本文件不抄名单。</para>
-/// <para>· 头像口径（迁移自原 Squad.cs 右下角运行时头像行）：已拥有=亮，未拥有=灰；取图失败只 LogError 不兜底。</para>
+/// <para>· 头像口径（迁移自原 Squad.cs 右下角运行时头像行）：已拥有=亮，未拥有=纯黑剪影（2026-12-28 主人要求，
+/// 与佣兵池未获得卡同口径）；取图失败只 LogError 不兜底。</para>
 /// <para>· 无成型羁绊（野队 / 不在小队）→ 羁绊页写「无羁绊队伍」，头像与技能行收起。</para>
 /// </summary>
 public partial class MercObtainPopupUI
 {
-    /// <summary>未拥有队友的头像灰色（主人原话「未拥有就是灰的」；已拥有一律纯白）。</summary>
-    static readonly Color BondIconDim = new Color(0.42f, 0.42f, 0.42f, 1f);
-
     /// <summary>页签/内容页数量：0 属性 / 1 技能 / 2 羁绊。</summary>
     const int PageCount = 3;
     const string TabRoot = "标签";   // 调用方 you 已定位到 Panel/you，不能再套一层
@@ -154,7 +152,7 @@ public partial class MercObtainPopupUI
     }
 
     /// <summary>
-    /// Fill 末尾调：填羁绊页。成型羁绊队 → 两个队友头像（拥有=亮/没有=灰）+ 羁绊名 + 主动/被动；
+    /// Fill 末尾调：填羁绊页。成型羁绊队 → 两个队友头像（拥有=亮/没有=黑剪影）+ 队名 + 主动/被动；
     /// 野队 / 不在小队 → 写「无羁绊队伍」，头像与技能行收起。
     /// </summary>
     void ApplyBondPage(string hireId)
@@ -168,7 +166,8 @@ public partial class MercObtainPopupUI
         SetActive(_bondRow1, "Panel/you/羁绊/Row_1", has);
         SetActive(_bondSkill1, "Panel/you/羁绊/Skill1", has);
         SetActive(_bondSkill2, "Panel/you/羁绊/Skill2", has);
-        SetText(_bondNameText, "Panel/you/羁绊/羁绊Name", has ? bond.Name : "无羁绊队伍");
+        // 队名只取小队表 MercSquadDefs（霜蔷薇队等新名），不再拼羁绊名（2026-12-28 主人：后面「· 双法队」去掉）
+        SetText(_bondNameText, "Panel/you/羁绊/羁绊Name", has ? squad.Name : "无羁绊队伍");
         if (!has) return;
 
         // 复用弹窗：先把两个「未获得」标记都收起，再按本次队友的 owned 点亮，
@@ -195,10 +194,10 @@ public partial class MercObtainPopupUI
                     icon.enabled = sp != null;
                     if (sp == null)
                         Debug.LogError("[MercObtainPopup] 羁绊队友头像取图失败：hireId=" + mateId + "（不兜底）");
-                    // 主人口径：已拥有=亮，未拥有=灰
+                    // 主人口径：已拥有=亮，未拥有=纯黑剪影（2026-12-28 主人要求，与佣兵池未获得卡同口径）
                     bool owned = data != null && data.IsMercUnlocked(mateId);
-                    icon.color = owned ? Color.white : BondIconDim;
-                    // 2026-12-19 主人要求：未拥有队友头像上标「未获得」；与置灰同一 owned 真源
+                    icon.color = owned ? Color.white : Color.black;
+                    // 2026-12-19 主人要求：未拥有队友头像上标「未获得」；与黑剪影同一 owned 真源
                     if (_bondNotOwnedLabels != null && idx < _bondNotOwnedLabels.Length && _bondNotOwnedLabels[idx] != null)
                         _bondNotOwnedLabels[idx].gameObject.SetActive(!owned);
                 }

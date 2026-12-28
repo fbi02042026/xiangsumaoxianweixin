@@ -137,6 +137,91 @@ public static class TownEquipWearSystem
         }
         SetWorn(rec, true);
         AddTag(rec, InitTag);
+        // 【2026-12-28 主人拍板「一样的留一件就行」】带出件已打 worn 且是池尾最新件，
+        // 此刻去重会优先保住它，把池里同 (job, equipId) 的旧记录（含刚退回背包的旧穿戴件）删掉，
+        // 从源头杜绝「每打一局就多一条同模板记录」的堆积。
+        DeduplicatePool(pool);
+    }
+
+    /// <summary>
+    /// 【2026-12-28 主人拍板「一样的留一件就行」】同 (job, equipId) 的重复记录只留一件：
+    /// 优先留<b>带 worn 的最后一件</b>（穿戴态必须保住，否则装备栏/进战注入会丢装备）；
+    /// 该组没有 worn 时留最后一件（最新发放）。其余记录直接从池里移除，返回移除件数。
+    /// <para>为什么不按「同槽」去重：主人要的是「一样的」= 同一个模板，而不是同一个逻辑槽；
+    /// 同槽不同模板（例如两把不同的主手武器）仍应各自留在背包里供玩家替换。</para>
+    /// <para>调用点：带出写池后（防新增重复）+ 存档加载后（清老档已堆出的重复）。幂等，可重复调用。
+    /// 主动发放侧不在这里去重，改用 <see cref="TryAddUnique"/> 在入池前判重（避免挤掉已穿戴件）。</para>
+    /// </summary>
+    public static int DeduplicatePool(List<EquipmentData> pool)
+    {
+        if (pool == null || pool.Count < 2) return 0;
+
+        // 每个 (job, equipId) 组要保留的下标：先记最后一件，遇到 worn 就覆盖成它（worn 优先）。
+        var keep = new Dictionary<string, int>();
+        var wornKeep = new HashSet<string>();
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var d = pool[i];
+            if (d == null || string.IsNullOrEmpty(d.equipId)) continue;
+            string key = d.job + ":" + d.equipId;
+            bool worn = IsWorn(d);
+            if (!keep.ContainsKey(key) || worn)
+            {
+                keep[key] = i;
+                if (worn) wornKeep.Add(key);
+                else wornKeep.Remove(key);
+            }
+            // 已有 worn 保底时，后面的非 worn 不覆盖（保住穿戴态）
+            else if (!wornKeep.Contains(key))
+            {
+                keep[key] = i;
+            }
+        }
+
+        int removed = 0;
+        for (int i = pool.Count - 1; i >= 0; i--)
+        {
+            var d = pool[i];
+            if (d == null || string.IsNullOrEmpty(d.equipId)) continue;
+            string key = d.job + ":" + d.equipId;
+            if (keep.TryGetValue(key, out int keepAt) && keepAt != i)
+            {
+                pool.RemoveAt(i);
+                removed++;
+            }
+        }
+        if (removed > 0)
+            Debug.Log("[TownEquipWear] 同模板装备去重：移除 " + removed + " 件，池剩余 " + pool.Count + " 件");
+        return removed;
+    }
+
+    /// <summary>
+    /// 【2026-12-28 主人「补」：发放侧也收敛】主动发装备（抽奖 / 邮件 / 商店）入池前的唯一判重出口。
+    /// 同 (job, equipId) 只留一件，且**绝不挤掉已穿戴件**：
+    /// · 同组已有 worn 穿戴件 → 本次发放算重复，不入池、不改动穿戴态（返回 false，调用方按「已拥有」正常收场）；
+    /// · 同组只有未穿戴件 → 移除旧的那几条，把新件（最新发放）加进池尾（返回 true）；
+    /// · 同组无记录 → 直接加（返回 true）。
+    /// <para>返回值 = 是否真的把新件加进池了，<b>不是「发放失败」</b>：false 表示「已拥有同模板穿戴件，
+    /// 本次奖励不重复入池」，调用方仍应视为领取成功（否则 DailyLoginSystem 等会误报 LogError）。</para>
+    /// <para>为什么不在 Add 后调 <see cref="DeduplicatePool"/>：那边 worn 优先会把刚发的奖励删掉；
+    /// 而 preferLast 式保留新件又会把 worn 穿戴件删掉导致装备栏空槽。入池前判重是唯一两者兼顾的口径。</para>
+    /// </summary>
+    public static bool TryAddUnique(List<EquipmentData> pool, EquipmentData rec)
+    {
+        if (pool == null || rec == null || string.IsNullOrEmpty(rec.equipId)) return false;
+
+        bool hasWorn = false;
+        for (int i = pool.Count - 1; i >= 0; i--)
+        {
+            var d = pool[i];
+            if (d == null || d.job != rec.job || d.equipId != rec.equipId) continue;
+            if (IsWorn(d)) { hasWorn = true; break; }
+            pool.RemoveAt(i);   // 旧的同模板未穿戴件 → 让位给新发的这一件
+        }
+        if (hasWorn) return false;
+
+        pool.Add(rec);
+        return true;
     }
 
     /// <summary>找同 (job, 逻辑槽) 当前穿戴件在池里的下标（最后一个 worn）；没有返回 -1。</summary>

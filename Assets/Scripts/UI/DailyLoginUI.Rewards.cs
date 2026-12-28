@@ -97,7 +97,7 @@ public partial class DailyLoginUI
     /// <summary>
     /// 把奖励名里的数量拆出来给角标：名字去掉尾部「×N」或「N」，角标显示「×N」（N 取实发 amount，
     /// 保证显示=到账）。amount&lt;=0（佣兵本体）时不出角标，名字原样。兼容表里两种写法
-    /// （塔克碎片×10 / 中级徽记30），避免只按 × 拆会漏掉无 × 的那些。
+    /// （招募卷轴×3 / 金币500），避免只按 × 拆会漏掉无 × 的那些。
     /// </summary>
     static void SplitQtySuffix(string display, int amount, out string nameOnly, out string qty)
     {

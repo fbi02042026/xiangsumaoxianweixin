@@ -271,6 +271,9 @@ public class SaveSystem : Singleton<SaveSystem>
         data.stageLevelUpCapLevel = 0;
         // 【2026-12-24 显式穿戴体系】老档穿戴标记一次性迁移（ tags:worn / worninit，零新增存档字段）。
         TownEquipWearSystem.EnsureLegacyMigrated(data);
+        // 【2026-12-28 主人拍板「一样的留一件就行」】老档里已堆出的同 (job, equipId) 重复装备
+        // 载入即收敛成一件（优先保住 worn 穿戴件）；只改内存标记/列表，不主动 Save，后续任意一次 Save 自然落盘。
+        TownEquipWearSystem.DeduplicatePool(data.legacyEquipPool);
     }
 
     /// <summary>

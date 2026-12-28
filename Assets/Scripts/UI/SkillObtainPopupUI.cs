@@ -48,8 +48,14 @@ public class SkillObtainPopupUI : MonoBehaviour
     Text _skillName;
     Text _skillInfo;
     Image _skillIcon;
+    /// <summary>预制体「技能属性」静态标签（默认写「主动技能」）；获得途径窗改写成价格 / 途径行。</summary>
+    Text _skillAttr;
+    /// <summary>确认钮文案（默认「确认」）；获得途径窗改「购买」。</summary>
+    Text _keepLabel;
 
     System.Action _onClosed;
+    /// <summary>购买模式确认钮回调（ShowForUnlock 才填；Close 时清空并还原按钮监听）。</summary>
+    System.Action _onBuy;
     bool _closeReq;
     Coroutine _autoCo;
 
@@ -101,6 +107,51 @@ public class SkillObtainPopupUI : MonoBehaviour
         ui.OpenRoot();
         ui.StopAutoClose();
         ui._autoCo = ui.StartCoroutine(ui.CoAutoClose());
+    }
+
+    /// <summary>
+    /// 【2026-12-28 主人拍板「复用获得技能弹窗 / 一打开弹窗直接是价格行和购买按钮」】
+    /// 技能页点未解锁格 → 直接复用本预制体（huodejineng 同一张皮、同一个 DDOL 实例），
+    /// 显示「技能名 + 图标 + 说明 + 获得途径（价格）行 + 居中购买按钮」，点空白（Dim）关闭、
+    /// 无取消按钮、不再有「先点购买再弹确认框」这一步。
+    /// <para>本预制体的 KeepButton 天然 anchor(0.5,1) / x=0 居中、且只有一个按钮；
+    /// Dim 是 Button 天然吃空白点击 —— 排版一行不碰、不运行时新建任何节点。</para>
+    /// <para>onBuy = 点购买后的业务回调（扣费 / 落账由 SkillUnlockPopup 负责）；
+    /// 非商店途径（章节 / 天赋 / 成就）只显示途径文案，按钮隐藏，点空白即可关。</para>
+    /// </summary>
+    public static void ShowForUnlock(string skillId, string header, string wayLine,
+        string okLabel, System.Action onBuy)
+    {
+        if (string.IsNullOrEmpty(skillId)) return;
+        var ui = Ensure();
+        if (ui == null) return;
+        ui._onClosed = null;
+        ui._closeReq = false;
+        if (!ui.Fill(skillId, null, header)) { ui.Close(); return; }
+        // 获得途径行：改写预制体静态标签（只写文字，不碰字体/字号/颜色/位置）
+        SetText(ui._skillAttr, "Panel/Skill/技能属性", wayLine);
+        SetText(ui._keepLabel, "Panel/KeepButton/Label", okLabel);
+        // 购买模式：确认钮改绑业务回调；无购买语义时收起确认钮，只留点空白关闭
+        ui._onBuy = onBuy;
+        if (ui._keepBtn != null)
+        {
+            ui._keepBtn.onClick.RemoveAllListeners();
+            ui._keepBtn.gameObject.SetActive(onBuy != null);
+            if (onBuy != null) ui._keepBtn.onClick.AddListener(ui.OnBuyClicked);
+        }
+        MercObtainPopupUI.CloseIfOpen();
+        ui.OpenRoot();
+        ui.StopAutoClose();
+        // 购买模式不自动关：主人要的关闭方式只有「点空白（Dim）」或「点购买」，
+        // 不沿用抽奖获得弹窗的 8 秒无操作自动关兜底。
+    }
+
+    /// <summary>购买模式确认钮：先走唯一关闭出口（同时把按钮监听还原），再发业务回调。</summary>
+    void OnBuyClicked()
+    {
+        var buy = _onBuy;
+        Close();
+        buy?.Invoke();
     }
 
     static SkillObtainPopupUI Ensure()
@@ -183,6 +234,8 @@ public class SkillObtainPopupUI : MonoBehaviour
         _skillName = _root.transform.Find("Panel/Skill/SkillName")?.GetComponent<Text>();
         _skillInfo = _root.transform.Find("Panel/Skill/Skillxinxi")?.GetComponent<Text>();
         _skillIcon = _root.transform.Find("Panel/Skill/SkillIcon")?.GetComponent<Image>();
+        _skillAttr = _root.transform.Find("Panel/Skill/技能属性")?.GetComponent<Text>();
+        _keepLabel = _root.transform.Find("Panel/KeepButton/Label")?.GetComponent<Text>();
     }
 
     void Wire()
@@ -236,11 +289,21 @@ public class SkillObtainPopupUI : MonoBehaviour
         Close();
     }
 
-    /// <summary>唯一关闭出口：点确认 / 点暗带 / 自动兜底都走这；回调只发一次。</summary>
+    /// <summary>唯一关闭出口：点确认 / 点暗带 / 自动兜底都走这；回调只发一次。
+    /// 【2026-12-28】购买模式的按钮监听 / 文案 / 显隐在这里还原，防下次抽奖或技槽点击沿用「购买」。</summary>
     void Close()
     {
         _closeReq = true;
         if (_root != null) _root.SetActive(false);
+        _onBuy = null;
+        if (_keepBtn != null)
+        {
+            _keepBtn.onClick.RemoveAllListeners();
+            _keepBtn.onClick.AddListener(Close);
+            _keepBtn.gameObject.SetActive(true);
+        }
+        if (_keepLabel != null) _keepLabel.text = "确认";
+        if (_skillAttr != null) _skillAttr.text = "主动技能";
         var cb = _onClosed;
         _onClosed = null;
         cb?.Invoke();

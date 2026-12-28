@@ -155,8 +155,9 @@ public partial class MercDrawPoolUI : MonoBehaviour
         BondAchievePopupUI.MarkQueueBaseline();
         ReloadPicked();
         Refresh();
-        // 每次打开回到顶部（收编当帧收编流程里也设了一次；这里兜重开场景）
+        // 每次打开两块列表都回到顶部（收编当帧收编流程里也设了一次；这里兜重开场景）
         if (_masterScroll != null) _masterScroll.verticalNormalizedPosition = 1f;
+        if (_lockedScroll != null) _lockedScroll.verticalNormalizedPosition = 1f;
         GameFonts.ApplyToHierarchy(transform);
 
         // 【2026-10-24 主人拍板「提取顶条资源条，哪个界面要显示就显示」】招募队列弹窗也显示
@@ -271,8 +272,9 @@ public partial class MercDrawPoolUI : MonoBehaviour
         if (_listTemplate != null) _listTemplate.SetActive(false);
         else Debug.LogError("[MercDrawPoolUI] 列表卡模板 Panel/Slot 缺失 → 列表无法建卡");
 
-        // 列表结构（2026-10-16 主人拍板）：top 招募池固定不动；OwnedScroll 是唯一大滚动，
-        // 已获得段头/已获得卡/未获得段头/未获得卡全在它的 Content 里。搭建必须等 Root 激活后（见 Open）。
+        // 列表结构（【2026-12-28 主人拍板】上下两块各自滚动、段头固定不动）：
+        // top 招募池固定不动；center/OwnedScroll 滚已获得卡，down/LockedScroll 滚未获得卡，
+        // 两段头留在 center/down 上不随列表滚。搭建必须等 Root 激活后（见 Open）。
         _restructurePanel = panel;
 
         WireClicks();
@@ -362,8 +364,8 @@ public partial class MercDrawPoolUI : MonoBehaviour
         }
     }
 
-    // 列表结构字段（_restructurePanel/_masterReady/_masterContent/_masterScroll/
-    // _flowLockedHeadNodes/_flowLockedCardsY/_hLockedHead 等）统一在 MercDrawPoolUI.Flow.cs
+    // 列表结构字段（_restructurePanel/_masterReady/_center/_ownedViewport/_lockedViewport/
+    // _ownedScrollContent/_lockedScrollContent/_ownedHead/_lockedHead/_listTopY 等）统一在 MercDrawPoolUI.Flow.cs
 
     // ============================================================
     // 刷新
@@ -422,7 +424,6 @@ public partial class MercDrawPoolUI : MonoBehaviour
         RecycleCards(_ownedCards, _ownedCardPool);
         _ownedCardRects.Clear();   // 【2026-11-16】索引跟着本轮重建的卡走，旧卡已回收
         var data = SaveSystem.Instance?.Data;
-        var content = _masterContent != null ? _masterContent : _ownedContent;
 
         // 【2026-12-22 主人拍板】「当前已有 X/Y 佣兵」动态显示真实拥有数
         if (_ownedCountText != null)
@@ -439,21 +440,19 @@ public partial class MercDrawPoolUI : MonoBehaviour
             _ownedCountText.text = "当前已有" + owned + "/" + total + "佣兵";
         }
 
-        // 已获得段头 = 大滚动第一个元素（跟随滚动，2026-10-16 主人拍板：top 以下整块都是大列表）
-        PlaceCluster(_flowOwnedHeadNodes, 0f);
-        float ownedEnd = _hOwnedHead;
+        var ordered = data?.unlockedMercIds != null ? SortByRarity(data.unlockedMercIds) : new List<string>();
 
-        // 已获得卡紧跟段头之下
-        if (data?.unlockedMercIds != null)
-        {
-            var ordered = SortByRarity(data.unlockedMercIds);
-            if (ordered.Count > 0)
-                ownedEnd = BuildTemplateCards(content, ordered, true, _hOwnedHead + HeadToCardsGap);
-        }
+        var content = _ownedScrollContent != null ? _ownedScrollContent : _ownedContent;
+        if (!_cardMetricsReady && content != null) MeasureCardMetrics(content);
 
-        // 未获得段头跟着已获得段结束位置（卡数变化每刷重摆）
-        PlaceCluster(_flowLockedHeadNodes, ownedEnd + GapSection);
-        _flowLockedCardsY = ownedEnd + GapSection + _hLockedHead + HeadToCardsGap;
+        // 【2026-12-28 主人拍板】上下两块各自滚动、段头固定不动：先按卡数把两块高度/位置摆好，再往里填卡
+        ApplyListLayout(ordered.Count);
+
+        float end = 0f;
+        if (ordered.Count > 0 && content != null)
+            end = BuildTemplateCards(content, ordered, true, _cardFirstFrameTop);
+        LayoutContent(content, end + ContentBottomPad);
+        ClampScrollTop(_masterScroll);
     }
 
     void RefreshLocked()
@@ -482,15 +481,23 @@ public partial class MercDrawPoolUI : MonoBehaviour
             byRarity[group].Add(def.HireId);
         }
 
-        var content = _masterContent != null ? _masterContent : _ownedContent;
-        float end = _flowLockedCardsY;
+        var content = _lockedScrollContent != null ? _lockedScrollContent
+            : (_ownedScrollContent != null ? _ownedScrollContent : _ownedContent);
+        if (!_cardMetricsReady && content != null) MeasureCardMetrics(content);
+        float end = _cardFirstFrameTop;
+        bool hasGroupBefore = false;
         for (int g = 0; g < byRarity.Count; g++)
         {
-            // 组内排序沿用 SortByRarity 同口径（表序），组间由分段建卡保证各起新行
             var ordered = SortByRarity(new HashSet<string>(byRarity[g]));
+            if (ordered.Count == 0) continue;
+            // 不同稀有度分组之间强制另起一行并多留一道间隔：end 是上组名字牌底，
+            // 下组立绘还会向卡框上方外凸，所以要把这段外凸也补进净空里。
+            if (hasGroupBefore) end += _cardTopOverhang + RarityGroupGap;
             end = BuildTemplateCards(content, ordered, false, end);
+            hasGroupBefore = true;
         }
-        LayoutContent(content, end);
+        LayoutContent(content, end + ContentBottomPad);
+        ClampScrollTop(_lockedScroll);
     }
 
     // ============================================================

@@ -74,9 +74,13 @@ public static class ItemGrantSystem
             };
             // 【2026-12-24 显式穿戴体系】新发装备进随身仓库、不自动穿戴；打 worninit 防老档迁移误标。
             TownEquipWearSystem.MarkInitialized(rec);
-            data.legacyEquipPool.Add(rec);
+            data.legacyEquipPool ??= new System.Collections.Generic.List<EquipmentData>();
+            // 【2026-12-28 主人「补」】发放侧同模板也只留一件；返回 false = 已有同模板穿戴件、本次不重复入池
+            //（仍算领取成功，不误报发放失败）。
+            bool added = TownEquipWearSystem.TryAddUnique(data.legacyEquipPool, rec);
             SaveSystem.Instance.Save();
-            Debug.Log($"[ItemGrant] 发放装备 {equipId}（稀有度{rarity}） → 随身仓库");
+            Debug.Log($"[ItemGrant] 发放装备 {equipId}（稀有度{rarity}） → " +
+                      (added ? "随身仓库" : "已有同模板穿戴件，本次不重复入池"));
             return true;
         }
         catch (Exception e)
@@ -117,10 +121,13 @@ public static class ItemGrantSystem
             // 【2026-12-24 显式穿戴体系】新发装备进随身仓库、不自动穿戴；打 worninit 防老档迁移误标。
             TownEquipWearSystem.MarkInitialized(rec);
             data.legacyEquipPool ??= new System.Collections.Generic.List<EquipmentData>();
-            data.legacyEquipPool.Add(rec);
+            // 【2026-12-28 主人「补」】发放侧同模板也只留一件；返回 false = 已有同模板穿戴件、本次不重复入池
+            //（仍算领取成功，不误报发放失败）。
+            bool added = TownEquipWearSystem.TryAddUnique(data.legacyEquipPool, rec);
             SaveSystem.Instance.Save();
             Debug.Log($"[ItemGrant] 发放装备实例 {inst.equipName}（{inst.templateId}，稀有度{(int)inst.rarity}）"
-                      + $" → 随身仓库，{inst.attrBonus?.Count ?? 0} 条属性随存档固化");
+                      + (added ? $" → 随身仓库，{inst.attrBonus?.Count ?? 0} 条属性随存档固化"
+                               : " → 已有同模板穿戴件，本次不重复入池"));
             return true;
         }
         catch (Exception e)

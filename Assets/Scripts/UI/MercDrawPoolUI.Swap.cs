@@ -115,7 +115,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
         var ordered = _picked;
         if (index >= ordered.Count)
         {
-            UIManager.Instance?.ShowToast("这是空格，点要换下的佣兵");
+            UIManager.Instance?.ShowToast("这是空位，点要换下的佣兵");
             return;
         }
         string outId = ordered[index];

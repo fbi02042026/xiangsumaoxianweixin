@@ -24,23 +24,6 @@ public partial class MercDrawPoolUI : MonoBehaviour
         return new Vector2(Mathf.Abs(s.x * sc.x), Mathf.Abs(s.y * sc.y));
     }
 
-    /// <summary>名字牌（namebg）伸出卡底的距离（Content 局部；没伸出返回 0）—— 行距要用它，否则下一行压名字。
-    /// 仅用于算行距，不影响卡本身尺寸。建卡时 Root 已激活，世界测量可信。</summary>
-    static float TemplateNameDrop(GameObject tmpl, RectTransform content)
-    {
-        var nb = tmpl != null ? tmpl.transform.Find("namebg") as RectTransform : null;
-        var rt = tmpl != null ? tmpl.GetComponent<RectTransform>() : null;
-        if (nb == null || rt == null || content == null) return 0f;
-        var cb = new Vector3[4];
-        nb.GetWorldCorners(cb);
-        var cc = new Vector3[4];
-        rt.GetWorldCorners(cc);
-        float dropWorld = cc[0].y - cb[0].y;              // 卡底 y − 名字牌底 y，>0 = 伸出卡底
-        float ky = content.lossyScale.y;
-        if (dropWorld <= 0f || ky < 0.0001f) return 0f;
-        return dropWorld / ky;
-    }
-
     /// <summary>
     /// 列距：读 top 池 Slot0→Slot1 在【同一父级】里的 anchoredPosition.x 差（主人摆的槽位中心距），
     /// 再按父级→Content 的缩放比换算；读不到退回 卡视觉宽 + GridGap。纯局部值，不做世界测量。
@@ -57,11 +40,87 @@ public partial class MercDrawPoolUI : MonoBehaviour
         return pitch > 1f ? pitch : fallback;
     }
 
+    /// <summary>名字牌（namebg）伸出卡框底边的距离（Content 局部；没伸出返回 0）—— 行距要用它，否则下一行压名字。</summary>
+    float _cardNameDrop;
+    /// <summary>立绘遮罩（Iconmask）高出卡框顶边的距离（Content 局部）—— 下一行立绘会往上伸，行距必须把它算进去。</summary>
+    float _cardTopOverhang;
+    /// <summary>卡框视觉高（Content 局部）。</summary>
+    float _cardFrameH = 180f;
+    /// <summary>相邻两行「卡框顶」的间距 = 卡框高 + 名字牌外凸 + 下排立绘外凸 + 净空。</summary>
+    float _cardRowPitch = 240f;
+    /// <summary>第一行卡框顶距 Content 顶的距离（含首行立绘外凸 + 顶部净空）。</summary>
+    float _cardFirstFrameTop = 40f;
+    /// <summary>末行名字牌底到 Content 底的留白。</summary>
+    const float ContentBottomPad = 12f;
+    bool _cardMetricsReady;
+
     /// <summary>
-    /// 克隆模板建一列表卡：按稀有度排好序传入，**5 列**网格（与 top 池同宽同口径，整行居中），
-    /// 行距 = 卡视觉高 + 名字牌下垂量 + 间隔，下一行不压上一行名字牌。
+    /// 量模板真实外凸尺寸（【2026-12-28 主人截图】下一排立绘顶会伸进上一排名字牌，
+    /// 首行立绘顶也会被视口裁掉，所以行距/首行偏移都不能只按 200×300 卡框算）。
+    /// 测量时临时激活模板：隐藏节点的 WorldCorners/布局可能还是旧值，量完立刻还原隐藏。
+    /// </summary>
+    void MeasureCardMetrics(RectTransform content)
+    {
+        var tmplGo = CardTemplate();
+        var tmpl = tmplGo != null ? tmplGo.GetComponent<RectTransform>() : null;
+        if (tmpl == null || content == null) return;
+        bool wasActive = tmplGo.activeSelf;
+        tmplGo.SetActive(true);
+        Canvas.ForceUpdateCanvases();
+        try
+        {
+            var visual = TemplateVisualSize(tmpl);
+            _cardFrameH = visual.y;
+            float ky = content.lossyScale.y;
+            if (ky < 0.0001f) return;
+
+            var cardCorners = new Vector3[4];
+            tmpl.GetWorldCorners(cardCorners);
+            float cardBottomY = cardCorners[0].y;
+            float cardTopY = cardCorners[1].y;
+
+            var nameBg = tmplGo.transform.Find("namebg") as RectTransform;
+            if (nameBg != null)
+            {
+                var nb = new Vector3[4];
+                nameBg.GetWorldCorners(nb);
+                _cardNameDrop = Mathf.Max(0f, (cardBottomY - nb[0].y) / ky);
+            }
+            else _cardNameDrop = 0f;
+
+            // 立绘实际会伸出卡框的部分以 Iconmask 为准（Icon 在遮罩内，超出部分被裁掉）
+            var mask = tmplGo.transform.Find("Iconmask") as RectTransform;
+            if (mask != null)
+            {
+                var mc = new Vector3[4];
+                mask.GetWorldCorners(mc);
+                _cardTopOverhang = Mathf.Max(0f, (mc[1].y - cardTopY) / ky);
+            }
+            else _cardTopOverhang = 0f;
+
+            _cardRowPitch = _cardFrameH + _cardNameDrop + _cardTopOverhang + RowGap;
+            _cardFirstFrameTop = CardTopPad + _cardTopOverhang;
+            _cardMetricsReady = true;
+        }
+        finally
+        {
+            tmplGo.SetActive(wasActive);
+        }
+    }
+
+    /// <summary>n 行卡片占用的 Content 高度（含首行顶部外凸和末行名字牌外凸），供 Flow 算视口高度。</summary>
+    float CardRowsHeight(int cardCount)
+    {
+        if (cardCount <= 0) return 0f;
+        int rows = Mathf.CeilToInt(cardCount / (float)GridCols);
+        return _cardFirstFrameTop + (rows - 1) * _cardRowPitch + _cardFrameH + _cardNameDrop + ContentBottomPad;
+    }
+
+    /// <summary>
+    /// 克隆模板建一列表卡：按稀有度排好序传入，**5 列**网格（与 top 池同宽同口径，整行居中）。
+    /// 【2026-12-28】startY = 第一行卡框顶距 Content 顶的距离；行距含上排名字牌与下排立绘的外凸量。
     /// 【尺寸铁律 2026-10-16】克隆卡显式复制 Slot0 的 sizeDelta/localScale/锚点/pivot，
-    /// 视觉与招募池槽位分毫不差；代码只写位置 + 换头像/名字。startY=段顶（Content 顶起算），返回段结束 y。
+    /// 视觉与招募池槽位分毫不差；代码只写位置 + 换头像/名字。返回末行名字牌底的 y。
     /// </summary>
     float BuildTemplateCards(RectTransform content, List<string> orderedIds, bool owned, float startY)
     {
@@ -73,12 +132,12 @@ public partial class MercDrawPoolUI : MonoBehaviour
             Debug.LogError("[MercDrawPoolUI] 找不到列表卡模板 Panel/Slot（含 Iconmask），列表无法建卡");
             return startY;
         }
+        if (!_cardMetricsReady) MeasureCardMetrics(content);
         tmplGo.SetActive(false);   // 模板本体强制隐藏（每次重建前再按一遍，防开窗时亮着演示位）
 
         Vector2 visual = TemplateVisualSize(tmpl);
-        float nameDrop = TemplateNameDrop(tmplGo, content);
         float pitchX = TemplateColPitch(tmplGo, content, visual.x + GridGap);
-        float rowPitch = visual.y + nameDrop + GridGap;  // 行距含名字牌伸出量，行与行留 GridGap 空隙
+        float rowPitch = _cardRowPitch;
         int cols = GridCols;
         float cw = content.rect.width;
         if (cw < 100f) cw = ListViewWidth;               // 布局未跑时按大滚动视口宽兜底（只影响首帧居中）
@@ -104,7 +163,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
             crt.pivot = new Vector2(0.5f, 0.5f);
             crt.sizeDelta = tmpl.sizeDelta;
             crt.localScale = tmpl.localScale;
-            // 卡中心定位（anchor 参考点=Content 顶边中点）
+            // 卡中心定位（anchor 参考点=Content 顶边中点）；startY 是该行卡框顶
             crt.anchoredPosition = new Vector2(
                 -cw * 0.5f + x0 + col * pitchX + halfW,
                 -(startY + row * rowPitch + halfH));
@@ -129,7 +188,8 @@ public partial class MercDrawPoolUI : MonoBehaviour
     }
 
         int rows = (orderedIds.Count + cols - 1) / cols;
-        return startY + (rows - 1) * rowPitch + visual.y + nameDrop;
+        float lastFrameTop = startY + (rows - 1) * rowPitch;
+        return lastFrameTop + visual.y + _cardNameDrop;
     }
 
     /// <summary>

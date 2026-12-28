@@ -24,34 +24,25 @@ public partial class SkillSelectUI
     }
 
     /// <summary>
-    /// 2026-12-28 主人拍板：未拥有（未解锁）技能也能点开技能信息框 —— 同样显示技能介绍，
-    /// 但只有<b>一个</b>按钮（商店技能「购买」/ 其它解锁途径「解锁」），点空白关闭信息框；
-    /// 点按钮才进原购买确认框（<see cref="SkillUnlockPopup"/>）。
+    /// 【2026-12-28 主人拍板】未拥有（未解锁）技能也能点开技能信息框 ——
+    /// 但<b>不用先点购买再弹确认框</b>：点格子直接进 <see cref="SkillUnlockPopup.Show"/>，
+    /// 由它复用「获得技能」弹窗（huodejineng 同一张皮）一次显示技能介绍 + 获得途径行 +
+    /// 居中购买按钮，点空白（Dim）关闭、无取消按钮。
+    /// <para>非商店途径（章节 / 天赋 / 成就）没有购买语义：只显示途径文案、无按钮，点空白关闭。</para>
     /// </summary>
     void OpenLockedSkillInfoPopup(PlayerSkillDefs.Def def)
     {
         if (def == null) return;
 
-        string body = PlayerSkillDefs.FormatDetail(def);
-        string hint = PlayerSkillDefs.FormatUnlockHint(def);
-        if (!string.IsNullOrEmpty(hint)) body += "\n" + hint;
-
-        bool shop = def.unlockSource == PlayerSkillDefs.UnlockSource.Shop;
-        StaminaConfirmPopup.ShowNotice(
-            def.displayName,
-            body,
-            shop ? "购买" : "解锁",
-            onClose: () => SkillUnlockPopup.Show(def, () =>
-            {
-                RebuildSlotOrder();   // 解锁后要并入「已解锁段」并重排
-                RefreshSlots();
-                int slot = SlotOfAllIndex(PlayerSkillDefs.IndexOf(def.id));
-                _selected = slot;
-                Select(slot);
-                onSkillSelected?.Invoke(slot);
-            }),
-            icon: BattleUI.LoadRunSkillIcon(def.id),
-            titleColor: SkillRarityUtil.Tint(SkillDraftMeta.Rarity(def.id)));
+        SkillUnlockPopup.Show(def, () =>
+        {
+            RebuildSlotOrder();   // 解锁后要并入「已解锁段」并重排
+            RefreshSlots();
+            int slot = SlotOfAllIndex(PlayerSkillDefs.IndexOf(def.id));
+            _selected = slot;
+            Select(slot);
+            onSkillSelected?.Invoke(slot);
+        });
     }
 
     /// <summary>技能信息框点「上阵 / 下阵」：切换 → toast → 存盘 → 主面板重刷 → 通知角色页。</summary>

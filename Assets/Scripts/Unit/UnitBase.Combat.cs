@@ -66,6 +66,10 @@ public partial class UnitBase
         // 【2026-11-30 主人拍板】所有玩家侧职业攻速 +50%（isAlly 闸排除怪物与竞技场敌方，独立乘区）
         if (isAlly)
             atkSpd *= GameConfig.ALL_JOB_ATTACK_SPEED_MUL;
+        // 【2026-12-28 主人「现在攻击速度有点快 都减50%」+「我方的减」】仅我方 ×0.5，
+        // 放在 isAlly 分流之后，确保玩家 / 佣兵 / 宠物减半，敌方怪物 / Boss / 竞技场敌方攻速不变。
+        if (isAlly)
+            atkSpd *= GameConfig.ALLY_ATTACK_SPEED_MUL;
         return 1f / Mathf.Max(0.05f, atkSpd);
     }
 

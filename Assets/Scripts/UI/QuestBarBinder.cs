@@ -644,6 +644,21 @@ public class QuestBarBinder : MonoBehaviour
     {
         // 【2026-11-25】玩家点主线行 = 已看过这条闲置引导，永久不再弹（气泡立即收掉）
         TownIdleNudge.NotifyMainQuestClicked();
+
+        // 【2026-12-28 主人拍板】有已完成未领取的主线时，点主界面任务条直接领取，不再跳转。
+        var all = MainQuestDefs.All;
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (!QuestRewardClaim.CanClaimMain(all[i].id)) continue;
+            if (QuestRewardClaim.ClaimMain(all[i].id))
+            {
+                Refresh();
+                RedDot.RefreshCommon();
+                MainQuestSystem.NotifyChanged();
+            }
+            return;
+        }
+
         var m = QuestBarData.Build().main;
         // 【2026-11-01 主人拍板「任务完成时不要弹这个界面」】主线已完成/本章走完（m == null）
         // 点任务栏不再回退弹全屏任务面板，忽略即可；有进行中任务时跳转失败仍回退面板（原口径不动）。

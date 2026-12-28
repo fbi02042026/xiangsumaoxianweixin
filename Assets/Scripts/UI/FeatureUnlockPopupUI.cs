@@ -6,7 +6,9 @@ using UnityEngine.UI;
 /// 且「这个界面要是单独的，不要和其他界面变成一个界面」）。
 ///
 /// 形态：独立 Canvas（Screen Space - Camera，UICanvasSetup.ApplyPopup，排序 UiSort.FeatureUnlockPopup），
-/// 不挂在任何其他界面节点下；只画「新功能开启」图 + 图下方铭牌区里的功能名称，不接射线、不挡下层点击。
+/// 不挂在任何其他界面节点下；半透明暗幕 + 居中「新功能开启」图 + 图下方铭牌区里的功能名称，
+/// 【2026-12-28】以独立模态弹窗盖在结算/奖励页之上，不再贴在奖励页下方；
+/// 暗幕吃射线并自带点击关闭：点任意处关掉本窗后，才能操作下面的界面。
 /// 用法：任意时机调 <see cref="Show"/>（返回横幅 RectTransform，需要引导时把它当锚点）；
 /// 生命周期由调用方管理：界面关闭时调 <see cref="Hide"/>；同 owner 重复 Show 会先销毁旧窗再建。
 /// 后续新功能需要引导：在对应模块自行触发引导（如 PetFeatureGuide），本类只负责展示，不承载引导逻辑。
@@ -21,8 +23,8 @@ public static class FeatureUnlockPopupUI
     const float BannerWidth = 540f;
     /// <summary>缺图时按原图 700×370（2026-12-27 主人换用裁切版）的宽高比兜底，保证纯色底形状不乱。</summary>
     const float FallbackAspect = 370f / 700f;
-    /// <summary>【2026-12-15】战斗结果界面的落点（逻辑坐标，中心锚）：720×1280 下位于确定按钮下方，底部留约 15px。</summary>
-    public const float BattleResultPosY = -480f;
+    /// <summary>【2026-12-28】独立弹窗居中：不再用 BattleResultPosY 贴在奖励页下方。</summary>
+    public const float BattleResultPosY = 0f;
     /// <summary>默认落点 = 屏幕正中（城镇等其它场景的通用功能开启提示用）。</summary>
     const float DefaultPosY = 0f;
 
@@ -64,18 +66,25 @@ public static class FeatureUnlockPopupUI
         Hide(null);
 
         var go = new GameObject(RootName, typeof(RectTransform), typeof(Canvas));
-        // 【2026-12-15】先挂一个全屏透明 Dim（不接射线）再 ApplyPopup：
-        // ApplyPopup 的通用适配会给「无背景画布 + 瘦屏」垫全屏黑底，Dim 命中背景层检测即跳过（照 TalentUI.BubbleCard 口径）；
+        // 全屏半透明暗幕（2026-12-28：独立模态弹窗，压住结算/奖励页并吃掉下层点击）；
+        // 【2026-12-28 主人「点击任意关了第一个界面才能操作下面的界面」】暗幕自带 Button：
+        // 点任意处只 Hide 本窗（不碰下层结算页），本窗销毁后下面界面才恢复可操作 —— 真·模态一步。
+        // 先挂再 ApplyPopup：ApplyPopup 的通用适配会给「无背景画布 + 瘦屏」垫全屏黑底，
+        // Dim 命中背景层检测即跳过（照 TalentUI.BubbleCard 口径）；GraphicRaycaster 由 ApplyPopup 统一挂。
         // 横幅节点等 ApplyPopup 之后才建，因此不会被通用竖屏重锚搬走（位置/尺寸全部在本类自管）。
-        var dimGo = new GameObject("Dim", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        var dimGo = new GameObject("Dim", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image),
+                                   typeof(Button));
         dimGo.transform.SetParent(go.transform, false);
         var dimRt = (RectTransform)dimGo.transform;
         dimRt.anchorMin = Vector2.zero;
         dimRt.anchorMax = Vector2.one;
         dimRt.offsetMin = dimRt.offsetMax = Vector2.zero;
         var dimImg = dimGo.GetComponent<Image>();
-        dimImg.color = new Color(0f, 0f, 0f, 0f);
-        dimImg.raycastTarget = false;
+        dimImg.color = new Color(0f, 0f, 0f, 0.62f);
+        dimImg.raycastTarget = true;
+        var dimBtn = dimGo.GetComponent<Button>();
+        dimBtn.transition = Selectable.Transition.None;   // 纯关闭热区，不做按压反馈
+        dimBtn.onClick.AddListener(() => Hide(null));
 
         var canvas = go.GetComponent<Canvas>();
         // 统一适配出口（AGENTS.md §4.6）：ScreenSpaceCamera + 排序 + 根铺满
@@ -164,13 +173,13 @@ public static class FeatureUnlockPopupUI
         return rt;
     }
 
-    // ── 入场动效参数（2026-12-27 · 展开式：先展开横幅、字后出现；改手感只调这里）─────────
+    // ── 入场动效参数（2026-12-27 · 展开式：先展开横幅、字后出现；2026-12-28 拉长时长让动效看得清）──
     const float UnfoldStartX = 0.05f;      // 横幅展开起始横向缩放（压成一条缝）
     const float UnfoldStartY = 0.72f;      // 横幅展开起始纵向缩放（略扁，展开时纵向也撑开）
-    const float UnfoldDuration = 0.26f;    // 横幅展开时长（EaseOutBack 轻过冲）
+    const float UnfoldDuration = 0.42f;    // 横幅展开时长（EaseOutBack 轻过冲；原 0.26 太快易错过）
     const float UnfoldOvershoot = 1.6f;    // 展开过冲量（越大回弹越明显）
-    const float TextDelay = 0.20f;         // 字出现延迟：等横幅展开大半再冒出来
-    const float TextPopDuration = 0.24f;   // 字出场时长（0.55→1 过冲缩放 + 快速淡入）
+    const float TextDelay = 0.34f;         // 字出现延迟：等横幅展开大半再冒出来（原 0.20）
+    const float TextPopDuration = 0.32f;   // 字出场时长（0.55→1 过冲缩放 + 快速淡入；原 0.24）
     const float TextStartScale = 0.55f;    // 字起始缩放
     const float TextOvershoot = 2.0f;      // 字弹出过冲量
     /// <summary>帧步长封顶（同 BattleResultScreen.Dt）：切后台回来首帧 unscaledDeltaTime 可能数秒，防一步跳到终态。</summary>
@@ -209,6 +218,8 @@ public static class FeatureUnlockPopupUI
             _basePos = new Vector2(0f, baseY);
             _t = 0f;
             Apply(0f);
+            Debug.Log("[FeatureUnlockPopupUI] 展开式入场动效启动（展开 " + UnfoldDuration +
+                      "s → 延迟 " + TextDelay + "s 文字弹出 " + TextPopDuration + "s）");
         }
 
         void Update()

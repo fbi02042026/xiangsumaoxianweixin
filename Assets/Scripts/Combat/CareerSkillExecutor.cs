@@ -760,7 +760,8 @@ public static class CareerSkillExecutor
                     float vfxSpeed = BattleVFXSystem.Instance != null
                         ? BattleVFXSystem.Instance.projectileSpeed : 24f;
                     float speed = Mathf.Max(0.1f, vfxSpeed * Mathf.Max(0.05f, GameConfig.CAREER_ORB_SPEED_MUL)
-                                                         * GameConfig.PROJECTILE_SPEED_GLOBAL_MUL);
+                                                         * GameConfig.PROJECTILE_SPEED_GLOBAL_MUL
+                                                         * GameConfig.ALLY_PROJECTILE_SPEED_MUL);
                     float travelT = aheadMedian / speed;
                     float predX = medianX + (vxSum / xs.Count) * travelT;
                     float closestX = facing >= 0 ? xs[0] : xs[xs.Count - 1];

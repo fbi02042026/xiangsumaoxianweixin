@@ -614,7 +614,7 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
         // 几何从预制体实测值反推：bg 中心 y = headerH/2 − 54（垂下 54，其余上探框顶）。
         // 2026-10-25 二次拍板：左侧绶带贴齐屏幕左边缘——Frame 左缘被 FrameSidePad 内缩，
         // x 取 bg半宽 − FrameSidePad，任何分辨率下绶带左端都顶到画布 x=0（原框左内缩 30 已废）。
-        const float HeaderInsideDrop = 34f; // 横幅垂进框顶以内的部分（2026-11-13 主人拍板「图鉴标题往上移 20」：54→34，横幅整体上移 20px）
+        const float HeaderInsideDrop = 54f; // 横幅垂进框顶以内的部分（2026-12-28 主人报「冒险日志标头偏上」：34→54，横幅整体下移 20px，回到 11-13 之前的钉位）
         var biaotou = frame.Find("biaotou") as RectTransform;
         if (biaotou == null)
         {
@@ -786,21 +786,13 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             //    ② `CanvasRenderer` 实际色 / 是否新冒出 `CanvasGroup`（看 alpha）或子物体 Image；
             //    ③ `Button` 是否被别的通用脚本改回 ColorTint（transition != None）或被按压反馈残留颜色；
             //    ④ 若 Inspector 全白但仍暗 → 在 Frame Debugger / 层级里找盖在图标上方的透明 Image 或材质。
-            // 4) 位置覆盖注意：主人 12-24 已在预制体手调 Emblem 为
-            //    anchor y=0、anchoredPosition=(9,39)、pivot=(0.5,0)、scale=1.3；
-            //    但下面 3 行代码每次首绑仍会把它覆盖回 anchor y=0.15、pos=(9,0)。
-            //    验证预制体位置是否生效时，可先临时注释掉下面 anchor/anchoredPosition 赋值。
+            // 4) 位置口径：主人 12-24 已在预制体手调 Emblem 为
+            //    anchor y=0、anchoredPosition=(9,39)、pivot=(0.5,0)、scale=1.3。
+            //    【2026-12-28 主人报「商店位置偏上」】旧代码每次首绑把它覆盖回 anchor y=0.15 / pos(9,0)，
+            //    比预制体高约 129px；现已移除该覆盖，一律以预制体手调位置为准（代码不再动位置）。
             ebtn.interactable = true;
             var emblemImg = emblem.GetComponent<Image>();
             if (emblemImg != null) emblemImg.color = Color.white;
-            // 位置偏下 → 上提锚点（预制体 anchor y=0.08 太低，代码抬到 0.15）
-            var emblemRt = emblem as RectTransform;
-            if (emblemRt != null)
-            {
-                emblemRt.anchorMin = new Vector2(0.5f, 0.15f);
-                emblemRt.anchorMax = new Vector2(0.5f, 0.15f);
-                emblemRt.anchoredPosition = new Vector2(9f, 0f);
-            }
         }
         else
             Debug.LogError("[AdventureLogUI] 预制体缺 Root/Frame/Sidebar/Emblem，里程商店入口接不上");
@@ -1583,12 +1575,16 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             MainQuestView v = null;
             for (int i = 0; i < views.Count; i++)
                 if (views[i].def.id == questId) { v = views[i]; break; }
+            // 【2026-12-28 主人「已完成就不用最下面那句了，直接复制领取按钮，点击后领取该任务奖励」】
+            // 已完成且未领取：不再写「可在列表右侧领取奖励」，改在弹窗底部复用 goText/onGo 给「领取」按钮，
+            // 点击后当场调 QuestRewardClaim 领取（与列表右侧 ClaimButton 同一出口），成功后关窗 + 刷列表/红点。
+            bool canClaimMain = done && QuestRewardClaim.CanClaimMain(questId);
             string lore;
             if (done)
             {
                 lore = QuestRewardClaim.IsClaimedMain(questId)
                     ? "已领取奖励"
-                    : "已完成，可在列表右侧领取奖励";
+                    : "";
             }
             else
             {
@@ -1603,10 +1599,22 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             }
             // 【2026-11-12 主人拍板】任务详情补「前往」：只给当前该做的那一条显示，
             // 否则 BumpCount 只扫当前章（MainQuestSystem:432），点别章任务会播完对话却不推进。
+            // 【2026-12-28】已完成未领取时「前往」让位给「领取」，两者共用同一底部按钮位。
             var cur = MainQuestSystem.CurrentView();
             bool canGo = !done && cur != null && cur.def.id == questId;
             Action onGo = null;
-            if (canGo)
+            if (canClaimMain)
+            {
+                string claimId = questId;
+                onGo = () =>
+                {
+                    CodexInfoPopupUI.HideActive();
+                    if (!QuestRewardClaim.ClaimMain(claimId)) return;
+                    RefreshBody();
+                    RedDot.RefreshCommon();
+                };
+            }
+            else if (canGo)
             {
                 MainQuestDef goDef = def;
                 onGo = () =>
@@ -1619,7 +1627,7 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             CodexInfoPopupUI.Show(name, "", detail, lore, null,
                 codexKind: null, topTitleOverride: "主线任务", topIconPath: "",
                 rewards: BuildRewardChips(def.rewardGold, def.rewardStones), taskLayout: true,
-                goText: canGo ? "前往" : null, onGo: onGo);
+                goText: canClaimMain ? "领取" : (canGo ? "前往" : null), onGo: onGo);
         }
         else
         {
@@ -1635,12 +1643,14 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             bool cleared = SideIslandDefs.IsCleared(id, data);
             var currentSide = QuestBarData.CurrentSideIsland();
             bool current = currentSide != null && currentSide.Value.islandId == id;
+            // 【2026-12-28 主人拍板】已通关未领取同样不给「可在列表右侧领取奖励」那句，改底部「领取」按钮。
+            bool canClaimSide = cleared && QuestRewardClaim.CanClaimSide(id);
             string lore;
             if (cleared)
             {
                 lore = QuestRewardClaim.IsClaimedSide(id)
                     ? "已领取奖励"
-                    : "已通关，可在列表右侧领取奖励";
+                    : "";
             }
             else
             {
@@ -1653,9 +1663,21 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             string sideDesc = "通关第" + isl.act + "篇的支线岛「" + isl.name + "」\n进入岛内打通即可完成";
             // 【2026-11-12】支线「前往」复用任务栏支线行口径（QuestBarBinder.OnClickSide → GoChapter(0)）；
             // 未通关且已派定为当前支线岛才给按钮，未开启的岛没有槽位可跳。
+            // 【2026-12-28】已通关未领取时「前往」让位给「领取」。
             bool canGoSide = !cleared && current;
             Action onGoSide = null;
-            if (canGoSide)
+            if (canClaimSide)
+            {
+                int claimIslandId = id;
+                onGoSide = () =>
+                {
+                    CodexInfoPopupUI.HideActive();
+                    if (!QuestRewardClaim.ClaimSide(claimIslandId)) return;
+                    RefreshBody();
+                    RedDot.RefreshCommon();
+                };
+            }
+            else if (canGoSide)
             {
                 onGoSide = () =>
                 {
@@ -1667,7 +1689,7 @@ public class AdventureLogUI : MonoBehaviour, ITownPage
             CodexInfoPopupUI.Show(isl.name, "", sideDesc, lore, null,
                 codexKind: null, topTitleOverride: "支线任务", topIconPath: "",
                 rewards: BuildRewardChips(isl.goldReward, isl.talentReward), taskLayout: true,
-                goText: canGoSide ? "前往" : null, onGo: onGoSide);
+                goText: canClaimSide ? "领取" : (canGoSide ? "前往" : null), onGo: onGoSide);
         }
     }
 
