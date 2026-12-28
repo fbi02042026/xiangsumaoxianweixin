@@ -245,11 +245,13 @@
 
 **以后上传 UOS 一律走 `Tools/UOS_Sync.py`，不再点编辑器「Upload to UOS CDN」。**
 🔴 **顺序：先构建，后上传（2026-12-27 主人纠正）**——`push` 只负责把「已经构建出来」的 AB / CUS 传上去，不会替你重新打包。
+🔴 **2026-12-28 主人拍板：说「打包 / 出包 / 打小游戏包」= AI 自动执行全套 W1–W5（打 AB → 转换传首包 → status → `push --with-ab` → 公网抽查），不再逐步问；逐步验收锚点见 `Docs/打包与UOS上传工作流_2026-12-28.md`。**
 
 1. **先构建，后上传（铁律）**：
-   - 改了**会进 AB 的资源**（贴图 / 预制体 / 场景 / 音频 / 数据表等，凡 `Assets/` 下改动）→ 必须**先在编辑器构建**：
-     `微信小游戏 → 转换小游戏 → 生成并转换`（等价地 `Window → Auto Streaming` 的构建），
-     让新 AB 写进 `Library/AutoStreamingCache`、首包 data 走 UOS；**构建完成后**再 `python Tools/UOS_Sync.py push --with-ab`。
+   - 改了**会进 AB 的资源**（贴图 / 预制体 / 场景 / 音频 / 数据表等，凡 `Assets/` 下改动）→ 必须**先打 AB**：
+     `Tools/分包测试/09_生成流式数据与占位`（等价 `Window → Auto Streaming → TextureStreaming → Generate AssetBundles`），
+     让新 `.abas` 写进 `Library/AutoStreamingCache`；**再**跑 `Tools/分包测试/13_构建并上传首包`（等价面板 `微信小游戏 → 转换小游戏 → 生成并转换`）把首包 data 上传 UOS；
+     **两步都完成后**才 `python Tools/UOS_Sync.py status` → `python Tools/UOS_Sync.py push --with-ab`。
    - 只有**纯 CUS 资源**（`CustomCloudAssets/` 下的视频/外部资源，不经过 AB）变动的，才可以直接 `push`（默认模式，不碰 AS）。
    - 判断依据：`status`/`push` 第一行会打印「AB 构建检查」——自上次 AB 构建以来 `Assets/` 有改动就醒目提醒（`.png/.prefab/.bytes/...` 计数）；
      有提醒 = 还没构建，先构建再 `push --with-ab`，别拿旧 AB 冒充上传。
