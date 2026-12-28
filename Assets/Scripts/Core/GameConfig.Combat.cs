@@ -1182,6 +1182,15 @@ public static partial class GameConfig
         : rarityId == "LEGEND" ? CombatTuningTable.Get("EQUIP_ATK_TIER_LEGEND_HI", 6.8f)
         : CombatTuningTable.Get("EQUIP_ATK_TIER_NORMAL_HI", 2.0f);
 
+    /// <summary>
+    /// 【2026-12-28 调装备成长】防具类平属性（HP / DEF / MAGIC_DEF / STRENGTH / INTELLIGENCE）的章节成长系数：
+    /// 实际成长 = 1 + (chapterGrowth − 1) × 本值（1 = 原口径吃满；0 = 完全不吃章节成长）。
+    /// 真源 combat_tuning 的 EQUIP_ARMOR_GROWTH_FACTOR，缺表回退 0.5。
+    /// 攻击类（ATK / MAGIC_ATK）与速率类（IsRateAttr）不走这里，口径不变。
+    /// 消费点唯一：RiftEquipGenerator.GrowthOfAttr（主属性 + 随机词条 + 洗炼共用）。
+    /// </summary>
+    public static float EquipArmorGrowthFactor => Mathf.Clamp01(CombatTuningTable.Get("EQUIP_ARMOR_GROWTH_FACTOR", 0.5f));
+
     // ===== 【2026-11-22 主人拍板「降数值 / 第一章不要有高过里程武器的」】第一章关卡掉落武器上限 =====
     // 真源 combat_tuning 表，缺表回退默认值（= 改动前不钳的上限值，行为不变可随时回退）。
     // 只在关卡结算掉落调用点（BattleManager.Settlement 传 capToMilestone:true）生效，

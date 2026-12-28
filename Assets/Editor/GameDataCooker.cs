@@ -72,6 +72,7 @@ public class GameDataCooker : IPreprocessBuildWithReport
         CookAffixPool();
         CookAffixQualityRules();
         CookAffixValueBand();
+        CookEquipMainPool();
         // rift_equip_gen_steps：未启用，运行时无读取，不再 Cook
         CookPlayerJobBaseStats();
         CookAttackRange();
@@ -282,6 +283,12 @@ public class GameDataCooker : IPreprocessBuildWithReport
     static void CookAffixValueBand()
     {
         CookTableFromSource(ContentPaths.Source.Tables + "/affix_value_band.csv", null, "affix_value_band");
+    }
+
+    /// <summary>主属性池（2026-12-28 新增）：equip_main_pool，按章节/品质分池的主属性真源，加载器 AffixPoolTables.cs。</summary>
+    static void CookEquipMainPool()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/equip_main_pool.csv", null, "equip_main_pool");
     }
 
     /// <summary>未启用：无运行时读取。保留方法以免旧菜单引用，CookAll 不再调用。</summary>

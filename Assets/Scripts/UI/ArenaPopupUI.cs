@@ -714,7 +714,7 @@ public class ArenaPopupUI : MonoBehaviour
         if (!ArenaRules.IsChallengeable(data, rowIdx)) return;
         if (ArenaRules.TriesLeft(data) <= 0)
         {
-            GlobalToastUI.Show($"今天的挑战次数用完了（每天 {ArenaRules.DailyTries} 次，看广告还能加）", true);
+            GlobalToastUI.Show($"今天的挑战次数用完了（每天 {ArenaRules.DailyTries} 次）", true);
             return;
         }
         _pendingRowIdx = rowIdx;

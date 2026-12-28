@@ -127,12 +127,14 @@ public static class AdventureLogMileage
         if (!data.claimedLogMileageLevels.Add(level)) return false;
 
         var reward = LevelRewards[level - 1];
+        // 【2026-12-28 主人拍板「不用弹两个 只弹 toast」】资源入账静默，
+        // 反馈统一由 RewardPopupUI.ShowClaimRewards 决定（单条纯资源 toast / 多条或称号弹窗）。
         if (reward.Gold > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, reward.Gold, save: false, notify: true);
+            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, reward.Gold, save: false, notify: false);
         if (reward.Diamond > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, reward.Diamond, save: false, notify: true);
+            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, reward.Diamond, save: false, notify: false);
         if (reward.TalentPoint > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, reward.TalentPoint, save: false, notify: true);
+            ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, reward.TalentPoint, save: false, notify: false);
         if (!string.IsNullOrEmpty(reward.TitleId))
         {
             data.logMileageTitleId = reward.TitleId;          // 老字段保留（旧档/文案引用）

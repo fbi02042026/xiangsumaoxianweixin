@@ -56,6 +56,10 @@ public static class PetDefs
         SkinDiamond, // 皮肤：钻石购买
     }
 
+    /// <summary>【2026-12-28 主人「嗷呜先隐藏」】暂不显示的本体 id（原 AdWatch=100 解锁，广告未接且无累计入口）。
+    /// 只从 Bodies 列表过滤；All / Get 保留，旧档已解锁或上阵的仍能解析，以后开广告或改钻石解锁时去掉本常量过滤即可。</summary>
+    public const string HiddenBodyId = "wolf";
+
     public const string AvatarPathPrefix = "UI/Icons/宠物/";
     public const string SkillIconPathPrefix = "UI/Icons/PetSkill/";
     public const int SKIN_DIAMOND_PRICE = 100;   // 皮肤统一 100 钻（16:2x 定，17:57 保留）
@@ -150,14 +154,16 @@ public static class PetDefs
     /// <summary>列表展示顺序：本体 + 紧随其皮肤，共 10 条。</summary>
     public static IReadOnlyList<Def> All => _all;
 
-    /// <summary>左侧列表只用本体（5 只），皮肤不单列——皮肤走右上角皮肤槽购买/切换。
-    /// 主人 11-21 19:xx 明确：左侧只显示本体那几个，不要全部显示。</summary>
+    /// <summary>左侧列表只用本体，皮肤不单列——皮肤走右上角皮肤槽购买/切换。
+    /// 主人 11-21 19:xx 明确：左侧只显示本体那几个，不要全部显示；
+    /// 12-28 起再过滤 <see cref="HiddenBodyId"/>（嗷呜先隐藏），当前 4 只。</summary>
     public static IReadOnlyList<Def> Bodies
     {
         get
         {
             var list = new List<Def>(5);
-            foreach (var d in _all) if (!IsSkin(d)) list.Add(d);
+            foreach (var d in _all)
+                if (!IsSkin(d) && d.id != HiddenBodyId) list.Add(d);
             return list;
         }
     }

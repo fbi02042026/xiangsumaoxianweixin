@@ -63,8 +63,11 @@ public static class LicenceEntryUI
         if (exist != null)
         {
             exist.gameObject.SetActive(true);
-            PlaceAtColumnBottom(exist as RectTransform, leftBar);
-            EnsureBackplate(exist);
+            // 【2026-12-28 主人「以预制体效果为准，不要再覆盖」】
+            // 不再 PlaceAtColumnBottom 重排、不再 EnsureBackplate；
+            // 位置/尺寸/preserveAspect/overflow 一律不动，只补图标/文字内容（走 Resources 路径）。
+            ApplyIcon(exist, touchPreserveAspect: false);
+            ApplyLabel(exist, touchOverflow: false);
             Wire(exist.GetComponent<Button>());
             return;
         }
@@ -156,7 +159,7 @@ public static class LicenceEntryUI
         img.raycastTarget = false;
     }
 
-    static void ApplyIcon(Transform root)
+    static void ApplyIcon(Transform root, bool touchPreserveAspect = true)
     {
         var iconNode = root.Find("Icon");
         if (iconNode == null)
@@ -172,11 +175,11 @@ public static class LicenceEntryUI
         else
         {
             img.sprite = sp;
-            img.preserveAspect = true;   // 方图进 100×60 槽位按比例居中，不拉伸
+            if (touchPreserveAspect) img.preserveAspect = true;   // 方图进 100×60 槽位按比例居中，不拉伸（预制体节点不改）
         }
     }
 
-    static void ApplyLabel(Transform root)
+    static void ApplyLabel(Transform root, bool touchOverflow = true)
     {
         var labelNode = root.Find("Name");
         if (labelNode == null)
@@ -188,7 +191,7 @@ public static class LicenceEntryUI
         if (txt != null)
         {
             txt.text = LabelText;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;   // 4 字防换行
+            if (touchOverflow) txt.horizontalOverflow = HorizontalWrapMode.Overflow;   // 4 字防换行（预制体节点不改）
         }
     }
 

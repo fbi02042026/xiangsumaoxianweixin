@@ -84,7 +84,11 @@ public static class MileageShopEntryUI
         if (exist != null)
         {
             exist.gameObject.SetActive(true);
-            EnsureBackplate(exist);   // 老节点可能是上一版几何（底板 = 图标大小），这里重算纠正
+            // 【2026-12-28 主人「以预制体效果为准，不要再覆盖」】
+            // 不再调 EnsureBackplate（会在节点下新建/重算 Bg，覆盖预制体排版——现由 LeftBar 整列 bg 承担）；
+            // 位置/尺寸/preserveAspect/overflow 一律不动，只补图标/文字内容（走 Resources 路径，不依赖 prefab sprite 引用）。
+            ApplyIcon(exist, touchPreserveAspect: false);
+            ApplyLabel(exist, touchOverflow: false);
             Wire(exist.GetComponent<Button>());
             return;
         }
@@ -249,7 +253,7 @@ public static class MileageShopEntryUI
         return sane ? leftLocal + StripWidth * 0.5f : 0f;
     }
 
-    static void ApplyIcon(Transform root)
+    static void ApplyIcon(Transform root, bool touchPreserveAspect = true)
     {
         var iconNode = root.Find("Icon");
         if (iconNode == null)
@@ -265,7 +269,7 @@ public static class MileageShopEntryUI
         else
         {
             img.sprite = sp;
-            img.preserveAspect = true;   // 方图进槽位不拉伸
+            if (touchPreserveAspect) img.preserveAspect = true;   // 方图进槽位不拉伸（预制体节点不改，以预制体为准）
         }
     }
 
@@ -273,7 +277,7 @@ public static class MileageShopEntryUI
     /// 【2026-12-20 修「左侧图标没有名字」】DailyLoginButton 模板里文字节点实际叫 Name（见 GuildHallUI.prefab），
     /// 旧版按 Label 找 → 克隆清理把 Name 删掉 + 这儿 LogError → 名字永远不显示；同 LicenceEntryUI 口径改用 Name。
     /// </summary>
-    static void ApplyLabel(Transform root)
+    static void ApplyLabel(Transform root, bool touchOverflow = true)
     {
         var labelNode = root.Find("Name");
         if (labelNode == null)
@@ -285,7 +289,7 @@ public static class MileageShopEntryUI
         if (txt != null)
         {
             txt.text = LabelText;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;   // 4 字防换行
+            if (touchOverflow) txt.horizontalOverflow = HorizontalWrapMode.Overflow;   // 4 字防换行（预制体节点不改）
         }
     }
 

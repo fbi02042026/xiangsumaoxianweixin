@@ -784,10 +784,14 @@ public class GuildHallUI : MonoBehaviour
         // 【2026-12-20 起停用】黑底固定 122×130 + z 旋转 90（RestoreRightBarBg 写死），
         // 拉长逻辑由 EnableRightBarBgStretch=false 关掉；此调用保留在原位，开关改 true 即恢复。
         FitRightBarBgToButtons();
-        // 【2026-12-27 主人「主界面的每日登录如果没有开启的话就不要显示」】放在全部入口生成之后、
-        // 左右列对齐之前：未解锁时隐藏每日登录并把右列下方入口上移一格补位，随后左右列重新对齐。
+        // 【2026-12-28 主人拍板「把位置按以前的位置恢复 功能可以按关卡开放」】
+        // 每日登录入口与右列其它按钮保持原位（不隐藏、不上移补位），左列随右列回到原对齐；
+        // 功能解锁仍按关卡：未解锁点击走 DailyLoginUI.Show → DailyLoginSystem.IsUnlocked 拦截提示。
+        // 调用与函数体保留，由 EnableDailyLoginHideWhenLocked 开关控制（停用不删除）。
         ApplyDailyLoginVisibility();
-        // 【2026-12-20 主人「我把任务放到左下角了，这回你应该可以把高度对齐了」】左列入口逐颗对齐右列。
+        // 【2026-12-28 主人「左右两侧入口位置提前布好在预制体里，功能开放只显示图标」】
+        // 左列入口槽位已写进 GuildHallUI.prefab（MileageShopButton / SlimeFarmButton 固定位置），
+        // 运行时不再按右列可见按钮对齐覆盖预制体槽位；置开关 true 即恢复 12-20 对齐行为。
         AlignLeftColumnToRightColumn();
         // 【2026-12-20 报「左侧图标叠在一起」】对齐后再生成/重排农场：
         // 此时里程商店已在配对后的最终位置，农场 PlaceAtColumnBottom 取到的就是正确基准，
@@ -810,6 +814,13 @@ public class GuildHallUI : MonoBehaviour
         AddColumnEntryOutlines(transform.Find("RightBar") as RectTransform);
     }
 
+    /// <summary>
+    /// 【2026-12-28 主人「左右两边调好了，name 大小/宽高以预制体效果为准，不要再覆盖」】
+    /// false = 不再把左右列入口 Name 强制改成 24 号 / Overflow，字号与溢出以预制体为准（只补黑描边）；
+    /// 置 true 恢复 12-20/12-27 的强制字号行为。
+    /// </summary>
+    const bool EnableEntryNameForceFont = false;
+
     static void AddColumnEntryOutlines(RectTransform col)
     {
         if (col == null) return;
@@ -822,14 +833,15 @@ public class GuildHallUI : MonoBehaviour
             if (nameNode == null) continue;
             var txt = nameNode.GetComponent<Text>();
             if (txt == null) continue;
-            // 【2026-12-20 主人「整体放大到24」】左右列入口名字统一 24 号；
-            // 放在各入口 ApplyLabel 之后覆盖（含「看视频领钻」的自适应缩字号）。
-            if (txt.fontSize != 24) txt.fontSize = 24;
-            // 【2026-12-27 修「右侧每日登录的字没显示全」】预制体 Name 宽 80、horizontalOverflow=Wrap，
-            // 统一 24 号后 4 字（每日登录/艾拉登场）占 96 > 80 → 自动换行被 24 高裁掉最后一字；
-            // 与里程商店/竞技场等运行时入口 ApplyLabel 口径一致改 Overflow，4 字单行完整显示（96 ≤ 按钮 100 宽）。
-            if (txt.horizontalOverflow != HorizontalWrapMode.Overflow)
-                txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // 【2026-12-28 主人「左右两边调好了，name 大小/宽高以预制体效果为准，不要再覆盖」】
+            // 不再强制 fontSize=24 / Overflow，字号与溢出方式全以预制体为准；只补黑色描边。
+            // 置 EnableEntryNameForceFont=true 恢复 12-20/12-27 的强制 24 号 + Overflow。
+            if (EnableEntryNameForceFont)
+            {
+                if (txt.fontSize != 24) txt.fontSize = 24;
+                if (txt.horizontalOverflow != HorizontalWrapMode.Overflow)
+                    txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            }
             if (txt.GetComponent<Outline>() != null) continue;
             var ol = txt.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
@@ -908,6 +920,13 @@ public class GuildHallUI : MonoBehaviour
     }
 
     /// <summary>
+    /// 【2026-12-28 主人「左右两侧入口位置提前布好在预制体里，功能开放只显示图标」】
+    /// 停用按右列对齐左列：左列槽位以预制体固定位置为准，不再随右列可见按钮变化重排。
+    /// 置 true 即恢复 12-20 的左右对齐行为。
+    /// </summary>
+    const bool EnableAlignLeftColumnToRightColumn = false;
+
+    /// <summary>
     /// 左列入口逐颗对齐右列可见入口（2026-12-20 主人：任务栏挪到左下角后，把左右两边图标高度对齐）。
     /// 口径：从上到下配对——左列第 i 颗入口的中心世界 y = 右列第 i 颗可见按钮的中心世界 y；
     /// 左列比右列多时，多余的接着按右列步距（最后一段，缺省 140）往下排。
@@ -916,6 +935,7 @@ public class GuildHallUI : MonoBehaviour
     /// </summary>
     void AlignLeftColumnToRightColumn()
     {
+        if (!EnableAlignLeftColumnToRightColumn) return;   // 2026-12-28 左列槽位以预制体为准
         var leftCol = transform.Find("LeftBar") as RectTransform;
         var rightCol = transform.Find("RightBar") as RectTransform;
         if (leftCol == null || rightCol == null) return;
@@ -992,8 +1012,16 @@ public class GuildHallUI : MonoBehaviour
         }
         dailyLoginButton.onClick.RemoveAllListeners();
         dailyLoginButton.onClick.AddListener(() => DailyLoginUI.Show());
-        // 显隐不在这里做：要等全部入口生成完、统一补位 → 见 ApplyDailyLoginVisibility（WireHallClicks 尾部）。
+        // 位置/显隐不在这里做：2026-12-28 起入口常显在原位，未解锁点击提示见 DailyLoginUI.Show。
     }
+
+    /// <summary>
+    /// 【2026-12-28 主人拍板「把位置按以前的位置恢复 功能可以按关卡开放」】
+    /// 隐藏 + 右列补位整段停用：每日登录入口常显在原位，功能仍按关卡开放
+    ///（点击 → DailyLoginUI.Show → DailyLoginSystem.IsUnlocked 拦截并弹提示）。
+    /// 置 EnableDailyLoginHideWhenLocked=true 即恢复 12-27「未开启不显示、下方上移补位」行为。
+    /// </summary>
+    const bool EnableDailyLoginHideWhenLocked = false;
 
     /// <summary>
     /// 【2026-12-27 主人「主界面的每日登录如果没有开启的话就不要显示」】
@@ -1004,6 +1032,7 @@ public class GuildHallUI : MonoBehaviour
     /// </summary>
     void ApplyDailyLoginVisibility()
     {
+        if (!EnableDailyLoginHideWhenLocked) return;   // 2026-12-28 位置恢复原样，入口常显
         if (dailyLoginButton == null) return;
         var go = dailyLoginButton.gameObject;
         if (DailyLoginSystem.IsUnlocked)
@@ -1101,7 +1130,7 @@ public class GuildHallUI : MonoBehaviour
             }
             img.sprite = sp;
         }
-        if (bgT is RectTransform rtBg)
+        if (EnableRightBarBgForceSpec && bgT is RectTransform rtBg)
         {
             // 【2026-12-20 主人「宽122 高130 z旋转90」】固定规格，不再按按钮数拉长：
             // 宽 122、高 130、z 轴旋转 90ﾰ（预制体原值 130×400 / 旧代码 120.9×270 均作废）。
@@ -1109,6 +1138,13 @@ public class GuildHallUI : MonoBehaviour
             rtBg.localRotation = Quaternion.Euler(0f, 0f, 90f);
         }
     }
+
+    /// <summary>
+    /// 【2026-12-28 主人「左右两边调好了，以预制体效果为准，不要再覆盖」】
+    /// false = 不再把 RightBar/bg 写死成 122×130 + z 旋转 90，尺寸/旋转/位置全以预制体为准（仅 sprite 空时兜底补图）；
+    /// 置 true 恢复 12-20 固定规格行为。
+    /// </summary>
+    const bool EnableRightBarBgForceSpec = false;
 
     /// <summary>
     /// 【2026-11-02 主人拍板「主界面加个领钻按钮」】右列黑底按「列里实际有几颗可见按钮」拉长。

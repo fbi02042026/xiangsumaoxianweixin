@@ -1,40 +1,28 @@
-# 项目长期记忆（本地 · 跨会话）
+# 项目长期记忆（精简索引）
 
-## 施工总则
-- **复用优先**：优先复用已有预制体/图标/弹窗/排版/入口，不另起炉灶；无现成资源须说明后再做。注意排版（间距/层级/自适应，不重叠不裁切），公示数字与实抽同源（直接引用 `TownDrawDefs` 权重）。每处展示有层次、有重点。🔴 此条源自 12-24 抽奖概率面板（`SlimeFarmDrawUI.Odds.cs` → `DraftOddsPopup` + `TownOddsPopup=925`），非感叹号图标。
-- **UI 适配**：一律 Screen Space - Camera；新界面 `UICanvasSetup.ApplyPopup(canvas, sortOrder)`（全屏页 `Apply`），DDOL 弹窗每次 Show/Open 先 `RefreshPopup`；禁 Overlay/写死 Match；刘海避让走 `SafeAreaFitter`，瘦屏重锚定/黑底归 `UiLayoutStretch`；**手摆固定尺寸面板改完/换图后必须自检四边可见：横向 ≤ 720−2×10（超宽收窄、九宫格优先收成原图宽）、底边 ≥ 父级底+150+10（底栏预留区 `BottomReserve`），参照 `CharacterUI.ApplyBackpackPanelFit()` 幂等 fit，不等主人截图反馈**；铁律见 AGENTS.md §4.6 第 6 条。
-- **GUID/贴图**：56 字符 Base64 是团结原生合法标识，不扫描/不修/不换发/不互转；运行时资源走 `Resources.Load` 路径，不依赖 prefab sprite guid；仅防已引用 hex32 蜕变（`Tools/Guid56Guard.py`）。提交前必跑 `EnsureMeta.py` + `Guardrails.py` + `GuardLocalSettings.py`，**不跑 CheckDanglingRefs**。禁 ASTC 8x8；微信最低 ASTC_6x6(format 50)，品质敏感 4x4/6x6。
-- **道具告知窗统一模板（12-27 主人「以后都按这个来」）**：所有道具图标点开告知窗走 `StaminaConfirmPopup.ShowItemNotice`（`BackpackGridVisual` 单点）+ `ItemNoticeText.Build` 极简「用途+来源」两短行+空行+数量行；底框 `UI/Art/Common/道具信息框`（九宫格 88/80/88/80，微信 512/ASTC 6×6）；配色只取 `RarityPalette.Parchment*`（标题深棕 Bold34+奶油 1px 描边、正文深棕 26、数量深琥珀）；内容收进米色内框不压金边（title y=-94 / body y=-150 宽316 / button y=96 / 呼吸24 / 上限+60），切其它弹窗必还原预制体真值。详见 AGENTS.md §4.7。外部新图须 `AssetDatabase.ImportAsset` 才能 `Resources.Load`。
-- **工作纪律**：出错只报位置不私自改；禁止删掉重建，最小增量；不动美术排版，改前先问；干到一半收工写 `Docs/《主题》_待办任务清单.md`；`git stash pop` 前必先 `git stash show --name-status`；「继续/重试」＝核现状→补日志；🔴 **改完代码/`.meta` 自动编译验证，不等主人提醒**（refresh_unity + read_console(error)=0 + Editor.log Tundra build success，见 AGENTS.md §4）。
+> 完整历史条目已归档：`.workbuddy-ai/memory/MEMORY_archive_2026-12-28.md`（需要细节时读它）；施工细则以 `AGENTS.md` 为准。
+
+## 施工红线
+- 复用优先，不另起炉灶；不动美术排版、不删掉重建、最小增量；出错只报位置不私自改；改前重读（并行会话）。
+- UI 一律 Screen Space - Camera；`UICanvasSetup.ApplyPopup(canvas, sortOrder)`，DDOL 弹窗 Show/Open 先 `RefreshPopup`；禁 Overlay/写死 Match；手摆面板改完自检四边可见（宽 ≤720−20，底 ≥父底+160）。
+- GUID：56 字符 Base64 是团结原生合法标识，不扫/不修/不换发/不互转；运行时走 `Resources.Load` 路径；仅防 hex32 蜕变（`Tools/Guid56Guard.py`）。禁 ASTC 8x8；外部新图须 `ImportAsset`。提交前跑 `EnsureMeta.py` + `Guardrails.py` + `GuardLocalSettings.py`，**不跑 CheckDanglingRefs**。
+- 🔴 改完代码/`.meta` 自动编译验证：`execute_menu_item("Assets/Refresh")` + console error=0 + Editor.log `Tundra build success`（`recompile_scripts` 常超时）。
+- 干到一半收工写 `Docs/《主题》_待办任务清单.md`；`git stash pop` 前必 `git stash show --name-status`。
 
 ## 仓库与打包
-- 主仓库＝微信端 `xiangsumaoxianweixin.git`（本工作区 `origin`＝微信端），`main` 跟踪 `origin/main`；无内购/无后端/TapTap 已放弃。不主动提交推送，主人说「提交」＝提交+推送；**绝不主动打包/重出包**。
-- `activeSubplatform=1` 入库；`weixinMiniGameTemplate`、`m_BuildProfiles`、Gvh/McpUnity 本机配置、MiniGameConfig 本地凭据、`Docs/Monstersmoban_运行尺寸.txt` 等本机字段不入库，提交前跑 `GuardLocalSettings.py`。
-- 打新包前必须列配套提醒：对照 `Docs/UOS_CDN上传操作_待办任务清单_2026-12-23.md`（MiniGameConfig CDN/dataFileSubPrefix=CUS/useWasmCodeSplit/subVersion、keep_first_pack 白名单、首包 data 上传（DoExport 须补 `UploadWeChatDataFile`）+ .abas 传 UOS 固化 Badge/Release + 公网 200 抽查、4 段抽奖 mp4 传 `CUS/video/`、微信后台 UOS 域名白名单、清 5 凭据字段、本机设置不入库）。
-- 并行会话风险：常有人同时改文件/追加日志，改前重读、局部 Edit，不回滚他人改动；`recompile_scripts` 常超时，用 `execute_menu_item("Assets/Refresh")` + 查 `Editor.log` 的 `Tundra build success` 与 `get_console_logs(error)`。家里机 shader/编译灵异问题先查火绒掐 `TuanjieShaderCompiler.exe`（关防护/信任 Editor → 删 Library → 重开全量重导）。
+- 主仓库＝微信端 `xiangsumaoxianweixin.git`（origin）；不主动提交推送，「提交」＝提交+推送；**绝不主动打包/重出包**。
+- 入库：`activeSubplatform=1`；不入库：`weixinMiniGameTemplate`、`m_BuildProfiles`、Gvh/McpUnity 本机配置、MiniGameConfig 本地凭据、`Docs/Monstersmoban_运行尺寸.txt`、`minigame/`、`TextToolDatas/`。
+- 打新包提醒清单见 `Docs/UOS_CDN上传操作_待办任务清单_2026-12-23.md`（CDN/CUS/subVersion、keep_first_pack、首包 data + .abas/UOS、4 段抽奖 mp4、域名白名单、清 5 凭据）。
+- 道具告知窗统一模板：`StaminaConfirmPopup.ShowItemNotice` + `ItemNoticeText.Build` + `UI/Art/Common/道具信息框` + `RarityPalette.Parchment*`（AGENTS §4.7）。
 
-## 战斗开局、剧情与敌方
-- **全新开局不要续局**：中途退出按撤离失败静默结算（净赚 delta 入账、体力不退、不弹面板）。`BattleManager.StartNewRun()` 统一 SettleInterruptedRun → EndMemoryMode → RunLoadout.Clear → ClearInterruptedSave → ClearAllMercs；非裂隙 `OnRunStart` 必 `BeginNew(resumed=false)`。例外：无限裂隙每 10 层记录点靠 `EndlessRiftCheckpoint.RestoreToPrefs` + `ResumeOrBegin`；勿在 StartNewRun 调 `ClearRunEquipment()`。
-- 石墩关/老虎机/恢复关三件套停用不删除；集结落点旗子只播 Animator `jijie`，点地集结停用（`BattleRally.FeatureEnabled=false`）。
-- Boss 关战前三选一只用 50% 半透黑 `BattleAmbienceBanner.PersistentDimAlpha`，`StoryDirector.Play(hideFullDim:true)`；三个选项背后不加黑底；其他剧情 `PlayRoutine` 开头 `ui.ShowFullDim()` 兜底，Dim 唯一出口 `DialogueUI.ShowFullDim()/HideFullDim()`。`GlobalToastUI.FlushHeldToast`：1.2s 缓冲 → 等章节卡(12000)演完 → 再缓 0.8s（Toast 11000 不调高）。
-- 🔴 `SpawnEnemyMercenary` 首参必须 assetId（如 zhongzhan201）非 hireId(H022)；按 hireId `MercRosterDefs.TryGetByHireId` 挂 Active/Passive 调 `SetupBattleSkills`；敌方 MP 不拦技能。强盗常驻每章关3/关7（0-based 2/6，`IntruderEventDirector.IsBanditFlavorStage`），替换末波；三人 zhongzhan201=老雷/H022/SK003、fashi202=夜薇/H013/SK022+SK017、kuangzhan201=阿刃/H009/SK001，行为在 `Mercenary.Bandit.cs`，数值走 `GameConfig.BANDIT_*`。佣兵助阵只按剧情（T5 EV01/EV04、T6 EV02/EV05），🔴 不得绑强盗波。
-- 正式关开场黑幕字号（12-25）：标题 65 / 正文 `Body` 36 / 引言 `Quote` 34；正文区高 307、引言区 179，引导关只有标题不受影响。
+## 关键业务口径
+- 全新开局不续局：`BattleManager.StartNewRun()` 统一清中断存档；例外仅无限裂隙 10 层检查点。
+- 主界面左右列以预制体为准（`Docs/主界面左右列入口数值_2026-12-28.md`）：已停用运行时覆盖，功能开放只切图标显隐，不重排。
+- map/walk 变换归预制体，代码禁写；摇杆＝下面板任意位置滑动，单击＝原控件；技能调序取消，职业技能纯手动；自动总开关通关第 5 关解锁。
+- 广告口径（12-28 主人「暂不接广告以后再开」）：四道闸门关闭（`ADS_ENABLED=false`、`RewardedAdUnitId=""`、`AdGateway.Enabled=false`、`AdKillSwitch.ConfigUrl=""`），全环境纯钻石；宠物「嗷呜」已隐藏（`PetDefs.HiddenBodyId="wolf"` + `PetUI.List.RefreshList` 幂等切显隐）；编辑器模拟广告已关、竞技场/协议广告文案已清。仍留（入口隐藏不可达）：执照绑广告、SLG 行军加速直连广告桥，见归档「广告口径」节。
+- 微信点开即玩：Boot 早走 `HideBootVeil()+EnterTown()`，不播厂标/登录；Loading 补健康忠告+适龄图+备案号。
+- 怪物图 102 张走路径兜底不重绘；小队战术 AI 只对正式战斗普通怪生效，红线见归档。
 
-## 战斗地图、摇杆、技能与自动
-- **map 变换归预制体**：`map` 顶锚点/scale 1.15 由主人手摆，代码禁写（`ApplyBattleMapWidth`/`ApplyMapState`/`WriteMapTransform` 均 no-op）；缩放交 `ParallaxBackground`；`ApplyVerticalSplitByMap` 分界取 `walk` 中心 Y。
-- **画布适配与补缝**：战斗 CanvasScaler 按宽匹配走 `DesignAspectLetterbox.ResolveUiMatch()`（逻辑宽恒 720），`BattleViewportFit.Apply`/`UICanvasSetup.Apply` 均还原。缝隙由 `ParallaxBackground.ApplyVerticalCoverToBand` 只向下延伸前景瓦片 `sizeDelta.y`（顶边不动、不动 walk/map）；`FitParallaxVerticalCover` 传 `BackpackPanel` 的 RectTransform 引用；`ApplyFrontVerticalCover` 先 `Canvas.ForceUpdateCanvases()` 再实时量世界 Y，`LateUpdate` 每 10 帧复量，`_coverAppliedH` 幂等，overlap 取 0.15。🔴 `map/1/1` 镜像子图是中心锚+pivot.y=1，`InitLayer` 克隆前先 `NormalizeFrontMirrorChildrenToTopAnchor`；`walk` 是地面真源，前景拉伸 k=864/768=1.125 后按 `CaptureWalkBaseline` 重算 walk posY/sizeDelta.y（实锤 `-497→-565.6, h140→157.6`）。
-- **虚拟摇杆＝下面板（BackpackPanel）内任意位置滑动；单击＝原控件**。`BattleJoystickPanelDrag` 挂面板根冒泡 IBegin/IDrag/IEndDrag → `BattleJoystick.BeginPanelDrag/DragPanel/EndPanelDrag`；`BattleJoystick` 纯视觉（`_pad` 铺满、raycastTarget=false、嵌套 Canvas `JoystickSortOrder=32760`）；`PlaceStickAt` 底座视觉夹在面板内防裁，🔴 `_pressLocal` 恒取未夹的实际按下点；尺寸 `StickSize=300`、`KnobSize=144`、`MaxRadius=120`、`DeadZone=12`。`JoystickSwipeArea` 仅引导演示区。`IsBlockedByOverlay` 屏蔽硬引导/剧情/对话/战斗弹窗/背包抽屉/timeScale≤0，软引导不屏蔽；🔴 `TickAutoVisibility` 瞬态屏蔽不 `ForceRelease`，改 0.4s 宽限 `_blockGraceUntil`。
-- **引导第一步（12-25）**：`CoTeachControls` 开 `BattleUI.GuidePanelMaskOn`（复用 `BackpackPanel/zhezhao`，只压暗不关射线）+ `BattleJoystick.ShowDemoStick()`（面板中央摇杆球按 `MaxRadius*0.9` 顺时针画圈）+ `TutorialHintUI.SetJoystickCircleOnce(true)`/`SetSortOrderOnce(32762)`/`SetNoSoftDimOnce(true)`；真按 `BeginPanelDrag` 或弹窗屏蔽即收，try/finally 兜底。🔴 结尾严禁 `UnitsCanAct=false`/`HaltUnit`，保持 `UnitsCanAct=true`，按住提前收尾或 5s 超时放行。
-- **每关开战摇杆提醒（12-27）**：`BattleJoystick.BeginDemoVisual/EndDemoVisual` 为引导第一步与每关提醒唯一演示入口（同文案 `DemoHintText`、同压暗/画圈/手指）；`ShowDemoStick(turns)` 支持圈数上限，`DemoAngularSpeed=2.4f`（2 圈≈5.24s）。`BattleManager.CoBattleStartJoystickReminder` 在 `BattleStartSequenceCoroutine` 末尾非阻塞启动：`IsTutorialRun` 或 `PlayerSkillCastMode.IsAutoEnabled` 跳过，等无弹窗/剧情/冻场后演 2 圈自动消失，玩家真滑动或撤离即提前收尾。
-- **技能调序全面取消**：`ForceSkillToFront`/`SkillOrderChip`/顺序角标/`SkillOrderGuide`/`RunLoadout.MoveSkill` 停用；自动释放走 `SkillCastService.TryUsePlayerSkill` 固定槽序逐个试 `IsPlayerSkillSlotReady(i)`。底部 4 槽唯一出口 `RunLoadout.SkillBarIds()`：槽0=职业技能 `PlayerJobDefs.CareerSkillId`（`CareerSkillExecutor.Cast`+`RegisterCooldown`+`ArmPlayerSkillGcd`），槽1~3=局外 `CarriedSkills.Ids()`（`MaxCarried=3`）。**职业技能纯手动**：`CareerSkillAccumulator.AutoCastEnabled=false`，自动链跳过 `IsCareerSkillId`；点槽0先试 `TryUsePlayerSkillAt`，CD/GCD 照常。星级 `CarriedSkills.SeedIntoRun()`、`StarOf(id)`；技能栏/点击/冷却遮罩/引导按下标对齐 `SkillSystem._playerSkills`。
-- **羁绊与佣兵技能**：羁绊技能不显示技能栏（`BindBottomQuickSlots` 不调 `BondSkillBarUI.Ensure()`，`HideBondHudChrome` 隐藏 `bg_bond`/`label_bond`/`BondSkillBar`），主动由 `SquadBondActive.TickAutoRelease()` 自动放。佣兵技能走 `MercSlot*/skill`，`UpdateMercSkillSlots`/`TickMercSkillSlots`/`TickCooldownMasks` 用 `AlignedActiveMercsForSlots` 防阵亡压缩错位。佣兵归队：拴绳（>4.2 或偏远交战 >2.8s）判定在硬直早退之前；目标死亡/丢失且距玩家 >3.0 → `BeginRecallToHero()`，`IgnoresHeroLeash` 豁免。
-- **「移动一下不自动打身边的怪」**：`EquipDropHold` 定身只禁移动、仍做射程内站立普攻判定（`FindNearestEnemyInDetectRange`+`IsInBasicAttackRange`+`Attack`），不追击不改坐标。**「自动」总开关**：不勾=手动走+自动普攻+手动技能；勾=自动打怪/放技能/行走，摇杆可随时干预。通关第 5 关（`FeatureUnlock.AutoBattleOpen`=`HasStageCleared(1,4)`）解锁可勾，引导局恒不自动；出口 `PlayerSkillCastMode.IsAutoEnabled(bm)`。**手动模式没操作原地等（12-25 拍板）**：`Hero.cs` `if (!autoWalk && !portalWalk)` 只清速度 + 射程内 `FaceToward`/`Attack`，不自动走向怪、不并道。
-
-## 微信小游戏点开即玩与合规（12-25）
-- `BootManager.Start()` 在 `UNITY_WECHATMINIGAME`（**含编辑器**，12-25 14:12 主人「编辑器下尽量和真机保持一致」去掉 `!UNITY_EDITOR`）早走：`AdKillSwitch.EnsureStarted()` + `HideBootVeil()` + `EnterTown()`，**不播厂标 / 健康忠告 / 登录视频 / 登录界面**；新档 → Loading → 引导关黑幕「暮影森林/试炼场」→ 引导战，老档 → Loading → 城镇；清档重载 Boot 同样直接进游戏。仅其它平台保留完整启动链；`WeChatShare.Available` / `WeChatSceneAnalyticsBridge.Available` 仍保留 `&& !UNITY_EDITOR`（wx JS 桥，编辑器调用会失败）。
-- `LoadingUI.cs` 运行时补底部健康忠告（字号 21，登录页仍 16）+ 12+ 适龄图（70×89 位置同登录页）+ 第三行「备案号：冀ICP备2026055876号」（`FilingNumber` 常量）；「加载中+%」挪右上角避让安全区/胶囊。`SettingsPopupUI` 底部补「用户协议和隐私政策」（同登录页色）→ `AgreementPopupUI`（层级 TownConfirm=910 高于设置 900）。
-
-## 怪物美术与小队 AI
-- **怪物图统一口径（12-25）**：`Resources/Config/MonsterSpriteRegistry/{章}/` 102 张（8章×12+金币3+徽记3），**不 AI 重绘、不换画风**；64×64（原 32px 最近邻×2）、`spritePixelsToUnits 200`、pivot (0.5,0)、Point 过滤、**不压缩**（`textureCompression 0`/`textureFormat -1`）。兜底 `Sprite.Create` PPU 200f（`Monster.Init.cs`、`AdventureUI.Detail.cs`）。待办：`MonsterSpriteRegistry.asset` 96 个旧 hex32 sprite 引用与现 56 字符 meta 不匹配，运行时走路径兜底；是否重连待定。
-- **怪物小队战术 AI（12-25，随 `86cde0b2` 入库；12-26 手感收口）**：`Combat/MonsterSquadAI.cs` 静态协调器（近战/远程各 2 枚攻击令牌、5s 全局喊话、放水/惊慌广播、`ResetForBattle` 由 `WavePlanner.BuildCombatWaves` 调）+ `Unit/Monster.Tactics.cs`（外围徘徊+Y 向分离、快慢刀、情绪后撤、头顶「! / !!」）；开关与数值在 `GameConfig.MONSTER_SQUAD_*`。🔴 只对正式战斗 `bm.isInBattle && !IsTutorialRun` 的普通怪生效；引导局/精英/Boss/强盗佣兵/竞技场零变化（08 放水例外）。红线：分离只推 `LaneY` 不推 X、不碰 `UnitCrowd` 与 `Monster.Init.cs` 前摇、回池靠 `ResetForReuse`+`TacticsGen` 双清、喊话唯一出口 `TryCallout`。验收清单 `Docs/怪物AI进化_小队战术10招_待办任务清单.md`。
-  - **12-26 三处口径修正**（主人报「移动才攻击/怪不前进/气泡凭空左边/普通怪喊大哥倒了」，拍板「外围怪压上来+原地并道」「大哥只精英/Boss 喊」）：① `MONSTER_SQUAD_HOVER_GAP` 0.9→0.6 改贴身绝对站距、`RunSquadHover` 删后退(遛狗)分支一路压近（仍不出手，被砍触发 04 还手；后退出屏消失仅留 `DriveRetreat`），`Hero.cs` 手动原地等分支补「近战+水平进射程+车道未齐」时原地 `AdjustLaneTowardTarget` 并 Y；② `BattleHeadTalkUI` 出画闸补 `vp.x` 左右判定、`TryCallout` 加 `IsInCombatViewport(speaker,0f)` 屏外不喊；③ `NotifyMonsterDied` 改为仅 `IsBossUnit||IsEliteWave` 喊「大哥倒了！退后！」，普通怪阵亡只惊慌后撤不喊。
+## 近期专项（2026-12-28）
+- 强盗常驻每章关3/关7，首参必须 assetId 非 hireId；佣兵助阵只按剧情。
+- 引导第一步与每关开战摇杆提醒统一走 `BattleJoystick.BeginDemoVisual/EndDemoVisual`。

@@ -1335,7 +1335,8 @@ public partial class AdventureUI
         var entries = BuildChestRewardEntries(notice, bossDiamond: isBossChest);
         if (isBossChest)
         {
-            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, ChestClaimDiamond, save: false, notify: true);
+            // 【2026-12-28 主人拍板「不用弹两个」】钻石已在下方 entries 里展示，静默入账避免 toast 与弹窗重叠
+            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, ChestClaimDiamond, save: false, notify: false);
         }
         if (entries.Count > 0)
         {

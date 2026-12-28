@@ -42,7 +42,20 @@ public static class AffixPoolTables
         public float Max;
     }
 
+    /// <summary>主属性池行（2026-12-28，equip_main_pool.csv）：部位 × 属性 × 装备品质闸 × 章节闸。</summary>
+    public struct MainPoolRow
+    {
+        public string SlotId;
+        public string AttrId;
+        public int Weight;
+        public int MinRarity;       // 1..5（普通~传奇，与 Rarity 枚举同号）
+        public int MaxRarity;       // 1..5
+        public int FromChapter;     // 1..8（含）
+        public int ToChapter;       // 1..8（含）
+    }
+
     static readonly Dictionary<string, List<PoolRow>> _pool = new Dictionary<string, List<PoolRow>>();
+    static readonly Dictionary<string, List<MainPoolRow>> _mainPool = new Dictionary<string, List<MainPoolRow>>();
     static readonly QualityRule[] _quality = new QualityRule[QualityCount + 1];
     static readonly Dictionary<string, Band[]> _bands = new Dictionary<string, Band[]>();
     static readonly Dictionary<AttrType, string> _attrIdByType = new Dictionary<AttrType, string>();
@@ -55,12 +68,14 @@ public static class AffixPoolTables
         LoadBands();
         LoadQualities();
         LoadPool();
+        LoadMainPool();
     }
 
     public static void Reload()
     {
         _loaded = false;
         _pool.Clear();
+        _mainPool.Clear();
         _bands.Clear();
         _attrIdByType.Clear();
         for (int i = 0; i < _quality.Length; i++) _quality[i] = null;
@@ -73,6 +88,14 @@ public static class AffixPoolTables
         EnsureLoaded();
         if (string.IsNullOrEmpty(slotId)) return null;
         return _pool.TryGetValue(slotId, out var rows) ? rows : null;
+    }
+
+    /// <summary>该槽位的全部主属性池行（2026-12-28；无此槽位/缺表返回 null → 调用方回退旧 equip_slot_pools 主属性池）。</summary>
+    public static List<MainPoolRow> MainPoolOf(string slotId)
+    {
+        EnsureLoaded();
+        if (string.IsNullOrEmpty(slotId)) return null;
+        return _mainPool.TryGetValue(slotId, out var rows) ? rows : null;
     }
 
     /// <summary>词条品质规则（1..5；缺表返回 null）。</summary>
@@ -279,6 +302,69 @@ public static class AffixPoolTables
             {
                 list = new List<PoolRow>();
                 _pool[slotId] = list;
+            }
+            list.Add(row);
+        }
+    }
+
+    /// <summary>
+    /// 主属性池（2026-12-28）：equip_main_pool.csv，按「部位 × 装备品质闸 × 章节闸」分池。
+    /// 缺表只告警不报错（旧 equip_slot_pools.csv 主属性池仍可回退），不让整套掉落挂掉。
+    /// </summary>
+    static void LoadMainPool()
+    {
+        string raw = GameTableStore.LoadText(ContentPaths.Data.EquipMainPool);
+        if (string.IsNullOrEmpty(raw))
+        {
+            Debug.LogWarning("[AffixPoolTables] 缺表 equip_main_pool（Resources/Data/Tables/equip_main_pool.bytes）→ 主属性回退 equip_slot_pools.csv 旧主属性池");
+            return;
+        }
+        var rows = GameTableCsv.ParseRows(raw);
+        for (int i = 1; i < rows.Count; i++)
+        {
+            var c = rows[i];
+            if (c.Length < 7)
+            {
+                Debug.LogError("[AffixPoolTables] equip_main_pool 第 " + (i + 1) + " 行列数不足（需 7 列以上）");
+                continue;
+            }
+            string slotId = c[0].Trim();
+            string attrId = c[1].Trim();
+            if (string.IsNullOrEmpty(slotId) || string.IsNullOrEmpty(attrId)) continue;
+            if (!GameTableCsv.TryInt(c[2], out int weight) || weight <= 0)
+            {
+                Debug.LogError("[AffixPoolTables] equip_main_pool " + slotId + "/" + attrId + " 权重非法：" + c[2]);
+                continue;
+            }
+            int minR = ParseQuality(c[3]);
+            int maxR = ParseQuality(c[4]);
+            if (minR < 1 || maxR < 1 || minR > maxR)
+            {
+                Debug.LogError("[AffixPoolTables] equip_main_pool " + slotId + "/" + attrId + " 品质范围非法：" + c[3] + "~" + c[4]);
+                continue;
+            }
+            if (!GameTableCsv.TryInt(c[5], out int fromCh) || !GameTableCsv.TryInt(c[6], out int toCh))
+            {
+                Debug.LogError("[AffixPoolTables] equip_main_pool " + slotId + "/" + attrId + " 章节列非法：" + c[5] + "~" + c[6]);
+                continue;
+            }
+            fromCh = Mathf.Clamp(fromCh, 1, MaxChapter);
+            toCh = Mathf.Clamp(toCh, 1, MaxChapter);
+            if (fromCh > toCh) continue;
+            var row = new MainPoolRow
+            {
+                SlotId = slotId,
+                AttrId = attrId,
+                Weight = weight,
+                MinRarity = minR,
+                MaxRarity = maxR,
+                FromChapter = fromCh,
+                ToChapter = toCh
+            };
+            if (!_mainPool.TryGetValue(slotId, out var list))
+            {
+                list = new List<MainPoolRow>();
+                _mainPool[slotId] = list;
             }
             list.Add(row);
         }

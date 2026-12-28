@@ -66,6 +66,8 @@ public static class ContentPaths
         public const string AffixQualityRules = "Data/Tables/affix_quality_rules";
         /// <summary>属性 × 词条品质数值区间（2026-12-27 新增，见 affix_value_band.csv）。</summary>
         public const string AffixValueBand = "Data/Tables/affix_value_band";
+        /// <summary>主属性池（2026-12-28 新增，见 equip_main_pool.csv）：按章节/品质分池的主属性真源，加载器 AffixPoolTables.cs。</summary>
+        public const string EquipMainPool = "Data/Tables/equip_main_pool";
         /// <summary>未启用：无运行时读取，已移出 CookAll。</summary>
         public const string RiftEquipGenSteps = "Data/Tables/rift_equip_gen_steps";
         public const string PlayerJobBaseStats = "Data/Tables/player_job_base_stats";

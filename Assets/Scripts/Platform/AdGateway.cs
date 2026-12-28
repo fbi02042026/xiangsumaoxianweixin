@@ -31,8 +31,10 @@ public static class AdGateway
     /// 广告业务总开关（运行期，改它不用重新出包）。false = 全项目立刻回纯钻石口径，点位一行都不用改。
     /// 注意与 <c>GameConfig.ADS_ENABLED</c> 分工：那个管「档位结构」（2免费→2广告→50/100钻），
     /// 是编译期常量；本开关只管「广告此刻能不能播」，两者互不替代。
+    /// 【2026-12-28 主人「暂不接广告以后再开」】置 false = 编辑器/开发包也与正式包一致走纯钻石，
+    /// 不再出现「编辑器模拟广告免费、真机扣钻」的口径分歧；以后开广告时与 ADS_ENABLED 一起翻回 true。
     /// </summary>
-    public static bool Enabled = true;
+    public static bool Enabled = false;
 
     /// <summary>点位名：佣兵招募刷新（后台按 placement 分桶统计）。</summary>
     public const string PlacementMercRefresh = "merc_refresh";

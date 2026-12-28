@@ -1772,6 +1772,11 @@ public partial class BattleManager
         // 【2026-11-23 主人拍板】黄昏关（以 Phase==Dusk 判定）清完第 1 波后渐变到夜晚；末波/白天关/夜关/引导局由方法内部判定自然不推进。
         BattleAtmosphere.Instance?.OnWaveCleared(Mathf.Max(0, nextIdx), _waves != null ? _waves.Count : 0);
 
+        // 【2026-12-28 主人「那个手 在打完一波后也出现几秒」】波清后单独亮几秒「朝右晃动的手 + 前进」，
+        // 不压暗下面板、不播摇杆画圈；引导局与自动开启跳过（与闲置提醒同口径）。
+        if (!IsTutorialRun && !PlayerSkillCastMode.IsAutoEnabled(this))
+            BattleJoystick.PlayForwardHintAfterWave();
+
         // 【2026-11-01 主人拍板】抽奖只在每层开始（CoStageEntryDraft），波清一律不弹抽奖窗：
         // 无限裂隙与正式关/金币本同款 —— 旧口径：5 秒倒计时（不冻结）→「下一波来袭」预告出兵（2026-11-12 起停用）。
         // 旧「裂隙每波清完弹连抽窗」（2026-10-21/26 口径）作废。整段在 _waveAnnounceCo 里，

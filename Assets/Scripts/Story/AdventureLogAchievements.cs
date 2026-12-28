@@ -243,12 +243,15 @@ public static class AdventureLogAchievements
         if (!data.claimedLogAchIds.Add(id)) return false;
 
         var r = GetReward(id);
+        // 【2026-12-28 主人拍板「不用弹两个 只弹 toast」】资源入账静默：
+        // 单条纯资源由 RewardPopupUI.ShowClaimRewards 弹一条 toast，多条 / 装备称号才弹「获得奖励」窗，
+        // 此处 notify 必须为 false，否则 toast 与弹窗（或两条 toast）重叠。
         if (r.Gold > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, r.Gold, save: false, notify: true);
+            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, r.Gold, save: false, notify: false);
         if (r.Mats > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.DecomposeMat, r.Mats, save: false, notify: true);
+            ResourceWallet.Add(ResourceWallet.ResourceType.DecomposeMat, r.Mats, save: false, notify: false);
         if (r.Talent > 0)
-            ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, r.Talent, save: false, notify: true);
+            ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, r.Talent, save: false, notify: false);
         if (r.BackpackSlots > 0)
             data.backpackExtraSlots += r.BackpackSlots;
         if (r.StaminaMax > 0)

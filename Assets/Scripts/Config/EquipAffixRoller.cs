@@ -275,7 +275,8 @@ public static class EquipAffixRoller
                    : lo + (hi - lo) * Random.value;
         bool rate = RiftEquipGenerator.IsRateAttr(attrId);
         float scale = rate ? 0.01f : 1f;
-        float growth = rate ? 1f : chapterGrowth;
+        // 2026-12-28 调装备成长：防具类平属性（HP/DEF/MAGIC_DEF/力量/智力）成长压缩，与主属性同一出口 GrowthOfAttr
+        float growth = RiftEquipGenerator.GrowthOfAttr(attrId, chapterGrowth);
         float v = roll * ruleMul * equipMul * scale * growth;
         v = RiftEquipGenerator.ApplyDropBonus(attrId, v, attrBonus);
         float minVal = lo * ruleMul * equipMul * scale * growth;

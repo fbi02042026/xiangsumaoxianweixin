@@ -189,4 +189,197 @@ public class EquipAffixPoolTests
         Assert.IsTrue(odds.Contains("第1章 0%"), "公示文案必须含第 1 章核心概率 0%");
         Assert.IsTrue(odds.Contains("第8章 24%"), "公示文案必须含第 8 章核心概率 24%");
     }
+
+    // ============================== 主属性池（2026-12-28 按章节分池） ==============================
+
+    static readonly string[] MainPoolDropSlots =
+    {
+        "HEAD", "CHEST", "HAND", "FOOT",
+        "WEAPON_SWORD", "WEAPON_HEAVY", "WEAPON_DUAL", "WEAPON_BOW", "WEAPON_STAFF", "WEAPON_MACE", "WEAPON_OFFHAND",
+    };
+
+    static PlayerJobId[] MainPoolJobsForSlot(string slotId)
+    {
+        switch (slotId)
+        {
+            case "WEAPON_SWORD": return new[] { PlayerJobId.SwordShield };
+            case "WEAPON_HEAVY": return new[] { PlayerJobId.Heavy };
+            case "WEAPON_DUAL": return new[] { PlayerJobId.Berserker };
+            case "WEAPON_BOW": return new[] { PlayerJobId.Ranger };
+            case "WEAPON_STAFF": return new[] { PlayerJobId.Mage };
+            case "WEAPON_MACE": return new[] { PlayerJobId.Priest };
+            default:
+                return new[]
+                {
+                    PlayerJobId.SwordShield, PlayerJobId.Berserker, PlayerJobId.Ranger,
+                    PlayerJobId.Mage, PlayerJobId.Priest, PlayerJobId.Heavy,
+                };
+        }
+    }
+
+    [Test]
+    public void MainPool_Tables_Loaded_AllDropSlots()
+    {
+        AffixPoolTables.Reload();
+        for (int i = 0; i < MainPoolDropSlots.Length; i++)
+            Assert.IsNotNull(AffixPoolTables.MainPoolOf(MainPoolDropSlots[i]),
+                "equip_main_pool 缺槽位 " + MainPoolDropSlots[i] + " 的主属性行");
+    }
+
+    [Test]
+    public void MainPool_StrictCoverage_AllSlotsChaptersRaritiesJobs()
+    {
+        // 每个掉落槽位 × 第1~8章 × 5档装备品质 × 对应职业 都必须有严格候选：
+        // 若有缺口 TryPickMainAttr 会走回退分支并 Debug.LogError，Unity 测试会直接判失败。
+        for (int s = 0; s < MainPoolDropSlots.Length; s++)
+        {
+            string slotId = MainPoolDropSlots[s];
+            var jobs = MainPoolJobsForSlot(slotId);
+            for (int ch = 1; ch <= AffixPoolTables.MaxChapter; ch++)
+                for (int tier = 1; tier <= AffixPoolTables.QualityCount; tier++)
+                    for (int j = 0; j < jobs.Length; j++)
+                    {
+                        bool ok = RiftEquipGenerator.TryPickMainAttr(slotId, jobs[j], ch, (Rarity)tier, true, out string attr);
+                        Assert.IsTrue(ok, "主属性池缺口：" + slotId + " 第" + ch + "章 品质档" + tier + " 职业" + jobs[j]);
+                        Assert.IsFalse(string.IsNullOrEmpty(attr), "主属性池返回空属性：" + slotId);
+                    }
+        }
+    }
+
+    [Test]
+    public void MainPool_Chapter1_Head_NeverAtk_EvenLegend()
+    {
+        // 头盔攻击只在第 5 章后的传奇装备出现：第 1 章任何品质（含传奇）都不得出 ATK
+        for (int tier = 1; tier <= AffixPoolTables.QualityCount; tier++)
+            for (int i = 0; i < 1500; i++)
+            {
+                Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HEAD", PlayerJobId.SwordShield, 1, (Rarity)tier, false, out string attr));
+                Assert.AreNotEqual("ATK", attr, "第 1 章头盔不得出攻击（品质档 " + tier + "）");
+            }
+    }
+
+    [Test]
+    public void MainPool_Head_Atk_OnlyLegendFromChapter5()
+    {
+        // 第 4 章传奇仍不出 ATK
+        for (int i = 0; i < 3000; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HEAD", PlayerJobId.SwordShield, 4, Rarity.Legendary, false, out string attr));
+            Assert.AreNotEqual("ATK", attr, "第 4 章传奇头盔不得出攻击");
+        }
+        // 第 5 章传奇：ATK 权重 10/(40+35+10) ≈ 11.8%
+        int atk = 0, total = 6000;
+        for (int i = 0; i < total; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HEAD", PlayerJobId.SwordShield, 5, Rarity.Legendary, false, out string attr));
+            if (attr == "ATK") atk++;
+        }
+        Assert.Greater(atk, 0, "第 5 章传奇头盔应能抽到攻击");
+        Assert.That(atk / (float)total, Is.InRange(0.07f, 0.17f), "第 5 章传奇头盔 ATK 占比应≈权重 10/85");
+        // 法系职业职业白名单：第 5 章传奇头盔也不出 ATK
+        for (int i = 0; i < 2000; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HEAD", PlayerJobId.Mage, 5, Rarity.Legendary, false, out string attr));
+            Assert.AreNotEqual("ATK", attr, "法师头盔不得出物理攻击（职业白名单）");
+        }
+    }
+
+    [Test]
+    public void MainPool_Hand_EleDmg_GatedByChapter3AndRare()
+    {
+        // 第 1 章法师手套：任何品质都不出 ELE_DMG（fromChapter=3）
+        for (int tier = 1; tier <= AffixPoolTables.QualityCount; tier++)
+            for (int i = 0; i < 1200; i++)
+            {
+                Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HAND", PlayerJobId.Mage, 1, (Rarity)tier, false, out string attr));
+                Assert.AreNotEqual("ELE_DMG", attr, "第 1 章手套不得出元素伤害");
+            }
+        // 第 3 章稀有法师手套：ELE_DMG 应出现（权重 10/75 ≈ 13.3%）
+        int ele = 0, total = 4000;
+        for (int i = 0; i < total; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HAND", PlayerJobId.Mage, 3, Rarity.Rare, false, out string attr));
+            if (attr == "ELE_DMG") ele++;
+        }
+        Assert.Greater(ele, 0, "第 3 章稀有法师手套应能抽到元素伤害");
+        Assert.That(ele / (float)total, Is.InRange(0.07f, 0.20f), "第 3 章稀有法师手套 ELE_DMG 占比应≈权重 10/75");
+        // 第 3 章普通法师手套：ELE_DMG 需稀有及以上（minRarity=稀有）→ 普通品质不得出
+        for (int i = 0; i < 2000; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HAND", PlayerJobId.Mage, 3, Rarity.Common, false, out string attr));
+            Assert.AreNotEqual("ELE_DMG", attr, "普通品质手套不得出元素伤害（minRarity=稀有）");
+        }
+    }
+
+    [Test]
+    public void MainPool_JobWhitelist_And_Deterministic()
+    {
+        // 物理职业手套普通档只出 ATK / STRENGTH，不出 INTELLIGENCE
+        for (int i = 0; i < 1500; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HAND", PlayerJobId.SwordShield, 1, Rarity.Common, false, out string attr));
+            Assert.IsTrue(attr == "ATK" || attr == "STRENGTH", "物理职业普通手套主属性只能是 ATK/STRENGTH，实际 " + attr);
+        }
+        // 法系职业手套普通档只出 INTELLIGENCE（ATK 白名单不含法系、暴击/攻速需优秀、元素需第3章稀有）
+        for (int i = 0; i < 1500; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HAND", PlayerJobId.Mage, 1, Rarity.Common, false, out string attr));
+            Assert.AreEqual("INTELLIGENCE", attr, "法系普通手套主属性应为 INTELLIGENCE");
+        }
+        // 引导确定性：同参数多次调用结果一致，且取权重最大的 HP（40 > DEF 35）
+        Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HEAD", PlayerJobId.SwordShield, 1, Rarity.Common, true, out string first));
+        Assert.AreEqual("HP", first, "引导确定性应取权重最大的 HP");
+        for (int i = 0; i < 50; i++)
+        {
+            Assert.IsTrue(RiftEquipGenerator.TryPickMainAttr("HEAD", PlayerJobId.SwordShield, 1, Rarity.Common, true, out string again));
+            Assert.AreEqual(first, again, "引导确定性：主属性必须跨次一致");
+        }
+    }
+
+    // ============================== 调装备成长（2026-12-28 防具成长压缩） ==============================
+
+    [Test]
+    public void ArmorGrowth_Dampened_AttackAndRateUnaffected()
+    {
+        // 防具类平属性（HP/DEF/MAGIC_DEF/力量/智力）：成长 = 1 + (chapterGrowth − 1) × EQUIP_ARMOR_GROWTH_FACTOR
+        // 攻/魔攻/射程：保持原 chapterGrowth；速率类：恒 1。
+        float g = 4.69f;   // 第 7 章章末 chapterGrowth
+        float f = GameConfig.EquipArmorGrowthFactor;
+        Assert.IsTrue(f > 0f && f < 1f, "EQUIP_ARMOR_GROWTH_FACTOR 应在 (0,1) 区间，实际 " + f);
+        float expect = 1f + (g - 1f) * f;
+        string[] armor = { "HP", "DEF", "MAGIC_DEF", "STRENGTH", "INTELLIGENCE" };
+        for (int i = 0; i < armor.Length; i++)
+        {
+            Assert.AreEqual(expect, RiftEquipGenerator.GrowthOfAttr(armor[i], g), 1e-4f, armor[i] + " 应走压缩成长");
+            Assert.Less(RiftEquipGenerator.GrowthOfAttr(armor[i], g), g, armor[i] + " 压缩后必须小于原 chapterGrowth");
+        }
+        Assert.AreEqual(g, RiftEquipGenerator.GrowthOfAttr("ATK", g), 1e-4f, "ATK 不吃压缩（武器锚定敌人均值）");
+        Assert.AreEqual(g, RiftEquipGenerator.GrowthOfAttr("MAGIC_ATK", g), 1e-4f, "MAGIC_ATK 不吃压缩");
+        Assert.AreEqual(1f, RiftEquipGenerator.GrowthOfAttr("CRIT_RATE", g), 1e-4f, "速率类恒 1");
+        Assert.AreEqual(1f, RiftEquipGenerator.GrowthOfAttr("MS", g), 1e-4f, "移速恒 1");
+
+        // 第 7 章传奇头盔主属性防御（区间中值 36 × 传奇 BaseMul 1.15）折战力应从 ~485 降到 ~295 量级
+        float defNow = 36f * 1.15f * RiftEquipGenerator.GrowthOfAttr("DEF", g);
+        Assert.Less(defNow * PowerCalc.POWER_PER_DEF, 320f, "第 7 章传奇头盔主属性防御战力应 < 320（原口径 ~485）");
+    }
+
+    [Test]
+    public void AffixRoll_DefensiveAttr_UsesDampenedGrowth()
+    {
+        // 洗炼/掉落共用出口：第 7 章 HEAD 随机词条里的 HP 不得超过「传奇档上限 300 × 1.15 × 压缩成长」
+        float g = 4.69f;
+        float growth = RiftEquipGenerator.GrowthOfAttr("HP", g);
+        float cap = 300f * 1.15f * growth + 0.01f;
+        var bounds = new EquipAffixRoller.StarterBounds { Attack = 6f, Defense = 2.5f };
+        int hpSeen = 0;
+        for (int i = 0; i < 3000; i++)
+        {
+            var b = EquipAffixRoller.RollOne("HEAD", PlayerJobId.SwordShield, 7, g, Rarity.Legendary,
+                new HashSet<string>(), 0f, 1f, bounds);
+            if (b == null || b.attrType != AttrType.MaxHp) continue;
+            hpSeen++;
+            Assert.LessOrEqual(b.value, cap, "第 7 章 HEAD 的 HP 词条应按压缩成长计算（上限 " + cap.ToString("F1") + "）");
+        }
+        Assert.Greater(hpSeen, 0, "第 7 章 HEAD 应能抽到 HP 词条");
+    }
 }

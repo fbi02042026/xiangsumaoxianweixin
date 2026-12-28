@@ -21,6 +21,9 @@ EQUIP_ATK_TIER_RARE_LO,2.6,稀有档攻击下限系数
 EQUIP_ATK_TIER_RARE_HI,3.6,稀有档攻击上限系数
 EQUIP_ATK_TIER_LEGEND_LO,4.8,传奇档攻击下限系数
 EQUIP_ATK_TIER_LEGEND_HI,6.8,传奇档攻击上限系数
+# ---- 防具成长系数（2026-12-28 调装备成长：防具 HP/DEF 不再吃满章节成长，避免单件头盔 +500 战力/7~10 倍角色基础） ----
+# 实际成长 = 1 + (chapterGrowth − 1) × 本值；1 = 原口径吃满，0 = 完全不吃章节成长。只作用 HP/DEF/MAGIC_DEF/STRENGTH/INTELLIGENCE（主属性+词条+洗炼同源）。
+EQUIP_ARMOR_GROWTH_FACTOR,0.5,防具类平属性章节成长系数（0.5=只吃一半成长；调大更接近原口径，调小压得更狠）
 # ---- 第一章关卡掉落武器上限（2026-11-22 主人拍板「降数值 / 第一章不要有高过里程武器的」；只作用关卡结算掉落，抽奖/裂隙/商店/引导不受影响） ----
 CHAPTER1_DROP_WEAPON_MAIN_CAP,10,第一章关卡掉落武器主属性(攻/魔攻)上限（里程暮火之杖模板魔攻9.57×稀有1.15≈11，留一档余量）
 CHAPTER1_DROP_WEAPON_FIRE_CAP,7,第一章关卡掉落武器火伤词条上限（里程暮火随机火伤词条8点，留一档余量）

@@ -90,6 +90,13 @@ public class PortraitIdleMotion : MonoBehaviour
         motion.tiltPhase = Mathf.Repeat(s + 0.65f, 1f);
     }
 
+    /// <summary>
+    /// 【2026-12-28】待机动画的静止基准位 / 基准缩放（立绘绕它浮动、呼吸、微倾）。
+    /// 供「不随立绘晃动」的附属元素（如酒馆老板娘气泡框）定位用，只读不改基准。
+    /// </summary>
+    public Vector2 BaseAnchoredPosition => _baseAnchoredPos;
+    public Vector3 BaseScale => _baseScale;
+
     /// <summary>布局或朝向改完后重采基准，避免与翻转 scale 打架。</summary>
     public void RefreshBase()
     {

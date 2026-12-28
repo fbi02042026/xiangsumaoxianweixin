@@ -1,0 +1,33 @@
+# 主属性池（2026-12-28 按章节分池）：装备必带的 1 条主属性「抽什么属性」的唯一真源
+# 抽取顺序（RiftEquipGenerator.PickMainAttr）：slotId 匹配 → fromChapter ≤ 章节 ≤ toChapter
+#   → minRarity ≤ 装备品质 ≤ maxRarity → 已落地属性(IsCombatLanded) + 职业白名单 → 按 weight 加权抽 1 条。
+# 原则：前期只出基础属性，好属性按章节逐步解锁（与 affix_pool.csv 同款章节闸）；
+#   HEAD 攻击只在第 5 章后的传奇装备出现（对齐 affix_pool HEAD ATK fromChapter=5）；HAND 元素第 3 章起。
+# 品质列用中文（普通/优秀/稀有/史诗/传奇，与 Rarity 1~5 同号）；空表/缺表回退 equip_slot_pools.csv 旧主属性池。
+slotId,attrId,weight,minRarity,maxRarity,fromChapter,toChapter,note
+HEAD,HP,40,普通,传奇,1,8,头盔主属性·生命
+HEAD,DEF,35,普通,传奇,1,8,头盔主属性·防御
+HEAD,ATK,10,传奇,传奇,5,8,头盔攻击只在第5章后的传奇装备
+CHEST,HP,50,普通,传奇,1,8,胸甲主属性·生命
+CHEST,DEF,40,普通,传奇,1,8,胸甲主属性·防御
+CHEST,DMG_RED,10,优秀,传奇,1,8,胸甲主属性·减伤
+HAND,ATK,45,普通,传奇,1,8,手套主属性·攻击
+HAND,CRIT_RATE,25,优秀,传奇,1,8,手套主属性·暴击率
+HAND,ATK_SPD,20,优秀,传奇,1,8,手套主属性·攻速
+HAND,ELE_DMG,10,稀有,传奇,3,8,手套主属性·元素伤害（第3章起）
+HAND,INTELLIGENCE,20,普通,传奇,1,8,手套主属性·智力（法系）
+HAND,STRENGTH,20,普通,传奇,1,8,手套主属性·力量（物理）
+FOOT,MS,60,普通,传奇,1,8,鞋子主属性·移速
+FOOT,DEF,25,普通,传奇,1,8,鞋子主属性·防御
+FOOT,DODGE,15,优秀,传奇,1,8,鞋子主属性·闪避
+FOOT,INTELLIGENCE,18,普通,传奇,1,8,鞋子主属性·智力（法系）
+FOOT,STRENGTH,18,普通,传奇,1,8,鞋子主属性·力量（物理）
+WEAPON_SWORD,ATK,70,普通,传奇,1,8,剑盾武器主属性·攻击
+WEAPON_HEAVY,ATK,100,普通,传奇,1,8,重武武器主属性·攻击
+WEAPON_DUAL,ATK,100,普通,传奇,1,8,狂战武器主属性·攻击
+WEAPON_BOW,ATK,100,普通,传奇,1,8,游侠武器主属性·攻击
+WEAPON_STAFF,MAGIC_ATK,100,普通,传奇,1,8,法师武器主属性·魔攻
+WEAPON_MACE,MAGIC_ATK,70,普通,传奇,1,8,牧师武器主属性·魔攻
+WEAPON_MACE,HP,30,普通,传奇,1,8,牧师武器主属性·生命
+WEAPON_OFFHAND,DEF,70,普通,传奇,1,8,盾牌主属性·防御
+WEAPON_OFFHAND,ATK_SPD,30,优秀,传奇,1,8,盾牌主属性·攻速

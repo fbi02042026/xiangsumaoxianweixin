@@ -111,7 +111,10 @@ public static class RiftEquipGenerator
         var slot = PickSlot(wantWeapon, job, fixedForTutorial);
         if (slot == null) return null;
 
-        var main = PickWeightedLanded(slot.MainPool, job, null, fixedForTutorial);
+        // 【2026-12-28 主属性池按章节分池】主属性「抽什么」的唯一真源 = equip_main_pool.csv（AffixPoolTables.MainPoolOf）：
+        // 部位 × 装备品质闸 × 章节闸 × 已落地/职业白名单 → 加权抽 1 条。前期只出基础属性，好属性按章节解锁
+        // （HEAD 攻击只在第 5 章后的传奇装备、HAND 元素伤害第 3 章起）；缺表/无行时回退旧 equip_slot_pools 主属性池。
+        var main = PickMainAttr(slot.SlotId, slot, job, chapter, rarity != null ? rarity.Id : "NORMAL", fixedForTutorial);
         if (string.IsNullOrEmpty(main))
             main = slot.IsWeapon ? "ATK" : "HP";
 
@@ -190,7 +193,10 @@ public static class RiftEquipGenerator
         // 表里传奇暴击 12%，ch7 的 chapterGrowth ≈ 3.124×1.46 ≈ 4.56，会被放大成 55% ——
         // 百分比本身是「绝对比例」，乘章节成长没有物理意义。平属性（攻/防/血）继续乘。
         // 判定真源仍是 IsRateAttr 一处，别在调用点各写一份名单。
-        float GrowthOf(string attrId) => IsRateAttr(attrId) ? 1f : chapterGrowth;
+        // 【2026-12-28 调装备成长】防具类平属性（HP/DEF/MAGIC_DEF/力量/智力）不再吃满章节成长：
+        // 走 GrowthOfAttr（1 + (chapterGrowth-1) × EQUIP_ARMOR_GROWTH_FACTOR，缺省 0.5），
+        // 避免单件传奇头盔防御被放大到角色基础 8~10 倍、折战力 +500；攻/魔攻与速率类口径不变。
+        float GrowthOf(string attrId) => GrowthOfAttr(attrId, chapterGrowth);
         float mainVal = enemyAnchored
             ? enemyAvg * (pityUpgraded ? tierLo : Random.Range(tierLo, tierHi)) * chapterGrowth
             : anchorToTemplate
@@ -662,6 +668,150 @@ public static class RiftEquipGenerator
         return null;
     }
 
+    // ============================================================================
+    // 【2026-12-28 主属性池按章节分池】唯一真源 = equip_main_pool.csv（AffixPoolTables.MainPoolOf）。
+    //   过滤顺序：部位 → 章节闸(fromChapter ≤ 章节 ≤ toChapter) → 装备品质闸(minRarity ≤ 品质 ≤ maxRarity)
+    //             → 已落地(IsCombatLanded) + 职业白名单(IsAttrAllowedForJob) → 按 weight 加权抽 1 条。
+    //   引导局 fixedForTutorial：取权重最大（并列取表序第一）→ 跨次运行结果确定。
+    //   表缺口（缺表 / 槽位无行 / 某章某品质过滤后空池）：Debug.LogError 报位置（同一键只报一次），
+    //   按 ① 严格 → ② 忽略品质闸 → ③ 忽略章节闸 → ④ 都不闸 → ⑤ 旧 equip_slot_pools 主属性池 逐级回退，
+    //   保证不会因为配表缺口让整件装备掉空；正常配满时永远不会走到回退分支。
+    // ============================================================================
+
+    static readonly HashSet<string> _mainPoolWarned = new HashSet<string>();
+
+    /// <summary>装备品质 ID → 主属性池品质档 1..5（普通/优秀/稀有/史诗/传奇，与 Rarity 同号）。</summary>
+    static int MainRarityTier(string rarityId)
+    {
+        switch (rarityId)
+        {
+            case "UNCOMMON": return 2;
+            case "RARE": return 3;
+            case "EPIC": return 4;
+            case "LEGEND": return 5;
+            default: return 1;   // NORMAL / 缺省
+        }
+    }
+
+    /// <summary>
+    /// 主属性池抽取公开出口（2026-12-28）：按 槽位 × 职业 × 章节 × 装备品质 抽 1 条主属性。
+    /// 返回 false = equip_main_pool 无此槽位行（缺表/漏配），调用方走旧池回退。
+    /// 某章某品质过滤后空池时按 ① 严格 → ② 忽略品质闸 → ③ 忽略章节闸 → ④ 双闸放开 逐级回退并 LogError 报位置
+    /// （同一键只报一次），保证不会因为配表缺口让整件装备掉空；正常配满时永远走严格分支。
+    /// </summary>
+    public static bool TryPickMainAttr(string slotId, PlayerJobId job, int chapter, Rarity equipRarity, bool deterministic, out string attrId)
+    {
+        attrId = null;
+        int ch = Mathf.Clamp(chapter, 1, AffixPoolTables.MaxChapter);
+        int tier = Mathf.Clamp((int)equipRarity, 1, AffixPoolTables.QualityCount);
+        var rows = AffixPoolTables.MainPoolOf(slotId);
+        if (rows == null || rows.Count == 0)
+        {
+            // 槽位在 equip_main_pool 里没配行（新加部位忘了补表 / 表未 Cook）→ 报位置，让调用方回退旧池
+            WarnMainPoolOnce("missing|" + slotId,
+                "[RiftEquipGenerator] equip_main_pool 缺槽位 " + slotId + " 的主属性行 → 回退 equip_slot_pools.csv 旧主属性池");
+            return false;
+        }
+        string picked = PickMainFromRows(rows, job, ch, tier, true, true, deterministic);
+        if (!string.IsNullOrEmpty(picked)) { attrId = picked; return true; }
+
+        // ① 忽略品质闸（保留章节闸）：该品质没配行时也不出章节外属性
+        picked = PickMainFromRows(rows, job, ch, tier, true, false, deterministic);
+        if (!string.IsNullOrEmpty(picked))
+        {
+            WarnMainPoolOnce("gate|" + slotId + "|" + ch + "|" + tier,
+                "[RiftEquipGenerator] equip_main_pool 槽位 " + slotId + " 第" + ch + "章 品质档" + tier +
+                " 无候选（品质闸），已忽略品质闸回退：" + picked);
+            attrId = picked;
+            return true;
+        }
+        // ② 忽略章节闸（保留品质闸）：该章没配行时也不越品质出超前属性
+        picked = PickMainFromRows(rows, job, ch, tier, false, true, deterministic);
+        if (!string.IsNullOrEmpty(picked))
+        {
+            WarnMainPoolOnce("gate|" + slotId + "|" + ch + "|" + tier,
+                "[RiftEquipGenerator] equip_main_pool 槽位 " + slotId + " 第" + ch + "章 品质档" + tier +
+                " 无候选（章节闸），已忽略章节闸回退：" + picked);
+            attrId = picked;
+            return true;
+        }
+        // ③ 两闸都放开（仍保留已落地 + 职业白名单）
+        picked = PickMainFromRows(rows, job, ch, tier, false, false, deterministic);
+        if (!string.IsNullOrEmpty(picked))
+        {
+            WarnMainPoolOnce("gate|" + slotId + "|" + ch + "|" + tier,
+                "[RiftEquipGenerator] equip_main_pool 槽位 " + slotId + " 第" + ch + "章 品质档" + tier +
+                " 无候选（章节闸+品质闸），已忽略双闸回退：" + picked);
+            attrId = picked;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>主属性抽取（生产入口）：先走 equip_main_pool 新池，槽位无行时回退旧 equip_slot_pools 主属性池；
+    /// 返回 null = 表与旧池都无候选（调用方兜底 ATK/HP）。</summary>
+    static string PickMainAttr(string slotId, RiftEquipTables.SlotPool slot, PlayerJobId job, int chapter, string rarityId, bool fixedForTutorial = false)
+    {
+        int tier = MainRarityTier(rarityId);
+        var rarity = (Rarity)Mathf.Clamp(tier, 1, AffixPoolTables.QualityCount);
+        if (TryPickMainAttr(slotId, job, chapter, rarity, fixedForTutorial, out string picked))
+            return picked;
+        // 旧池回退（equip_slot_pools.csv 主属性池，与改造前行为一致）
+        return PickWeightedLanded(slot != null ? slot.MainPool : null, job, null, fixedForTutorial);
+    }
+
+    static string PickMainFromRows(List<AffixPoolTables.MainPoolRow> rows, PlayerJobId job, int chapter, int rarityTier,
+        bool gateChapter, bool gateRarity, bool fixedForTutorial)
+    {
+        int total = 0;
+        string bestId = null;
+        int bestW = -1;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            if (!MainRowEligible(r, job, chapter, rarityTier, gateChapter, gateRarity)) continue;
+            if (fixedForTutorial)
+            {
+                // 引导确定性：权重最大（并列取表序第一）
+                if (r.Weight > bestW) { bestW = r.Weight; bestId = r.AttrId; }
+            }
+            else
+            {
+                total += Mathf.Max(0, r.Weight);
+            }
+        }
+        if (fixedForTutorial) return bestId;
+        if (total <= 0) return null;
+
+        int roll = Random.Range(0, total);
+        int acc = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            if (!MainRowEligible(r, job, chapter, rarityTier, gateChapter, gateRarity)) continue;
+            acc += Mathf.Max(0, r.Weight);
+            if (roll < acc) return r.AttrId;
+        }
+        return null;
+    }
+
+    static bool MainRowEligible(AffixPoolTables.MainPoolRow r, PlayerJobId job, int chapter, int rarityTier,
+        bool gateChapter, bool gateRarity)
+    {
+        if (r.Weight <= 0) return false;
+        if (gateChapter && (chapter < r.FromChapter || chapter > r.ToChapter)) return false;
+        if (gateRarity && (rarityTier < r.MinRarity || rarityTier > r.MaxRarity)) return false;
+        if (!RiftEquipTables.IsCombatLanded(r.AttrId)) return false;
+        if (!RiftEquipTables.IsAttrAllowedForJob(r.AttrId, job)) return false;
+        return true;
+    }
+
+    static void WarnMainPoolOnce(string key, string msg)
+    {
+        if (!_mainPoolWarned.Add(key)) return;
+        Debug.LogError(msg);
+    }
+
     /// <param name="lowestOfTier">2026-11-23 保底稀有用：取该品质区间下限，不掷随机。</param>
     static float RollAttrValue(string attrId, string rarityId, float mul, bool isAffix, bool fixedForTutorial = false, bool lowestOfTier = false)
     {
@@ -717,6 +867,28 @@ public static class RiftEquipGenerator
         return id == "CRIT_RATE" || id == "CRIT_DMG" || id == "ATK_SPD" || id == "DMG_RED"
             || id == "DODGE" || id == "LIFE_STEAL" || id == "POISON" || id == "HEAL"
             || id == "HP_REGEN" || id == "CONTROL_RES" || id == "ANTI_CRIT" || id == "MS";
+    }
+
+    /// <summary>
+    /// 【2026-12-28 调装备成长】是否走「防具成长压缩」的平属性：HP / DEF / MAGIC_DEF / 力量 / 智力。
+    /// 这五类是按章节线性膨胀最厉害、且（防御）受 def/(def+100) 封顶 75% 限制的生存/基础属性；
+    /// ATK / MAGIC_ATK（武器锚定敌人均值）与速率类（IsRateAttr 恒 1）不在名单内。
+    /// </summary>
+    public static bool IsArmorGrowthAttr(string attrId)
+        => attrId == "HP" || attrId == "DEF" || attrId == "MAGIC_DEF" || attrId == "STRENGTH" || attrId == "INTELLIGENCE";
+
+    /// <summary>
+    /// 装备平属性的章节成长倍率（2026-12-28 调装备成长；主属性、随机词条、洗炼三处共用本出口）：
+    /// <para>· 速率类（IsRateAttr）→ 1（百分比不随章节放大，原口径）；</para>
+    /// <para>· 防具类平属性（IsArmorGrowthAttr）→ 1 + (chapterGrowth − 1) × EQUIP_ARMOR_GROWTH_FACTOR（combat_tuning，缺省 0.5）；</para>
+    /// <para>· 其余（ATK / MAGIC_ATK / 射程等）→ chapterGrowth 原口径。</para>
+    /// </summary>
+    public static float GrowthOfAttr(string attrId, float chapterGrowth)
+    {
+        if (IsRateAttr(attrId)) return 1f;
+        if (IsArmorGrowthAttr(attrId))
+            return 1f + (chapterGrowth - 1f) * GameConfig.EquipArmorGrowthFactor;
+        return chapterGrowth;
     }
 
     // ============================================================================

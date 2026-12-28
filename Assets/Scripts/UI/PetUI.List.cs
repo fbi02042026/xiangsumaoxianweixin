@@ -172,7 +172,7 @@ public partial class PetUI
 
     void Select(int idx)
     {
-        if (idx < 0 || idx >= _rowGos.Count) return;
+        if (idx < 0 || idx >= _rowGos.Count || idx >= PetDefs.Bodies.Count) return;
         var save = SaveSystem.Instance?.Data;
         var clicked = idx < PetDefs.Bodies.Count ? PetDefs.Bodies[idx] : null;
         // 2026-11-25 主人拍板：未解锁宠物也允许被选中（原「只弹提示、不切选中」导致
@@ -213,5 +213,9 @@ public partial class PetUI
             if (_rowDeployBadges[i] != null)
                 _rowDeployBadges[i].SetActive(!string.IsNullOrEmpty(deployedBodyId) && def.id == deployedBodyId);
         }
+        // 隐藏条目（嗷呜）后多于本体数的模板行整行收掉，避免残留上一只的头像/锁/选中态；
+        // 不动模板行位置与 ScrollRect，只按本体数幂等切显隐（取消隐藏时自动恢复）。
+        for (int i = 0; i < _rowGos.Count; i++)
+            if (_rowGos[i] != null) _rowGos[i].gameObject.SetActive(i < bodies.Count);
     }
 }

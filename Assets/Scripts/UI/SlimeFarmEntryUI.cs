@@ -55,8 +55,11 @@ public static class SlimeFarmEntryUI
         if (exist != null)
         {
             exist.gameObject.SetActive(true);
-            PlaceAtColumnBottom(exist as RectTransform, leftBar);
-            EnsureBackplate(exist);
+            // 【2026-12-28 主人「以预制体效果为准，不要再覆盖」】
+            // 不再 PlaceAtColumnBottom 重排、不再 EnsureBackplate（现由 LeftBar 整列 bg 承担）；
+            // 位置/尺寸/preserveAspect/overflow 一律不动，只补图标/文字内容（走 Resources 路径）。
+            ApplyIcon(exist, touchPreserveAspect: false);
+            ApplyLabel(exist, touchOverflow: false);
             Wire(exist.GetComponent<Button>());
             return;
         }
@@ -133,7 +136,7 @@ public static class SlimeFarmEntryUI
         img.raycastTarget = false;
     }
 
-    static void ApplyIcon(Transform root)
+    static void ApplyIcon(Transform root, bool touchPreserveAspect = true)
     {
         var node = root.Find("Icon");
         if (node == null)
@@ -149,7 +152,7 @@ public static class SlimeFarmEntryUI
         else
         {
             img.sprite = sp;
-            img.preserveAspect = true;
+            if (touchPreserveAspect) img.preserveAspect = true;   // 预制体节点不改，以预制体为准
         }
     }
 
@@ -157,7 +160,7 @@ public static class SlimeFarmEntryUI
     /// 【2026-12-20 修「左侧图标没有名字」】DailyLoginButton 模板里文字节点实际叫 Name（见 GuildHallUI.prefab），
     /// 旧版按 Label 找 → 克隆清理把 Name 删掉 + 这儿 LogError → 名字永远不显示；同 LicenceEntryUI 口径改用 Name。
     /// </summary>
-    static void ApplyLabel(Transform root)
+    static void ApplyLabel(Transform root, bool touchOverflow = true)
     {
         var node = root.Find("Name");
         if (node == null)
@@ -169,7 +172,7 @@ public static class SlimeFarmEntryUI
         if (txt != null)
         {
             txt.text = LabelText;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (touchOverflow) txt.horizontalOverflow = HorizontalWrapMode.Overflow;   // 预制体节点不改，以预制体为准
         }
     }
 

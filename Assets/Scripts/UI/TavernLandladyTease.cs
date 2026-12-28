@@ -103,7 +103,7 @@ public class TavernLandladyTease : MonoBehaviour,
     Sprite _angryFace;
     Coroutine _faceCo;
     bool _faceCaptured;
-    // 气泡框节点（挂立绘下，复刻前台 SpeechBubble 样式）
+    // 气泡框节点（【2026-12-28 主人「对话框不要挂在人身上，不要随人物动」】挂场景静态父节点，不随立绘晃动）
     RectTransform _bubbleRt;
     Text _bubbleText;
     CanvasGroup _bubbleCg;
@@ -275,17 +275,58 @@ public class TavernLandladyTease : MonoBehaviour,
 
     // ———— 气泡框（复刻主界面前台小姐 SpeechBubble，台词不走上屏 Toast）————
 
-    /// <summary>确保气泡节点存在：结构与样式逐项对齐 GuildHallUI 的 SpeechBubble(BubbleBg+BubbleText)。</summary>
+    /// <summary>气泡框挂载父节点：立绘的父节点（酒馆里是 TavernScene 静态场景层），立绘本身不再做气泡父级。
+    /// 只有立绘没有父节点时才退回立绘自身。</summary>
+    Transform ResolveBubbleParent()
+    {
+        if (_rt != null && _rt.parent != null) return _rt.parent;
+        return _rt;
+    }
+
+    /// <summary>
+    /// 【2026-12-28 主人「对话框不要挂在人身上 对话框不要随人物动」】
+    /// 气泡在静态父节点里的固定位置 = 立绘静止基准位 + BubbleOffset（按基准缩放换算）。
+    /// 取 PortraitIdleMotion 记录的基准（立绘浮动/呼吸/微倾围绕的中心），不读当前帧 anchoredPosition，
+    /// 避免把摸头/躲闪/浮动的瞬时偏移固化进气泡位置。
+    /// </summary>
+    Vector2 ResolveStaticBubblePosition(Transform parent)
+    {
+        if (_rt == null || parent == null || parent == _rt) return BubbleOffset;
+        Vector2 basePos = _rt.anchoredPosition;
+        Vector2 baseScale = new Vector2(_rt.localScale.x, _rt.localScale.y);
+        var idle = _rt.GetComponent<PortraitIdleMotion>();
+        if (idle != null)
+        {
+            basePos = idle.BaseAnchoredPosition;
+            Vector3 s = idle.BaseScale;
+            if (s.sqrMagnitude > 0.0001f) baseScale = new Vector2(s.x, s.y);
+        }
+        return basePos + new Vector2(BubbleOffset.x * baseScale.x, BubbleOffset.y * baseScale.y);
+    }
+
+    /// <summary>每次开口前把气泡拉回固定静态位（布局/分辨率变化后重新对齐立绘基准位）。</summary>
+    void SyncBubbleStaticPosition()
+    {
+        if (_bubbleRt == null || _rt == null) return;
+        Transform parent = _bubbleRt.parent;
+        if (parent == null || parent == _rt) return;
+        _bubbleRt.anchoredPosition = ResolveStaticBubblePosition(parent);
+    }
+
+    /// <summary>确保气泡节点存在：结构与样式逐项对齐 GuildHallUI 的 SpeechBubble(BubbleBg+BubbleText)。
+    /// 【2026-12-28】气泡挂到立绘的静态父节点，不再随立绘的待机浮动/呼吸/微倾/摸头躲闪一起动。</summary>
     void EnsureBubble()
     {
         if (_bubbleRt != null) return;
+        if (_rt == null) _rt = transform as RectTransform;
         // 根节点 SpeechBubble 只有 RectTransform + CanvasGroup（对齐前台：底图在子节点 BubbleBg）
         var go = new GameObject("SpeechBubble", typeof(RectTransform), typeof(CanvasGroup));
-        go.transform.SetParent(_rt, false);
+        Transform parent = ResolveBubbleParent();
+        go.transform.SetParent(parent, false);
         _bubbleRt = go.GetComponent<RectTransform>();
         _bubbleRt.anchorMin = _bubbleRt.anchorMax = new Vector2(0.5f, 0.5f);
         _bubbleRt.pivot = new Vector2(0.5f, 0.5f);
-        _bubbleRt.anchoredPosition = BubbleOffset;
+        _bubbleRt.anchoredPosition = ResolveStaticBubblePosition(parent);
         _bubbleRt.sizeDelta = BubbleBaseSize;
 
         // BubbleBg：与前台同款 speech_bubble 底图，铺满根节点
@@ -344,6 +385,7 @@ public class TavernLandladyTease : MonoBehaviour,
     IEnumerator CoSayBubble(string line, float hold = -1f)
     {
         string display = SpeechBubbleFit.Apply(_bubbleRt, _bubbleText, line, BubbleBaseSize, growHeightOnly: true);
+        SyncBubbleStaticPosition();
         _bubbleCg.alpha = 1f;
         _bubbleRt.gameObject.SetActive(true);
         _bubbleRt.SetAsLastSibling();
@@ -458,7 +500,7 @@ public class TavernLandladyTease : MonoBehaviour,
         ApplyDim(0.55f);
         ShowFace(_angryFace, 10f);   // 被赶出去：生气脸保持到页面关闭（OnEnable 会还原默认脸）
         yield return new WaitForSecondsRealtime(0.35f);
-        // 【2026-12-20】气泡挂在立绘下，离场后会随立绘隐藏 → 先让老板娘把话说完再切场景。
+        // 【2026-12-20】气泡挂在场景层（【2026-12-28】已不随立绘动），切页会随页面隐藏 → 先让老板娘把话说完再切场景。
         EnsureBubble();
         yield return CoSayBubble("好——滚出去醒醒酒！一分钟后老娘照旧欢迎你。", 1.2f);
 
