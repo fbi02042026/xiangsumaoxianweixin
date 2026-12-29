@@ -68,6 +68,9 @@ public partial class PetUI : MonoBehaviour
         // 【2026-11-25 主人报「喂养后退出，狗的气泡跑到角色页主角头上」】关闭必须同步开合状态，
         // 否则 IsOpen 恒 true，PetFeatureGuide.PlayTwoCries 的「玩家已退出就收尾」永远不生效。
         IsOpen = false;
+        // 【2026-12-29 主人报「宠物引导气泡跑到佣兵队列最上面」】关闭时收掉挂在弹窗内的
+        // 「上阵/喂养」引导气泡：目标隐藏后 TutorialHintUI 会 ghost 保位 9 秒，气泡会浮到别的界面上。
+        PetFeatureGuide.DismissUIBubbles();
     }
 
     void Bootstrap()

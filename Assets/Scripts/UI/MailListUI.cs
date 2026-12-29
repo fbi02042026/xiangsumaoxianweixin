@@ -566,10 +566,11 @@ public class MailListUI : MonoBehaviour
 
     void DoRowClaim(string mailId)
     {
+        // 失败（如碎片背包放不下）MailSystem 内部已 toast 原因且邮件保持未领，这里不重复报
         if (!MailSystem.TryClaim(mailId)) return;
-        // 【2026-11-30 主人「领取邮件要弹个 toast」】行内领取旧实现只把行变灰、无任何提示；
-        // 一键领取（下方 DoClaimAll）本来就是这句式，行内领取对齐同一口径，避免两处文案两种说法。
-        UIManager.Instance?.ShowToast("已领取 1 封邮件");
+        // 【2026-12-29 主人拍板】与每日登录领奖同口径：成功后「获得奖励」弹窗已展示领到了什么，
+        // 不再补「已领取 1 封邮件」这条同义 toast（Toast 排序比奖励窗高，会压在弹窗上面）。
+        // 无奖励清单时 MailSystem.TryClaim 内部仍有「邮件已领取」兜底提示，不会静默。
         GuildHallUI.RefreshAllHudStatic();
         Refresh();   // 全量重建：领完的行走「已领取」模板（灰态+印章），红点/图标同步
     }

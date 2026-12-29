@@ -199,6 +199,10 @@ public class SettlementRewardCell
     public int count;
     public Sprite icon;
     public Color frameColor = new Color(0.55f, 0.45f, 0.25f, 1f);
+    /// <summary>图标上方的小标签（如「悬赏」）；空 = 不显示。用于把同类资源（金币）的不同来源单独标识。</summary>
+    public string topTag;
+    /// <summary>topTag 的字色；默认醒目橙红，与普通金币格区分。</summary>
+    public Color topTagColor = new Color(0.95f, 0.45f, 0.15f, 1f);
 }
 
 /// <summary>本局获得的一件装备（结算奖励格用）。</summary>

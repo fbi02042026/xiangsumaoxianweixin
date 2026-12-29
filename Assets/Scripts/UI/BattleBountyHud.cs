@@ -15,11 +15,11 @@ public class BattleBountyHud : MonoBehaviour
     public static BattleBountyHud Instance { get; private set; }
 
     const int MarkerPoolSize = 4;
-    // 左侧悬赏 icon 位置（720×1280 设计口径；占位：左上任务条下方，Play 对照左上任务条/血条微调，禁止重叠）
-    const float IconPosX = 70f;
+    // 左侧悬赏 icon 位置（720×1280 设计口径；参照主界面背包图标贴边形式，左边距收到 ~24）
+    const float IconPosX = 24f;
     const float IconPosY = -300f;
     const float IconSize = 96f;
-    const float IconTimerPosX = 48f;
+    const float IconTimerPosX = 60f;
     const float IconTimerPosY = -408f;
     // 金币标记相对怪原点（脚底）的头顶高度（世界单位；Play 后若有偏差只调这一个常量）
     const float MarkerHeadHeight = 1.85f;
@@ -275,10 +275,12 @@ public class BattleBountyHud : MonoBehaviour
         switch (snap.Phase)
         {
             case BountyPhase.Armed:
-                // 入场弹窗自显；左侧 icon 先收起（点「确定」进入 Active 才亮）
+                // 左侧 icon 保持可见（主人拍板：弹窗从左侧 icon 弹出/弹回，icon 必须一直在）；
+                // 倒计时数字此时不显示（钟还没走）
                 _terminalHidden = false;
                 _terminalHideAt = -1f;
-                if (_iconRoot != null) _iconRoot.gameObject.SetActive(false);
+                if (_iconRoot != null) _iconRoot.gameObject.SetActive(true);
+                if (_iconTimerText != null) _iconTimerText.text = "";
                 break;
 
             case BountyPhase.Active:
@@ -291,9 +293,12 @@ public class BattleBountyHud : MonoBehaviour
 
             case BountyPhase.Completed:
             case BountyPhase.Expired:
-                // 终态 Toast 不动；icon 停留 1.4s 后自动收起
+                // 【2026-12-29 主人拍板】终态 icon 永不消失：玩家可随时点开回顾（整体变暗 + 完成/结束字），
+                // 不再 1.4s 自动收起；倒计时数字清掉（钟已停），只留 icon 本体。
+                _terminalHidden = false;
+                _terminalHideAt = -1f;
                 if (_iconRoot != null) _iconRoot.gameObject.SetActive(true);
-                ScheduleTerminalHide();
+                if (_iconTimerText != null) _iconTimerText.text = "";
                 break;
         }
     }

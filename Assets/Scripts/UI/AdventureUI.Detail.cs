@@ -113,18 +113,18 @@ public partial class AdventureUI
         EnsureStaminaCostIcon();
         RefreshEnemyIcons();
         RefreshTeamIcons();
-        RefreshMyPower();
         RefreshDropIcons();
         // 【2026-11-02 主人拍板】重置进度钮（只在无限裂隙详情显示，每周 1 次）
         RefreshEndlessResetButton(endless);
         // 【2026-12-20】关卡入口「推荐战力」行（2026-12-27 扩展覆盖主线/活动/无限，不动 prefab）
+        // 【2026-12-29】我方战力一并在本行并排显示（不再单独调用），见 RefreshRecommendedPower 内部
         RefreshRecommendedPower();
     }
 
     // 【2026-12-20】主线关卡入口推荐战力：主人预制体手加的 Text「推荐战力」（根级子节点）；
     // 找不到该节点才走旧兜底（DetailPanel 里新建 RecommendedPower 贴开始冒险按钮上方）。
     Text _recPowerLabel;
-    bool _recPowerFromPrefab;   // true = 接的是主人预制体节点（位置/字号/颜色一律不动）
+    RectTransform _startBtnRt;   // 缓存「开始冒险」按钮，整行（推荐+我方）每次按它几何重算落位
     Color _recPowerBaseColor = new Color(1f, 0.92f, 0.7f);   // 非不足时的原色（不足变红后恢复用）
     bool _recPowerBaseCaptured;
 
@@ -180,7 +180,8 @@ public partial class AdventureUI
     void RefreshRecommendedPower()
     {
         if (_recPowerLabel == null) _recPowerLabel = EnsureRecommendedPowerLabel();
-        if (_recPowerLabel == null) return;
+        // 每次重取按钮几何（缓存复用），整行落位幂等
+        _startBtnRt = FindStartBtnRt();
 
         // 【2026-12-27 自检】取不到上下文 / 推荐值 / 我方战力（存档未就绪时 TownTeamPower=0）→ 整行隐藏，
         // 不再出现「推荐战力 400」配「战力 0」却不标红的误导组合。
@@ -188,39 +189,64 @@ public partial class AdventureUI
         int my = valid ? PowerCalc.TownTeamPower() : 0;
         int rec = valid ? EnemyPowerCalc.RecommendedPower(SelectedEnemyPowerContext()) : 0;
         bool show = rec > 0 && my > 0;
+        // 【2026-12-29 主人拍板】我方战力放回左侧（原 prefab「推荐战力」节点位置，见 _myPowerLabel）；
+        // 推荐战力独占按钮正上方一行。我方战力跟随推荐行同显隐。
+        // 【2026-12-29 P2】先收放我方战力再判推荐文本节点：推荐标签建不起来时也不会残留上一屏的我方战力。
+        RefreshMyPower(show);
+        if (_recPowerLabel == null) return;
         if (_recPowerLabel.gameObject.activeSelf != show) _recPowerLabel.gameObject.SetActive(show);
         if (!show) return;
 
         var ctx = SelectedEnemyPowerContext();
         bool low = EnemyPowerCalc.IsPowerInsufficient(ctx, my, out _);
-        // 【2026-12-26】两行格式与主人预制体文本一致（「推荐战力」+ 数值各一行）；不足只靠红色表达，不加字。
-        _recPowerLabel.text = $"推荐战力\n{rec}";
+        // 【2026-12-29 主人「推荐战力改成一行 不要两行」】单行「推荐战力 258」；不足只靠红色表达，不加字。
+        _recPowerLabel.text = $"推荐战力 {rec}";
         // 预制体节点保留主人摆的颜色，只在战力不足时变红；兜底节点按原口径补色。
         if (low) _recPowerLabel.color = new Color(1f, 0.42f, 0.32f);
         else _recPowerLabel.color = _recPowerBaseCaptured ? _recPowerBaseColor : new Color(1f, 0.92f, 0.7f);
-        // 【2026-12-26 主人「让这个推荐战力和右边按钮对齐」】只对齐主人 prefab 节点中心 y，不动 x 与视觉参数；
-        // 兜底节点已在按钮正上方，不走这条。
-        if (_recPowerFromPrefab) AlignRecPowerYToStartBtn();
+        // 推荐战力落到按钮正上方一行（落位见 PlacePowerRow）
+        PlacePowerRow();
     }
 
-    /// <summary>把「推荐战力」中心 y 对齐到「开始冒险」按钮可视中心（含按钮 localScale），只写 y。</summary>
-    void AlignRecPowerYToStartBtn()
+    /// <summary>找到「开始冒险」按钮 RectTransform（DetailPanel/难度/StartBtn，兜底 DetailPanel/StartBtn）。
+    /// 【2026-12-29 修】不从 label 的 parent 反查（RecommendedPower 与 StartBtn 是兄弟节点，
+    /// parent.Find 找不到兄弟），直接从 DetailPanel 根节点逐级查找，保证按钮几何恒取得到。</summary>
+    RectTransform FindStartBtnRt()
     {
-        var recRt = _recPowerLabel != null ? _recPowerLabel.rectTransform : null;
-        var detail = recRt != null ? recRt.parent as RectTransform : null;
-        if (recRt == null || detail == null) return;
+        var detail = transform.Find("DetailPanel");
+        if (detail == null)
+        {
+            var right = transform.Find("RightContent");
+            if (right != null) detail = right.Find("DetailPanel");
+        }
+        if (detail == null) return null;
         var startBtn = detail.Find("难度/StartBtn") ?? detail.Find("StartBtn");
-        var startRt = startBtn as RectTransform;
-        if (startRt == null || startRt.rect.height <= 0f) return;
+        return startBtn as RectTransform;
+    }
 
-        Vector3 btnCenterWorld = startRt.TransformPoint(new Vector3(0f, startRt.rect.height * (0.5f - startRt.pivot.y), 0f));
-        Vector2 btnLocal = detail.InverseTransformPoint(btnCenterWorld);
-        Vector2 recLocal = detail.InverseTransformPoint(recRt.TransformPoint(Vector3.zero));
-        float dy = btnLocal.y - recLocal.y;
-        if (Mathf.Abs(dy) < 0.01f) return;
-        var pos = recRt.anchoredPosition;
-        pos.y += dy;
-        recRt.anchoredPosition = pos;
+    /// <summary>
+    /// 【2026-12-29 主人红圈定位】推荐战力单行居中于「开始冒险」按钮正上方一行：
+    /// 行底边贴按钮顶边 + <see cref="RecPowerBtnGap"/>；宽对齐按钮、pivot 底边中心、水平居中。
+    /// 幂等：每次 Refresh 按按钮几何重算，不累积。
+    /// </summary>
+    void PlacePowerRow()
+    {
+        var startRt = _startBtnRt;
+        var recRt = _recPowerLabel != null ? _recPowerLabel.rectTransform : null;
+        if (startRt == null || recRt == null) return;
+
+        float rowW = Mathf.Max(1f, startRt.rect.width);
+        // 行底边 = 按钮顶边 + 间隙（按钮 anchoredPosition 已是父级坐标，rect.height 是按钮自身高）
+        float rowBaseY = startRt.anchoredPosition.y + startRt.rect.height + RecPowerBtnGap;
+
+        // 推荐战力：整宽居中一行（pivot 底边中心，锚点与按钮一致保证水平居中对齐按钮中心）
+        recRt.anchorMin = startRt.anchorMin;
+        recRt.anchorMax = startRt.anchorMax;
+        recRt.pivot = new Vector2(0.5f, 0f);
+        recRt.sizeDelta = new Vector2(rowW, RecPowerRowHeight);
+        recRt.anchoredPosition = new Vector2(
+            startRt.anchoredPosition.x,
+            rowBaseY);
     }
 
     /// <summary>
@@ -241,10 +267,16 @@ public partial class AdventureUI
     /// <see cref="RecPowerFontBonus"/> 号、居中对齐。幂等：每次 Refresh 按 StartBtn 几何重算位置，
     /// 不累积；不动 prefab 任何节点。战力不足红字见 RefreshRecommendedPower。
     /// </summary>
-    const float RecPowerBtnGap = 6f;      // 推荐战力底边与开始冒险按钮顶边的间隙
+    const float RecPowerBtnGap = 18f;     // 推荐战力底边与开始冒险按钮顶边的间隙（12-29 主人红圈：要明显悬浮在按钮上方，6px 会跟金底糊一起）
     const int RecPowerFontBonus = 6;      // 字号比按钮文字大 6 号
     const float RecPowerRowHeight = 36f; // 行高（字号加大后跟 36）
 
+    /// <summary>
+    /// 【2026-12-29 主人拍板「我方战力放到原来推荐战力那，推荐战力改成一行」】
+    /// 推荐战力不再接主人 prefab 手摆的「推荐战力」节点（那个节点改给我方战力原位显示，见 EnsureMyPowerLabel），
+    /// 改为代码新建 RecommendedPower 单行居中于「开始冒险」按钮正上方：宽对齐按钮、字号比按钮文字大
+    /// <see cref="RecPowerFontBonus"/> 号、水平居中。幂等：每次 Refresh 按 StartBtn 几何重算位置，不累积。
+    /// </summary>
     Text EnsureRecommendedPowerLabel()
     {
         var detail = transform.Find("DetailPanel");
@@ -253,32 +285,6 @@ public partial class AdventureUI
             var right = transform.Find("RightContent");
             if (right != null) detail = right.Find("DetailPanel");
         }
-
-        // 【2026-12-20 主人「我加了一个推荐战力的节点 你去接下代码」】优先接主人预制体里手加的
-        // 「推荐战力」Text（现位于 DetailPanel 下，旧版根级兜底）：位置/字号/字体/颜色一律不动（以预制体为准），只填数值。
-        Transform prefabNode = transform.Find("DetailPanel/推荐战力") ?? transform.Find("推荐战力");
-        if (prefabNode != null)
-        {
-            _recPowerFromPrefab = true;
-            var prefabTxt = prefabNode.GetComponent<Text>();
-            if (prefabTxt != null)
-            {
-                // 【2026-12-20 主人「推荐战力太小了 为什么不做自适应 预制体里大小我都调好了」】
-                // 病根：该节点挂在冒险页根下、不是 DetailPanel 的子节点 → 面板整块等比放大时它不跟着放大。
-                // 修法：运行时挪进 DetailPanel（保留当刻世界位姿），此后跟面板同倍率缩放、同位移；
-                // 字号/尺寸/颜色仍以预制体为准，不动 prefab 文件。
-                if (detail != null && prefabNode.parent != detail)
-                    prefabNode.SetParent(detail, true);
-                prefabTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                prefabTxt.verticalOverflow = VerticalWrapMode.Overflow;
-                prefabTxt.raycastTarget = false;
-                // 记下预制体原色：战力不足变红后、战力够时恢复用
-                _recPowerBaseColor = prefabTxt.color;
-                _recPowerBaseCaptured = true;
-                return prefabTxt;
-            }
-        }
-
         if (detail == null) return null;
         var startBtn = detail.Find("难度/StartBtn") ?? detail.Find("StartBtn");
         if (startBtn == null) return null;
@@ -292,8 +298,6 @@ public partial class AdventureUI
             go.transform.SetParent(startRt.parent, false);
             existing = go.transform;
         }
-        var rt = (RectTransform)existing;
-        PlaceRecPowerLabel(rt, startRt);
 
         var t = existing.GetComponent<Text>();
         if (t == null) return null;
@@ -308,23 +312,36 @@ public partial class AdventureUI
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.raycastTarget = false;
-        // 兜底节点原口径：非不足时暖白，不足时红
-        _recPowerBaseColor = new Color(1f, 0.92f, 0.7f);
+        // 非不足时暖白，不足时红（推荐战力自身口径）
+        _recPowerBaseColor = t.color;
         _recPowerBaseCaptured = true;
         return t;
     }
 
-    /// <summary>推荐战力行落位：底边贴「开始冒险」按钮顶边 + 间隙，x 与按钮同锚点同位置（居中于按钮宽）。</summary>
-    void PlaceRecPowerLabel(RectTransform rt, RectTransform startRt)
+    /// <summary>
+    /// 【2026-12-29】我方战力 = 主人 prefab 手摆的「推荐战力」节点（原位左侧，位置/字号/颜色一律不动，
+    /// 只把文本换成我方战力）。运行时把它挪进 DetailPanel（跟面板同倍率缩放）；找不到该节点则不显示。
+    /// </summary>
+    Text EnsureMyPowerLabel()
     {
-        if (rt == null || startRt == null) return;
-        rt.anchorMin = startRt.anchorMin;
-        rt.anchorMax = startRt.anchorMax;
-        rt.pivot = new Vector2(0.5f, 0f);
-        rt.anchoredPosition = new Vector2(
-            startRt.anchoredPosition.x,
-            startRt.anchoredPosition.y + startRt.rect.height + RecPowerBtnGap);
-        rt.sizeDelta = new Vector2(Mathf.Max(1f, startRt.rect.width), RecPowerRowHeight);
+        Transform prefabNode = transform.Find("DetailPanel/推荐战力") ?? transform.Find("推荐战力");
+        if (prefabNode == null) return null;
+        var txt = prefabNode.GetComponent<Text>();
+        if (txt == null) return null;
+
+        var detail = transform.Find("DetailPanel");
+        if (detail == null)
+        {
+            var right = transform.Find("RightContent");
+            if (right != null) detail = right.Find("DetailPanel");
+        }
+        // 跟面板同倍率缩放（与原推荐战力节点同一修法）
+        if (detail != null && prefabNode.parent != detail)
+            prefabNode.SetParent(detail, true);
+        txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+        txt.verticalOverflow = VerticalWrapMode.Overflow;
+        txt.raycastTarget = false;
+        return txt;
     }
 
     /// <summary>
@@ -422,69 +439,44 @@ public partial class AdventureUI
     }
 
     /// <summary>
-    /// 【2026-12-26 主人拍板「再找个地方加上我方的战力」+「把战力放到队伍信息上面，也要加描边」】
-    /// 「队伍信息」绿色标签正上方显示我方战力：真源 = <see cref="PowerCalc.TownTeamPower"/>
-    /// （与「推荐战力」对比口径同源：主角含装备 + 上阵技能 + 队伍佣兵的城镇出战总战力）。
-    /// 克隆「队伍信息」标题节点样式（字体/金色）出一个 Text，贴在绿色标签 bg 正上方、同宽居中，
-    /// 把标题自带的红色阴影换成黑色描边（Outline），浅底上更清晰；不动主人手摆的标题/头像排版。
+    /// 【2026-12-29 主人拍板「我方战力放到原来推荐战力那 + 要两行：第一行字、第二行数」】
+    /// 我方战力（<see cref="PowerCalc.TownTeamPower"/>）复用主人 prefab 手摆的「推荐战力」节点
+    /// （原位左侧，位置/字号/颜色一律不动，见 <see cref="EnsureMyPowerLabel"/>），
+    /// 文本为两行「我方战力\n数值」；不再新建对象、不再跟推荐战力并排。跟随推荐行同显隐。
     /// </summary>
     Text _myPowerLabel;
 
     /// <summary>【2026-12-27】局外装备变化（洗练 / 换上·替换）后刷新冒险页「我方战力」数字（仅页面在屏时）；
-    /// 未打开时空操作，下次 ShowPage 的 RefreshDetail 自然重算。</summary>
+    /// 未打开时空操作，下次 RefreshRecommendedPower 自然重算。</summary>
     public static void RefreshPowerIfOpen()
     {
         if (Instance != null && Instance.gameObject.activeInHierarchy)
-            Instance.RefreshMyPower();
+            Instance.RefreshMyPowerRowTextOnly();
     }
 
-    void RefreshMyPower()
+    /// <summary>只更新我方战力数字（装备变化后热刷新）；标签还没接则跳过，等下次整行刷新。
+    /// 文本保持与 RefreshMyPower 同一两行版式（「我方战力\n数值」），避免热刷新时从两行跳回单行。</summary>
+    void RefreshMyPowerRowTextOnly()
     {
-        if (teamIconContainer == null) return;
-        Transform teamRoot = teamIconContainer.parent;   // left/玩家信息
-        if (teamRoot == null) return;
-        Transform bg = teamRoot.Find("bg");
-        Text title = teamRoot.Find("direnxinxi")?.GetComponent<Text>();
-        if (bg == null || title == null) return;
+        if (_myPowerLabel != null)
+            _myPowerLabel.text = $"我方战力\n{PowerCalc.TownTeamPower()}";
+    }
 
-        if (_myPowerLabel == null)
-        {
-            var go = Instantiate(title.gameObject, teamRoot, false);
-            go.name = "MyPowerLabel";
-            go.SetActive(true);
-            var txt = go.GetComponent<Text>();
-            if (txt == null) return;
-            txt.raycastTarget = false;
-            txt.fontSize = 20;
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
-            // 【2026-12-27 修】标题 prefab 自带的是禁用的红色 Outline（Outline 继承 Shadow，
-            // GetComponent<Shadow>() 会命中它）：以前 Destroy(sh) 会把这枚 Outline 标记销毁，
-            // 随后 GetComponent<Outline>() 又拿到同一枚待销毁组件，设了黑描边也在帧末被删 → 裸字无描边。
-            // 改为直接复用预制体 Outline，只销毁非 Outline 的纯 Shadow。
-            var sh = go.GetComponent<Shadow>();
-            if (sh != null && !(sh is Outline)) Destroy(sh);
-            var ol = go.GetComponent<Outline>();
-            if (ol == null) ol = go.AddComponent<Outline>();
-            ol.enabled = true;
-            ol.effectColor = new Color(0.05f, 0.03f, 0.01f, 1f);
-            ol.effectDistance = new Vector2(2.5f, -2.5f);   // 2026-12-27 加粗描边，浅底上更显眼
-            txt.SetVerticesDirty();   // prefab 原 Outline 是禁用态，启用并改色后强制重建顶点，确保描边立刻可见
-            var rt = go.GetComponent<RectTransform>();
-            rt.pivot = new Vector2(0.5f, 0f);   // 底边中心，方便贴标签顶边
-            _myPowerLabel = txt;
-        }
-        // 贴绿色「队伍信息」标签正上方、同宽居中，底边距标签顶 3px；2026-12-27 整体左移一点
-        var bgRt = bg.GetComponent<RectTransform>();
-        var labelRt = _myPowerLabel.rectTransform;
-        labelRt.anchorMin = bgRt.anchorMin;
-        labelRt.anchorMax = bgRt.anchorMax;
-        labelRt.anchoredPosition = new Vector2(
-            bgRt.anchoredPosition.x - 22f,
-            bgRt.anchoredPosition.y + bgRt.sizeDelta.y * 0.5f + 3f);
-        labelRt.sizeDelta = new Vector2(bgRt.sizeDelta.x, 28f);
-        _myPowerLabel.text = "战力 " + PowerCalc.TownTeamPower();
+    void RefreshMyPower(bool rowVisible)
+    {
+        if (_myPowerLabel == null) _myPowerLabel = EnsureMyPowerLabel();
+        // 找不到 prefab 节点就不显示（不新建兜底）
+        if (_myPowerLabel == null) return;
+
+        // 显隐跟推荐行走
+        if (_myPowerLabel.gameObject.activeSelf != rowVisible)
+            _myPowerLabel.gameObject.SetActive(rowVisible);
+        if (!rowVisible) return;
+
+        // 【2026-12-29 主人拍板「我方战力要两行：第一行字、第二行数」】
+        // 保持原节点在左下角原位，位置/字号/颜色一律不动，只把文本拆成两行：
+        // 第一行「我方战力」、第二行数值（\n 换行，水平对齐沿用预制体原值）。
+        _myPowerLabel.text = $"我方战力\n{PowerCalc.TownTeamPower()}";
     }
 
     void RefreshEnemyIcons()

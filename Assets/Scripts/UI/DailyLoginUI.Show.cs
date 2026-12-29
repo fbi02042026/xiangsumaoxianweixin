@@ -207,28 +207,9 @@ public partial class DailyLoginUI
         }
     }
 
-    /// <summary>
-    /// 【2026-12-13 主人拍板】领到「待上阵」佣兵（每日登录 D1 塔克）后的引导：
-    /// 「获得奖励」弹窗和本登录弹窗都关掉之后，自动打开佣兵队列，把「上阵」这一步交到玩家手里
-    /// ——**不自动配置上阵**（SaveData.pendingEnlistHireId 会让 EnsurePoolFilled 跳过它）。
-    /// 队列一开，MercSwapHint 的 ②④ 气泡会指那张卡和「上阵」按钮。
-    /// 挂在 DDOL 宿主上跑（Hide 只收画面不停宿主，协程不受影响）；60s 兜底防卡死。
-    /// </summary>
-    System.Collections.IEnumerator CoOpenQueueAfterPopupsClosed(string hireId)
-    {
-        yield return null;   // 先让本帧的奖励弹窗完成显示，避免 IsShowing 还没置位就误判「都关了」
-        float guard = 0f;
-        while ((RewardPopupUI.IsShowing || PopupVisible) && guard < 60f)
-        {
-            guard += Time.unscaledDeltaTime;
-            yield return null;
-        }
-        // 玩家中途已经手动上阵（或换了存档）就不再弹
-        if (!DailyLoginSystem.IsPendingEnlist(hireId)) yield break;
-        if (MercDrawPoolUI.Instance != null && MercDrawPoolUI.Instance.IsOpen) yield break;
-        Debug.Log("[DailyLogin] 待上阵 " + hireId + "：自动打开佣兵队列引导「上阵」");
-        MercDrawPoolUI.Show();
-    }
+    // 【2026-12-29 主人拍板】原「领到待上阵佣兵后自动打开佣兵队列」的协程已删除：
+    // 它会在登录窗还开着时（60s 兜底到期）把队列开到 900 层登录窗底下，940 的指卡气泡穿透显示，
+    // 且直接跳过 ①酒馆 → ③佣兵队列入口 两步。现在交回 MercSwapHint 三步软引导，玩家一步一步点。
 
     System.Collections.IEnumerator CoShowWhenMainUiIdle()    {
         _waitingIdle = true;

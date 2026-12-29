@@ -19,12 +19,18 @@ GuardLocalSettings.py —— 提交前「本机设置防误提交」闸门。
 注：AutoStreamingSettings.asset 的 5 个 UOS 凭据字段于 2026-12-23 加入拦截
     （走 UOS 路线后填过凭据会写进该入库文件，Secret 一旦进 git 即泄露，故必须拦）；
     V3 路径于同日补入（当前工程实际用 V3，原只有 V2 路径等于没保护）。
+注：expectedBundleIdentifier 于 2026-12-29 升级为「自动还原」：团结编辑器保存 ProjectSettings 时会
+    把它重算成占位值 com.PixelAdventure.---------------------------（历史已复发 2 次：5d8c420b 写坏、
+    e3d73002 修回，12-28 08:23:32 引擎再次保存时又写坏），工具链里没有任何脚本写这个字段。
+    正确值固定 = com.PixelAdventure.RiftBlade（与 applicationIdentifier.Android/Standalone 一致）。
+    → 平时可跑 `--fix` 还原工作区；pre-commit 钩子（`--hook`）会先自动还原（工作区 + 暂存区 blob）再放行。
 
 不碰功能代码；非敏感字段（场景列表、AppID、CDN 等）照常可以提交。
 退出码：0 = 通过；1 = 命中本机设置（阻断提交）；2 = 脚本自身出错。
 
 用法：
-    python Tools/GuardLocalSettings.py              # 体检暂存区
+    python Tools/GuardLocalSettings.py              # 体检暂存区 + 工作区
+    python Tools/GuardLocalSettings.py --fix        # 把工作区 expectedBundleIdentifier 还原为正确值
     python Tools/GuardLocalSettings.py --install-hook   # 装本机 pre-commit 钩子（不入库）
     python Tools/GuardLocalSettings.py --uninstall-hook # 卸载钩子
 """
@@ -86,6 +92,74 @@ def git(*args):
     if proc.returncode != 0:
         return None
     return proc.stdout.decode("utf-8", errors="replace")
+
+
+# ---------------------------------------------------------------------------
+# expectedBundleIdentifier 自动还原（2026-12-29）
+#   团结编辑器保存 ProjectSettings 时会把它重算成
+#   "com.PixelAdventure.---------------------------" 占位值（12-28 08:23:32 实测同批写了 MiniGameConfig）。
+#   正确值固定 = com.PixelAdventure.RiftBlade（与 applicationIdentifier.Android/Standalone 同值）。
+# ---------------------------------------------------------------------------
+PS_SETTINGS = "ProjectSettings/ProjectSettings.asset"
+EXPECTED_BUNDLE_LINE = "  expectedBundleIdentifier: com.PixelAdventure.RiftBlade"
+EXPECTED_BUNDLE_RE = re.compile(r"^  expectedBundleIdentifier:[^\r\n]*", re.M)
+
+
+def fix_expected_bundle_text(text):
+    """把文本里的 expectedBundleIdentifier 行还原成正确值，返回 (新文本, 是否改动)。"""
+    new_text, count = EXPECTED_BUNDLE_RE.subn(EXPECTED_BUNDLE_LINE, text)
+    return new_text, (count > 0 and new_text != text)
+
+
+def fix_expected_bundle_worktree():
+    """还原工作区 ProjectSettings.asset 的该字段；只改这一行，保留换行符与其它改动。"""
+    path = os.path.join(REPO, PS_SETTINGS)
+    if not os.path.isfile(path):
+        return False
+    with open(path, "r", encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    new_text, changed = fix_expected_bundle_text(text)
+    if not changed:
+        return False
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(new_text)
+    return True
+
+
+def fix_expected_bundle_index():
+    """只改暂存区 blob（不动工作区、不把工作区其它改动带进暂存区），供 pre-commit 钩子用。"""
+    staged = git("show", ":" + PS_SETTINGS)
+    if staged is None:
+        return False
+    new_text, changed = fix_expected_bundle_text(staged)
+    if not changed:
+        return False
+    proc = subprocess.run(
+        ["git", "hash-object", "-w", "--stdin"],
+        input=new_text.encode("utf-8"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=REPO,
+    )
+    if proc.returncode != 0:
+        return False
+    blob = proc.stdout.decode("utf-8", errors="replace").strip()
+    ls = git("ls-files", "-s", "--", PS_SETTINGS) or ""
+    mode = ls.split()[0] if ls.strip() else "100644"
+    return git("update-index", "--cacheinfo", "%s,%s,%s" % (mode, blob, PS_SETTINGS)) is not None
+
+
+def worktree_expected_bundle_bad():
+    """工作区该字段被改坏时返回坏行；正常返回 ""；文件缺失返回 None。"""
+    path = os.path.join(REPO, PS_SETTINGS)
+    if not os.path.isfile(path):
+        return None
+    with open(path, "r", encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    match = EXPECTED_BUNDLE_RE.search(text)
+    if match is None:
+        return ""
+    return "" if match.group(0) == EXPECTED_BUNDLE_LINE else match.group(0)
 
 
 def extract(text, kind, pattern):
@@ -225,6 +299,18 @@ if "--uninstall-hook" in sys.argv:
     sys.exit(uninstall_hook())
 
 try:
+    if "--fix" in sys.argv:
+        changed = fix_expected_bundle_worktree()
+        print("[GuardLocalSettings] " + (
+            "已还原工作区 expectedBundleIdentifier = com.PixelAdventure.RiftBlade"
+            if changed else "工作区 expectedBundleIdentifier 已是正确值"))
+        sys.exit(0)
+    if "--hook" in sys.argv:
+        fixed_w = fix_expected_bundle_worktree()
+        fixed_i = fix_expected_bundle_index()
+        if fixed_w or fixed_i:
+            print("[GuardLocalSettings] 已自动还原 expectedBundleIdentifier = com.PixelAdventure.RiftBlade"
+                  "（团结编辑器保存 ProjectSettings 时会写坏该字段）")
     found = check()
 except Exception as error:  # 脚本自身出错不能静默放行
     print("[GuardLocalSettings] 检查失败: " + repr(error))
@@ -234,5 +320,13 @@ if found:
     print_violations(found)
     sys.exit(1)
 
-print("[GuardLocalSettings] PASS - 暂存区没有本机设置改动")
+bad = worktree_expected_bundle_bad()
+if bad:
+    print("[GuardLocalSettings] 提醒：工作区 ProjectSettings.asset 的 expectedBundleIdentifier 被写坏：")
+    print("  当前: " + bad.strip())
+    print("  正确: " + EXPECTED_BUNDLE_LINE.strip())
+    print("  跑 `python Tools/GuardLocalSettings.py --fix` 还原（通常是团结编辑器保存时写的，提交会被自动还原）")
+    sys.exit(1)
+
+print("[GuardLocalSettings] PASS - 暂存区没有本机设置改动，工作区 expectedBundleIdentifier 正确")
 sys.exit(0)

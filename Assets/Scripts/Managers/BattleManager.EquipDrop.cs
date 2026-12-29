@@ -14,6 +14,13 @@ using UnityEngine;
 //     2026-12-18 主人拍板：掉落不再自动弹开奖卡，看详细属性改为点装备弹 EquipStatTipUI（再点关闭）。
 public partial class BattleManager
 {
+    /// <summary>主角与地面掉落装备的横向拾取半径（世界单位）：主角 X 与掉落 X 差值小于它就视为碰到、弹替换窗。</summary>
+    const float PICKUP_RADIUS = 0.85f;
+    /// <summary>落地后玩家一直不走近也弹替换窗的兜底秒数（防通关链被"不靠近就永不生效"拖死）。</summary>
+    const float PICKUP_POP_TIMEOUT = 30f;
+    /// <summary>引导局落地后固定等待秒数：引导关玩家常站桩输出，不走走近碰撞，2 秒后直接弹替换窗。</summary>
+    const float TUTORIAL_PICKUP_WAIT = 2f;
+
     /// <summary>待处理的掉落卡（串行泵用：同一时刻只跑一件，避免 Boss 掉 2 件时替换确认窗并发冲突）。</summary>
     struct PendingDrop
     {
@@ -184,6 +191,21 @@ public partial class BattleManager
         Debug.Log($"[BattleManager.EquipDrop] 掉落不如当前同槽，折强化石 ×{stones}（{eq.equipName} {eq.rarity}）");
     }
 
+    /// <summary>
+    /// 主角是否走到了地面掉落装备旁边（横向距离 &lt; <see cref="PICKUP_RADIUS"/>）。
+    /// 演出 fx 根节点就钉在落点上（<see cref="EquipGroundDropFx.Apply"/> 里 transform.SetPositionAndRotation(_land)），
+    /// 直接读它的世界 x 即可；取不到 fx 时视为"已碰到"（走兜底放行，别把流程卡死）。
+    /// </summary>
+    static bool IsHeroTouchingDrop(EquipGroundDropFx fx)
+    {
+        var hero = Hero.Instance;
+        if (hero == null) return true;
+        if (fx == null) return true;
+        float heroX = UnitBase.GetCombatX(hero);
+        float dropX = fx.transform.position.x;
+        return Mathf.Abs(heroX - dropX) < PICKUP_RADIUS;
+    }
+
     /// <summary>把掉落装备包成 <see cref="DraftCard"/>（复用 CoApplyEquipCard / 开奖卡的装备卡口径）。</summary>
     static DraftCard BuildDropCard(EquipInstance eq)
     {
@@ -326,18 +348,22 @@ public partial class BattleManager
             yield break;
         }
 
-        // 【2026-12-18 主人报「打精英时出现换装」】fx 播完、弹替换窗之前，先等波清完
-        // （CountAliveMonsters == 0）——场上还有怪时不弹替换窗，避免玩家被冻在弹窗里打不了。
-        // 超时 120s 兜底（防卡死）；_runClosed / _stageCleared 也放行。
-        // 【2026-12-20 主人报「打怪掉武器后玩家不动、替换窗不弹」】等波清完期间放行玩家继续打怪：
-        // 原先定身盖到整条链，玩家被冻住打不了怪 → 波清不掉 → 替换窗 120s 兜底前一直不弹。
-        // 计数式定身：先 Pop（外壳 finally 会再 Pop 一次，计数平衡），波清完、弹替换窗前重新 Push。
+        // 【2026-12-29 主人拍板「掉落装备到弹出替换界面的间隔太长 → 改成主角走过去碰撞后弹出」】
+        // 旧流程：落地停稳 → 等场上怪全死光（最长 120s）→ 才弹替换窗。只要还在打怪就一直不弹，玩家嫌慢。
+        // 新流程：落地停稳后装备挂在地上呼吸，主角走动碰到（横向距离 < PICKUP_RADIUS）就弹替换窗；
+        // 兜底 30s 玩家一直不碰也弹（防止玩家完全不靠近、装备永远不生效拖死通关链）。
+        // 这期间玩家自由走位打怪（外壳定身已在下方 Pop），不被弹窗冻住。
+        // 【2026-12-29 P1】引导局不走走近碰撞：引导关玩家常站桩输出，固定 2 秒后直接弹替换窗；
+        // 普通局维持「走近碰撞才弹 + 30 秒兜底」。
         if (hero != null) hero.PopEquipDropHold();
         {
-            float waveClearGuard = 0f;
-            while (CountAliveMonsters() > 0 && !_runClosed && !_stageCleared && waveClearGuard < 120f)
+            bool tutorial = IsTutorialRun;
+            float pickupGuard = 0f;
+            float pickupLimit = tutorial ? TUTORIAL_PICKUP_WAIT : PICKUP_POP_TIMEOUT;
+            while (!_runClosed && !_stageCleared && pickupGuard < pickupLimit)
             {
-                waveClearGuard += Time.unscaledDeltaTime;
+                if (!tutorial && IsHeroTouchingDrop(fx)) break;
+                pickupGuard += Time.unscaledDeltaTime;
                 yield return null;
             }
         }

@@ -17,7 +17,10 @@ public partial class DailyLoginUI
     {
         string msg;
         bool ok = DailyLoginSystem.TryClaimStarter(day, out msg);
-        GlobalToastUI.Show(msg);
+        // 【2026-12-29 修·主人报「领取登录奖励时『获得奖励』弹窗和 toast 都出现」】
+        // 领取成功的奖励内容由「获得奖励」弹窗（佣兵则是先演出再弹窗）承载，
+        // 不再额外叠一条同义 toast；只有领取失败（还没到天数 / 已领）才用 toast 说原因。
+        if (!ok) GlobalToastUI.Show(msg);
         if (ok)
         {
             // 2026-10-15 主人拍板「领取后就不用再弹了」：天数奖领到手，本次进程关掉后不再自动弹
@@ -39,11 +42,10 @@ public partial class DailyLoginUI
                 MercGainCinematicUI.Show(grantedId, () =>
                 {
                     ShowRewardPopup(r, dbl ? 2 : 1);
-                    // 【2026-12-13 主人拍板】领到的是「待上阵」佣兵（每日登录 D1 塔克）：
-                    // 不自动进队列，等奖励弹窗和本登录弹窗都关掉后自动打开佣兵队列，
-                    // 由玩家亲手点「上阵」（气泡引导见 MercSwapHint ②④）。
-                    if (DailyLoginSystem.IsPendingEnlist(grantedId) && Instance != null)
-                        Instance.StartCoroutine(Instance.CoOpenQueueAfterPopupsClosed(grantedId));
+                    // 【2026-12-29 主人拍板】领到的是「待上阵」佣兵（每日登录 D1 塔克）：
+                    // 不自动打开佣兵队列（会跳过 ①酒馆 → ③佣兵队列入口 两步，且登录窗还开着时
+                    // 队列被 900 层登录窗盖住、940 气泡却穿透显示）。改由 MercSwapHint 三步软引导
+                    // 一步一步走：主界面指酒馆 → 酒馆页指佣兵队列入口 → 队列里指那张卡。
                 });
             }
             else
@@ -58,7 +60,7 @@ public partial class DailyLoginUI
         // 领取**前**先取序号：TryClaimCycle 成功后会把 CycleIndex 往前推一格，之后再取就取到下一条了
         int idx = DailyLoginSystem.CycleIndex;
         bool ok = DailyLoginSystem.TryClaimCycle(out msg);
-        GlobalToastUI.Show(msg);
+        if (!ok) GlobalToastUI.Show(msg);   // 【2026-12-29】成功由「获得奖励」弹窗承载，不再叠同义 toast
         if (ok)
         {
             // 2026-10-15 主人拍板「领取后就不用再弹了」：循环奖领到手，本次进程关掉后不再自动弹
@@ -79,7 +81,7 @@ public partial class DailyLoginUI
         string msg;
         var def = DailyLoginDefs.StreakFor(days);
         bool ok = DailyLoginSystem.TryClaimStreak(days, out msg);
-        GlobalToastUI.Show(msg);
+        if (!ok) GlobalToastUI.Show(msg);   // 【2026-12-29】成功由「获得奖励」弹窗承载，不再叠同义 toast
         if (ok)
         {
             // 2026-10-15 主人拍板「领取后就不用再弹了」：连签奖领到手，本次进程关掉后不再自动弹

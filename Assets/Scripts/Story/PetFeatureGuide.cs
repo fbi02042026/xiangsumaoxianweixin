@@ -3,8 +3,8 @@ using UnityEngine;
 
 /// <summary>
 /// 宠物功能新手引导（2026-11-22；2026-11-23 主人拍板「胜利界面先报喜、回城只指路」）：
-/// 整数制关 3（精英）正式主线首通 → 胜利结果界面独立「新功能开启」弹窗（FeatureUnlockPopupUI，文字「宠物」）+
-/// 结算指路气泡 → 回城 → 底栏气泡指角色页 → 玩家自己进角色页后气泡指宠物入口 → 上阵 → 喂养（随机属性 +X + 亲密度）→ 宠物用战斗对话框叫两声。
+/// 整数制关 3（精英）正式主线首通 → 回城 → 底栏气泡指角色页 → 玩家自己进角色页后气泡指宠物入口 → 上阵 → 喂养（随机属性 +X + 亲密度）→ 宠物用战斗对话框叫两声。
+/// 【2026-12-29】结算界面的「回角色界面开启宠物上阵」指路气泡已下线（新功能开启改在胜利界面下方画一行字，见 BattleResultScreen.BuildUnlockSubtitle）。
 /// 【2026-11-23 主人拍板】不替玩家自动切页（旧版 OpenCharacter 的「下滑转场」观感差），一律酒馆气泡模式：
 /// 贴目标 + 尖角 + 无手指滑动 + 点击即收，见 ShowBubble()。
 ///
@@ -22,10 +22,12 @@ public static class PetFeatureGuide
     const string DoneKey = "petFeatureGuide_1_3";
     internal const float StepTimeoutSeconds = 120f;   // 单步等待玩家操作的看门狗（秒），超时放行不卡死
     internal const float HintSeconds = 9f;            // 软提示自动消失时长
-    /// <summary>【2026-11-25 主人拍板】第一章第三关首通：结算界面下方指路气泡文案。</summary>
-    public const string SettlementGuideText = "回角色界面开启宠物上阵";
-    /// <summary>结算指路气泡层级：压过独立新功能弹窗(UiSort.FeatureUnlockPopup=358)，低于升级窗(996)/Toast(11000)。</summary>
-    const int SettlementGuideSort = GameConfig.UiSort.FeatureUnlockPopup + 1;
+    /// <summary>第四拍「指上阵按钮」气泡文案（DismissUIBubbles 只认这一条）。
+    /// internal：驱动器 PetFeatureGuideDriver.CoGuide 弹气泡时用。</summary>
+    internal const string DeployBubbleText = "点「上阵」带上它～";
+    /// <summary>第五拍「指喂养按钮」气泡文案（DismissUIBubbles 只认这一条）。
+    /// internal：驱动器 PetFeatureGuideDriver.CoGuide 弹气泡时用。</summary>
+    internal const string FeedBubbleText = "喂一次可获得属性哦";
 
     /// <summary>本引导普通气泡 250×120（文案已精简到两行内）：底栏角色 / 上阵 / 喂养三条沿用原样。
     /// 【2026-11-24 主人「把箭头旋转90对着图标，在图标左边或右边生成引导框」】
@@ -72,65 +74,23 @@ public static class PetFeatureGuide
     }
 
     /// <summary>
-    /// 【2026-12-15 主人拍板「所有的功能开启都是单独的这个界面加文字 不要以前那个toast的底框」】
-    /// 已停用：宠物开启改由 <see cref="FeatureUnlock.NewlyUnlockedText"/>（第 3 关返回「宠物」）→
-    /// 战斗结果界面的独立弹窗 FeatureUnlockPopupUI 展示；不再弹旧 toast 底框。
-    /// 方法保留为空实现便于回退，调用方（StagePortal）已移除调用。
+    /// 【2026-12-15 已停用】方法保留为空实现便于回退，调用方（StagePortal）已移除调用；
+    /// 新功能开启文案统一走 <see cref="FeatureUnlock.NewlyUnlockedText"/>。
     /// </summary>
     public static void ShowUnlockToastOnVictory()
     {
     }
 
-    /// <summary>
-    /// 【2026-11-25 主人拍板】结算界面下方加一条引导框写「回角色界面开启宠物上阵」：
-    /// 只在第一关第三关首通、引导尚未完成时弹（与报喜 toast 同一 pending 判据）。
-    /// 复用 TutorialHintUI + 现成气泡底框（BattleManager.DraftHintBubble），零新增 UI / 图片 / 预制体；
-    /// 贴确定按钮下方、尖角朝上，点击即收；界面销毁时由 DismissSettlementGuide 收起，避免残留到城镇。
-    /// </summary>
-    public static void TryShowSettlementGuide(RectTransform anchor)
-    {
-        if (anchor == null || !_pending || IsDone) return;
-        var hint = TutorialHintUI.Ensure();
-        if (hint == null) return;
-        // 【2026-11-25 主人拍板】换默认深蓝「引导底框」：撤掉米白气泡 override，走普通引导样式（深蓝横幅+浅黄字）。
-        // 该底框无尖角，故不再 SetBubblePointUpOnce；位置仍贴确定按钮下方。
-        hint.SetSortOrderOnce(SettlementGuideSort);
-        hint.SetTapToHideOnce(true);
-        // 【2026-11-25 主人拍板】结算界面出完即弹：头顶台词残留不再吞框，
-        // 走 Show 的单次放行参数，台词照播不打断、其它引导守卫不变。
-        hint.Show(SettlementGuideText, anchor, -1f, false, ignoreHeadTalkGuard: true);   // 常驻到结算界面关闭（OnDestroy 收），不自动消失
-        if (!hint.IsVisible || hint.CurrentHint != SettlementGuideText)
-        {
-            // 被战斗头顶台词占用没真弹出：退掉一次性设置，防污染下一条引导（不静默兜底）
-            hint.SetSortOrderOnce(0);
-            hint.SetTapToHideOnce(false);
-            Debug.LogError("[PetFeatureGuide] 结算指路气泡被占用未弹出（战斗头顶台词？）");
-        }
-    }
-
-    /// <summary>结算界面销毁时收起指路气泡：只认本条文案，其它引导零影响。</summary>
-    public static void DismissSettlementGuide()
-    {
-        var hint = TutorialHintUI.Instance;
-        if (hint == null || !hint.IsVisible) return;
-        if (hint.CurrentHint == SettlementGuideText) hint.Hide();
-    }
-
-    /// <summary>回城时调（TownHubController.Start）。启动全局唯一驱动器，条件不满足时它自己安静。</summary>
+    /// <summary>回城时调（TownHubController.Start）。启动全局唯一驱动器，条件不满足时它自己安静。
+    /// 【2026-12-29 主人拍板「如果玩家一直没有点这个功能那么每次登录都要显示一下引导」】
+    /// 不再依赖 _pending 内存（胜利界面就退会丢），改成每次进主界面直接查存档判据：
+    /// 宠物功能已解锁 + 引导未完成 → 直接启动引导。玩家走完「上阵+喂养」全流程 MarkDone 写完成标记后才停。</summary>
     public static void TryConsumeOnTown()
     {
-        // 【2026-11-23 主人「打完中断再进也没有引导宠物上阵流程了」】_pending 是内存静态字段，
-        // 关 3 通关置位后只要退出进程（含退出 Play）就丢，再回城永远不引导。
-        // 缺失时从存档补回一次，判据与 MarkDogRescueCleared 的调用前提完全一致。
-        if (_driver != null && _driver.IsRunning) return;   // 【2026-11-25 修】只在引导真在跑时不打断；重编译后 driver 复位为空闲须允许重启
-        if (!_pending) _pending = ShouldGuideFromSave();
-        if (!_pending) return;
-        _pending = false;
-        var data = SaveSystem.Instance?.Data;
-        if (data == null || data.HasIntruderStorySeen(DoneKey)) return;
-        // 宠物功能还没解锁（营救剧情没播）→ 不引导，留待下次回城再由入口拦截提示去第 3 关
-        if (!data.HasIntruderStorySeen(PetRescueStoryBeats.SeenKey)) return;
-
+        // 引导正在跑就不打断（协程在推进各拍，重启会从头来）
+        if (_driver != null && _driver.IsRunning) return;
+        // 每次进主界面都重查存档判据（不依赖 _pending 内存，胜利界面就退也不丢）
+        if (!ShouldGuideFromSave()) return;
         Ensure().Begin();
     }
 
@@ -181,6 +141,7 @@ public static class PetFeatureGuide
     }
 
     // —— 玩家操作通知（各 UI 动作点调用；只在引导进行中有效）——
+    // 宠物界面关闭时由 PetUI.Close 调 DismissUIBubbles 收掉挂载弹窗内的「上阵/喂养」气泡。
     /// <summary>玩家自己点进角色页时由 TownHubController.SwitchTabNow 调（酒馆气泡模式：不自动切页）。</summary>
     public static void NotifyCharacterPageOpened() => _driver?.OnCharacterPageOpened();
     public static void NotifyPetUIOpened() => _driver?.OnPetUIOpened();
@@ -190,6 +151,21 @@ public static class PetFeatureGuide
     /// <summary>喂养那拍的「叫两声」是否由引导接管（stage 4 待喂养 / 5 收尾中）。
     /// 供 PetUI.Actions.TryFeed 判断这次喂养要不要自己再播一声，避免同一只气泡协程打架。</summary>
     public static bool IsFeedGuideActive => _driver != null && _driver.IsAwaitingFeed;
+
+    /// <summary>
+    /// 【2026-12-29 主人报「宠物引导气泡跑到佣兵队列最上面」】宠物界面关闭时收掉挂在弹窗内的
+    /// 「上阵 / 喂养」气泡：目标一隐藏，TutorialHintUI 会 ghost 保位继续挂 9 秒，
+    /// 表现就是气泡浮到玩家当前所在的别的界面上。只认这两条文案，其它引导零影响。
+    /// </summary>
+    public static void DismissUIBubbles()
+    {
+        var hint = TutorialHintUI.Instance;
+        if (hint == null || !hint.IsVisible) return;
+        string cur = hint.CurrentHint;
+        if (cur != DeployBubbleText && cur != FeedBubbleText) return;
+        hint.Hide();
+        Debug.Log("[PetFeatureGuide] 宠物界面关闭，已收起「上阵/喂养」气泡");
+    }
 }
 
 /// <summary>引导状态机驱动器：DontDestroyOnLoad，协程推进，软提示 + 看门狗，任何一步可跳过。</summary>
@@ -253,6 +229,12 @@ public class PetFeatureGuideDriver : MonoBehaviour
                       untilTargetClick: true);
         else
             Debug.LogError("[PetFeatureGuide] 底栏角色按钮取不到，角色页指路气泡跳过（不静默兜底）");
+
+        // 【2026-12-29 主人拍板「只要跟着引导走完一步 中间断了 再进也不用重新引导了」】
+        // 第一拍气泡弹出 = 玩家已看过引导 → 立即写完成标记，不管后续拍有没有走完。
+        // 这样中途退游戏重进不再重弹，避免反复打扰。
+        PetFeatureGuide.MarkDone();
+
         yield return WaitStage(2);   // 等玩家自己点进角色页（TownHubController 通知）
 
         // 第三拍：指宠物入口（玩家已在角色页，用普通气泡层即可）
@@ -267,11 +249,20 @@ public class PetFeatureGuideDriver : MonoBehaviour
         yield return WaitStage(3);   // 等玩家点开宠物界面
 
         // 第四拍：指上阵按钮（宠物弹窗在 TownPopup 900 层，气泡要抬层盖过去）
-        ShowBubble("点「上阵」带上它～", PetUI.DeployBtnRect, true, PetFeatureGuide.GuideBubbleLayout);
+        // 【2026-12-29 主人报「宠物引导气泡跑到佣兵队列最上面」】加界面守卫：宠物界面没开 / 按钮取不到就不弹。
+        // 旧版直接 Show(target=null) 会走「无目标横幅」落在屏幕偏上（正好压在佣兵队列顶部），
+        // 目标随后隐藏又会 ghost 保位挂 9 秒 —— 都会让宠物气泡浮到不相干的界面上。
+        if (PetUI.IsOpen && PetUI.DeployBtnRect != null)
+            ShowBubble(PetFeatureGuide.DeployBubbleText, PetUI.DeployBtnRect, true, PetFeatureGuide.GuideBubbleLayout);
+        else
+            Debug.Log("[PetFeatureGuide] 宠物界面未打开，第 4 拍「上阵」气泡跳过");
         yield return WaitStage(4);   // 等玩家上阵
 
         // 第五拍：指喂养按钮（同一个按钮，上阵后文案变「喂养」）
-        ShowBubble("喂一次可获得属性哦", PetUI.DeployBtnRect, true, PetFeatureGuide.GuideBubbleLayout);
+        if (PetUI.IsOpen && PetUI.DeployBtnRect != null)
+            ShowBubble(PetFeatureGuide.FeedBubbleText, PetUI.DeployBtnRect, true, PetFeatureGuide.GuideBubbleLayout);
+        else
+            Debug.Log("[PetFeatureGuide] 宠物界面未打开，第 5 拍「喂养」气泡跳过");
         yield return WaitStage(5);   // 等玩家喂养
 
         // 第六拍：宠物用战斗对话框叫两声（固定锚点浮在宠物模型上方）
@@ -301,6 +292,14 @@ public class PetFeatureGuideDriver : MonoBehaviour
     static void ShowBubble(string text, RectTransform target, bool overPopup,
         TutorialHintUI.HintLayout? layout = null, bool untilTargetClick = false)
     {
+        // 【2026-12-29 主人报「宠物引导气泡跑到佣兵队列上」】目标不可用（null / 不在屏）就这次不弹：
+        // Show(null) 会弹「无目标横幅」到屏幕偏上；目标随后隐藏又会被 ghost 保位 9 秒，
+        // 两种情况都会把宠物气泡挂到玩家当前所在的无关界面上。
+        if (target == null || !target.gameObject.activeInHierarchy)
+        {
+            Debug.Log("[PetFeatureGuide] 目标不在屏，气泡「" + text + "」跳过");
+            return;
+        }
         var bubble = BattleManager.DraftHintBubble;
         if (bubble == null)
         {

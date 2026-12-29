@@ -70,11 +70,11 @@ public class AchievementSystem : Singleton<AchievementSystem>
             { "equip_collect_20", new AchievementDef("equip_collect_20", "武器大师", "累计收集20件武器", AchievementType.EquipCollect, 20, new AchievementReward(50, 0, 30)) },
             { "equip_collect_50", new AchievementDef("equip_collect_50", "军械库", "累计收集50件武器", AchievementType.EquipCollect, 50, new AchievementReward(100, 0, 60)) },
 
-            // === 遗产收集 ===
-            { "legacy_1", new AchievementDef("legacy_1", "薪火相传", "带回1件遗产", AchievementType.Legacy, 1, new AchievementReward(10, 0, 10)) },
-            { "legacy_5", new AchievementDef("legacy_5", "积累传承", "带回5件遗产", AchievementType.Legacy, 5, new AchievementReward(30, 0, 20)) },
-            { "legacy_10", new AchievementDef("legacy_10", "遗产收藏家", "带回10件遗产", AchievementType.Legacy, 10, new AchievementReward(50, 0, 30)) },
-            { "legacy_20", new AchievementDef("legacy_20", "不朽传承", "带回20件遗产", AchievementType.Legacy, 20, new AchievementReward(100, 0, 50)) },
+            // === 遗产收集（2026-12-29 起并入「收集」类，EquipCollect） ===
+            { "legacy_1", new AchievementDef("legacy_1", "薪火相传", "带回1件遗产", AchievementType.EquipCollect, 1, new AchievementReward(10, 0, 10)) },
+            { "legacy_5", new AchievementDef("legacy_5", "积累传承", "带回5件遗产", AchievementType.EquipCollect, 5, new AchievementReward(30, 0, 20)) },
+            { "legacy_10", new AchievementDef("legacy_10", "遗产收藏家", "带回10件遗产", AchievementType.EquipCollect, 10, new AchievementReward(50, 0, 30)) },
+            { "legacy_20", new AchievementDef("legacy_20", "不朽传承", "带回20件遗产", AchievementType.EquipCollect, 20, new AchievementReward(100, 0, 50)) },
 
             // === 生存成就 ===
             { "survive_stage5", new AchievementDef("survive_stage5", "深入险境", "单局到达第5关", AchievementType.Survive, 1, new AchievementReward(10, 0, 10)) },
@@ -433,11 +433,11 @@ public class AchievementSystem : Singleton<AchievementSystem>
 
 public enum AchievementType
 {
+    // 【2026-12-29 主人拍板】分类收口为 4 类：击杀 / 副本 / 收集 / 其他（遗产收集取消单列）。
     Kill,           // 击杀
     Dungeon,        // 副本通关
-    EquipCollect,   // 装备收集
-    Legacy,         // 遗产收集
-    Survive         // 生存
+    EquipCollect,   // 收集（装备/遗产入队）
+    Survive         // 其他（单局到达层数/完美通关）
 }
 
 /// <summary>

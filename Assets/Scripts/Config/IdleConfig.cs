@@ -26,6 +26,18 @@ public static class IdleConfig
         return 1f + ChapterKAlpha * (ch - 1);
     }
 
+    /// <summary>
+    /// 【2026-12-29 主人拍板「前期给的经验跟章节挂钩，不要让玩家升级太快」】挂机经验专属前期衰减系数：
+    /// 只压经验，不动金币。第1章=0.3（前期慢），之后每章 +0.15，第6章起封顶 1.0（后期不再压，与原设计持平）。
+    /// 最终挂机经验 = ChestExp × ChapterK(ch) × IdleExpEarlyDampen(ch)。
+    /// 例：第1章 120×1.0×0.3 = 36/箱（≈432/小时，玩家全额），比原来 1440/小时 压到 3 成；第8章仍 120×3.1×1.0。
+    /// </summary>
+    public static float IdleExpEarlyDampen(int chapter)
+    {
+        int ch = Mathf.Clamp(chapter, 1, 8);
+        return Mathf.Min(1.0f, 0.3f + 0.15f * (ch - 1));
+    }
+
     // ============================================================
     // 二、金币 / 经验（随 k 缩放）
     // ============================================================

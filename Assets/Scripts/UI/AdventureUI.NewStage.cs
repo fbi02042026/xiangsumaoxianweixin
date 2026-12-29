@@ -38,6 +38,9 @@ public partial class AdventureUI
     bool[] _newStageUnlocked;
     /// <summary>【12-05】StartBtn 的预制体基准 y（首次懒记）。无难度显示时上移、恢复时回到此值，幂等不累积。</summary>
     float _startBtnBaseY = float.NaN;
+    /// <summary>【12-29】DetailPanel 预制体原始高度/纵向位置（首次懒记）。有难度显示时加高腾推荐战力行空间、主线模式还原，幂等不累积。</summary>
+    float _detailPanelBaseH = float.NaN;
+    float _detailPanelBaseY = float.NaN;
 
     /// <summary>幂等绑定：从 prefab 层级找 8 条；缺节点 LogError 不静默。</summary>
     void BindNewStage()
@@ -163,6 +166,10 @@ public partial class AdventureUI
                 // 【12-05 主人「没有难度显示的地方可以把开始冒险按钮往上移」】同一出口：
                 // 三档难度藏起时按钮上移占那一行的位置，有难度时回预制体原位。
                 SetStartBtnForHiddenDifficulty(detail, !keepLegacy);
+                // 【12-29 主人「有难度显示时把窗口拉高，推荐战力字不跟难度按钮重叠」】
+                // 有难度显示（活动/裂隙）：推荐战力行落在按钮正上方 18px，正好压到难度按钮行 →
+                // DetailPanel 整体加高一行（推荐行高 + 间隙），给推荐行腾位置；主线模式难度已藏，不加高。
+                RaiseDetailPanelForRecommendRow(detail, keepLegacy);
             }
         }
 
@@ -270,6 +277,37 @@ public partial class AdventureUI
         var pos = btn.anchoredPosition;
         pos.y = targetY;
         btn.anchoredPosition = pos;
+    }
+
+    /// <summary>【12-29 主人「有难度显示时把窗口拉高」】有难度显示（活动/裂隙模式）时，
+    /// DetailPanel 整体加高一行（推荐行高 RecPowerRowHeight(36) + 按钮间隙 RecPowerBtnGap(18) + 6px 余量 = 60），
+    /// 给「推荐战力」行腾出空间，避免文字压到 Diff_普通/困难/噩梦按钮。主线模式难度已藏、不加高。
+    /// 【2026-12-29 P3】DetailPanel pivot 为 (0, 0.5)：加高时同步把 pivot 上移 extra × pivot.y，
+    /// 保证底边原地不动、只向屏幕内长，不会把面板底边撑出屏幕/底栏。
+    /// 幂等：首次懒记预制体原始高度与位置，有难度时加高、切回主线还原，不累积。</summary>
+    void RaiseDetailPanelForRecommendRow(Transform detail, bool difficultyShown)
+    {
+        var rt = detail as RectTransform;
+        if (rt == null) return;
+        if (float.IsNaN(_detailPanelBaseH)) _detailPanelBaseH = rt.sizeDelta.y;
+        if (float.IsNaN(_detailPanelBaseY)) _detailPanelBaseY = rt.anchoredPosition.y;
+
+        float extra = difficultyShown ? (RecPowerRowHeight + RecPowerBtnGap + 6f) : 0f;
+        float targetH = _detailPanelBaseH + extra;
+        float targetY = _detailPanelBaseY + extra * rt.pivot.y;
+
+        if (Mathf.Abs(rt.sizeDelta.y - targetH) >= 0.01f)
+        {
+            var sd = rt.sizeDelta;
+            sd.y = targetH;
+            rt.sizeDelta = sd;
+        }
+        if (Mathf.Abs(rt.anchoredPosition.y - targetY) >= 0.01f)
+        {
+            var pos = rt.anchoredPosition;
+            pos.y = targetY;
+            rt.anchoredPosition = pos;
+        }
     }
 
     void OnNewStageChapterClicked(int chapter)

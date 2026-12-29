@@ -52,6 +52,9 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     /// </summary>
     public const string PrefabPath = "Prefabs/Battle/EquipReplaceConfirmPopup";
 
+    /// <summary>【2026-12-29】单装备弹窗预制体（空槽时装上确认用，ColumnOld 禁用、按钮文案「装备/取消」）。</summary>
+    public const string SlotNewPrefabPath = "Prefabs/Battle/EquipSlotNewConfirmPopup";
+
     static EquipReplaceConfirmUI _inst;
 
     /// <summary>
@@ -237,6 +240,24 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// 【2026-12-29】城镇「空槽装上」确认：用单装备弹窗预制体（EquipSlotNewConfirmPopup），
+    /// ColumnOld 禁用自然不显示、按钮文案「装备 / 取消」。玩家可点取消不强制装备。
+    /// 点「装备」回调 <paramref name="onEquip"/>，点「取消」回调 <paramref name="onCancel"/>。
+    /// </summary>
+    public static bool ShowTownSlotNew(EquipInstance newEq, string title, string okLabel, string hint,
+        System.Action onEquip, System.Action onCancel = null)
+    {
+        var ui = Ensure(SlotNewPrefabPath);
+        if (ui == null)
+        {
+            Debug.LogError("[EquipReplaceConfirm] 城镇单装备弹窗建不起来");
+            return false;
+        }
+        ui.BeginTown(newEq, null, title, okLabel, hint, onEquip, onCancel);
+        return true;
+    }
+
     void BeginTown(EquipInstance newEq, EquipInstance oldEq, string title, string okLabel, string hint,
         System.Action onReplace, System.Action onCancel)
     {
@@ -286,15 +307,26 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         return EquipCompare.Compare(newEq, oldEq) > 0;
     }
 
-    static EquipReplaceConfirmUI Ensure()
-    {
-        if (_inst != null) return _inst;
+    static EquipReplaceConfirmUI Ensure() => Ensure(PrefabPath);
 
-        var prefab = Resources.Load<GameObject>(PrefabPath);
+    /// <summary>【2026-12-29】按预制体路径实例化弹窗（默认走替换弹窗，单装备模式走 SlotNewPrefabPath）。</summary>
+    static EquipReplaceConfirmUI Ensure(string prefabPath)
+    {
+        if (_inst != null)
+        {
+            // 已有实例且路径一致 → 复用；路径不同（替换弹窗 ↔ 单装备弹窗）→ 先销毁旧实例再建新的
+            if (_inst._loadedPrefabPath == prefabPath) return _inst;
+            // 【2026-12-29 P4】Destroy 延迟到帧末，先隐藏旧实例，避免同帧新旧两个弹窗叠影
+            _inst.gameObject.SetActive(false);
+            Destroy(_inst.gameObject);
+            _inst = null;
+        }
+
+        var prefab = Resources.Load<GameObject>(prefabPath);
         if (prefab == null)
         {
             // 不静默跳过（铁律 14）：没预制体就没得谈，交给上层按「留着旧的」放行
-            Debug.LogError($"[EquipReplaceConfirm] 找不到预制体 Resources/{PrefabPath}，" +
+            Debug.LogError($"[EquipReplaceConfirm] 找不到预制体 Resources/{prefabPath}，" +
                            "请先在团结菜单跑 Tools → 装备 → 生成替换装备确认弹窗预制体");
             return null;
         }
@@ -308,8 +340,13 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         UICanvasSetup.ApplyPopup(canvas, GameConfig.UiSort.EquipReplaceConfirm);
         // 与 EvacuateConfirmPopup 同一套口径：不挂在 BattleUI 下、不随场景销毁
         DontDestroyOnLoad(go);
-        return go.GetComponent<EquipReplaceConfirmUI>() ?? go.AddComponent<EquipReplaceConfirmUI>();
+        var ui = go.GetComponent<EquipReplaceConfirmUI>() ?? go.AddComponent<EquipReplaceConfirmUI>();
+        ui._loadedPrefabPath = prefabPath;
+        return ui;
     }
+
+    /// <summary>本实例加载时用的预制体路径（用于 Ensure 判断复用 vs 重建）。</summary>
+    string _loadedPrefabPath;
 
     void Awake()
     {
@@ -449,6 +486,9 @@ public class EquipReplaceConfirmUI : MonoBehaviour
             Debug.LogError($"[EquipReplaceConfirm] 预制体里缺少节点 {columnName}");
             return;
         }
+        // 【2026-12-29 修正口径】旧装备栏显隐只按有无旧件运行时强制 SetActive（预制体默认激活值不参与判断）：
+        // 有旧件显示左右对比（新 vs 旧）；没旧件（空槽单装备弹窗）保持禁用。
+        if (columnName == "ColumnOld") col.gameObject.SetActive(eq != null);
 
         // 【2026-10-14 主人拍板】该部位没有旧装备时，右侧栏（ColumnOld）写「无」
         //（原「（空）」），不静默空白也不开天窗。

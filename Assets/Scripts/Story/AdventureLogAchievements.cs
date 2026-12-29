@@ -19,6 +19,7 @@ public static class AdventureLogAchievements
         public int Gold;
         public int Mats;
         public int Talent;
+        public int Diamond;   // 【2026-12-29 主人拍板「不要全是金币 可以有钻石或道具」】部分成就改发钻石
         public int BackpackSlots;
         /// <summary>体力上限加成。【2026-10-31 主人拍板「不要体力上限+1」后已无成就使用此字段】
         /// 发放分支保留（走 SaveData.staminaBonusMax），将来若真要开，记得 StaminaSystem.Max 会认这个加成。</summary>
@@ -45,30 +46,30 @@ public static class AdventureLogAchievements
     {
         switch (id)
         {
-            case "A001": return new AchReward { Gold = 10, Label = "金币×10" };
-            case "A002": return new AchReward { Gold = 5, Label = "金币×5" };
+            // 【2026-12-29 主人拍板】奖励档位收口：50~500 之间、取整（50/100/150/200/300），
+            // 不发 25/75 这种零头；不全是金币，穿插钻石与天赋石（道具），后期可按需要调高。
+            case "A001": return new AchReward { Gold = 50, Label = "金币×50" };
+            case "A002": return new AchReward { Diamond = 50, Label = "钻石×50" };
             // 【2026-10-17 主人拍板】强化石暂无用途：A003/A008 原本实际发的是分解材料、文案却写强化石，
             // 现统一改成天赋石（发与文案一致，走下方 r.Talent 发放分支）。
-            case "A003": return new AchReward { Talent = 3, Label = "天赋石×3" };
-            // 【2026-10-31 主人拍板「改发放对齐文案」】A004/A005 当年产出去零只改了代码没改目录文案
-            // （目录写 200/100、实发 20/10），现按目录文案把发放改回 200/100。
-            case "A004": return new AchReward { Gold = 200, Label = "金币×200" };
-            case "A005": return new AchReward { Gold = 100, Label = "金币×100" };
-            case "A006": return new AchReward { Talent = 3, Label = "天赋石×3" };
+            case "A003": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "A004": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "A005": return new AchReward { Gold = 200, Label = "金币×200" };
+            case "A006": return new AchReward { Talent = 5, Label = "天赋石×5" };
             // 【2026-10-31 主人拍板「先改文案不承诺」】A007 背包扩容+1 / A014 限定头像框 / A015 老盾皮肤：
             // 这三套系统都还没做 —— 存档字段 backpackExtraSlots / unlockedFrameIds / unlockedSkinIds
             // 全工程**只写不读**（背包真实容量走 GameConfig.GetUnlockedBackpackRows + HeroVaultSystem；
             // 玩家头像框走 MercHireSession.PlayerFrameRarity），发出去玩家什么也看不到。
             // 文案先不承诺，发放分支原样保留。（A012 称号已做完，文案已恢复真奖励名。）
             case "A007": return new AchReward { BackpackSlots = 1, Label = NoRewardLabel };
-            case "A008": return new AchReward { Talent = 5, Label = "天赋石×5" };
-            case "A009": return new AchReward { Gold = 15, Label = "金币×15" };
+            case "A008": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "A009": return new AchReward { Gold = 100, Label = "金币×100" };
             // 【2026-10-31 主人拍板「不要体力上限+1」】A010（进裂隙 10 次）原发体力上限 +1，
             // 现改发天赋石 ×5（与 A008/A013 同档；若后续要换别的奖励，只改这一行 + Label）。
-            case "A010": return new AchReward { Talent = 5, Label = "天赋石×5" };
-            case "A011": return new AchReward { Gold = 50, Label = "金币×50" };
+            case "A010": return new AchReward { Diamond = 100, Label = "钻石×100" };
+            case "A011": return new AchReward { Gold = 150, Label = "金币×150" };
             case "A012": return new AchReward { TitleId = "forest_untouched", Label = "称号「森林无伤者」" };
-            case "A013": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "A013": return new AchReward { Talent = 10, Label = "天赋石×10" };
             case "A014": return new AchReward { FrameId = "frame_nightmare", Label = NoRewardLabel };
             case "A015": return new AchReward { SkinId = "skin_laodun_rust", Label = NoRewardLabel };
             default: return new AchReward { Label = "" };
@@ -248,6 +249,8 @@ public static class AdventureLogAchievements
         // 此处 notify 必须为 false，否则 toast 与弹窗（或两条 toast）重叠。
         if (r.Gold > 0)
             ResourceWallet.Add(ResourceWallet.ResourceType.Gold, r.Gold, save: false, notify: false);
+        if (r.Diamond > 0)
+            ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, r.Diamond, save: false, notify: false);
         if (r.Mats > 0)
             ResourceWallet.Add(ResourceWallet.ResourceType.DecomposeMat, r.Mats, save: false, notify: false);
         if (r.Talent > 0)
@@ -277,9 +280,9 @@ public static class AdventureLogAchievements
         {
             // 【2026-11-12 主人拍板】领奖统一弹「获得奖励」窗：资源按数值入格，
             // 称号/头像框/皮肤这类非资源奖励才把名字单列一格，避免重复。
-            bool hasResource = r.Gold > 0 || r.Mats > 0 || r.Talent > 0;
+            bool hasResource = r.Gold > 0 || r.Diamond > 0 || r.Mats > 0 || r.Talent > 0;
             string extra = hasResource || r.Label == NoRewardLabel ? null : r.Label;
-            RewardPopupUI.ShowClaimRewards(r.Gold, r.Mats, r.Talent, 0,
+            RewardPopupUI.ShowClaimRewards(r.Gold, r.Mats, r.Talent, r.Diamond,
                 string.IsNullOrEmpty(extra) ? null : new string[] { extra });
         }
         return true;
@@ -295,7 +298,7 @@ public static class AdventureLogAchievements
     {
         summary = "";
         int n = 0;
-        int gold = 0, mats = 0, talent = 0, slots = 0, stamina = 0;
+        int gold = 0, mats = 0, talent = 0, diamond = 0, slots = 0, stamina = 0;
         int none = 0;                 // 领了但系统没做、实际发不出东西的条数（Label = NoRewardLabel）
         var special = new List<string>();
 
@@ -309,6 +312,7 @@ public static class AdventureLogAchievements
             gold += r.Gold;
             mats += r.Mats;
             talent += r.Talent;
+            diamond += r.Diamond;
             slots += r.BackpackSlots;
             stamina += r.StaminaMax;
             if (r.Label == NoRewardLabel) { none++; continue; }
@@ -331,6 +335,7 @@ public static class AdventureLogAchievements
             first = false;
         }
         if (gold > 0) Append("金币×" + gold);
+        if (diamond > 0) Append("钻石×" + diamond);
         if (mats > 0) Append("分解材料×" + mats);
         if (talent > 0) Append("天赋石×" + talent);
         // 2026-10-31：背包扩容系统未做（backpackExtraSlots 只写不读），先不写进汇总免得骗人；
@@ -344,7 +349,7 @@ public static class AdventureLogAchievements
             sb.Append("、另 ").Append(none).Append(" 项暂无奖励");
         summary = sb.ToString();
         // 【2026-11-12】一键全领只弹一次汇总「获得奖励」窗（单条 Claim 已按 notify:false 静默）
-        RewardPopupUI.ShowClaimRewards(gold, mats, talent, 0, special.ToArray());
+        RewardPopupUI.ShowClaimRewards(gold, mats, talent, diamond, special.ToArray());
         return n;
     }
 

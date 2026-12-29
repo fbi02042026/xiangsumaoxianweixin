@@ -72,8 +72,9 @@ public static partial class IdleChestSystem
     /// <summary>每秒进度增量（0~100 标尺 / 满箱秒数 ChestReadySeconds）。</summary>
     static float PerSecond => IdleConfig.ChestProgressMax / IdleConfig.ChestReadySeconds;
 
-    /// <summary>每秒经验增量（基准 ChestExp / 满箱秒数，随 k 缩放）。</summary>
-    static int ExpPerSecond => Mathf.Max(1, Mathf.RoundToInt(IdleConfig.ChestExp / IdleConfig.ChestReadySeconds * K));
+    /// <summary>每秒经验增量（基准 ChestExp / 满箱秒数，随 k 缩放 × 前期衰减 IdleExpEarlyDampen）。
+    /// 【2026-12-29】前期（第1~5章）经验按章节压低，防挂机把前期升级冲太快；第6章起衰减=1 与原设计持平。</summary>
+    static int ExpPerSecond => Mathf.Max(1, Mathf.RoundToInt(IdleConfig.ChestExp / IdleConfig.ChestReadySeconds * K * IdleConfig.IdleExpEarlyDampen(Chapter)));
 
     /// <summary>当前 Unix 秒（离线补算与产能窗口共用时钟源）。</summary>
     public static long NowUtc => System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();

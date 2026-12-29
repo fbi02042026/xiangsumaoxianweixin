@@ -42,6 +42,17 @@ public class BattleBountyBriefPanel : MonoBehaviour
     bool _readOnly;   // 最近一次 Show 的口径：true=只读回顾（只关闭），false=入场确认（解锁钟）
     bool _built;
 
+    /// <summary>入场告知弹窗是否仍开着（开战协程等它关闭/自动关后才放行首波）。</summary>
+    public static bool IsBriefingOpen => Instance != null && Instance.gameObject.activeInHierarchy && !Instance._readOnly;
+
+    const float AutoCloseSeconds = 5f;   // 入场告知 5 秒不操作自动关（主人拍板：等关闭或 5 秒）
+    float _autoCloseAt = -1f;
+    Vector2 _panelBaseAnchored;         // 面板原始锚点（弹出/弹回动效的落点）
+    CanvasGroup _panelCanvasGroup;     // 面板淡入淡出（弹出/弹回动效用）
+    bool _pendingReveal;   // 入场告知拉起时队伍还没走到起始位：等开战协程到闸门再弹出+起自动关计时
+    bool _closing;         // 正在播「弹回左侧图标」收场动效（幂等防重入）
+    GameObject _dimGo;     // 全屏遮罩：待揭示期间保持隐藏（否则会提前压暗画面、挡住抽奖面板点击）
+
     // ---------------------------------------------------------------- 门面
 
     /// <summary>拉起弹窗。Instance 为 null 时先构建；已激活时重复调用只刷新文本（幂等，不叠两层）。</summary>
@@ -61,13 +72,61 @@ public class BattleBountyBriefPanel : MonoBehaviour
         panel._readOnly = readOnly;
         panel._confirmText.text = readOnly ? "知 道 了" : "确 定";
         panel.gameObject.SetActive(true);
+        panel._closing = false;
+        panel.StopAllCoroutines();
+
+        if (readOnly)
+        {
+            // Active 期间点左侧 icon 重开回顾：屏幕已可见，直接弹出，不自动关
+            panel._pendingReveal = false;
+            panel._autoCloseAt = -1f;
+            if (panel._dimGo != null) panel._dimGo.SetActive(true);
+            panel.PlayPopIn();
+        }
+        else
+        {
+            // 入场告知在 LoadStage 时拉起，此时队伍还没走到起始位（遮罩/章节卡也还在）：
+            // 先整块藏起来（含 Dim，避免提前压暗画面/挡点击），等开战协程到闸门（队伍站定后）
+            // 再 PlayBriefingReveal 播弹出 + 起 5 秒计时
+            panel._pendingReveal = true;
+            panel._autoCloseAt = -1f;
+            if (panel._dimGo != null) panel._dimGo.SetActive(false);
+            if (panel._panel != null) panel._panel.anchoredPosition = PanelFromPos;
+            if (panel._panelCanvasGroup != null) panel._panelCanvasGroup.alpha = 0f;
+        }
     }
 
-    /// <summary>隐藏弹窗（节点保留复用，与 BattleBountyHud 同策略）。</summary>
+    /// <summary>
+    /// 开战协程走到入场闸门（队伍走到起始位站定）时调用：播放从左侧图标弹出的动效并起 5 秒自动关计时。
+    /// 幂等：未处于待揭示状态/已关闭/只读回顾直接返回。
+    /// </summary>
+    public static void PlayBriefingReveal()
+    {
+        var panel = Instance;
+        if (panel == null || !panel.gameObject.activeInHierarchy) return;
+        if (panel._readOnly || panel._closing || !panel._pendingReveal) return;
+        panel._pendingReveal = false;
+        panel._autoCloseAt = Time.unscaledTime + AutoCloseSeconds;
+        if (panel._dimGo != null) panel._dimGo.SetActive(true);
+        panel.PlayPopIn();
+    }
+
+    /// <summary>隐藏弹窗（节点保留复用，与 BattleBountyHud 同策略）：播「弹回左侧图标」收场动效后收起。</summary>
     public static void Hide()
     {
         if (Instance != null)
-            Instance.gameObject.SetActive(false);
+            Instance.CloseWithAnim();
+    }
+
+    void CloseWithAnim()
+    {
+        _autoCloseAt = -1f;
+        _pendingReveal = false;
+        if (!gameObject.activeInHierarchy) { _closing = false; return; }
+        if (_closing) return;
+        _closing = true;
+        StopAllCoroutines();
+        StartCoroutine(CoPopOut());
     }
 
     static BattleBountyBriefPanel EnsurePanel(Transform battleUiRoot)
@@ -117,9 +176,10 @@ public class BattleBountyBriefPanel : MonoBehaviour
         root.offsetMin = Vector2.zero;
         root.offsetMax = Vector2.zero;
 
-        // 全屏 Dim：拦截点击（模态），防止弹窗背后误触战斗
-        var dimGo = new GameObject("BriefDim", typeof(RectTransform), typeof(Image));
+        // 全屏 Dim：拦截点击（模态）+ 点击任意空白处关闭（2026-12-29 主人拍板「按钮和任意地方都可关」）
+        var dimGo = new GameObject("BriefDim", typeof(RectTransform), typeof(Image), typeof(Button));
         dimGo.transform.SetParent(root, false);
+        _dimGo = dimGo;
         var dimRt = (RectTransform)dimGo.transform;
         dimRt.anchorMin = Vector2.zero;
         dimRt.anchorMax = Vector2.one;
@@ -128,6 +188,9 @@ public class BattleBountyBriefPanel : MonoBehaviour
         var dimImg = dimGo.GetComponent<Image>();
         dimImg.color = DimColor;
         dimImg.raycastTarget = true;
+        // 点 Dim 空白处 = 关闭（与「确定/知道了」按钮同口径：入场告知顺带解锁钟）
+        var dimBtn = dimGo.GetComponent<Button>();
+        dimBtn.onClick.AddListener(() => CloseFromOutside());
 
         // 弹窗面板：悬赏界面.png（LoadSprite 兜底），preserveAspect 防拉伸
         var panelGo = new GameObject("BriefPanel", typeof(RectTransform), typeof(Image));
@@ -143,56 +206,60 @@ public class BattleBountyBriefPanel : MonoBehaviour
         panelImg.sprite = LoadPanelSprite();
         panelImg.preserveAspect = true;
         panelImg.raycastTarget = true;
+        _panelCanvasGroup = panelGo.AddComponent<CanvasGroup>();   // 弹出/弹回淡入淡出用
 
-        // 文本（自建 Text，与 BattleBountyHud.CreateText 同款）
+        // 文本（自建 Text，与 BattleBountyHud.CreateText 同款）。
+        // 排版基准：底图原图 1600×1432，等比缩到 580 宽 → 高 ≈ 520（preserveAspect）；
+        // 米色空白区 y ≈ +190 ~ -210；沙漏灰条槽 ≈ y -100 ~ -150；底部黄按钮槽 ≈ y -255 ~ -335。
+        // 文本一律避开沙漏槽与黄按钮，按 y 从上往下排：标题 → 任务 → 奖励，倒计时独占沙漏槽。
         _titleText = CreateText(_panel, "BriefTitle", "悬赏狂潮", 30, TextAnchor.MiddleCenter,
-            new Vector2(0f, -40f), new Vector2(560f, 40f));
-        _titleText.color = GoldColor;
+            new Vector2(0f, 150f), new Vector2(520f, 44f));
+        _titleText.color = new Color(0.45f, 0.27f, 0.10f, 1f);   // 深棕：压在米色底上看得清（原金字在米色上发飘）
         _titleText.fontStyle = FontStyle.Bold;
 
         _taskText = CreateText(_panel, "BriefTask", "", 24, TextAnchor.MiddleCenter,
-            new Vector2(0f, -120f), new Vector2(560f, 34f));
-        _taskText.color = WhiteColor;
+            new Vector2(0f, 60f), new Vector2(500f, 36f));
+        _taskText.color = new Color(0.40f, 0.26f, 0.12f, 1f);
 
-        _timeText = CreateText(_panel, "BriefTime", "", 24, TextAnchor.MiddleCenter,
-            new Vector2(0f, -165f), new Vector2(560f, 34f));
-        _timeText.color = WhiteColor;
-
+        // 奖励行：放任务与沙漏槽之间的米色区，不再挤在黄按钮上方
         _rewardText = CreateText(_panel, "BriefReward", "", 20, TextAnchor.MiddleCenter,
-            new Vector2(0f, -215f), new Vector2(560f, 30f));
-        _rewardText.color = GoldColor;
+            new Vector2(0f, -30f), new Vector2(480f, 30f));
+        _rewardText.color = new Color(0.55f, 0.36f, 0.12f, 1f);
 
-        // 底部按钮：深色半透底 + 金字；构建时先建「确 定」，Show 时按 readOnly 改字
+        // 「限时 X 秒」直接压在底图自带的沙漏灰条槽上（灰槽本来就是给倒计时/时限用的位置）：
+        // 白字居中在灰槽内，不再叠到沙漏本体上（沙漏在槽左端，文字整体右移避开）。
+        _timeText = CreateText(_panel, "BriefTime", "", 26, TextAnchor.MiddleCenter,
+            new Vector2(40f, -125f), new Vector2(360f, 40f));
+        _timeText.color = Color.white;
+        _timeText.fontStyle = FontStyle.Bold;
+
+        // 底部「确定」直接写在底图自带的黄色按钮槽上（黄按钮槽按底图比例 ≈ y -295），不再自建深色半透按钮叠上去。
         var btnGo = new GameObject("BriefConfirmBtn", typeof(RectTransform), typeof(Image), typeof(Button));
         btnGo.transform.SetParent(_panel, false);
         var btnRt = (RectTransform)btnGo.transform;
         btnRt.anchorMin = new Vector2(0.5f, 0.5f);
         btnRt.anchorMax = new Vector2(0.5f, 0.5f);
         btnRt.pivot = new Vector2(0.5f, 0.5f);
-        btnRt.anchoredPosition = new Vector2(0f, -235f);
-        btnRt.sizeDelta = new Vector2(200f, 56f);
+        btnRt.anchoredPosition = new Vector2(0f, -295f);
+        btnRt.sizeDelta = new Vector2(300f, 64f);   // 与底图黄按钮区域对齐（纯点击热区，无底图色）
         var btnImg = btnGo.GetComponent<Image>();
-        btnImg.color = ButtonBgColor;
+        btnImg.color = new Color(0f, 0f, 0f, 0.01f);   // 近透明：只吃点击不遮底图黄按钮（a>0 保证 UGUI 命中）
         btnImg.raycastTarget = true;
 
         var btn = btnGo.GetComponent<Button>();
-        btn.onClick.AddListener(() =>
-        {
-            if (_readOnly)
-            {
-                Hide();
-            }
-            else
-            {
-                if (BattleManager.Instance != null)
-                    BattleManager.Instance.BountyConfirmBriefing();
-                Hide();
-            }
-        });
+        btn.onClick.AddListener(CloseFromOutside);
 
-        _confirmText = CreateText(btnRt, "BriefConfirmText", "确 定", 24, TextAnchor.MiddleCenter,
-            Vector2.zero, new Vector2(200f, 56f));
-        _confirmText.color = GoldColor;
+        /// <summary>统一关闭出口（确定按钮 / Dim 空白处 / 自动关共用）：readOnly 直接关；入场告知顺带解锁钟。</summary>
+        void CloseFromOutside()
+        {
+            if (!_readOnly && BattleManager.Instance != null)
+                BattleManager.Instance.BountyConfirmBriefing();
+            Hide();
+        }
+
+        _confirmText = CreateText(btnRt, "BriefConfirmText", "确 定", 26, TextAnchor.MiddleCenter,
+            Vector2.zero, new Vector2(300f, 64f));
+        _confirmText.color = new Color(0.45f, 0.27f, 0.08f, 1f);   // 深棕字压黄按钮，比金字更可读
         _confirmText.fontStyle = FontStyle.Bold;
 
         // 独立 Canvas：排序取战斗弹窗段 300~375 内的 340，无冲突——
@@ -205,12 +272,92 @@ public class BattleBountyBriefPanel : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
 
         GameFonts.ApplyToHierarchy(gameObject.transform);
+        _panelBaseAnchored = _panel.anchoredPosition;   // 抓面板锚点基准：弹出/弹回动效的落点
         gameObject.SetActive(false);
+    }
+
+    // ---------------------------------------------------------------- 动效 / 自动关
+
+    // 弹出/弹回的起落点：面板本地坐标（与 _panelBaseAnchored 同空间），朝左侧悬赏 icon 方向（左外 + 略上）
+    static readonly Vector2 PanelFromPos = new Vector2(-420f, 80f);
+
+    /// <summary>从左侧悬赏 icon 方向滑入（x 从左外滑到基准位 + 透明度淡入）。</summary>
+    void PlayPopIn()
+    {
+        if (_panel == null) return;
+        StopAllCoroutines();
+        StartCoroutine(CoPopIn());
+    }
+
+    System.Collections.IEnumerator CoPopIn()
+    {
+        const float dur = 0.22f;
+        Vector2 to = _panelBaseAnchored;
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / dur);
+            float e = 1f - (1f - k) * (1f - k);   // EaseOut
+            _panel.anchoredPosition = Vector2.Lerp(PanelFromPos, to, e);
+            if (_panelCanvasGroup != null) _panelCanvasGroup.alpha = k;
+            yield return null;
+        }
+        _panel.anchoredPosition = to;
+        if (_panelCanvasGroup != null) _panelCanvasGroup.alpha = 1f;
+    }
+
+    /// <summary>关闭收场：面板朝左侧悬赏 icon 方向缩回 + 淡出，再隐藏节点（主人拍板「关闭又回到图标的动效」）。</summary>
+    System.Collections.IEnumerator CoPopOut()
+    {
+        const float dur = 0.16f;
+        Vector2 from = _panel != null ? _panel.anchoredPosition : _panelBaseAnchored;
+        float a0 = _panelCanvasGroup != null ? _panelCanvasGroup.alpha : 1f;
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / dur);
+            float e = k * k;   // EaseIn：起步慢、越收越快（朝图标加速收回）
+            if (_panel != null) _panel.anchoredPosition = Vector2.Lerp(from, PanelFromPos, e);
+            if (_panelCanvasGroup != null) _panelCanvasGroup.alpha = Mathf.Lerp(a0, 0f, k);
+            yield return null;
+        }
+        _closing = false;
+        if (_panel != null) _panel.anchoredPosition = _panelBaseAnchored;
+        if (_panelCanvasGroup != null) _panelCanvasGroup.alpha = 1f;
+        gameObject.SetActive(false);
+    }
+
+    void Update()
+    {
+        // 入场告知 5 秒不操作自动关（只读回顾不自动关）
+        if (_autoCloseAt > 0f && Time.unscaledTime >= _autoCloseAt)
+        {
+            _autoCloseAt = -1f;
+            if (!_readOnly && BattleManager.Instance != null)
+                BattleManager.Instance.BountyConfirmBriefing();
+            Hide();
+        }
     }
 
     void RefreshTexts(BountyHudSnapshot snap)
     {
-        _titleText.text = "悬赏狂潮";
+        // 【2026-12-29 主人拍板】终态（Completed/Expired）点开回顾：整体已被 Dim 压暗，
+        // 标题直接换成「完成/结束」字，不再显示入场的「悬赏狂潮」。
+        switch (snap.Phase)
+        {
+            case BountyPhase.Completed:
+                _titleText.text = snap.Fast ? "神速悬赏完成！" : "悬赏完成！";
+                break;
+            case BountyPhase.Expired:
+                _titleText.text = "悬赏结束";
+                break;
+            default:
+                _titleText.text = "悬赏狂潮";
+                break;
+        }
+
         _taskText.text = $"击杀 金币鼠群 ×{snap.ConfiguredCount}";
         _timeText.text = $"限时 {snap.ConfiguredTimeLimitSec} 秒";
         _rewardText.text = $"每只 {snap.ConfiguredGoldEach} 金币 · 神速额外 +50%";

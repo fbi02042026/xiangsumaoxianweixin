@@ -131,6 +131,14 @@ public partial class UnitBase
             {
                 _lastHitVfxTime = Time.time;
                 int dir = hitVfxFacing != 0 ? hitVfxFacing : -GetVfxFacingDir();
+                // 【2026-12-29 主人拍板「受击点应该是敌人中心点偏前面一点」】火花钉在世界原地、怪同帧被击退
+                // 往后退 0.35 → 火花看着落在怪身后。这里把受击特效位置从「怪正中心」朝攻击来向（source 方向）
+                // 前移 0.15：火花落在怪身前侧，怪再往后退也还盖在身上。飘字/弹道追踪仍走 GetHitPosition() 不动。
+                Vector3 vfxPos = GetHitPosition();
+                float approach = source != null
+                    ? Mathf.Sign(source.transform.position.x - vfxPos.x) : 0f;
+                if (Mathf.Abs(approach) > 0.001f)
+                    vfxPos = new Vector3(vfxPos.x + approach * 0.15f, vfxPos.y, vfxPos.z);
                 // 【2026-11-19 主人「敌人受冲锋的受击不要用刀光，换一个」】破阵冲锋撞击用弓箭命中特效，
                 // 不套刀光。判定必须精确到「冲锋中 + 伤害来自英雄」——冲锋期间英雄不普攻（Hero.AIUpdate 全停），
                 // 唯一伤害源就是撞击；EndCharging 立刻清标记，冲锋后的普攻不会误伤。其余受击一律走原刀光。
@@ -138,10 +146,10 @@ public partial class UnitBase
                 {
                     var bowHit = BattleVFXSystem.Instance.LoadSharedKit(
                         AttackVfxKit.Bow, VfxFaction.Ally, "hit");
-                    BattleVFXSystem.Instance.PlaySlash(GetHitPosition(), dir, VfxFaction.Ally, bowHit);
+                    BattleVFXSystem.Instance.PlaySlash(vfxPos, dir, VfxFaction.Ally, bowHit);
                 }
                 else
-                    BattleVFXSystem.Instance.PlayVictimHit(GetHitPosition(), isAlly, dir, magicHit);
+                    BattleVFXSystem.Instance.PlayVictimHit(vfxPos, isAlly, dir, magicHit);
             }
         }
 

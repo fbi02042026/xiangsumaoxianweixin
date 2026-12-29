@@ -483,11 +483,23 @@ public class BattleSettlementUI : MonoBehaviour
         // 【2026-10-20 主人拍板「没有获得金币就不要显示了」】金币 >=2 才上格：
         // 数量规则是 >1 才显数字，金币=1 时格子只有「金币」两字、数字空白，看着像没给钱；
         // =0 原本就不显示。1 个金币视为没获得，干脆不上格。
-        if (s.GoldGained >= 2)   // 【2026-10-18】去掉 !s.IsDeath：死亡也照常显示本局赚到的钱（FillSettlementSnapshot 同日拍板口径，原 Gate 是残留）
+        // 【2026-12-29 主人拍板「悬赏金币单独成格、不要和关卡奖励合并」】GoldEarned 含悬赏赏金，
+        // 普通「金币」格要扣掉悬赏部分（悬赏下面单独一格展示），否则同一笔钱算两遍。
+        int bountyGold = 0;
+        if (s.ActivityRewardCells != null)
+        {
+            for (int i = 0; i < s.ActivityRewardCells.Count; i++)
+            {
+                var c = s.ActivityRewardCells[i];
+                if (c != null && c.topTag == "悬赏") bountyGold += c.count;
+            }
+        }
+        int normalGold = Mathf.Max(0, (int)s.GoldGained - bountyGold);
+        if (normalGold >= 2)   // 【2026-10-18】去掉 !s.IsDeath：死亡也照常显示本局赚到的钱（FillSettlementSnapshot 同日拍板口径，原 Gate 是残留）
             // 【2026-10-18 主人拍板「顶部的是玩家本局获得的金币」】结算「金币」= GoldEarned
             //（顶部 HUD 同款毛额），与写回城镇的数额同账 → 叫「金币」配 icon_gold；
             // 抽奖币池带不出本局，不上结算。
-            list.Add(MakeCell("金币", (int)s.GoldGained, CommonIconSprites.Load("icon_gold"), new Color(0.85f, 0.7f, 0.25f)));
+            list.Add(MakeCell("金币", normalGold, CommonIconSprites.Load("icon_gold"), new Color(0.85f, 0.7f, 0.25f)));
         if (s.TalentGained > 0)
             list.Add(MakeCell("天赋石", s.TalentGained, CommonIconSprites.Load("icon_talent_stone"), new Color(0.55f, 0.4f, 0.75f)));
         if (s.DecomposeMatDelta > 0)
@@ -609,6 +621,60 @@ public class BattleSettlementUI : MonoBehaviour
         var nameText = nameTf != null ? nameTf.GetComponent<Text>() : null;
         if (nameText != null)
             nameText.text = string.IsNullOrEmpty(data.label) ? "" : data.label;
+
+        // 【2026-12-29 主人拍板】图标上方加「悬赏」等来源小标签（空 = 不画）：
+        // 与同名普通格（如普通「金币」）区分开，单独成格不合并。
+        EnsureTopTag(go, data);
+    }
+
+    /// <summary>在奖励格图标正上方挂/刷一个小标签（如「悬赏」）；无标签则清除残留。幂等。
+    /// 战斗结果界面（BattleResultScreen）与本结算界面共用此出口。</summary>
+    internal static void EnsureTopTag(GameObject cell, SettlementRewardCell data)
+    {
+        if (cell == null) return;
+        Transform tagTf = FindDeep(cell.transform, "TopTag");
+        bool want = data != null && !string.IsNullOrEmpty(data.topTag);
+
+        if (!want)
+        {
+            if (tagTf != null) tagTf.gameObject.SetActive(false);
+            return;
+        }
+
+        GameObject tagGo;
+        if (tagTf == null)
+        {
+            tagGo = Mk(cell.transform, "TopTag").gameObject;
+            var rt = (RectTransform)tagGo.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -4f);
+            rt.sizeDelta = new Vector2(100f, 22f);
+            var txt = tagGo.AddComponent<Text>();
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.font = GameFonts.GetChinese();
+            txt.fontSize = 17;
+            txt.fontStyle = FontStyle.Bold;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+            // 小标签压在各种图标/底图上，加粗描边保证可读
+            var ol = tagGo.AddComponent<Outline>();
+            ol.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            ol.effectDistance = new Vector2(1f, -1f);
+        }
+        else
+        {
+            tagGo = tagTf.gameObject;
+        }
+
+        var t = tagGo.GetComponent<Text>();
+        if (t != null)
+        {
+            t.text = data.topTag;
+            t.color = data.topTagColor;
+        }
+        tagGo.SetActive(true);
     }
 
     // 奖励格图标弹出：小 → 过冲 → 回原大小；纯代码插值（Time.unscaledDeltaTime），只动 Icon 的 localScale。
@@ -1080,9 +1146,7 @@ public class BattleSettlementUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     static Transform FindDeep(Transform root, string name)

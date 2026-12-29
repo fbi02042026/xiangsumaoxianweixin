@@ -262,23 +262,27 @@ public static class TownEquipWearSystem
         string title;
         string hint;
         int gold = oldInst != null ? GameConfig.EquipScrapDraftCoin(oldInst.rarity, slot) : 0;
+        bool shown;
         if (oldInst != null)
         {
             title = "替换装备";
             okLabel = "替换";
             hint = "旧装备折算 " + gold + " 金币";
+            shown = EquipReplaceConfirmUI.ShowTown(inst, oldInst, title, okLabel, hint,
+                () => ApplyEquip(poolIndex, oldIdx, inst, gold),
+                null);
         }
         else
         {
+            // 【2026-12-29 主人拍板】空槽（新部位）点背包装备 → 弹单装备弹窗（EquipSlotNewConfirmPopup），
+            // 玩家可点取消不强制装备；点「装备」才真正穿上。
             title = "装上装备";
-            okLabel = "装上";
+            okLabel = "装备";
             hint = "确认穿上「" + newName + "」吗？";
+            shown = EquipReplaceConfirmUI.ShowTownSlotNew(inst, title, okLabel, hint,
+                () => ApplyEquip(poolIndex, -1, inst, 0),
+                null);
         }
-
-        var capturedNew = inst;
-        bool shown = EquipReplaceConfirmUI.ShowTown(inst, oldInst, title, okLabel, hint,
-            () => ApplyEquip(poolIndex, oldIdx, capturedNew, gold),
-            null);
         if (!shown)
             Debug.LogError("[TownEquipWear] 替换弹窗建不起来，本次穿戴取消");
     }

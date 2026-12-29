@@ -341,6 +341,10 @@ public partial class BattleManager
                 ? FeatureUnlock.NewlyUnlockedText(RunStats.Chapter,
                     ChapterManager.Instance.currentStageIndex, BattleDifficulty)
                 : null;
+            // 【2026-12-29 主人拍板「打了一次新功能开启的关卡 就不要出现继续下一关的按钮 强制返回主界面
+            // 否则新功能开启多了玩家会乱」】有新功能开启时强制隐藏「下一关」按钮：
+            // 只留确定 → 回主界面，让玩家去看新解锁的功能，避免连续闯关把多个新功能糊在一起。
+            if (!string.IsNullOrEmpty(unlockText)) canNext = false;
             // 【2026-12-22 主人拍板】胜利界面「下一关 / 第几关解锁什么功能」预告：与 unlockText 同源同门，
             // 只在主线 Normal 算；难度局后面没有解锁 → null。
             string nextUnlockText = Mode.Id == BattleModeId.Normal && ChapterManager.Instance != null

@@ -377,7 +377,14 @@ public static class DailyLoginSystem
                 if (hireId == DailyLoginDefs.STARTER_MERC_ID)
                 {
                     d.pendingEnlistHireId = hireId;
-                    Debug.Log($"[DailyLogin] 解锁佣兵 {hireId}（待玩家手动上阵，不自动进队列）");
+                    // 【2026-12-29 主人拍板】这次领取要完整体验「一步一步上阵引导」：
+                    // 四个一次性气泡标记归零，保证 ①主界面指酒馆 → ③酒馆页指佣兵队列入口 → ②队列指卡 → ④详情指上阵
+                    // 这一轮全部重新出现（旧档/上一次 bug 已消耗的标记不能把步骤截断）。
+                    d.mercSwapHintTavernShown = false;
+                    d.mercSwapHintQueueShown = false;
+                    d.mercSwapHintCardShown = false;
+                    d.mercSwapHintReplaceShown = false;
+                    Debug.Log($"[DailyLogin] 解锁佣兵 {hireId}（待玩家手动上阵，不自动进队列；上阵引导标记已归零）");
                 }
                 else
                 {

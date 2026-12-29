@@ -21,17 +21,32 @@ public partial class TalentUI
     /// 根因是 shengjieffect 多层子发射器首次实例化时内置粒子 Shader 尚未编译就绪。
     /// 在 Prewarm 阶段（绑定首个节点时）预热一次粒子 Shader + 触碰整棵子发射器的材质，
     /// 把首次编译挪到进城镇 Loading 期间；不改预制体/材质/贴图。
+    /// 【2026-12-29】2022.3.62 / 团结 1.10.4 的 Shader 类没有单 shader 预热 API（既无 Warmup() 也无 Warmup(Shader)），
+    /// 全量 WarmupAllShaders() 会把 Terrain/Particles.Lit/SimpleLit 一锅端、keyword 空间断言刷屏（实测）。
+    /// 替代做法：对这棵粒子树每个材质 SetPass(0) 绑到临时 RT 上——SetPass 本身就强制编译该 shader 变体，
+    /// 只碰这一个材质的 shader，不触发全量编译，不刷屏。
     /// </summary>
     static void WarmupUnlockFxShader(ParticleSystem fx)
     {
         if (_unlockFxShaderWarmed) return;
         _unlockFxShaderWarmed = true;
-        Shader.WarmupAllShaders();
-        // shengjieffect 是多层子发射器，逐个触碰渲染器材质，确保所有子材质/贴图都已绑定
+        // 临时 RT 只用来给 SetPass 一个合法渲染目标，不写回、不保存
+        var rt = RenderTexture.GetTemporary(4, 4, 0, RenderTextureFormat.Default);
+        var prev = RenderTexture.active;
+        RenderTexture.active = rt;
+        // shengjieffect 是多层子发射器，逐个触碰渲染器材质，SetPass 触发该 shader 编译
         var renderers = fx.GetComponentsInChildren<ParticleSystemRenderer>(true);
         for (int i = 0; i < renderers.Length; i++)
-            if (renderers[i] != null && renderers[i].sharedMaterial != null)
-                renderers[i].sharedMaterial.GetInstanceID();
+        {
+            var mat = renderers[i] != null ? renderers[i].sharedMaterial : null;
+            if (mat == null || mat.shader == null) continue;
+            // material 实例化一次（不写回资产），SetPass(0) 强制编译该变体
+            var inst = new Material(mat);
+            inst.SetPass(0);
+            Destroy(inst);
+        }
+        RenderTexture.active = prev;
+        RenderTexture.ReleaseTemporary(rt);
     }
 
     /// <summary>
