@@ -24,9 +24,13 @@ GuardLocalSettings.py —— 提交前「本机设置防误提交」闸门。
     e3d73002 修回，12-28 08:23:32 引擎再次保存时又写坏），工具链里没有任何脚本写这个字段。
     正确值固定 = com.PixelAdventure.RiftBlade（与 applicationIdentifier.Android/Standalone 一致）。
     → 平时可跑 `--fix` 还原工作区；pre-commit 钩子（`--hook`）会先自动还原（工作区 + 暂存区 blob）再放行。
-注：autoStreaming / autoStreamingId / instantGameAppId 于 2026-12-29 主人拍板「不要动这几个字段」，
-    与 expectedBundleIdentifier 同一套自动还原（入库值 = autoStreaming: 0、两个 id 为空）；
-    开启 AutoStreaming 时编辑器/微信构建工具会把桶地址与 AppId 写进这三个字段（同批还会改 MiniGameConfig 的 CDN）。
+注：autoStreamingId / instantGameAppId 于 2026-12-29 主人拍板「不要动这几个字段」，
+    与 expectedBundleIdentifier 同一套自动还原（入库值 = 两个 id 为空）；
+    开启 AutoStreaming 时编辑器/微信构建工具会把桶地址与 AppId 写进这几个字段（同批还会改 MiniGameConfig 的 CDN）。
+注：autoStreaming 于 2026-12-29 23:52 主人拍板改为「仅暂存区还原为 0」（方案 A）：
+    工作区保留本机开关（UOS 出包依赖 PlayerSettings.autoStreaming=true；工作区被还原成 0 会让
+    config.json 写 usedAutoStreaming:false 且不触发 UploadWeChatDataFile，首包 404），
+    入库值仍固定为 0，本机开关不入库（pre-commit 钩子只改暂存区 blob，不动工作区）。
 注：weixinMiniGameTemplate 同日纳入，但只做「仅暂存区还原为 HEAD 原值」（工作区保留本机模板路径，不坏打包）。
 
 不碰功能代码；非敏感字段（场景列表、AppID、CDN 等）照常可以提交。
@@ -115,8 +119,10 @@ def git(*args):
 #   团结编辑器 / 微信构建工具保存 ProjectSettings 时会把这些字段写回本机值：
 #   · expectedBundleIdentifier → 占位值 "com.PixelAdventure.---------------------------"
 #     （12-28 08:23:32 实测同批写了 MiniGameConfig；正确值 = com.PixelAdventure.RiftBlade）
-#   · autoStreaming / autoStreamingId / instantGameAppId → 开 AutoStreaming 时写入的桶地址与 AppId
-#     （2026-12-29 主人拍板「不要动这几个字段」，一律还原为入库值：autoStreaming=0、两个 id 为空）
+#   · autoStreamingId / instantGameAppId → 开 AutoStreaming 时写入的桶地址与 AppId
+#     （2026-12-29 主人拍板「不要动这几个字段」，一律还原为入库值：两个 id 为空）
+#   · autoStreaming → 同日 23:52 主人拍板 A：只做「仅暂存区还原为 0」，工作区保留本机开关 1
+#     （UOS 出包依赖 PlayerSettings.autoStreaming=true，工作区还原成 0 会打回 COS 且不上传首包）
 # ---------------------------------------------------------------------------
 PS_SETTINGS = "ProjectSettings/ProjectSettings.asset"
 
@@ -126,11 +132,6 @@ PS_RESTORE_LINES = [
         "expectedBundleIdentifier",
         re.compile(r"^  expectedBundleIdentifier:[^\r\n]*(\r?)", re.M),
         "  expectedBundleIdentifier: com.PixelAdventure.RiftBlade",
-    ),
-    (
-        "autoStreaming",
-        re.compile(r"^  autoStreaming:[^\r\n]*(\r?)", re.M),
-        "  autoStreaming: 0",
     ),
     (
         "autoStreamingId",
@@ -145,6 +146,10 @@ PS_RESTORE_LINES = [
 ]
 
 EXPECTED_BUNDLE_LINE = PS_RESTORE_LINES[0][2]
+
+# autoStreaming：仅暂存区还原为入库值 0（工作区保留本机开关 1，UOS 出包需要）
+AUTOSTREAMING_RE = re.compile(r"^  autoStreaming:[^\r\n]*(\r?)", re.M)
+AUTOSTREAMING_LINE = "  autoStreaming: 0"
 
 
 def fix_ps_settings_text(text):
@@ -200,6 +205,17 @@ def fix_ps_settings_index():
     if not changed:
         return []
     return changed if update_index_blob(PS_SETTINGS, new_text) else []
+
+
+def fix_autostreaming_index():
+    """暂存区 blob 的 autoStreaming 还原成入库值 0；工作区不动（本机开关 1 供 UOS 出包）。"""
+    staged = git("show", ":" + PS_SETTINGS)
+    if staged is None:
+        return False
+    new_text = AUTOSTREAMING_RE.sub(lambda m: AUTOSTREAMING_LINE + m.group(1), staged)
+    if new_text == staged:
+        return False
+    return update_index_blob(PS_SETTINGS, new_text)
 
 
 # ---------------------------------------------------------------------------
@@ -399,6 +415,8 @@ try:
         if fixed:
             print("[GuardLocalSettings] 已自动还原 ProjectSettings.asset 本机字段: " + ", ".join(fixed)
                   + "（团结编辑器/微信构建工具保存时会写回本机值）")
+        if fix_autostreaming_index():
+            print("[GuardLocalSettings] 已把暂存区 autoStreaming 还原为入库值 0（工作区本机开关不动，UOS 出包用）")
         if fix_template_index():
             print("[GuardLocalSettings] 已把暂存区 weixinMiniGameTemplate 还原为 HEAD 原值（工作区本机路径不动）")
     found = check()

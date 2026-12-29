@@ -136,6 +136,10 @@
    业务字段（`bundleVersion` 等）照常入库，不受此限。
    **提交前先跑 `python Tools/GuardLocalSettings.py`** 体检暂存区（已装 pre-commit 钩子，自动拦
    m_BuildProfiles / MiniGameConfig DST；activeSubplatform 已放行）；被拦下时按行还原，不要图省事整文件跳过功能改动。
+   🔴 **`autoStreaming` 开关（2026-12-29 23:52 主人拍板 A）**：工作区保留本机值 `1`（UOS 出包依赖
+   `PlayerSettings.autoStreaming=true`，工作区被还原成 0 会导致 `config.json` 写 `usedAutoStreaming:false`、
+   不触发 `UploadWeChatDataFile`、首包 404）；`Tools/GuardLocalSettings.py` 只把**暂存区**还原为入库值 0，
+   钩子不动工作区；`autoStreamingId` / `instantGameAppId` 仍工作区+暂存区还原为空。
 
 ## 4. 工作纪律
 
