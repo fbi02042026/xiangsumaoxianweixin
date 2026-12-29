@@ -135,12 +135,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
 
     static Image NewImage(Transform parent, string name, Color color)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-        go.transform.SetParent(parent, false);
-        var img = go.GetComponent<Image>();
-        img.color = color;
-        img.raycastTarget = false;
-        return img;
+        return UiFactory.NewImage(parent, name, color);
     }
 
     static Button MakeBtn(Transform parent, string name, string label, Vector2 anchor, UnityEngine.Events.UnityAction onClick)
@@ -175,11 +170,7 @@ public partial class MercDrawPoolUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        if (rt == null) return;
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 }
 

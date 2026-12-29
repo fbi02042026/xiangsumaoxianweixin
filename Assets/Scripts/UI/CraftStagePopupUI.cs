@@ -270,20 +270,12 @@ public class CraftStagePopupUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     static Image NewImage(Transform parent, string name, Color c)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        go.transform.SetParent(parent, false);
-        var img = go.GetComponent<Image>();
-        img.color = c;
-        img.raycastTarget = false;
-        return img;
+        return UiFactory.NewImage(parent, name, c);
     }
 
     static Text NewText(Transform parent, string name, string content, int size, TextAnchor align)

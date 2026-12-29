@@ -112,9 +112,7 @@ public static class RunResumeChoiceUI
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     static void Label(Transform parent, string name, string text, int size, Vector2 pos, Vector2 sizeDelta,

@@ -418,10 +418,7 @@ public class BondAchievePopupUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     /// <summary>顶部锚定放置：yTop = 距面板顶的距离（正数向下）。</summary>

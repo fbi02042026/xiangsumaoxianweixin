@@ -702,10 +702,7 @@ public class QuestHudBar : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     /// <summary>左右用比例锚点 + 像素内缩，保证窄屏也不出界。</summary>

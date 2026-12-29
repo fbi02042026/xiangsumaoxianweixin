@@ -1001,10 +1001,7 @@ public class SettingsPopupUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     static Image CreateImage(Transform parent, string name, Color color)

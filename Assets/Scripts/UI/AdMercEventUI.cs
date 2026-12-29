@@ -513,11 +513,7 @@ public class AdMercEventUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        if (rt == null) return;
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     /// <summary>递归找子节点（含 inactive；找不到返回 null）。</summary>

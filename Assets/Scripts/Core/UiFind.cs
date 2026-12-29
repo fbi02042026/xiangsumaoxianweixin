@@ -68,4 +68,15 @@ public static class UiFactory
         t.raycastTarget = false;
         return t;
     }
+
+    /// <summary>铺满父级（四边贴齐 0→1）。各 UI 私有 Stretch 副本的唯一真源（2026-12-29 收敛）。</summary>
+    public static void Stretch(RectTransform rt, bool resetPivot = false)
+    {
+        if (rt == null) return;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        if (resetPivot) rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+    }
 }

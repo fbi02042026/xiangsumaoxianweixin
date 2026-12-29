@@ -119,10 +119,7 @@ public class HealthNoticeUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        if (rt == null) return;
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     void BindReferences()

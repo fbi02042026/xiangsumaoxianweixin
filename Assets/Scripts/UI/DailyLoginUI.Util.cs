@@ -13,9 +13,7 @@ public partial class DailyLoginUI
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     /// <summary>按屏幕竖向比例铺一条横带（minY/maxY 为 0~1）。</summary>

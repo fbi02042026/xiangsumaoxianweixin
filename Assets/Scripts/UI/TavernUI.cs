@@ -916,10 +916,7 @@ public class TavernUI : MonoBehaviour, ITownPage
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     static void SetAnchored(GameObject go, Vector2 amin, Vector2 amax, Vector2 pos, Vector2 size)

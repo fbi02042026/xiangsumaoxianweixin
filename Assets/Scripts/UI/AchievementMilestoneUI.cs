@@ -266,9 +266,7 @@ public class AchievementMilestoneUI : MonoBehaviour
 
     static void Stretch(RectTransform rt)
     {
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        UiFactory.Stretch(rt);
     }
 
     static Transform FindDeep(Transform rootTf, string name)
