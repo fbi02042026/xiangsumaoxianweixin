@@ -14,10 +14,22 @@ using UnityEngine;
 //     2026-12-18 主人拍板：掉落不再自动弹开奖卡，看详细属性改为点装备弹 EquipStatTipUI（再点关闭）。
 public partial class BattleManager
 {
-    /// <summary>主角与地面掉落装备的横向拾取半径（世界单位）：主角 X 与掉落 X 差值小于它就视为碰到、弹替换窗。</summary>
-    const float PICKUP_RADIUS = 0.85f;
-    /// <summary>落地后玩家一直不走近也弹替换窗的兜底秒数（防通关链被"不靠近就永不生效"拖死）。</summary>
-    const float PICKUP_POP_TIMEOUT = 30f;
+    /// <summary>
+    /// 主角与地面掉落装备的横向拾取半径（世界单位）：主角 X 与掉落 X 差值小于它就视为碰到、弹替换窗。
+    /// 【2026-12-29 主人反馈「拾取范围太小、装备就在眼前掉的，要近到几乎重叠才能拾取」】0.85 仅约等于
+    /// 装备图标半宽，且杀怪掉落还往背离主角方向外甩 0.38（EquipGroundDropFx.BURST_SIDE_KICK），
+    /// 加上近战交战距离后落点常在主角前 1.6~1.9，必须贴到装备正上方才触发。
+    /// 调为 2.0（约地面光环半宽 0.81 + 主角半宽 + 一段靠近余量）：走到光池附近即拾取，
+    /// 仍小于半屏宽（约 3.04），不会变成全屏自动吸。
+    /// </summary>
+    const float PICKUP_RADIUS = 2.0f;
+    /// <summary>
+    /// 落地后玩家一直不走近也自动吸附的兜底秒数。
+    /// 【2026-12-29 主人拍板「再加一个如果 3 秒玩家没有过去，装备自动飞到玩家身上然后装备弹出 toast」】
+    /// 走近仍立即拾取；3 秒未走近则自动结束等待，走既有生效出口 → 装备飞入身上 → 弹出获得 toast。
+    /// 旧 30s 太长，玩家站着打怪时装备一直躺地上；引导局不走此值（见 <see cref="TUTORIAL_PICKUP_WAIT"/>）。
+    /// </summary>
+    const float PICKUP_POP_TIMEOUT = 3f;
     /// <summary>引导局落地后固定等待秒数：引导关玩家常站桩输出，不走走近碰撞，2 秒后直接弹替换窗。</summary>
     const float TUTORIAL_PICKUP_WAIT = 2f;
 
@@ -262,13 +274,14 @@ public partial class BattleManager
     /// <summary>
     /// 通关链等掉落队列收尾（由 <see cref="StartStageClearRewardSequence"/> 在末只怪掉落未完成时挂起）：
     /// 掉落演出 / 替换确认 / 生效全部走完再真正进通关结算，保证 Boss / 精英的必掉装备能生效并随
-    /// <c>ClearRunEquipment → SnapshotEquippedToPersistent</c> 带出。超时兜底 70s（覆盖替换确认 60s 自动选 + 演出）。
+    /// <c>ClearRunEquipment → SnapshotEquippedToPersistent</c> 带出。
+    /// 超时兜底 120s（覆盖 30s 走近兜底 + 替换确认 60s 自动选 + 落地/吸收演出，旧 70s 会提前放行吞掉装备）。
     /// </summary>
     IEnumerator CoWaitDropsThenStageClear()
     {
         int gen = _dropGen;
         _stageClearWaitingDrops = true;
-        yield return CoWaitDropPumpIdle(70f);
+        yield return CoWaitDropPumpIdle(120f);
         // 等待期间已换新局（Reset 已把标志清零）：不再碰标志，也不对新局误触发通关链。
         if (gen != _dropGen) yield break;
         _stageClearWaitingDrops = false;
@@ -351,10 +364,10 @@ public partial class BattleManager
         // 【2026-12-29 主人拍板「掉落装备到弹出替换界面的间隔太长 → 改成主角走过去碰撞后弹出」】
         // 旧流程：落地停稳 → 等场上怪全死光（最长 120s）→ 才弹替换窗。只要还在打怪就一直不弹，玩家嫌慢。
         // 新流程：落地停稳后装备挂在地上呼吸，主角走动碰到（横向距离 < PICKUP_RADIUS）就弹替换窗；
-        // 兜底 30s 玩家一直不碰也弹（防止玩家完全不靠近、装备永远不生效拖死通关链）。
+        // 兜底 3s 玩家一直不碰也自动吸附（防止玩家站在原地打怪、装备一直躺地上）。
         // 这期间玩家自由走位打怪（外壳定身已在下方 Pop），不被弹窗冻住。
         // 【2026-12-29 P1】引导局不走走近碰撞：引导关玩家常站桩输出，固定 2 秒后直接弹替换窗；
-        // 普通局维持「走近碰撞才弹 + 30 秒兜底」。
+        // 普通局维持「走近碰撞才弹 + 3 秒自动吸附」。
         if (hero != null) hero.PopEquipDropHold();
         {
             bool tutorial = IsTutorialRun;
@@ -404,14 +417,16 @@ public partial class BattleManager
         string attrGain = BuildAttrGainText(attrBefore, Hero.Instance);
         if (powerDelta > 0) PlayerPowerHud.NotifyGain(powerDelta);
         else PlayerPowerHud.NotifyPowerChanged();
-        if (!string.IsNullOrEmpty(attrGain))
         {
             // 【2026-12-20 主人报「获得 普通·伐木斧 这行字要按稀有度颜色变，普通应是白色」】
             // 稀有度词+装备名按稀有度着色（色值唯一出口 RarityPalette.Get，普通档 = Common 灰白近白）；
             //「获得 」与属性增量仍走 toast 默认报喜金。GlobalToastUI 的 Text 默认吃 <color> 富文本。
+            // 【2026-12-29】3 秒自动吸附也要弹 toast：属性增量偶发为空时只显示装备名，保证必弹。
             string rarityHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Get(eq.rarity));
             string namePart = "<color=#" + rarityHex + ">" + EquipUiText.RarityName(eq.rarity) + "·" + card.Title + "</color>";
-            string gainToast = "获得 " + namePart + "\u3000" + attrGain;
+            string gainToast = string.IsNullOrEmpty(attrGain)
+                ? "获得 " + namePart
+                : "获得 " + namePart + "\u3000" + attrGain;
             GlobalToastUI.Show(gainToast, true);
         }
         RunSkillBarUI.Refresh();

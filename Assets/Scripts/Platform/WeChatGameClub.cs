@@ -97,17 +97,18 @@ public static class WeChatGameClub
         {
             type = GameClubButtonType.text,
             text = "游戏圈",
-            // 样式对齐游戏「深底金框金黄字」口径（同结算新功能框/设置弹窗），圆角胶囊条
+            // 【2026-12-29 主人拍板】只要「游戏圈」三个字，不要蓝色底框：透明背景 + 无边框，
+            // 字色沿用金黄、水平居中，与设置弹窗文字对齐。
             style = new GameClubButtonStyle
             {
                 left = (int)left,
                 top = (int)top,
                 width = (int)width,
                 height = (int)height,
-                backgroundColor = "#1c2340",
-                borderColor = "#5a6b9e",
-                borderWidth = 1,
-                borderRadius = 8,
+                backgroundColor = "#00000000",
+                borderColor = "#00000000",
+                borderWidth = 0,
+                borderRadius = 0,
                 color = "#ffe66e",
                 fontSize = 20,
                 textAlign = GameClubButtonTextAlign.center,

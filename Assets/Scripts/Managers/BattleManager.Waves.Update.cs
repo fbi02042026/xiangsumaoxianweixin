@@ -230,7 +230,8 @@ public partial class BattleManager
             || _preBattleStoryPlaying
             || (StoryDirector.Instance != null && StoryDirector.Instance.IsPlaying)
             || MercReplaceConfirmUI.IsOpen
-            || EquipReplaceConfirmUI.IsOpen)
+            || EquipReplaceConfirmUI.IsOpen
+            || _stageClearWaitingDrops)
         {
             _stageSettleStuckSec = 0f;
             return;

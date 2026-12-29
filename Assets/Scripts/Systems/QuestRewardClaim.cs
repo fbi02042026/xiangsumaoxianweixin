@@ -112,9 +112,9 @@ public static class QuestRewardClaim
         return SideIslandDefs.IsCleared(islandId, data) && !data.claimedSideIslandIds.Contains(islandId);
     }
 
-    /// <summary>发放主线任务奖励：标记领取态 → 发金币/天赋石/经验 → 汇总弹窗 → 埋点 → 存档。
+    /// <summary>发放主线任务奖励：标记领取态 → 发金币/天赋石/经验 → 汇总 toast → 埋点 → 存档。
     /// 【2026-11-15 主人拍板「主线任务要给经验」】经验真源 = quest.csv 的 reward_exp（该章普通关卡经验的一半），
-    /// 与通关关卡经验叠加不抵扣；领取即入账、升级当场弹，连续领取允许多级连升；奖励窗不展示经验。</summary>
+    /// 与通关关卡经验叠加不抵扣；领取即入账、升级当场弹，连续领取允许多级连升；toast 不展示经验。</summary>
     public static bool ClaimMain(string questId)
     {
         EnsureMigrated();
@@ -151,14 +151,11 @@ public static class QuestRewardClaim
         }
         // 【2026-12-19 主人拍板「不要主线领奖」】原 mainQuest: 里程点数（每条 5）发放整段删除：
         // 主线里程统一走图鉴 CompleteMain（GrantMain 5 点），领奖窗不再展示里程格。
-        // 【2026-11-12 主人拍板】领奖统一弹「获得奖励」窗；溢出提示仍走 Toast（不是奖励本体）
-        // 【2026-11-23 修「奖励窗和升级窗叠在一起」】顺序反转：先弹奖励窗，升级窗由关窗回调再弹。
-        // 根因：旧顺序先 AddDirectExp(showLevelUpNow:true) → LevelUpPopup.FlushPending 当场弹 996，
-        // 再 ShowClaimRewards 弹 905，两窗同帧并存、升级窗整个盖住奖励窗（关两次才干净）。
-        // 现在：奖励窗在屏时 LevelUpPopup.FlushPending 会让位（见其方法内 IsShowing 闸），
-        // 升级整段留在待弹队列，玩家点掉奖励窗 → onClosed → FlushPending 才弹，与结算链
-        // 「奖励展示完再弹升级窗」的既有口径（BattleManager.Settlement）一致。
-        // 奖励清单为空时 Show(List,Action) 会直接回调，FlushPending 照常立刻弹，不会卡住。
+        // 【2026-12-29 主人拍板】冒险日志内领取一律只弹 toast（不再弹「获得奖励」窗）；
+        // 溢出提示仍走 Toast（不是奖励本体）。
+        // 关窗回调 LevelUpPopup.FlushPending 保留：toast 路径下它立即放行升级窗；
+        // 若将来恢复弹窗，也仍是「奖励展示完再弹升级窗」的既有口径（BattleManager.Settlement 同款）。
+        // 奖励清单为空时 ShowClaimRewards 不弹 toast，FlushPending 照常立刻弹，不会卡住。
         RewardPopupUI.ShowClaimRewards(gotGold, 0, gotStone, 0, null, LevelUpPopup.FlushPending);
 
         // 【2026-11-15 主人拍板「主线任务要给经验」】经验在领取时发放（不在完成瞬间），
@@ -211,7 +208,7 @@ public static class QuestRewardClaim
             if (stone.overflow > 0)
                 overflow.Add(ResourceWallet.DisplayName(ResourceWallet.ResourceType.TalentPoint) + "已满，溢出进邮箱");
         }
-        // 【2026-11-12 主人拍板】领奖统一弹「获得奖励」窗；溢出提示仍走 Toast（不是奖励本体）
+        // 【2026-12-29 主人拍板】冒险日志内领取一律只弹 toast（不再弹「获得奖励」窗）；溢出提示仍走 Toast（不是奖励本体）
         RewardPopupUI.ShowClaimRewards(gotGold, 0, gotStone, 0);
         if (overflow.Count > 0)
             GlobalToastUI.ShowQueued(string.Join("\n", overflow));

@@ -595,6 +595,10 @@ public partial class GuildHallUI : MonoBehaviour
         // 落在商店下方一格，不再与商店重叠。对齐逻辑本身仍把农场排除，不参与配对。
         SlimeFarmEntryUI.EnsureInGuildHall(dailyLoginButton);
 
+        // 【2026-12-29 主人「隐藏补位，位置就按现在的这个高度，像列表一样打开自动排版」】
+        // 所有入口显隐定完后统一自动竖排：隐藏不占位、下方补位、格距取预制体当前列间距。
+        ArrangeColumnsAsList();
+
         // 【2026-12-20 主人「把主界面上的图标的字加上描边」】所有入口生成完后统一补描边（幂等）
         EnsureEntryNameOutlines();
         // 【2026-12-27 主人「给主界面的左右两侧的图标加个白色描边」】只给左右列入口图标挂白色外描边材质（幂等）

@@ -195,7 +195,10 @@ public partial class AdventureUI
                 case StageDropRuleTable.DropKind.TalentStone: outList.Add(PreviewDropKind.TalentStone); break;
                 case StageDropRuleTable.DropKind.ScrollCommon: outList.Add(PreviewDropKind.ScrollCommon); break;
                 case StageDropRuleTable.DropKind.ScrollLegendary: outList.Add(PreviewDropKind.ScrollLegendary); break;
-                case StageDropRuleTable.DropKind.EnchantStone: outList.Add(PreviewDropKind.EnchantStone); break;
+                case StageDropRuleTable.DropKind.EnchantStone:
+                    // 【2026-12-29 主人拍板「按功能开放才会掉落」】洗炼未开放前预览不列洗练石（与 EnchantStoneSource 同源）
+                    if (FeatureUnlock.RefineOpen(SaveSystem.Instance?.Data)) outList.Add(PreviewDropKind.EnchantStone);
+                    break;
             }
         }
         var rows = StageDropTable.GetPreviewDrops(_selectedChapter, stageType);

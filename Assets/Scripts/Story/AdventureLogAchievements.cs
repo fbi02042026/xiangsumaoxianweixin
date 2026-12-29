@@ -192,13 +192,14 @@ public static class AdventureLogAchievements
             if (data.completedLogAchIds.Contains(id)) continue;
             if (!CheckCondition(id)) continue;
             data.completedLogAchIds.Add(id);
-            AdventureLogMileage.GrantAchievement(id, MileageTier(id));
+            // 【2026-12-29 主人拍板「改成按成就」】里程点数改到领取成就时发放（见 Claim）：
+            // 达成时不再静默入账，否则战斗里达成（toast 被屏蔽）玩家会以为成就根本没有里程点数。
             any = true;
             // 【2026-10-27 主人拍板】「见习冒险者」（完成新手引导）不再弹达成提示：
             // 它必然在引导收尾瞬间自动达成，toast 会跟「教完了」气泡/每日登录弹窗抢屏（主人截图实锤）。
             // 只静默入账，冒险日志成就页照常可领。
             if (id != "A001")
-                UIManager.Instance?.ShowToast($"成就达成：{list[i].Name}（打开冒险日志领取）");
+                UIManager.Instance?.ShowToast($"成就达成：{list[i].Name}（去冒险日志领取奖励与里程点数）");
         }
         if (any)
         {
@@ -221,6 +222,11 @@ public static class AdventureLogAchievements
         }
     }
 
+    /// <summary>该成就领取时可获得的里程点数（成就卡片奖励文案与领取发放共用同一口径）。
+    /// 【2026-12-29 修】必须走与 AdventureLogMileage.GrantAchievement 内同一换算 PointsForAchievementPoints：
+    /// 原先直接返回 MileageTier 原值，A006/A007/A010/A011（档位 20）卡片写 +20、实发只有 +10（主人拍板：统一按 10 发）。</summary>
+    public static int GetMileagePoints(string id) => AdventureLogMileage.PointsForAchievementPoints(MileageTier(id));
+
     static int MileageTier(string id)
     {
         // 挑战/社交偏稀有
@@ -235,8 +241,11 @@ public static class AdventureLogAchievements
     /// 单个领取。<paramref name="notify"/> = false 时不弹单条 Toast —— 批量领取用，
     /// 避免 N 条 Toast 被最后一条汇总覆盖（2026-10-31 主人报「只说了领取了4个成就奖励，没说是什么」）。
     /// </summary>
-    public static bool Claim(string id, bool notify)
+    public static bool Claim(string id, bool notify) => ClaimInternal(id, notify, out _);
+
+    static bool ClaimInternal(string id, bool notify, out int mileageGranted)
     {
+        mileageGranted = 0;
         if (!CanClaim(id)) return false;
         var data = SaveSystem.Instance?.Data;
         if (data == null) return false;
@@ -244,9 +253,13 @@ public static class AdventureLogAchievements
         if (!data.claimedLogAchIds.Add(id)) return false;
 
         var r = GetReward(id);
-        // 【2026-12-28 主人拍板「不用弹两个 只弹 toast」】资源入账静默：
-        // 单条纯资源由 RewardPopupUI.ShowClaimRewards 弹一条 toast，多条 / 装备称号才弹「获得奖励」窗，
-        // 此处 notify 必须为 false，否则 toast 与弹窗（或两条 toast）重叠。
+        // 【2026-12-29 主人拍板「改成按成就」】里程点数改为领取成就时发放（达成时不再静默发），
+        // 静默入账：里程点数统一写进领取 toast（单条 / 一键汇总都带上），不另弹「里程点数 +N」跟它打架。
+        // 防重沿用 "ach:"+id 键：老存档已在达成时发过的成就领取时返回 0，不重复发。
+        mileageGranted = AdventureLogMileage.GrantAchievement(id, GetMileagePoints(id), silent: true, save: false);
+        // 【2026-12-29 主人拍板】冒险日志内领取一律只弹 toast：资源入账静默，
+        // 单条 / 汇总都由 RewardPopupUI.ShowClaimRewards 合并成一条「获得 …」toast，不再弹「获得奖励」窗；
+        // 此处 notify 必须为 false，否则 toast 重叠。
         if (r.Gold > 0)
             ResourceWallet.Add(ResourceWallet.ResourceType.Gold, r.Gold, save: false, notify: false);
         if (r.Diamond > 0)
@@ -278,12 +291,15 @@ public static class AdventureLogAchievements
         RefreshRedDots();
         if (notify)
         {
-            // 【2026-11-12 主人拍板】领奖统一弹「获得奖励」窗：资源按数值入格，
-            // 称号/头像框/皮肤这类非资源奖励才把名字单列一格，避免重复。
+            // 【2026-12-29 主人拍板】冒险日志内领取只弹 toast（不再弹「获得奖励」窗）；
+            // 资源按数值、称号这类非资源奖励按名字并入同一条「获得 …」。
             bool hasResource = r.Gold > 0 || r.Diamond > 0 || r.Mats > 0 || r.Talent > 0;
             string extra = hasResource || r.Label == NoRewardLabel ? null : r.Label;
+            var extras = new List<string>();
+            if (mileageGranted > 0) extras.Add("里程点数 +" + mileageGranted);
+            if (!string.IsNullOrEmpty(extra)) extras.Add(extra);
             RewardPopupUI.ShowClaimRewards(r.Gold, r.Mats, r.Talent, r.Diamond,
-                string.IsNullOrEmpty(extra) ? null : new string[] { extra });
+                extras.Count > 0 ? extras.ToArray() : null);
         }
         return true;
     }
@@ -298,7 +314,7 @@ public static class AdventureLogAchievements
     {
         summary = "";
         int n = 0;
-        int gold = 0, mats = 0, talent = 0, diamond = 0, slots = 0, stamina = 0;
+        int gold = 0, mats = 0, talent = 0, diamond = 0, slots = 0, stamina = 0, mileage = 0;
         int none = 0;                 // 领了但系统没做、实际发不出东西的条数（Label = NoRewardLabel）
         var special = new List<string>();
 
@@ -306,8 +322,9 @@ public static class AdventureLogAchievements
         for (int i = 0; i < list.Length; i++)
         {
             string id = list[i].Id;
-            if (!Claim(id, notify: false)) continue;
+            if (!ClaimInternal(id, notify: false, out int m)) continue;
             n++;
+            mileage += m;
             var r = GetReward(id);
             gold += r.Gold;
             mats += r.Mats;
@@ -315,7 +332,7 @@ public static class AdventureLogAchievements
             diamond += r.Diamond;
             slots += r.BackpackSlots;
             stamina += r.StaminaMax;
-            if (r.Label == NoRewardLabel) { none++; continue; }
+            if (r.Label == NoRewardLabel) { if (m <= 0) none++; continue; }
             if (!string.IsNullOrEmpty(r.TitleId) || !string.IsNullOrEmpty(r.FrameId)
                 || !string.IsNullOrEmpty(r.SkinId))
             {
@@ -338,6 +355,7 @@ public static class AdventureLogAchievements
         if (diamond > 0) Append("钻石×" + diamond);
         if (mats > 0) Append("分解材料×" + mats);
         if (talent > 0) Append("天赋石×" + talent);
+        if (mileage > 0) Append("里程点数×" + mileage);
         // 2026-10-31：背包扩容系统未做（backpackExtraSlots 只写不读），先不写进汇总免得骗人；
         // 系统真做出来后把 BackpackSlotRewardLive 置 true，同时把 A007 的 Label 改回真奖励名。
         if (BackpackSlotRewardLive && slots > 0) Append("背包扩容+" + slots);
@@ -348,8 +366,8 @@ public static class AdventureLogAchievements
         else if (none > 0)
             sb.Append("、另 ").Append(none).Append(" 项暂无奖励");
         summary = sb.ToString();
-        // 【2026-11-12】一键全领只弹一次汇总「获得奖励」窗（单条 Claim 已按 notify:false 静默）
-        RewardPopupUI.ShowClaimRewards(gold, mats, talent, diamond, special.ToArray());
+        // 【2026-12-29 主人拍板】冒险日志内领取只弹 toast：一键全领也只弹这一条汇总，不再弹「获得奖励」窗
+        UIManager.Instance?.ShowToast(summary, true);
         return n;
     }
 

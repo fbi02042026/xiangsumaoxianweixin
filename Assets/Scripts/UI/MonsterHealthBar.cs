@@ -175,6 +175,25 @@ public class MonsterHealthBar : MonoBehaviour
     /// <summary>脚底对齐 + 宽度跟精灵；挂 MonsterBody 本地 (0,0,0)。</summary>
     public void ApplyBarMetricsFromUnit()
     {
+        // 【2026-12-29】按怪物层级套血条规格（粗细 / 填充 / 底槽，读 monster_tier_visual）；
+        // 幂等：Create / ResetBar / 受击显条都经此入口，池化复用不串档不串色。
+        if (_unit is Monster tierMon)
+        {
+            var tierRow = MonsterTierVisualTable.Get(tierMon.TierValue);
+            barHeight = Mathf.Max(0.01f, tierRow.barHeight);
+            fillColor = tierRow.fill;
+            bgColor = tierRow.bg;
+            Transform bgNode = transform.Find("HPBg");
+            if (bgNode != null)
+            {
+                var bgImg = bgNode.GetComponent<Image>();
+                if (bgImg != null) bgImg.color = bgColor;
+            }
+            EnsureFillImage();
+            if (_fillImage != null && _flashTimer <= 0f)
+                _fillImage.color = fillColor;
+        }
+
         if (_unit != null)
             barWidth = _unit.GetHpBarWorldWidth();
 

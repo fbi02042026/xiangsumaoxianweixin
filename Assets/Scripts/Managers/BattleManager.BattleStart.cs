@@ -286,8 +286,7 @@ public partial class BattleManager
         else
             StartPartyAdvance(follow);
 
-        // 【2026-12-27】每关开战后的摇杆操作提醒：同引导第一步（压暗下面板 + 摇杆画圈 + 手指贴球），
-        // 转满 2 圈自动消失，防玩家忘记操作；自动开启 / 引导局不出现，不阻塞进关流程。
+        // 【2026-12-29 主人拍板】开战摇杆转圈提醒仅主线前 5 关；闲置复现提醒已撤（战斗中有战斗就不提示）。
         StartCoroutine(CoBattleStartJoystickReminder());
 
         // 【2026-10-07 主人拍板】去掉「开始游戏」大字横幅。
@@ -316,14 +315,15 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 【2026-12-27】每关进入战斗后的一次性摇杆操作提醒（转满 2 圈自动消失）：
-    /// 与引导第一步同一套 <see cref="BattleJoystick.BeginDemoVisual"/> 视觉（压暗面板 + 摇杆球画圈 + 手指贴球 + 提示）。
-    /// 开了「自动」（<see cref="PlayerSkillCastMode.IsAutoEnabled"/>）或引导局直接跳过；
-    /// 开场剧情 / 对话 / 弹窗 / 冻场未清时先等，超时放弃，绝不盖在演出上；玩家真滑动摇杆提前收尾。
+    /// 【2026-12-29 主人拍板】每关开战后的摇杆画圈提醒，仅主线前 5 关（全局关号 1..5）：
+    /// 转满 2 圈自动消失；开了「自动」或开场剧情/对话/弹窗/冻场未清时先等，超时放弃。
+    /// 闲置复现提醒不在此列——战斗中不弹。
     /// </summary>
     IEnumerator CoBattleStartJoystickReminder()
     {
-        if (IsTutorialRun || PlayerSkillCastMode.IsAutoEnabled(this)) yield break;
+        if (!IsFormalMainRun || PlayerSkillCastMode.IsAutoEnabled(this)) yield break;
+        var cm = ChapterManager.Instance;
+        if (cm == null || !int.TryParse(cm.GetCurrentStageDisplayName(), out int stageNo) || stageNo > 5) yield break;
         const float WaitClearTimeout = 8f;
         float waited = 0f;
         while (waited < WaitClearTimeout)
@@ -334,7 +334,6 @@ public partial class BattleManager
             waited += Time.unscaledDeltaTime;
             yield return null;
         }
-        // 等清期间玩家勾了自动，或已撤离/死亡 → 不再出现
         if (!isInBattle || _runClosed || PlayerSkillCastMode.IsAutoEnabled(this)) yield break;
 
         const float DemoTurns = 2f;

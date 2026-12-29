@@ -725,28 +725,6 @@
     "h": 104
    },
    "duration": 33
-  },
-  {
-   "filename": "shield-block 33",
-   "frame": {
-    "x": 444,
-    "y": 624,
-    "w": 148,
-    "h": 104
-   },
-   "rotated": false,
-   "trimmed": false,
-   "spriteSourceSize": {
-    "x": 0,
-    "y": 0,
-    "w": 148,
-    "h": 104
-   },
-   "sourceSize": {
-    "w": 148,
-    "h": 104
-   },
-   "duration": 33
   }
  ],
  "meta": {
@@ -772,7 +750,7 @@
    "name": "Shield block",
    "fps": 30,
    "loop": false,
-   "frames": 34,
+   "frames": 33,
    "frameSize": [
     148,
     104
@@ -783,6 +761,7 @@
    ],
    "columns": 5,
    "footTrimPx": 14,
+   "topDownRows": true,
    "act": {
     "windup": 0.36,
     "recovery": 0,

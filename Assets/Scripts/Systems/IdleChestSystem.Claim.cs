@@ -89,7 +89,7 @@ public static partial class IdleChestSystem
             talentStone = talentStone,
         };
         // 【2026-12-26 主人拍板】点领取后弹「获得奖励」弹窗（RewardPopupUI），不再发 Toast；
-        // 与邮件/成就/里程领奖同口径（见 RewardPopupUI.ShowClaimRewards 注释），条目图标与挂机面板同源。
+        // 与邮件领奖同口径（2026-12-29 起冒险日志内领取已改 toast，挂机宝箱保留弹窗），条目图标与挂机面板同源。
         var entries = new List<RewardPopupUI.Entry>();
 
         // 发奖逐项容错：任一项抛异常只记错误日志，不中断其余资源发放，更不影响已清零的宝箱状态
@@ -104,8 +104,10 @@ public static partial class IdleChestSystem
 
             // 2) 经验：【2026-12-27 主人拍板】玩家 60% / 上阵佣兵共 40%（只给 mercDrawPool 里的上阵佣兵，没上阵不给；
             // 未上阵佣兵为 0 时玩家拿全部）。弹窗只显示经验总数 expPool（不展示玩家/佣兵各多少）。
-            result.expEach = GrantExpShare(expPool);
-            if (result.expEach > 0)
+            // 【2026-12-29】经验发放挪到「获得奖励」弹窗弹出之后（见下）：先 Show 再 AddDirectExp(showLevelUpNow:true)，
+            // 升级窗由关窗回调 FlushPending 弹出，与主线领奖（QuestRewardClaim.ClaimMain）同口径；
+            // 原来在这里先发经验，AddDirectExp 默认走 DeferUntilBattle → 只弹天赋 toast、升级窗攒到下次通关才弹。
+            if (expPool > 0)
                 entries.Add(new RewardPopupUI.Entry(CommonIconSprites.Load("exp"), "经验 ×" + expPool));
         }
         catch (System.Exception ex)
@@ -196,16 +198,31 @@ public static partial class IdleChestSystem
 
         // 【2026-12-26】统一弹「获得奖励」弹窗，替代原 BuildToast 汇总 Toast（各资源 notify:false 避免刷屏）
         // 弹窗失败只报错，不影响已清零状态与已入账奖励
+        // 【2026-12-29】关窗回调挂 LevelUpPopup.FlushPending：挂机经验升级的「恭喜升级」窗在奖励窗关掉后再弹
+        // （奖励窗 905 < 升级窗 996，同帧弹会被升级窗整个盖住；口径对齐 QuestRewardClaim.ClaimMain）。
         if (entries.Count > 0)
         {
             try
             {
-                RewardPopupUI.Show(entries);
+                RewardPopupUI.Show(entries, LevelUpPopup.FlushPending);
             }
             catch (System.Exception ex)
             {
                 Debug.LogError("[IdleChest] 获得奖励弹窗创建异常（奖励已入账）：" + ex.Message + "\n" + ex.StackTrace);
             }
+        }
+
+        // 7) 经验发放（【2026-12-29】放在奖励窗弹出之后）：AddDirectExp(showLevelUpNow:true) 把升级入待弹队列，
+        // 此刻奖励窗在屏 → FlushPending 让位、不清队列；玩家关掉奖励窗 → onClosed → FlushPending 弹升级窗。
+        // 奖励清单为空没弹窗时，FlushPending 当场弹升级窗，不会卡住。逐项容错，异常不影响已入账奖励。
+        try
+        {
+            if (expPool > 0)
+                result.expEach = GrantExpShare(expPool);
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("[IdleChest] 领取经验发放异常：" + ex.Message + "\n" + ex.StackTrace);
         }
         return result;
     }
@@ -263,14 +280,14 @@ public static partial class IdleChestSystem
         int mercCount = data?.mercDrawPool != null ? data.mercDrawPool.Count : 0;
         if (mercCount <= 0)
         {
-            LevelSystem.AddDirectExp(totalExp);
+            LevelSystem.AddDirectExp(totalExp, 0, showLevelUpNow: true);
             return totalExp;
         }
         int playerExp = totalExp * PlayerExpPercent / 100;
         int mercPool = totalExp - playerExp;
         int each = mercPool / mercCount;
         playerExp += mercPool - each * mercCount;   // 余数归玩家
-        LevelSystem.AddDirectExp(playerExp);
+        LevelSystem.AddDirectExp(playerExp, 0, showLevelUpNow: true);
         if (each > 0)
             for (int i = 0; i < data.mercDrawPool.Count; i++)
             {

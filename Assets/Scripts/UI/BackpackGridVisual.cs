@@ -657,11 +657,16 @@ public static partial class BackpackGridVisual
         outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
         outline.effectDistance = new Vector2(1.5f, -1.5f);
 
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        // 改右下单点锚直接钉位置，不靠「铺满宿主 + 文本对齐」间接定位：
+        // Icon 内缩 8、宿主内缩 2，再留 2px → 数字右下角贴图标框右下角
         var tr = t.rectTransform;
-        tr.anchorMin = Vector2.zero;
-        tr.anchorMax = Vector2.one;
-        tr.offsetMin = new Vector2(3f, 2f);
-        tr.offsetMax = new Vector2(-4f, -2f);
+        tr.anchorMin = new Vector2(1f, 0f);
+        tr.anchorMax = new Vector2(1f, 0f);
+        tr.pivot = new Vector2(1f, 0f);
+        tr.anchoredPosition = new Vector2(-8f, 8f);
+        tr.sizeDelta = new Vector2(56f, 42f);
     }
 
     /// <summary>

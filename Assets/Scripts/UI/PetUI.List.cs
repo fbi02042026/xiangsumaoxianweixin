@@ -52,9 +52,10 @@ public partial class PetUI
         var rt = go.GetComponent<RectTransform>();
         // 【2026-11-25 主人「上阵的字左右反了，放大10%放到图标右上角」】
         // 父节点 Portrait 自带 localScale.x=-1（头像朝向用），角标挂其下被连带镜像 → 字反。
-        // ① 本地 (0,1) 锚点 = 视觉右上角，往内缩 6px；② 整体 ×1.1；③ 角标根 x=-1 反向抵消父镜像，字正立。
+        // ① 本地 (0,1) 锚点 = 视觉右上角，往内缩 6px；② 整体 ×1.1；③ 角标根 x=-1 反向抵消父镜像，字正立；
+        // ④ pivot=(1,1) 让角标从右上角向左展开，否则会被 EnsureScroll 的 RectMask2D 裁掉「上阵」二字。
         rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-        rt.pivot = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(1f, 1f);
         rt.anchoredPosition = new Vector2(6f, -6f);
         rt.sizeDelta = new Vector2(64f * 1.1f, 34f * 1.1f);
         go.transform.localScale = new Vector3(-1f, 1f, 1f);

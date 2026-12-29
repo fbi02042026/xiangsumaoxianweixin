@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -100,11 +99,6 @@ public class BattleJoystick : MonoBehaviour
     public const float DemoSecondsPerTurn = Mathf.PI * 2f / DemoAngularSpeed;
     /// <summary>摇杆演示提示文案（历史保留，2026-12-28 起不再显示：转圈摇杆不带上方的字）。</summary>
     public const string DemoHintText = "来，让我们来操作摇杆前进吧！在下方区域按住滑动，靠近怪自动普攻，松手就停～";
-    /// <summary>【2026-12-28】闲置复现提醒：战斗中玩家无操作达到 <see cref="IdleDemoDelaySeconds"/> 后再演一次摇杆画圈（只有摇杆转圈，无文字/前进手势）。</summary>
-    const float IdleDemoDelaySeconds = 5f;
-    const float IdleDemoTurns = 2f;
-    float _idleNoInputSeconds;
-    bool _idleDemoRunning;
     /// <summary>演示态是否正在播放（引导手指据此贴合摇杆球）。</summary>
     public bool DemoActive => _demoActive;
     /// <summary>演示态下摇杆球当前屏幕坐标。</summary>
@@ -441,7 +435,6 @@ public class BattleJoystick : MonoBehaviour
     {
         TickAutoVisibility();
         TickDemoStick();
-        TickIdleDemoReminder();
 #if UNITY_EDITOR
         TickKeyboardJoystick();
 #endif
@@ -508,10 +501,9 @@ public class BattleJoystick : MonoBehaviour
     }
 
     /// <summary>
-    /// 【2026-12-27】开启同款摇杆演示视觉（引导第一步 / 每关开战提醒 / 闲置复现共用唯一入口）：
+    /// 【2026-12-29 口径收口】摇杆演示视觉仅用于引导第一步教学与前 5 关开战提醒（闲置复现已撤）：
     /// 下面板压暗 + 面板中央摇杆球画圈。turns&lt;=0 表示无限循环，&gt;0 转满自动收起。
-    /// 【2026-12-28 主人拍板】战斗中不弹「前进」手势；转圈摇杆不带上方的文字/贴球手指，只有摇杆转圈。
-    /// autoHideSeconds 保留参数兼容调用方（各演示协程自管收尾计时）。
+    /// autoHideSeconds 保留参数兼容调用方。
     /// </summary>
     public static BattleJoystick BeginDemoVisual(float turns = -1f, float autoHideSeconds = 5f)
     {
@@ -524,7 +516,7 @@ public class BattleJoystick : MonoBehaviour
         return joy;
     }
 
-    /// <summary>收掉同款摇杆演示视觉（压暗 / 演示球 / 手指提示一起收，两处演示共用）。</summary>
+    /// <summary>收掉摇杆演示视觉（压暗 / 演示球 / 手指提示一起收）。</summary>
     public static void EndDemoVisual()
     {
         BattleUI.GuidePanelMaskOn = false;
@@ -533,65 +525,8 @@ public class BattleJoystick : MonoBehaviour
         TutorialHintUI.Instance?.Hide();
     }
 
-    /// <summary>
-    /// 【2026-12-28】战斗中玩家几秒无操作 → 再演一次 2 圈摇杆（与开战提醒同一套 BeginDemoVisual，
-    /// 只有摇杆转圈，无文字/前进手势）。自动开启 / 引导局 / 弹窗剧情屏蔽期间不计时；玩家一操作即收。
-    /// </summary>
-    void TickIdleDemoReminder()
-    {
-        var bm = BattleManager.InstanceQuiet;
-        bool eligible = bm != null && bm.isInBattle && !bm.IsTutorialRun
-            && !PlayerSkillCastMode.IsAutoEnabled(bm) && CanDriveNow();
-        // 任意指针按下 / 按住 / 键盘输入都算「有操作」； touchCount 覆盖摇杆拖动与点技能/按钮。
-        bool inputActive = _held || _keyDriving || Input.touchCount > 0
-            || Input.GetMouseButton(0) || Input.anyKey;
-        if (!eligible || inputActive || _demoActive || _idleDemoRunning)
-        {
-            _idleNoInputSeconds = 0f;
-            return;
-        }
-        _idleNoInputSeconds += Time.unscaledDeltaTime;
-        if (_idleNoInputSeconds < IdleDemoDelaySeconds) return;
-        _idleNoInputSeconds = 0f;
-        StartCoroutine(CoIdleDemoReminder(bm));
-    }
-
-    IEnumerator CoIdleDemoReminder(BattleManager bm)
-    {
-        if (_idleDemoRunning) yield break;
-        _idleDemoRunning = true;
-        float autoHide = IdleDemoTurns * DemoSecondsPerTurn + 0.5f;
-        var demo = BeginDemoVisual(IdleDemoTurns, autoHide);
-        if (demo == null)
-        {
-            _idleDemoRunning = false;
-            yield break;
-        }
-        try
-        {
-            float guard = 0f;
-            while (demo.DemoActive && !demo.IsHeld && guard < autoHide + 1f
-                && bm != null && bm.isInBattle && !bm.IsTutorialRun && !PlayerSkillCastMode.IsAutoEnabled(bm)
-                && !Input.GetMouseButtonDown(0)
-                && !(Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began))
-            {
-                guard += Time.unscaledDeltaTime;
-                yield return null;
-            }
-        }
-        finally
-        {
-            EndDemoVisual();
-            _idleDemoRunning = false;
-            _idleNoInputSeconds = 0f;
-        }
-    }
-
     /// <summary>当前是否处于可推摇杆状态（无弹窗 / 剧情 / 冻场屏蔽）：开战提醒据此等演出收干净再演。</summary>
-    public bool CanBattleStartReminderNow()
-    {
-        return CanDriveNow();
-    }
+    public bool CanBattleStartReminderNow() => CanDriveNow();
 
 #if UNITY_EDITOR
     /// <summary>

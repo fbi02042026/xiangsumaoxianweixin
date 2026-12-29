@@ -143,8 +143,10 @@ public static partial class GameConfig
     /// 这是唯一的全局旋钮（Monster.cs 攻击赋值处），嫌狠就往下调。
     /// 【2.1f → 1.8f】2026-10-17 主人拍板「开局卡关」回调：10-10 玩家全职业血×0.8 与 10-12 怪伤+5%
     /// 叠加后，新档无佣兵单挑第一关被围约 9 秒倒（玩家反馈「刚开局就卡关」）→ 回调到 1.8（-14%）。
+    /// 【2026-12-29 主人拍板「怪物整体难度降低30%」】1.8 × 0.7 = 1.26：全模式怪物攻/魔攻再降 30%，
+    /// 与 MONSTER_HP_GLOBAL_MUL 同幅下调；EnemyPowerCalc 共用本常量，战力显示/门禁自动同步。
     /// </summary>
-    public const float MONSTER_DAMAGE_MULTIPLIER = 1.8f;
+    public const float MONSTER_DAMAGE_MULTIPLIER = 1.26f;
     /// <summary>
     /// 按章的敌人攻击/魔攻减免倍率（唯一真源，唯一入口 Monster.Init.cs 攻击赋值处）。
     /// 演进：2026-10-20「前期敌人的攻击再降30%」0.7 → 2026-10-22「近战也砍，前期要让玩家稍微
@@ -494,7 +496,10 @@ public static partial class GameConfig
 
     public const float CAREER_SCATTER_ANGLE_STEP = 9f;  // 每条箭道的角度间隔（度）
     public const float CAREER_SCATTER_RANGE = 9f;       // 箭道飞行距离上限
-    public const float CAREER_SCATTER_HIT_RADIUS = 1.4f;
+    // 【2026-12-29 主人「箭直接从怪身上穿过，应该把碰撞调大点，必须打到」】
+    // 1.4 → 2.0：与 CareerSkillExecutor.DealArrowHit 的「整条箭道扫掠 + 躯干中心」判定配套，
+    // 覆盖散射角偏移与箭飞行期间怪的位移，箭穿身即命中；每只怪最多被 2 条箭命中（下行上限）不变。
+    public const float CAREER_SCATTER_HIT_RADIUS = 2.0f;
     public const int   CAREER_SCATTER_MAX_HITS_PER_ENEMY = 2;
 
     // 【2026-11-14 主人「我是对比原来普通的法球的比例」】倍数指相对普通法球的视觉比例，

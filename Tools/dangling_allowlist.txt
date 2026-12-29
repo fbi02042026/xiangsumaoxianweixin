@@ -1,0 +1,10 @@
+# 已人工确认无害的断链 guid（Assets/Editor/UiSpriteRefGuard.cs 读取）
+#
+# 格式：一行一个 hex32 guid，`#` 后写明「是什么、在哪个界面、为什么无害」。
+# 只登记代码已确认「运行时按路径加载覆盖」的静态占位图引用；
+# 新出现的断链不要自动加，先查真因。
+
+# 2026-12-29 主人确认：下列 3 处均为预制体静态占位图，运行时加载覆盖，不作为丢失报错
+61646aca2d120069d768ad9a2f1c68fc   # huodeyongbing.prefab:2488 羁绊页 Row_1/mask/Icon、ArenaPopupUI.prefab:7604 HeadImg；运行时按 MercHead 路径加载覆盖（原 H010.png，meta 已被引擎换发 56 字符标识）
+ced312e6c1e797b64c972bd69533d32c   # huodeyongbing.prefab:2685 羁绊页 Row_0/mask/Icon；运行时按 MercHead 路径加载覆盖（原 H002.png，meta 已被引擎换发 56 字符标识）
+cbf2639a6b0a4efe8f420658a5dd79ef   # huodeyongbing.prefab:6156 Panel/zuo/Iconmask/Icon 大立绘；MercObtainPopupUI.Fill.cs 运行时按 UI/Icons/MercStand/{hireId} 覆盖

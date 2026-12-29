@@ -314,7 +314,8 @@ public partial class Monster
     System.Collections.IEnumerator CoRestoreHpFillColor(MonsterHealthBar bar)
     {
         yield return new WaitForSeconds(0.6f);
-        if (bar != null) bar.fillColor = new Color(0.9f, 0.15f, 0.15f, 1f);
+        // 【2026-12-29】还原到本档填充色（monster_tier_visual），不再写死默认红
+        if (bar != null) bar.fillColor = MonsterTierVisualTable.Get(TierValue).fill;
     }
 
     // ============================================================

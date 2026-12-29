@@ -110,16 +110,18 @@ public partial class Monster
 
     void EnsureWorldHealthBar()
     {
-        // 仅 Boss/精英用屏幕 BossBar；小怪不再创建头顶世界血条
+        // 【2026-12-29】世界血条改由怪物层级驱动：这里只关内嵌条并清引用；
+        // 常显档（词缀/精英/Boss）在 Init 末尾 EnsureWorldTierBar() 建，普通档受击后 RevealHealthBarOnHit() 才建。
         DisableEmbeddedHpBar();
         _worldHpBar = null;
     }
 
     public override float GetHpBarWorldWidth()
     {
+        float tierMul = MonsterTierVisualTable.Get(TierValue).barWidthMul;   // 【2026-12-29】四档宽度倍率（monster_tier_visual）
         if (sr != null && sr.sprite != null)
-            return Mathf.Max(0.16f, sr.bounds.size.x * GameConfig.MONSTER_HP_BAR_WIDTH_MUL);
-        return base.GetHpBarWorldWidth();
+            return Mathf.Max(0.16f, sr.bounds.size.x * GameConfig.MONSTER_HP_BAR_WIDTH_MUL * tierMul);
+        return base.GetHpBarWorldWidth() * tierMul;
     }
 
     /// <summary>??????? footprint??????AABB?????????????/summary>

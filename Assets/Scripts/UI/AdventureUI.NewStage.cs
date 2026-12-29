@@ -38,9 +38,8 @@ public partial class AdventureUI
     bool[] _newStageUnlocked;
     /// <summary>【12-05】StartBtn 的预制体基准 y（首次懒记）。无难度显示时上移、恢复时回到此值，幂等不累积。</summary>
     float _startBtnBaseY = float.NaN;
-    /// <summary>【12-29】DetailPanel 预制体原始高度/纵向位置（首次懒记）。有难度显示时加高腾推荐战力行空间、主线模式还原，幂等不累积。</summary>
+    /// <summary>【12-29】DetailPanel 预制体原始高度（首次懒记）。有难度显示时加高腾推荐战力行空间、主线模式还原，幂等不累积。</summary>
     float _detailPanelBaseH = float.NaN;
-    float _detailPanelBaseY = float.NaN;
 
     /// <summary>幂等绑定：从 prefab 层级找 8 条；缺节点 LogError 不静默。</summary>
     void BindNewStage()
@@ -282,19 +281,23 @@ public partial class AdventureUI
     /// <summary>【12-29 主人「有难度显示时把窗口拉高」】有难度显示（活动/裂隙模式）时，
     /// DetailPanel 整体加高一行（推荐行高 RecPowerRowHeight(36) + 按钮间隙 RecPowerBtnGap(18) + 6px 余量 = 60），
     /// 给「推荐战力」行腾出空间，避免文字压到 Diff_普通/困难/噩梦按钮。主线模式难度已藏、不加高。
-    /// 【2026-12-29 P3】DetailPanel pivot 为 (0, 0.5)：加高时同步把 pivot 上移 extra × pivot.y，
-    /// 保证底边原地不动、只向屏幕内长，不会把面板底边撑出屏幕/底栏。
-    /// 幂等：首次懒记预制体原始高度与位置，有难度时加高、切回主线还原，不累积。</summary>
+    /// 幂等：首次懒记预制体原始高度，有难度时加高、切回主线还原，不累积。
+    /// 【2026-12-29 修「第一次打开冒险界面下面的面板跑出屏幕外」】
+    /// 旧写法直接写 anchoredPosition.y = 预制体基准 -364 + extra × pivot.y，只在预制体几何（锚 0.5 / pivot 0.5）成立；
+    /// 瘦屏 FitAdventureDetailPanel 会把面板重锚成贴底 + pivot (0,0)（anchoredPosition.y = 底距），再写 -364
+    /// 就把面板底边顶到屏幕下方 364px（ShowPage 后任何一次 RefreshAll 触发：引导/任务 FocusChapter、切模式、切章）。
+    /// 改为「底边不动、只改高度」：底边 = anchoredPosition.y − pivot.y × 高，按当前 pivot 反推后重算目标 y，
+    /// 预制体几何下与旧式等价（-364 + extra×0.5），Fit 后几何下保持底距不动、只向上长。</summary>
     void RaiseDetailPanelForRecommendRow(Transform detail, bool difficultyShown)
     {
         var rt = detail as RectTransform;
         if (rt == null) return;
         if (float.IsNaN(_detailPanelBaseH)) _detailPanelBaseH = rt.sizeDelta.y;
-        if (float.IsNaN(_detailPanelBaseY)) _detailPanelBaseY = rt.anchoredPosition.y;
 
         float extra = difficultyShown ? (RecPowerRowHeight + RecPowerBtnGap + 6f) : 0f;
         float targetH = _detailPanelBaseH + extra;
-        float targetY = _detailPanelBaseY + extra * rt.pivot.y;
+        float bottomEdge = rt.anchoredPosition.y - rt.pivot.y * rt.sizeDelta.y;
+        float targetY = bottomEdge + rt.pivot.y * targetH;
 
         if (Mathf.Abs(rt.sizeDelta.y - targetH) >= 0.01f)
         {

@@ -61,6 +61,9 @@ public class GameDataCooker : IPreprocessBuildWithReport
         CookBattleQuest();
         CookStageRollerWeights();
         CookSpritePickWeight();
+        // 【2026-12-29】怪物层级视觉规格表 / 普通小怪耐久档表：登记进 CookAll，出包预处理时与其它表同源重导
+        CookMonsterTierVisual();
+        CookMobDurability();
         CookWaveSlot();
         CookWaveArchetype();
         CookStageMode();
@@ -226,6 +229,18 @@ public class GameDataCooker : IPreprocessBuildWithReport
     static void CookSpritePickWeight()
     {
         CookTableFromSource(ContentPaths.Source.Tables + "/sprite_pick_weight.csv", null, "sprite_pick_weight");
+    }
+
+    /// <summary>怪物层级视觉/反馈规格表（2026-12-29 新增，读方 MonsterTierVisualTable）。</summary>
+    static void CookMonsterTierVisual()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/monster_tier_visual.csv", null, "monster_tier_visual");
+    }
+
+    /// <summary>普通小怪血量档表（2026-12-29 新增，读方 MobDurabilityTable）。</summary>
+    static void CookMobDurability()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/mob_durability.csv", null, "mob_durability");
     }
 
     /// <summary>奇偶近战/远程槽位表（spriteIndex=0 不锁精灵）。</summary>

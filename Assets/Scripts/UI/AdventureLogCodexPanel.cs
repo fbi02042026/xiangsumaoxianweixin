@@ -972,7 +972,7 @@ public class AdventureLogCodexPanel
             UIManager.Instance?.ShowToast("领取失败");
             return;
         }
-        // 2026-11-12：统一由 ClaimLevel 弹「获得奖励」窗，不再 Toast
+        // 2026-12-29：冒险日志内领取一律只弹 toast（ClaimLevel 已合并成一条「获得 …」toast）
         // ClaimAch 文案保持预制体，不改「已领取」
         if (_claimBtn != null) _claimBtn.interactable = false;
     }

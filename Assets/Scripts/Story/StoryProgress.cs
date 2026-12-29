@@ -200,6 +200,8 @@ public static class StoryProgress
         // 提示改挂在玩家关闭每日登录之后（DailyLoginUI.Hide → NewMailToast.FlushPending），
         // 引导收尾 / 登录弹窗 / 邮件提示三件事严格串行，不再交叉。
         MailSystem.EnsureWelcomeMail(notifyToast: false);
+        // 【2026-12-29 修】出师瞬间按真值刷红点（天赋入口闸门刚放开），不依赖欢迎信/每日登录的副作用。
+        RedDot.RefreshCommon();
     }
 
     public static void MarkChapter1IntroDone()

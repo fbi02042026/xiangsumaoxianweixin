@@ -157,6 +157,7 @@ public partial class AdventureLogUI : MonoBehaviour, ITownPage
         EnsureFrameClearsChrome();
         EnsureCloseButtonPosition();
         EnsureSidebarLayout();
+        EnsureEmblemEntry();   // 2026-12-29 每次显示都补图/回亮/钉左下角，保证引导期与之后一致
         _phase3 = AdventureLogPhase3Panel.Ensure(this);
         RedDot.RefreshCommon();
         BindSidebarTabIcons();

@@ -236,8 +236,9 @@ public partial class AdventureUI
         if (startRt == null || recRt == null) return;
 
         float rowW = Mathf.Max(1f, startRt.rect.width);
-        // 行底边 = 按钮顶边 + 间隙（按钮 anchoredPosition 已是父级坐标，rect.height 是按钮自身高）
-        float rowBaseY = startRt.anchoredPosition.y + startRt.rect.height + RecPowerBtnGap;
+        // 行底边 = 按钮顶边 + 间隙；【2026-12-29 修】StartBtn 自带 0.82 缩放，rect.height 未含缩放会偏高
+        float btnTopY = startRt.anchoredPosition.y + startRt.rect.height * startRt.localScale.y;
+        float rowBaseY = btnTopY + RecPowerBtnGap;
 
         // 推荐战力：整宽居中一行（pivot 底边中心，锚点与按钮一致保证水平居中对齐按钮中心）
         recRt.anchorMin = startRt.anchorMin;
@@ -301,11 +302,14 @@ public partial class AdventureUI
 
         var t = existing.GetComponent<Text>();
         if (t == null) return null;
-        var srcText = startRt.GetComponent<Text>();
+        // 【2026-12-29 修】StartBtn 自身无 Text（文字在子节点 Lbl 上），只 GetComponent<Text>() 会拿到 null
+        // → font 为空整段不渲染（按钮上方看不到推荐战力）。改为含子节点查找。
+        var srcText = startRt.GetComponent<Text>() ?? startRt.GetComponentInChildren<Text>(true);
         if (srcText != null)
         {
             t.font = srcText.font;
-            t.fontSize = srcText.fontSize + RecPowerFontBonus;
+            // 【2026-12-29 主人「推荐战力太大了 缩小一半」】原字号（按钮文字 + RecPowerFontBonus）减半
+            t.fontSize = Mathf.Max(1, Mathf.RoundToInt((srcText.fontSize + RecPowerFontBonus) * 0.5f));
             t.color = srcText.color;
         }
         t.alignment = TextAnchor.MiddleCenter;
@@ -477,6 +481,28 @@ public partial class AdventureUI
         // 保持原节点在左下角原位，位置/字号/颜色一律不动，只把文本拆成两行：
         // 第一行「我方战力」、第二行数值（\n 换行，水平对齐沿用预制体原值）。
         _myPowerLabel.text = $"我方战力\n{PowerCalc.TownTeamPower()}";
+        // 【2026-12-29 主人「我方战力还是没有和按钮对齐」】垂直中心对齐「开始冒险」按钮（水平保持 prefab 左侧原位）
+        PlaceMyPowerLabel();
+    }
+
+    /// <summary>
+    /// 【2026-12-29】把「我方战力」标签的垂直中心对齐到「开始冒险」按钮的视觉中心（含按钮 0.82 缩放），
+    /// 水平坐标沿用 prefab 左侧原位不动。幂等：每次 Refresh 按按钮几何重算。
+    /// </summary>
+    void PlaceMyPowerLabel()
+    {
+        var myRt = _myPowerLabel != null ? _myPowerLabel.rectTransform : null;
+        if (myRt == null) return;
+        if (_startBtnRt == null) _startBtnRt = FindStartBtnRt();
+        var startRt = _startBtnRt;
+        var parent = myRt.parent as RectTransform;
+        if (startRt == null || parent == null) return;
+
+        // 按钮视觉中心（TransformPoint 含缩放）换到标签父级本地坐标
+        Vector3 btnCenterWorld = startRt.TransformPoint(startRt.rect.center);
+        Vector3 local = parent.InverseTransformPoint(btnCenterWorld);
+        Vector3 lp = myRt.localPosition;
+        myRt.localPosition = new Vector3(lp.x, local.y, lp.z);
     }
 
     void RefreshEnemyIcons()

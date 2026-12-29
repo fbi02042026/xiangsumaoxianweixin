@@ -169,7 +169,13 @@ public partial class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundS
     /// <summary>受击方身上播命中特效：我方挨打用 Enemy 套，敌方挨打用 Ally 套。</summary>
     /// 【2026-12-13 特效接入】优先播新星芒——物理命中用 Hit1、法术命中用 Hit5（按 isMagic 选）；
     /// 一次性爆点：关循环 + 短寿命回收。取不到新资源时**逐字回退**旧刀光命中，保证不空。
-    public void PlayVictimHit(Vector3 position, bool victimIsAlly, int facingDir = 1, bool isMagic = false)
+    /// 【2026-12-29 主人拍板「受击点应该是敌人中心点偏前面一点」+「跟随怪」】
+    /// followVictim 非空时特效每帧贴到受害者 GetHitPosition() + followOffsetX（朝攻击来向的前移量），
+    /// 怪被击退/移动时火花跟着怪留在中心偏前，不钉在世界原地。传 null 保持旧的原地爆点行为。</summary>
+    /// 【2026-12-29】vfxScale：按怪物层级缩放受击特效（0 普通 → 3 首领，读 monster_tier_visual）；默认 1 = 原行为。
+    /// 每次 Acquire 后显式重置 localScale = prefab 缩放 × vfxScale，防对象池复用残留上次的放大值。
+    public void PlayVictimHit(Vector3 position, bool victimIsAlly, int facingDir = 1, bool isMagic = false,
+        UnitBase followVictim = null, float followOffsetX = 0f, float vfxScale = 1f)
     {
         // 新星芒（可选）：取到就走新路径
         GameObject bondHit = LoadBondHitFx(isMagic);
@@ -180,6 +186,7 @@ public partial class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundS
             if (go != null)
             {
                 go.transform.rotation = bondHit.transform.rotation;
+                go.transform.localScale = bondHit.transform.localScale * (vfxScale > 0f ? vfxScale : 1f);
                 // 这包粒子默认全 Loop，受击须一次性：逐个子系统关循环
                 var pss = go.GetComponentsInChildren<ParticleSystem>(true);
                 for (int i = 0; i < pss.Length; i++)
@@ -191,6 +198,8 @@ public partial class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundS
                 ApplyFactionLook(go, bondFaction);
                 PlayAllParticles(go);
                 ScheduleRelease(go, 0.6f);
+                if (followVictim != null)
+                    StartCoroutine(CoFollowVictim(go, followVictim, followOffsetX, 0.6f));
                 return;
             }
         }
@@ -203,7 +212,28 @@ public partial class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundS
             Debug.LogWarning($"[VFX] 缺少受击特效: {faction}/MeleeSlash/hit");
             return;
         }
-        PlaySlash(position, facingDir, faction, hit);
+        PlaySlash(position, facingDir, faction, hit, followVictim: followVictim, followOffsetX: followOffsetX);
+    }
+
+    /// <summary>
+    /// 受击特效跟随受害者（2026-12-29 主人「跟随怪」）：每帧把特效摆到 victim.GetHitPosition()
+    /// + 水平前移偏移（朝攻击来向），z 固定用生成时的战斗深度（AcquireVfxInstance 写好的 battleZ）。
+    /// 受害者回池/隐藏或特效实例失效即停，火花留在最后位置自然消散。
+    /// </summary>
+    IEnumerator CoFollowVictim(GameObject go, UnitBase victim, float offsetX, float lifetime)
+    {
+        float z = go.transform.position.z;
+        float t = 0f;
+        while (t < lifetime)
+        {
+            // 实例回池（SetActive(false)）或受害者离场即停，防止池化复用后把别的特效搬走
+            if (go == null || !go.activeInHierarchy || victim == null || !victim.gameObject.activeInHierarchy) yield break;
+            Vector3 hp = victim.GetHitPosition();
+            go.transform.position = new Vector3(hp.x + offsetX, hp.y, z);
+            // 与 ScheduleRelease 的 WaitForSecondsRealtime 同一时钟：顿帧(Time.timeScale 变慢)期间不会超时错位
+            t += Time.unscaledDeltaTime;
+            yield return null;
+        }
     }
 
     // 【2026-12-13 特效接入】新受击星芒缓存：Resources 路径见《特效接入》待办清单 §0
@@ -237,7 +267,8 @@ public partial class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundS
     #region 普攻套装
 
     public void PlaySlash(Vector3 position, int facingDir = 1, VfxFaction faction = VfxFaction.Ally,
-        GameObject prefabOverride = null, UnitBase attacker = null)
+        GameObject prefabOverride = null, UnitBase attacker = null,
+        UnitBase followVictim = null, float followOffsetX = 0f)
     {
         if (!_prefabsLoaded) AutoLoadPrefabs();
 
@@ -293,6 +324,8 @@ public partial class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundS
         ApplyFactionLook(go, faction);
         PlayAllParticles(go);
         ScheduleRelease(go, defaultDuration);
+        if (followVictim != null)
+            StartCoroutine(CoFollowVictim(go, followVictim, followOffsetX, defaultDuration));
     }
 
     /// <summary>从池取出实例并摆到世界坐标，不提前 Play（刀光须先改缩放/材质）。</summary>

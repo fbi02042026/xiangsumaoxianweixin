@@ -94,6 +94,10 @@ public partial class UnitBase
         currentHp -= finalDamage;
         float effectiveDamage = Mathf.Clamp(finalDamage, 0f, Mathf.Max(0f, hpBefore));
 
+        // 【2026-12-29】怪物世界血条按层级显隐（monster_tier_visual.reveal_on_hit）：普通档受击才显，只在真的掉血后弹
+        if (effectiveDamage > 0f && this is Monster hitMonster)
+            hitMonster.RevealHealthBarOnHit();
+
         // 【2026-12-02 · 小队羁绊】防反队：我方受击按实际扣血反弹给攻击者（内部自带开关/队伍判定/防递归）
         SquadBondRuntime.TryReflect(this, source, effectiveDamage);
         // 【2026-12-13】羁绊主动改纯 CD 制，蓄能入口 OnAllyHit 已整体废弃（删除，不再接命中）。
@@ -131,14 +135,20 @@ public partial class UnitBase
             {
                 _lastHitVfxTime = Time.time;
                 int dir = hitVfxFacing != 0 ? hitVfxFacing : -GetVfxFacingDir();
-                // 【2026-12-29 主人拍板「受击点应该是敌人中心点偏前面一点」】火花钉在世界原地、怪同帧被击退
-                // 往后退 0.35 → 火花看着落在怪身后。这里把受击特效位置从「怪正中心」朝攻击来向（source 方向）
-                // 前移 0.15：火花落在怪身前侧，怪再往后退也还盖在身上。飘字/弹道追踪仍走 GetHitPosition() 不动。
+                // 【2026-12-29 主人拍板「受击点应该是敌人中心点偏前面一点」+「跟随怪」】
+                // 受击特效不再钉在世界原地：生成时朝攻击来向（source 方向 = 怪身前）前移 0.15，
+                // 并交给 BattleVFXSystem 每帧贴着受害者 GetHitPosition() 走（CoFollowVictim）。
+                // 怪同帧被击退 0.35 / 边打边退时火花跟着怪留在中心偏前，不会掉到身后或悬在半空。
+                // 飘字/弹道追踪仍走 GetHitPosition() 不动。
                 Vector3 vfxPos = GetHitPosition();
+                float frontOffsetX = 0f;
                 float approach = source != null
                     ? Mathf.Sign(source.transform.position.x - vfxPos.x) : 0f;
                 if (Mathf.Abs(approach) > 0.001f)
-                    vfxPos = new Vector3(vfxPos.x + approach * 0.15f, vfxPos.y, vfxPos.z);
+                {
+                    frontOffsetX = approach * 0.15f;
+                    vfxPos = new Vector3(vfxPos.x + frontOffsetX, vfxPos.y, vfxPos.z);
+                }
                 // 【2026-11-19 主人「敌人受冲锋的受击不要用刀光，换一个」】破阵冲锋撞击用弓箭命中特效，
                 // 不套刀光。判定必须精确到「冲锋中 + 伤害来自英雄」——冲锋期间英雄不普攻（Hero.AIUpdate 全停），
                 // 唯一伤害源就是撞击；EndCharging 立刻清标记，冲锋后的普攻不会误伤。其余受击一律走原刀光。
@@ -146,10 +156,14 @@ public partial class UnitBase
                 {
                     var bowHit = BattleVFXSystem.Instance.LoadSharedKit(
                         AttackVfxKit.Bow, VfxFaction.Ally, "hit");
-                    BattleVFXSystem.Instance.PlaySlash(vfxPos, dir, VfxFaction.Ally, bowHit);
+                    BattleVFXSystem.Instance.PlaySlash(vfxPos, dir, VfxFaction.Ally, bowHit,
+                        followVictim: this, followOffsetX: frontOffsetX);
                 }
                 else
-                    BattleVFXSystem.Instance.PlayVictimHit(vfxPos, isAlly, dir, magicHit);
+                    BattleVFXSystem.Instance.PlayVictimHit(vfxPos, isAlly, dir, magicHit,
+                        followVictim: this, followOffsetX: frontOffsetX,
+                        vfxScale: !isAlly && this is Monster victimMon
+                            ? MonsterTierVisualTable.Get(victimMon.TierValue).victimVfxScale : 1f);
             }
         }
 

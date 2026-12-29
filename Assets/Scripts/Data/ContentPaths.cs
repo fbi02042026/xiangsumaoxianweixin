@@ -19,6 +19,10 @@ public static class ContentPaths
         public const string EquipAnchors = "Data/Tables/equip_anchors";
         public const string ConfigFingerprint = "Data/Tables/config_fingerprint";
         public const string MonsterStats = "Data/Tables/monster_stats";
+        /// <summary>怪物层级视觉/反馈规格（2026-12-29 新增，见 monster_tier_visual.csv）：场景血条分档 / JY 光环显隐 / 受击缩放 / 击杀震屏；加载器 MonsterTierVisualTable.cs。</summary>
+        public const string MonsterTierVisual = "Data/Tables/monster_tier_visual";
+        /// <summary>普通小怪血量档（2026-12-29 新增，见 mob_durability.csv）：无词缀普通怪按精灵分「脆皮/耐打」血量倍率；加载器 MonsterDurabilityTable.cs。</summary>
+        public const string MobDurability = "Data/Tables/mob_durability";
         public const string ChapterThemeMap = "Data/Tables/chapter_theme_map";
         public const string IntruderEvent = "Data/Tables/intruder_event";
         /// <summary>章节路线：主线 1→(2/3/4 通关第1章后随机派定一条)→5→6→7→8</summary>

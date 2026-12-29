@@ -1,0 +1,8 @@
+# mob_durability：普通小怪血量档（2026-12-29 新增）—— 让普通小怪出现「一下死 / 2~3刀 / 打半天」的梯度
+# hpRatio = 相对「本章 1 号标准怪 baseHp」的倍率；只作用于主线正式关的无词缀普通怪（与 plainMobHpMul 同位置）
+# 词缀怪(3~6号) / 精英 / Boss / 引导关 / 裂隙 / 支线岛等其它玩法不受影响（沿用原倍率链）
+# 配套：sprite_pick_weight.csv 已把 2 号怪权重压到 0.2（约每 6 只普通怪出 1 只耐打），保证本关平均血量不被抬高
+# 改完跑：python Tools/sync_table_bytes.py mob_durability
+spriteIndex,className,hpRatio,note
+1,脆皮,0.65,一下死（主力杂兵，数量最多）
+2,耐打,2.20,2~3刀（约每6只普通怪出1只）

@@ -652,7 +652,17 @@ public static class EnemyPowerCalc
         float lateHp = late ? GameConfig.LATE_MOB_HP_MUL : 1f;
         float lateAtk = late ? GameConfig.LateMobAtkMulForChapter(chapter) : 1f;
 
-        float hp = e.baseHp * statScale * waveMul
+        // 【2026-12-29】主线正式关无词缀普通怪的耐久档（真源 mob_durability.csv，与 Monster.Init 同式）：
+        // 血基准 = 本章 1 号标准怪 baseHp × 精灵档位倍率；词缀怪不读（hasAffix 恒原式）。
+        // 2026-12-29 兜底对齐 Monster.Init：1 号怪缺行时 Init 用 baseHp × 倍率，这里同样回退 e.baseHp × 倍率。
+        float plainHpBase = e.baseHp;
+        if (!hasAffix && MobDurabilityTable.TryGetRatio(e.spriteIndex, out float durabilityRatio))
+        {
+            var stdMob = MonsterStatsTable.Get(monsterChapter, 1);
+            plainHpBase = (stdMob != null && stdMob.baseHp > 0.01f ? stdMob.baseHp : e.baseHp) * durabilityRatio;
+        }
+
+        float hp = plainHpBase * statScale * waveMul
                    * GameConfig.MONSTER_HP_GLOBAL_MUL
                    * GameConfig.EarlyChapterHpCurveMul(chapter, stageIdx0)
                    * devHp * AdaptiveBaseline * lateHp

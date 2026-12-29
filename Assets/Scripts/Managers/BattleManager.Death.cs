@@ -383,8 +383,12 @@ public partial class BattleManager
         if (!_stageQuestGoldGranted && StageQuestClearGold > 0)
             TryGrantStageQuestGold();
 
-        // 结算前先快照；局内装备仍清（裂缝口径）
-        BattleBagSystem.Instance?.ClearRunEquipment();
+        // 【2026-12-29 主人报「引导战斗胜利后装备栏变空了」→ 修】原来在这里（弹结果界面前）就 ClearRunEquipment()：
+        // 内部 InitNewRun → OnBackpackChanged → BattleUI.UpdateEquipQuickSlots 当场把底部 6 个装备槽全画成空槽；
+        // 结果界面 Dim 只有 0.55 透明度，玩家隔着遮罩就看到装备栏变空。主线通关是「结果界面关掉后才清」
+        //（FinishStageAfterPortalReached → Mode.SettleStageClear → EndRunAndReturnToTown → ClearRunEquipment），
+        // StagePortal 11-19 也已有同款教训（胜利面板开着时清 RunLoadout 会让底部技能槽变空）。
+        // 改为同口径：账务照旧在结果界面前做完，局内装备/背包清档挪到结果界面关闭后的 onDone 回调（切回城前）。
         // 【2026-10-18 主人反馈「结算金币和局内获得的不一致」】引导通关金币（SlotMachineDefs.TUTORIAL_SETTLEMENT_GOLD
         // = 150）原来绕过账本直接塞城镇钱包，结算却把显示值硬抬到 150 —— 局内顶栏 / 结算 / 城镇实收三个数对不上。
         // 现改为：进账唯一出口 GrantRunGold 并入「本局获得金币」，再随 PersistBattleGold 一起写回，
@@ -408,6 +412,8 @@ public partial class BattleManager
         // 点【确定】/点任意处 → 回城接剧情（链路原样）。结果界面引导局不建分享钮（BattleResultScreen 内已分流）。
         BattleResultScreen.Show(true, RunStats, () =>
         {
+            // 【2026-12-29】结果界面关闭后再清局内装备/背包（快照带出仍走 tutorialHold → pendingTutorialEquip，出师时转正池）
+            BattleBagSystem.Instance?.ClearRunEquipment();
             GameSceneManager.Instance?.LoadTownScene();
         });
     }

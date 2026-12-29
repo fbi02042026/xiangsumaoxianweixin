@@ -113,7 +113,7 @@ public static class AdventureLogMileage
         return 0;
     }
 
-    // notify=false：批量领取时不弹窗，由 ClaimAllAvailable 汇总弹一次（2026-11-12 主人拍板统一领奖弹窗）
+    // notify=false：批量领取时不弹 toast，由 ClaimAllAvailable 汇总弹一次（2026-12-29 主人拍板冒险日志内领取一律 toast）
     public static bool ClaimLevel(int level, bool notify = true)
     {
         if (!CanClaimLevel(level)) return false;
@@ -127,8 +127,8 @@ public static class AdventureLogMileage
         if (!data.claimedLogMileageLevels.Add(level)) return false;
 
         var reward = LevelRewards[level - 1];
-        // 【2026-12-28 主人拍板「不用弹两个 只弹 toast」】资源入账静默，
-        // 反馈统一由 RewardPopupUI.ShowClaimRewards 决定（单条纯资源 toast / 多条或称号弹窗）。
+        // 【2026-12-29 主人拍板】冒险日志内领取一律只弹 toast：资源入账静默，
+        // 反馈统一由 RewardPopupUI.ShowClaimRewards 合并成一条「获得 …」toast（不再弹「获得奖励」窗）。
         if (reward.Gold > 0)
             ResourceWallet.Add(ResourceWallet.ResourceType.Gold, reward.Gold, save: false, notify: false);
         if (reward.Diamond > 0)
@@ -140,17 +140,16 @@ public static class AdventureLogMileage
             data.logMileageTitleId = reward.TitleId;          // 老字段保留（旧档/文案引用）
             // 2026-10-31 称号系统：走唯一出口解锁 + 按稀有度自动切换战斗头顶展示（Lv6 是传说档，
             // 拿到就会顶掉之前的稀有称号）。
-            // notify:true —— 里程领取本身没有「领到了什么」的汇总 Toast，静默发放玩家会完全不知道
-            // 自己拿到了称号（Lv6 是传说档，无专属弹窗）。
-            TitleSystem.Unlock(reward.TitleId, notify: true);
+            // notify:false —— 称号已并入下方 ShowClaimRewards 的汇总 toast，别重复弹两条。
+            TitleSystem.Unlock(reward.TitleId, notify: false);
         }
 
         // 【2026-11-29】杖不再走等级奖励，Lv2 专属告知窗整段删除（升阶购买弹窗在里程商店面板里）。
         if (notify)
         {
-            // 直接弹「获得奖励」窗；称号这类非资源奖励单列一格
-            RewardPopupUI.ShowClaimRewards(reward.Gold, 0, reward.TalentPoint, reward.Diamond,
-                string.IsNullOrEmpty(reward.TitleId) ? null : new string[] { reward.Label });
+            // 直接弹 toast；称号这类非资源奖励并入同一条（带「称号「…」」前缀便于辨识）
+            string[] extras = string.IsNullOrEmpty(reward.TitleId) ? null : new string[] { "称号「" + reward.Label + "」" };
+            RewardPopupUI.ShowClaimRewards(reward.Gold, 0, reward.TalentPoint, reward.Diamond, extras);
         }
 
         SaveSystem.Instance.Save();
@@ -165,7 +164,7 @@ public static class AdventureLogMileage
         var extras = new List<string>();
         for (int lv = 2; lv <= MaxLevel; lv++)
         {
-            // 逐条静默入账，最后汇总弹一次「获得奖励」窗（不连弹 N 个）
+            // 逐条静默入账，最后汇总弹一条 toast（不连弹 N 条，也不弹「获得奖励」窗）
             if (!ClaimLevel(lv, notify: false)) continue;
             n++;
             var r = LevelRewards[lv - 1];
@@ -173,7 +172,7 @@ public static class AdventureLogMileage
             talent += r.TalentPoint;
             diamond += r.Diamond;
             // 2026-11-29 杖已解绑等级奖励，Lv2 只发金币，不再往 extras 塞武器名
-            if (!string.IsNullOrEmpty(r.TitleId)) extras.Add(r.Label);
+            if (!string.IsNullOrEmpty(r.TitleId)) extras.Add("称号「" + r.Label + "」");
         }
         if (n > 0) RewardPopupUI.ShowClaimRewards(gold, 0, talent, diamond, extras.ToArray());
         return n;
@@ -461,9 +460,14 @@ public static class AdventureLogMileage
         return TryGrantOnce("merc:" + catalogId, PointsForMercRarity(rarity));
     }
 
-    public static int GrantAchievement(string achievementId, int achievementPoints)
+    /// <summary>
+    /// 成就折算里程点（按成就档位）。
+    /// 【2026-12-29 主人拍板「改成按成就」】日志成就改为<b>领取时</b>发放，由成就领取 toast 统一汇总，
+    /// 故 silent=true 静默入账（不再单独弹「里程点数 +N」跟领取 toast 打架）。
+    /// </summary>
+    public static int GrantAchievement(string achievementId, int achievementPoints, bool silent = false, bool save = true)
     {
-        return TryGrantOnce("ach:" + achievementId, PointsForAchievementPoints(achievementPoints));
+        return TryGrantOnce("ach:" + achievementId, PointsForAchievementPoints(achievementPoints), save: save, silent: silent);
     }
 
     public static int GrantWorld(string worldId)

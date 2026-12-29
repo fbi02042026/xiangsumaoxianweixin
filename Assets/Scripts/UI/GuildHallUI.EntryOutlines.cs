@@ -124,6 +124,75 @@ public partial class GuildHallUI
     }
 
     /// <summary>
+    /// 【2026-12-29 主人「隐藏补位，位置就按现在的这个高度，像列表一样打开自动排版」】
+    /// 左右列按可见入口从上到下自动竖排：隐藏的入口不占位，下方自动上移补位；
+    /// 首颗沿用预制体最上槽位 y，格距取该列预制体当前相邻槽位间距（左 135 / 右 134），x 沿用各自预制体值。
+    /// 只改 anchoredPosition，不动尺寸/字号/sprite，预制体不动；置 false 即恢复纯预制体摆位。
+    /// </summary>
+    static bool EnableColumnListLayout = true;   // 用 static bool 不用 const：避免 const 触发 CS0162 不可达警告
+
+    /// <summary>入口节点首次见到的 anchoredPosition（预制体原位 / 克隆时摆好的位置），用于反复打开时幂等重排。</summary>
+    readonly Dictionary<int, Vector2> _columnEntryBasePos = new Dictionary<int, Vector2>();
+
+    void ArrangeColumnsAsList()
+    {
+        if (!EnableColumnListLayout) return;
+        ArrangeColumnAsList(transform.Find("LeftBar") as RectTransform);
+        ArrangeColumnAsList(transform.Find("RightBar") as RectTransform);
+    }
+
+    void ArrangeColumnAsList(RectTransform col)
+    {
+        if (col == null) return;
+        var entries = new List<Transform>();
+        for (int i = 0; i < col.childCount; i++)
+        {
+            var c = col.GetChild(i);
+            if (c.GetComponent<Button>() == null) continue;   // bg / 装饰跳过
+            if (!(c is RectTransform rt)) continue;
+            int id = c.GetInstanceID();
+            if (!_columnEntryBasePos.ContainsKey(id)) _columnEntryBasePos[id] = rt.anchoredPosition;
+            entries.Add(c);
+        }
+        if (entries.Count == 0) return;
+
+        // 从上到下：按记录的原 y 降序，同 y 按兄弟顺序
+        entries.Sort((a, b) =>
+        {
+            float ya = _columnEntryBasePos[a.GetInstanceID()].y;
+            float yb = _columnEntryBasePos[b.GetInstanceID()].y;
+            if (Mathf.Abs(ya - yb) > 0.5f) return yb.CompareTo(ya);
+            return a.GetSiblingIndex().CompareTo(b.GetSiblingIndex());
+        });
+
+        // 当前格距：取该列原位置里最上面两个不同槽位的间距（左 135 / 右 134）；只有一个槽位退回 140
+        var ys = new List<float>();
+        for (int i = 0; i < entries.Count; i++)
+        {
+            float y = _columnEntryBasePos[entries[i].GetInstanceID()].y;
+            bool dup = false;
+            for (int k = 0; k < ys.Count; k++)
+                if (Mathf.Abs(ys[k] - y) <= 0.5f) { dup = true; break; }
+            if (!dup) ys.Add(y);
+        }
+        ys.Sort((a, b) => b.CompareTo(a));
+        float topY = ys[0];
+        float step = ys.Count >= 2 ? ys[0] - ys[1] : 140f;
+        if (step < 1f) step = 140f;
+
+        int slot = 0;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var c = entries[i];
+            if (!c.gameObject.activeSelf) continue;   // 隐藏不占位，下面自动补上
+            var rt = (RectTransform)c;
+            Vector2 basePos = _columnEntryBasePos[c.GetInstanceID()];
+            rt.anchoredPosition = new Vector2(basePos.x, topY - step * slot);
+            slot++;
+        }
+    }
+
+    /// <summary>
     /// 【2026-12-28 主人「左右两侧入口位置提前布好在预制体里，功能开放只显示图标」】
     /// 停用按右列对齐左列：左列槽位以预制体固定位置为准，不再随右列可见按钮变化重排。
     /// 置 true 即恢复 12-20 的左右对齐行为。

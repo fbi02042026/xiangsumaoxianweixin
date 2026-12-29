@@ -1,12 +1,29 @@
 using UnityEngine;
 
 /// <summary>
-/// 【2026-11-30 主人拍板】怪物头顶血条：只有挨过打的怪才显示。
+/// 怪物头顶世界血条（2026-12-29 改为按层级分档，规格读 monster_tier_visual / MonsterTierVisualTable）：
+/// · 常显档（词缀 / 精英 / 首领，reveal_on_hit=0）：Init 末尾 EnsureWorldTierBar() 立即建条；
+/// · 普通档（reveal_on_hit=1）：受击且实际掉血后由 RevealHealthBarOnHit() 首次创建（唯一触发点 = 实际扣血之后）。
 /// 复用既有世界空间 MonsterHealthBar.Create；未受击不创建，回池收起。
-/// 唯一触发点 = Monster.TakeDamage 实际掉血之后。
 /// </summary>
 public partial class Monster
 {
+    /// <summary>Init 末尾调用：常显档把世界血条建出来；普通档什么都不做（受击才显）。</summary>
+    internal void EnsureWorldTierBar()
+    {
+        if (isDead) return;
+        if (MonsterTierVisualTable.Get(TierValue).revealOnHit) return;   // 普通档受击才显
+        if (_worldHpBar == null)
+        {
+            _worldHpBar = MonsterHealthBar.Create(this);
+            PlaceHealthBarAboveHead();
+        }
+        else if (!_worldHpBar.gameObject.activeSelf)
+            _worldHpBar.gameObject.SetActive(true);
+        if (_worldHpBar != null)
+            _worldHpBar.SyncHpVisual(flash: false);
+    }
+
     /// <summary>受击且实际掉血后调用：首次创建血条，后续只刷新数值与受击闪烁。</summary>
     internal void RevealHealthBarOnHit()
     {

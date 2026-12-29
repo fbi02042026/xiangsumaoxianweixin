@@ -101,10 +101,13 @@ public partial class BattleManager
     {
         if (_rewardSequenceStarted || _stageCleared) return;
         if (CountAliveMonsters() > 0) return;
-        // 【2026-12-16 杀怪掉落】末只怪（最常见就是 Boss / 精英）的掉落还在走生效链时先等它收尾：
+        // 【2026-12-16 杀怪掉落 / 12-29 修穿透】末只怪（最常见就是 Boss / 精英）的掉落还在走生效链时先等它收尾：
         // 否则下一帧就进通关链 → EndRunAndReturnToTown 清装备并回城，Boss 必掉装备直接被吞，
         // 或换装确认窗盖在战斗结果上。等待协程超时兜底，不会卡死（见 CoWaitDropsThenStageClear）。
-        if ((_dropPumpRunning || _pendingDrops.Count > 0) && !_stageClearWaitingDrops)
+        // 12-29 修：旧写法把 !_stageClearWaitingDrops 放在等待分支里，等待启动后的下一帧
+        // Update/看门狗再调本方法就穿透进结算 → 弹结果界面、CloseIfOpen 作废替换窗、装备永久丢失。
+        if (_stageClearWaitingDrops) return;
+        if (_dropPumpRunning || _pendingDrops.Count > 0)
         {
             StartCoroutine(CoWaitDropsThenStageClear());
             return;

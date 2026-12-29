@@ -193,30 +193,36 @@ public class SettingsPopupUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 游戏圈原生按钮的坐标锚点：纯 RectTransform、无任何 Graphic，不参与 CollectExtraRows
-    /// （该方法只收名字含 "row" 的 ToggleList 子节点，故本节点命名不含 row）。
-    /// 挂在 ToggleList 下 SfxRow 之后的空白区，不动预制体、不动美术排版。
+    /// 游戏圈原生按钮的坐标锚点：纯 RectTransform、无任何 Graphic，挂在 Panel 下（不参与 CollectExtraRows）。
+    /// 【2026-12-29 修】原来挂在 ToggleList 下 y=-447，换算到 Panel 空间是 -214~-262，
+    /// 正好压在「取消 / 确定」键（Panel 空间 -299~-191）上；现改挂 Panel 底边，
+    /// 落在「删除数据」键正上方（音效行底 -28 与删除数据顶 -84 之间），只放文字、不压任何按钮。
     /// </summary>
     RectTransform EnsureGameClubAnchor()
     {
-        var t = FindDeep(transform, "GameClubAnchor");
-        if (t != null) return t as RectTransform;
+        var panel = FindDeep(transform, "Panel") as RectTransform;
+        if (panel == null) return null;
 
-        var parent = toggleList != null ? toggleList : FindDeep(transform, "ToggleList");
-        if (parent == null) return null;
+        var rt = FindDeep(transform, "GameClubAnchor") as RectTransform;
+        if (rt == null)
+        {
+            var go = new GameObject("GameClubAnchor", typeof(RectTransform));
+            go.transform.SetParent(panel, false);
+            rt = go.GetComponent<RectTransform>();
+        }
+        else if (rt.parent != panel)
+        {
+            rt.SetParent(panel, false);
+        }
 
-        var go = new GameObject("GameClubAnchor", typeof(RectTransform));
-        var rt = go.GetComponent<RectTransform>();
-        rt.SetParent(parent, false);
-        rt.anchorMin = new Vector2(0.5f, 1f);
-        rt.anchorMax = new Vector2(0.5f, 1f);
+        // Panel 运行时高 720（底边 y=-360）。「删除数据」键中心 y=-360+222=-138、高 108，
+        // 顶边在 -84；音效行底边在 -28。40px 高的纯文字锚点落在 -36~-76，
+        // 上下各留 8px 空隙，x=0 水平居中。
+        rt.anchorMin = new Vector2(0.5f, 0f);
+        rt.anchorMax = new Vector2(0.5f, 0f);
         rt.pivot = new Vector2(0.5f, 1f);
-        // 纵向定位：ToggleList 下各节点（pivot 0.5,1，y 向下）占用 SoundDivider -58~-76、
-        // MusicRow -103~-167、SfxRow -191~-255、CombatDivider -319~-337、MercSkillAutoRow -358~-422。
-        // 取 MercSkillAutoRow 底(-422) 到 ToggleList 底(-520) 这段 98px 空白的中心，
-        // 48px 高按钮顶边落在 -447、底边 -495，上下各留 25px 空隙，x=0 水平居中。
-        rt.anchoredPosition = new Vector2(0f, -447f);
-        rt.sizeDelta = new Vector2(240f, 48f);
+        rt.anchoredPosition = new Vector2(0f, 324f);
+        rt.sizeDelta = new Vector2(240f, 40f);
         return rt;
     }
 

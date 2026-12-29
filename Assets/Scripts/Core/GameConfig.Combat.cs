@@ -346,8 +346,10 @@ public static partial class GameConfig
     /// 【2026-10-22 主人拍板「把敌人血量也砍50%」】1.0 × 0.5 = 0.5：主线全体敌人
     /// （普通/精英/Boss/引导）血量整体砍半；冒险图鉴血量预览走同一常量，显示与实战一致。
     /// 要整体调难/调易只改这里即可。
+    /// 【2026-12-29 主人拍板「怪物整体难度降低30%」】0.5 × 0.7 = 0.35：全局血量再降 30%，
+    /// 与 MONSTER_DAMAGE_MULTIPLIER 同幅下调；装备锚点（monster_stats.baseAttack）不受影响。
     /// </summary>
-    public const float MONSTER_HP_GLOBAL_MUL = 0.5f;
+    public const float MONSTER_HP_GLOBAL_MUL = 0.35f;
 
     /// <summary>
     /// 怪物重叠时头顶是否显示 ×N 角标。

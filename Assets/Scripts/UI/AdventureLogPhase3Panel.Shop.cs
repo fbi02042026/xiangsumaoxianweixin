@@ -260,9 +260,8 @@ public partial class AdventureLogPhase3Panel
                         UIManager.Instance?.ShowToast(msg ?? "无法兑换");
                         return;
                     }
-                    // 【2026-11-12】购买也走「获得奖励」窗；图标取本行已填好的那张
-                    var icon = _icons[rowIdx] != null ? _icons[rowIdx].sprite : null;
-                    RewardPopupUI.ShowClaimGoods(icon, "礼物·" + (gift != null ? gift.Name : "传奇礼物") + " ×1");
+                    // 【2026-12-29 主人拍板】冒险日志内购买反馈改 toast（「获得奖励」窗只留给战斗胜利/抽奖/邮件）
+                    UIManager.Instance?.ShowToast("获得 礼物·" + (gift != null ? gift.Name : "传奇礼物") + " ×1", true);
                     RefreshPanel(false);
                     _host?.RefreshAfterPhase3();   // 补上宿主刷新：里程点数 / 红点跟着变
                 });
@@ -305,9 +304,8 @@ public partial class AdventureLogPhase3Panel
                     UIManager.Instance?.ShowToast(msg ?? "无法兑换");
                     return;
                 }
-                // 【2026-11-12】购买也走「获得奖励」窗；图标取本行已填好的那张
-                var icon = _icons[rowIdx] != null ? _icons[rowIdx].sprite : null;
-                RewardPopupUI.ShowClaimGoods(icon, item.Name + " ×" + item.Amount);
+                // 【2026-12-29 主人拍板】冒险日志内购买反馈改 toast（「获得奖励」窗只留给战斗胜利/抽奖/邮件）
+                UIManager.Instance?.ShowToast("获得 " + item.Name + " ×" + item.Amount, true);
                 RefreshPanel(false);
                 _host?.RefreshAfterPhase3();   // 补上宿主刷新：里程点数 / 红点跟着变
             });
@@ -373,7 +371,7 @@ public partial class AdventureLogPhase3Panel
                 UIManager.Instance?.ShowToast(goldMsg ?? "购买失败");
                 return;
             }
-            ShowCurrencyReward(itemIndex, nameText);
+            ShowCurrencyReward(nameText);
             return;
         }
 
@@ -385,17 +383,15 @@ public partial class AdventureLogPhase3Panel
                 UIManager.Instance?.ShowToast(dgMsg ?? "购买失败");
                 return;
             }
-            ShowCurrencyReward(itemIndex, nameText);
+            ShowCurrencyReward(nameText);
         });
     }
 
-    /// <summary>货币店购买成功：弹奖励窗 + 刷新面板（不回顶）+ 宿主刷新余额/红点。</summary>
-    void ShowCurrencyReward(int itemIndex, string nameText)
+    /// <summary>货币店购买成功：toast 提示 + 刷新面板（不回顶）+ 宿主刷新余额/红点。</summary>
+    void ShowCurrencyReward(string nameText)
     {
-        var goods = AdventureLogCurrencyShop.ItemsOf(_shopTab == ShopTab.Gold);
-        var icon = itemIndex >= 0 && itemIndex < _icons.Count && _icons[itemIndex] != null
-            ? _icons[itemIndex].sprite : null;
-        RewardPopupUI.ShowClaimGoods(icon, nameText);
+        // 【2026-12-29 主人拍板】冒险日志内购买反馈改 toast（「获得奖励」窗只留给战斗胜利/抽奖/邮件）
+        UIManager.Instance?.ShowToast("获得 " + nameText, true);
         RefreshPanel(false);
         _host?.RefreshAfterPhase3();
     }

@@ -394,6 +394,7 @@ public partial class Monster : UnitBase
         _isEnteringMap = false;
         _enterAtPauseStop = false;
         _enraged = false;
+        TierValue = MonsterTier.Normal;   // 【2026-12-29】回池清层级（视觉分档用），防下一只复用串档
         // 【2026-11-24】回池恢复狂暴体型放大：避免下一只复用的怪残留 1.3 倍
         if (_enrageScaleApplied && MoveRoot != null)
         {

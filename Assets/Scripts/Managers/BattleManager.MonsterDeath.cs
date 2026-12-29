@@ -42,6 +42,15 @@ public partial class BattleManager
         Monster m = monster as Monster;
         if (m == null) return;
 
+        // 【2026-12-29】层级击杀反馈：精英 / 首领击杀追加震屏（普通档表值 0 = 保持现状）；
+        // 受 THREAT_FX_ENABLED 总开关 + COMBAT_JUICE_CAMERA_SHAKE 约束；顿帧仍走既有 OnKillFinisher，不叠加。
+        if (GameConfig.COMBAT_JUICE_CAMERA_SHAKE && CombatTuningTable.GetBool("THREAT_FX_ENABLED", true))
+        {
+            var tierRow = MonsterTierVisualTable.Get(m.TierValue);
+            if (tierRow.killShakeAmp > 0f)
+                CombatJuice.Shake(tierRow.killShakeAmp, tierRow.killShakeDur);
+        }
+
         RunStats.KillCount++;
         if (m.IsEliteWave)
         {
@@ -57,7 +66,7 @@ public partial class BattleManager
         {
             RunStats.BossKillCount++;
             // 【2026-11-24 主人拍板】Boss 击杀专属播报，给足击杀激动感（复用精英飞字，不碰 timeScale/镜头/压暗）
-            GlobalToastUI.ShowFlythrough(GameConfig.BOSS_KILL_FLYTEXT);
+            GlobalToastUI.ShowFlythrough(GameConfig.BOSS_KILL_FLYTEXT, 3);   // 【2026-12-29】首领档飞字加大加亮
         }
 
         // 【2026-10-29】每日任务击杀计数（除害/清剿 = 非 Boss，精英算小怪；弑君 = Boss）

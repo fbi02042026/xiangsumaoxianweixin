@@ -11,7 +11,7 @@ using UnityEngine;
 /// 真源与边界：
 ///  · 宠物功能「已解锁」真源 = SaveData.HasIntruderStorySeen(PetRescueStoryBeats.SeenKey)，
 ///    本类只读不写；未解锁时宠物入口自己拦截（CharacterUI.PetEntry），本引导不启动。
-///  · 完成标记 = 新建 key petFeatureGuide_1_3，走现成 MarkIntruderStorySeen 出口，重进不重播。
+///  · 完成标记 = 新建 key petFeatureGuide_1_3，走现成 MarkIntruderStorySeen 出口，玩家真点上阵后才写，重进不重播。
 ///  · 全程软提示（TutorialHintUI.Show，可点掉 / 自动消失），不强制遮罩、不锁操作；
 ///    每一步都有看门狗超时，玩家不按提示走也绝不卡死。
 ///  · toast 走 GlobalToastUI.ShowPersona 单一出口（铁律25），文案自带口吻字不重复叠尾巴。
@@ -84,7 +84,7 @@ public static class PetFeatureGuide
     /// <summary>回城时调（TownHubController.Start）。启动全局唯一驱动器，条件不满足时它自己安静。
     /// 【2026-12-29 主人拍板「如果玩家一直没有点这个功能那么每次登录都要显示一下引导」】
     /// 不再依赖 _pending 内存（胜利界面就退会丢），改成每次进主界面直接查存档判据：
-    /// 宠物功能已解锁 + 引导未完成 → 直接启动引导。玩家走完「上阵+喂养」全流程 MarkDone 写完成标记后才停。</summary>
+    /// 宠物功能已解锁 + 引导未完成 → 直接启动引导。玩家真点上阵（OnDeployed）写完成标记后才停。</summary>
     public static void TryConsumeOnTown()
     {
         // 引导正在跑就不打断（协程在推进各拍，重启会从头来）
@@ -103,6 +103,7 @@ public static class PetFeatureGuide
         var data = SaveSystem.Instance?.Data;
         if (data == null) return false;
         if (data.HasIntruderStorySeen(DoneKey)) return false;
+        if (!string.IsNullOrEmpty(data.petDeployedId)) return false;   // 已上阵（含老档）不再引导
         if (!data.HasIntruderStorySeen(PetRescueStoryBeats.SeenKey)) return false;
         return data.HasStageCleared(1, 2);   // 【2026-12-15】宠物回到通关第 3 关开放，与入口/剧情同判据
     }
@@ -229,11 +230,6 @@ public class PetFeatureGuideDriver : MonoBehaviour
                       untilTargetClick: true);
         else
             Debug.LogError("[PetFeatureGuide] 底栏角色按钮取不到，角色页指路气泡跳过（不静默兜底）");
-
-        // 【2026-12-29 主人拍板「只要跟着引导走完一步 中间断了 再进也不用重新引导了」】
-        // 第一拍气泡弹出 = 玩家已看过引导 → 立即写完成标记，不管后续拍有没有走完。
-        // 这样中途退游戏重进不再重弹，避免反复打扰。
-        PetFeatureGuide.MarkDone();
 
         yield return WaitStage(2);   // 等玩家自己点进角色页（TownHubController 通知）
 
@@ -368,6 +364,8 @@ public class PetFeatureGuideDriver : MonoBehaviour
         _petId = petId;
         _stage = 4;
         TutorialHintUI.Instance?.Hide();
+        // 玩家真点上阵才算完成：没点上阵就退出，下次回城/登录继续引导（2026-12-29 主人拍板）
+        PetFeatureGuide.MarkDone();
     }
 
     public void OnFed(string petId)

@@ -452,7 +452,19 @@ public partial class Monster
         // 真源 = GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL；只接在唯一 MaxHp 写入点，不动既有乘区链。
         bool plainMobHalve = !isTutorialRun && !eliteWave && !_isBossUnit && !hasFixedAffix;
         float plainMobHpMul = plainMobHalve ? GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL : 1f;
-        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * affixEliteBossHpMul * stageAlignScale);
+        // 【2026-12-29 主人「要的是玩的感觉，不是光 UI」】主线正式关的无词缀普通怪按「耐久档」分层：
+        // 真源 = mob_durability.csv（hpRatio 相对本章 1 号标准怪 baseHp）；
+        // 脆皮 = 一下死、耐打 = 2~3 刀；词缀怪 / 精英 / Boss / 引导关 / 裂隙等其它玩法恒 1（沿用原倍率链）。
+        // 只改 MaxHp，不动攻防 / 掉落 / 经验；EnemyPowerCalc.ComputeNormalUnit 同式同步，战力/门禁与实战一致。
+        float durabilityMul = 1f;
+        if (plainMobHalve && formalMainRun && MobDurabilityTable.TryGetRatio(effectiveSpriteIndex, out float durabilityRatio))
+        {
+            var stdMob = MonsterStatsTable.Get(monsterChapter, 1);
+            float stdHp = stdMob != null && stdMob.baseHp > 0.01f ? stdMob.baseHp : baseHp;
+            if (stdHp > 0.01f && baseHp > 0.01f)
+                durabilityMul = stdHp * durabilityRatio / baseHp;
+        }
+        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * durabilityMul * affixEliteBossHpMul * stageAlignScale);
         // 【2026-10-25 主人拍板「断崖调缓 不要让玩家察觉」】按章攻击减免改 8 章缓坡表
         //（0.35/0.36/0.40/0.42/0.45/0.52/0.62/0.75，旧三档阶梯 0.35/0.6/0.8 废除——
         // 原第2→第5章入口跳档是全曲线唯一断崖）。真源 = GameConfig.ChapterAtkMul(chapter)；
@@ -663,7 +675,10 @@ public partial class Monster
 
         // 【2026-10-16 主人摆的 JY 脚下光环】精英/Boss 出场显示，普通怪隐藏。
         // 光环是 Visual 子节点，精英/Boss 的 rootScale 放大时**自动跟着变大**，代码不碰它的 scale/贴图/位置（铁律 2）。
-        ApplyEliteRingVisible(_isBossUnit || _eliteWave);
+        // 【2026-12-29】层级真源 + 表驱动：光环显隐读 monster_tier_visual.ring_mode（默认 精英/Boss=1、其余 0，行为同旧）。
+        AssignTier(hasFixedAffix);
+        ApplyEliteRingVisible(MonsterTierVisualTable.Get(TierValue).ringMode != 0);
+        EnsureWorldTierBar();   // 【2026-12-29】常显档（词缀/精英/Boss）立即建世界血条；普通档受击才建（RevealHealthBarOnHit）
 
         // 【2026-11-05 主人拍板「词条怪的头顶加上词条」】表定词缀怪头顶显示词条名；
         // 普通怪 / 精英 / Boss 在方法内自动隐藏（精英/Boss 的词缀走屏幕 Boss 血条后缀）。

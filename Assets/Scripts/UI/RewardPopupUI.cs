@@ -178,46 +178,26 @@ public partial class RewardPopupUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 【2026-12-28 主人拍板】单条纯资源领奖（如「金币 ×100」）不再弹「获得奖励」窗，
-    /// 只弹一条 toast（与 ResourceWallet「获得 金币 +100」同款）；多条资源或含装备 / 称号 / 道具
-    /// 这类非纯资源奖励时仍弹「获得奖励」窗。置 false 即回退 11-12「一律弹窗」旧口径。
-    /// </summary>
-    public static bool EnableSingleResourceToastOnly = true;
-
-    /// <summary>
-    /// 【2026-11-12 主人拍板】领奖统一出口：任务 / 成就 / 里程领奖展示（2026-12-28 加单条纯资源只弹 toast 判断）。
-    /// 图标沿用邮件领取 / 每日登录同款 Common 图标（缺图由 CommonIconSprites 报错）。
-    /// extras 放称号、装备名这类没有资源图标的奖励，每条一格；清单为空时不弹窗。
+    /// 【2026-12-29 主人拍板】冒险日志内的领取（成就 / 日志里程 / 主线支线）一律只弹 toast，
+    /// 不再弹「获得奖励」窗 —— 「获得奖励」窗只留给战斗胜利 / 抽奖 / 邮件这类重大奖励。
+    /// 多个奖励不拼成一条长句：每条一个 toast，依次往上移一个单位叠着出（<see cref="GlobalToastUI.ShowStacked"/>）。
+    /// extras 放称号 / 里程点数这类附加奖励；清单为空时不弹 toast，onClosed 照常触发。
     /// </summary>
     public static void ShowClaimRewards(long gold, long mats, long talent, long diamond, string[] extras = null, System.Action onClosed = null, Sprite extrasIcon = null)
     {
-        var items = new List<Entry>();
-        if (gold > 0) items.Add(new Entry(CommonIconSprites.Load("icon_gold"), "金币 ×" + gold));
-        if (diamond > 0) items.Add(new Entry(CommonIconSprites.Load("icon_diamond_blue"), "钻石 ×" + diamond));
-        if (mats > 0) items.Add(new Entry(CommonIconSprites.Load("icon_decompose_mat"), "分解材料 ×" + mats));
-        if (talent > 0) items.Add(new Entry(CommonIconSprites.Load("icon_talent_stone"), "天赋石 ×" + talent));
-        bool hasExtra = false;
+        var msgs = new List<string>();
+        if (gold > 0) msgs.Add($"获得 金币 +{gold}");
+        if (diamond > 0) msgs.Add($"获得 钻石 +{diamond}");
+        if (mats > 0) msgs.Add($"获得 分解材料 +{mats}");
+        if (talent > 0) msgs.Add($"获得 天赋石 +{talent}");
         if (extras != null)
         {
             for (int i = 0; i < extras.Length; i++)
-                if (!string.IsNullOrEmpty(extras[i]))
-                {
-                    hasExtra = true;
-                    items.Add(new Entry(extrasIcon, extras[i]));
-                }
+                if (!string.IsNullOrEmpty(extras[i])) msgs.Add("获得 " + extras[i]);
         }
-        if (EnableSingleResourceToastOnly && !hasExtra && items.Count == 1)
-        {
-            string toast = null;
-            if (gold > 0) toast = $"获得 {ResourceWallet.DisplayName(ResourceWallet.ResourceType.Gold)} +{gold}";
-            else if (diamond > 0) toast = $"获得 {ResourceWallet.DisplayName(ResourceWallet.ResourceType.Diamond)} +{diamond}";
-            else if (mats > 0) toast = $"获得 {ResourceWallet.DisplayName(ResourceWallet.ResourceType.DecomposeMat)} +{mats}";
-            else if (talent > 0) toast = $"获得 {ResourceWallet.DisplayName(ResourceWallet.ResourceType.TalentPoint)} +{talent}";
-            if (!string.IsNullOrEmpty(toast)) UIManager.Instance?.ShowToast(toast, true);
-            onClosed?.Invoke();   // 不弹窗时关窗回调照常触发（如主线领奖后放行升级窗）
-            return;
-        }
-        Show(items, onClosed);
+        if (msgs.Count > 0)
+            GlobalToastUI.ShowStacked(msgs.ToArray(), force: true);
+        onClosed?.Invoke();   // 不弹窗时关窗回调照常触发（如主线领奖后放行升级窗）
     }
 
     /// <summary>装备类领奖条目：名字上稀有度色 + 框体走 EquipRarityFrame 唯一出口（2026-11-11 主人拍板）。</summary>

@@ -27,7 +27,10 @@ using System.Collections.Generic;
 ///
 /// 素材（路径，走 Resources 加载，不依赖 prefab guid）：
 ///   Assets/Resources/Audio/SFX/ui_click.aif  ← 按钮类点击音效（SoundPack01/Rise03.aif）
-///   Assets/Resources/Audio/SFX/点击.mp3      ← 非按钮类点击音效（对钩/Toggle 等，2026-12-10 主人拍板）
+///   Assets/Resources/Audio/SFX/点击.mp3      ← 普通点击音效（非按钮类：对钩/Toggle 等，2026-12-10 主人拍板）
+///
+/// 【2026-12-29 主人拍板】剧情推进点击（DialogueUI 的 AdvanceClick 全屏按钮 / 正文 TapAdvanceRelay）
+/// 统一改用普通点击音 点击.mp3，不再播 ui_click.aif（布灵布灵的按钮音）；其余按钮不变。
 /// </summary>
 public sealed class UiClickSfx : MonoBehaviour
 {
@@ -164,7 +167,21 @@ public sealed class UiClickSfx : MonoBehaviour
         var target = FindClickTarget(es, screen);
         _pressOnClickable = target != null;
         // 按钮类用 ui_click；图标类（名字含 Icon）也用 ui_click；其余非按钮（对钩/Toggle 等）用 点击.mp3
-        _pressOnButton = target != null && (target.GetComponentInParent<Button>() != null || IsIconTarget(target));
+        // 【2026-12-29】剧情推进点击（AdvanceClick / TapAdvanceRelay）虽是 Button，也要走普通点击音 点击.mp3
+        _pressOnButton = target != null && !IsStoryAdvanceTarget(target) &&
+                         (target.GetComponentInParent<Button>() != null || IsIconTarget(target));
+    }
+
+    /// <summary>剧情推进点击层吗？（全屏 AdvanceClick 按钮 / 正文溢出 TapAdvanceRelay）</summary>
+    static bool IsStoryAdvanceTarget(GameObject go)
+    {
+        if (go == null) return false;
+        if (go.GetComponentInParent<DialogueUI.TapAdvanceRelay>() != null) return true;
+        for (var t = go.transform; t != null; t = t.parent)
+        {
+            if (t.name == "AdvanceClick") return true;
+        }
+        return false;
     }
 
     /// <summary>点击目标是图标类元素吗？（名字含 Icon，不区分大小写）</summary>

@@ -109,11 +109,15 @@ public partial class AdventureLogUI
             if (_activeObj != null) _activeObj.text = "";
             if (_activeProg != null) _activeProg.text = "";
             HideAchievementGrid();
+            // 【2026-12-29 二轮】只清文字不够：整个「当前目标」框（Paper/Art）连同木牌一起隐藏，
+            // 同时把 Scroll 顶部抬到顶部插图下沿、去掉 Content 顶部 56px 章节头留白 → 5 个分类标签上移。
+            ApplyAchievementChrome(true);
             RenderAchievementGrid(null);
         }
         else
         {
             HideAchievementGrid();
+            ApplyAchievementChrome(false);
             RebuildRows(rows);
         }
 

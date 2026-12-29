@@ -60,6 +60,73 @@ public partial class AdventureLogUI
     readonly List<GameObject> _achTagBtns = new List<GameObject>();
     readonly List<GameObject> _achRows = new List<GameObject>();
 
+    // ===== 成就页专属版面（2026-12-29 二轮反馈：去掉「当前目标」框 + 5 个分类标签上移）=====
+    // 「当前目标」框挂在 Paper/ActiveCard/Art（di 木牌 + Objective + Progress），成就页整块隐藏；
+    // Scroll 列表区顶部抬到顶部插图裁剪框（Paper/ActiveCard/mask）下沿再留 8px，
+    // 并去掉 Content 顶部给首行章节头预留的 56px，让分类标签栏贴到插图下方。
+    const float AchScrollTopGap = 8f;
+    const int AchListTopPad = 8;
+    // 量不到尺寸（首帧 rect 未就绪）时的兜底：720×1280 设计高度下贴插图下沿的实测锚点。
+    const float AchScrollTopAnchorFallback = 0.61f;
+
+    RectTransform _achScrollRt;
+    float _achScrollAnchorMaxY = -1f;
+    int _achListPadTop = -1;
+
+    /// <summary>
+    /// 成就页版面切换（幂等，切页时反复调用）：on=true 隐藏当前目标框并上移列表区，
+    /// on=false 还原成预制体原版面（当前目标框显示、Scroll 回原锚点、Content 顶 padding 回 56）。
+    /// </summary>
+    void ApplyAchievementChrome(bool on)
+    {
+        if (_paper == null) return;
+
+        var art = _paper.transform.Find("ActiveCard/Art");
+        if (art != null) art.gameObject.SetActive(!on);
+
+        if (_achScrollRt == null)
+            _achScrollRt = _paper.transform.Find("Scroll") as RectTransform;
+        if (_achScrollRt != null)
+        {
+            if (_achScrollAnchorMaxY < 0f) _achScrollAnchorMaxY = _achScrollRt.anchorMax.y;
+            var aMax = _achScrollRt.anchorMax;
+            aMax.y = on ? CalcAchScrollTopAnchor() : _achScrollAnchorMaxY;
+            _achScrollRt.anchorMax = aMax;
+        }
+
+        if (_listContent != null)
+        {
+            var vlg = _listContent.GetComponent<VerticalLayoutGroup>();
+            if (vlg != null)
+            {
+                if (_achListPadTop < 0) _achListPadTop = vlg.padding.top;
+                var pad = vlg.padding;
+                pad.top = on ? AchListTopPad : _achListPadTop;
+                vlg.padding = pad;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 反解成就页 Scroll 的 anchorMax.y：让 Scroll 顶边落在顶部插图裁剪框底边下 8px
+    /// （换任何屏高都刚好贴在插图下方，不压插图也不留大缝）。公式：顶 = H*anchorMax.y + pos.y + (1-pivot)*size.y。
+    /// </summary>
+    float CalcAchScrollTopAnchor()
+    {
+        if (_paper == null || _achScrollRt == null) return AchScrollTopAnchorFallback;
+        var paperRt = (RectTransform)_paper.transform;
+        var maskRt = _paper.transform.Find("ActiveCard/mask") as RectTransform;
+        float h = paperRt.rect.height;
+        if (maskRt == null || h < 10f) return AchScrollTopAnchorFallback;
+
+        Vector3 maskBottomWorld = maskRt.TransformPoint(new Vector3(0f, maskRt.rect.yMin, 0f));
+        float maskBottom = paperRt.InverseTransformPoint(maskBottomWorld).y - paperRt.rect.yMin; // 距 Paper 底边
+        float top = maskBottom - AchScrollTopGap;
+        float p = _achScrollRt.pivot.y;
+        float aMaxY = (top - _achScrollRt.anchoredPosition.y - (1f - p) * _achScrollRt.sizeDelta.y) / h;
+        return Mathf.Clamp(aMaxY, 0.1f, 0.95f);
+    }
+
     /// <summary>
     /// 成就页签专用渲染：分类标签栏 + 卡片列表。由 RefreshBody 在成就页调用，
     /// 替代旧 RebuildRows 的纯文字行（旧行模板保留给主线/支线/怪物/佣兵/世界页）。
@@ -392,6 +459,10 @@ public partial class AdventureLogUI
         rtxt.color = AchRewardColor;
         rtxt.horizontalOverflow = HorizontalWrapMode.Wrap;
         rtxt.verticalOverflow = VerticalWrapMode.Overflow;
+        // 加一行「里程点数+N」后长奖励（称号）会到三行：开 BestFit 自动缩字，避免溢出压到领取按钮
+        rtxt.resizeTextForBestFit = true;
+        rtxt.resizeTextMinSize = 10;
+        rtxt.resizeTextMaxSize = 16;
 
         // 【2026-12-29 主人拍板「可领取是底条右侧的按钮」】参考图形式：卡片右下角一个「领取」小按钮，
         // 不再用角标文字。Image/Text 拆两个 GameObject（Graphic 同体冲突）。
@@ -462,8 +533,18 @@ public partial class AdventureLogUI
         fill.GetComponent<Image>().color = claimed ? AchCardClaimedEdge : catColor;
 
         // 奖励文案（优先发放表 Label，退回目录的奖励列 e.Reward）
+        // 【2026-12-29 主人拍板「改成按成就」】卡片必须把里程点数写出来，否则玩家不知道成就会给里程点数。
         string rewardLabel = AdventureLogAchievements.GetReward(e.Id).Label;
+        if (string.IsNullOrEmpty(rewardLabel) || rewardLabel == AdventureLogAchievements.NoRewardLabel)
+            rewardLabel = "";
         if (string.IsNullOrEmpty(rewardLabel)) rewardLabel = e.Reward;
+        if (rewardLabel == AdventureLogAchievements.NoRewardLabel) rewardLabel = "";
+        int achMileage = AdventureLogAchievements.GetMileagePoints(e.Id);
+        if (achMileage > 0)
+        {
+            string mileLine = "里程点数+" + achMileage;
+            rewardLabel = string.IsNullOrEmpty(rewardLabel) ? mileLine : rewardLabel + "\n" + mileLine;
+        }
         var rewardTxt = card.transform.Find("Reward").GetComponent<Text>();
         rewardTxt.text = rewardLabel;
         rewardTxt.color = claimed ? AchCardClaimedText : AchRewardColor;

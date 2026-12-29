@@ -182,6 +182,9 @@ public static class TalentSystem
     /// </summary>
     public static void ConsumeTalentEntryRedDot()
     {
+        // 【2026-12-29 修】引导期打开天赋页不消费本次登录名额：TutorialDone 闸门在出师后才放开，
+        // 引导先消费会让出师后「能点亮却两处都不亮」。
+        if (!StoryProgress.TutorialDone) return;
         if (HasAnyAffordableUnlockable(SaveSystem.Instance?.Data))
             TalentDotSeenThisSession = true;
     }

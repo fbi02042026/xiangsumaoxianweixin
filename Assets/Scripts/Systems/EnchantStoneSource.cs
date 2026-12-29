@@ -9,9 +9,18 @@ using UnityEngine;
 /// </summary>
 public static class EnchantStoneSource
 {
+    /// <summary>【2026-12-29 主人拍板「按功能开放才会掉落」】洗炼功能（通关第 10 关，<see cref="FeatureUnlock.RefineOpen"/>）
+    /// 未开放前，主线通关 / 拆解都不掉洗练石；存档缺失按未开放（fail-closed）。</summary>
+    static bool RefineUnlocked()
+    {
+        var sys = SaveSystem.Instance;
+        return sys != null && FeatureUnlock.RefineOpen(sys.Data);
+    }
+
     /// <summary>拆解一件装备：按品质概率掉洗练石并入钱包；返回实发数量（0 = 未掉）。</summary>
     public static int OnDecompose(Rarity rarity, bool save = false, bool notify = true)
     {
+        if (!RefineUnlocked()) return 0;
         int n = EquipReforgeDefs.RollDecomposeStones(rarity);
         if (n <= 0) return 0;
         ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, n, save: save, notify: notify);
@@ -32,6 +41,7 @@ public static class EnchantStoneSource
     /// </summary>
     public static int OnStageClear(int chapter, string stageType, bool save = false, bool notify = true)
     {
+        if (!RefineUnlocked()) return 0;
         var rule = StageDropRuleTable.Find(chapter, stageType, StageDropRuleTable.DropKind.EnchantStone);
         if (rule == null || rule.rate <= 0f) return 0;
         if (Random.value >= rule.rate) return 0;

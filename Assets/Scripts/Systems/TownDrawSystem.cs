@@ -469,9 +469,13 @@ public static class TownDrawSystem
     /// </summary>
     static TownDrawPrize RollFreeItemPrize()
     {
-        int total = TownDrawDefs.FreeItemDecomposeWeight + TownDrawDefs.FreeItemForgetWeight + TownDrawDefs.FreeItemEnchantStoneWeight;
+        // 【2026-12-29 主人拍板「按功能开放才会掉落」】洗炼未开放（通关第 10 关前）时道具池不出洗练石，权重并入其余道具
+        var saveSys = SaveSystem.Instance;
+        int enchantWeight = saveSys != null && FeatureUnlock.RefineOpen(saveSys.Data)
+            ? TownDrawDefs.FreeItemEnchantStoneWeight : 0;
+        int total = TownDrawDefs.FreeItemDecomposeWeight + TownDrawDefs.FreeItemForgetWeight + enchantWeight;
         int r = Random.Range(0, total);
-        if (r < TownDrawDefs.FreeItemEnchantStoneWeight)
+        if (r < enchantWeight)
         {
             int amount = Random.Range(TownDrawDefs.FreeItemEnchantStoneMin, TownDrawDefs.FreeItemEnchantStoneMax + 1);
             return new TownDrawPrize
@@ -484,7 +488,7 @@ public static class TownDrawSystem
                 Note = "已存入钱包",
             };
         }
-        r -= TownDrawDefs.FreeItemEnchantStoneWeight;
+        r -= enchantWeight;
         string id = r < TownDrawDefs.FreeItemDecomposeWeight ? "item_mat_decompose" : "item_forget_potion";
         int minAmount = id == "item_mat_decompose" ? 3 : 1;
         int maxAmount = id == "item_mat_decompose" ? 6 : 1;

@@ -56,8 +56,16 @@ public class GlobalToastUI : MonoBehaviour
     readonly List<string> _lines = new List<string>();
     const int MAX_LINES = 5;
 
+    // 【2026-12-29 主人拍板】多条 toast 依次往上叠：每条独立底板，后一条比前一条高一个单位
+    // （底板高 88 + 8 间距 = 96），按固定间隔逐条展开出现，全部出完后一起停留、上飘淡出。
+    const float ToastStackStep = 96f;
+    const float ToastStackInterval = 0.12f;
+    readonly List<GameObject> _stackRows = new List<GameObject>();
+    Coroutine _stackCo;
+
     public static bool IsShowing =>
-        _instance != null && _instance._root != null && _instance._root.activeSelf;
+        _instance != null
+        && ((_instance._root != null && _instance._root.activeSelf) || _instance._stackRows.Count > 0);
 
     public static string CurrentMessage =>
         _instance != null && _instance._label != null ? _instance._label.text : "";
@@ -79,6 +87,7 @@ public class GlobalToastUI : MonoBehaviour
         }
         // 底图里的多行一起作废：下次 Show 从干净的一组开始，不残留上一批文案
         _instance._lines.Clear();
+        _instance.CancelStack();
     }
 
     public static void Show(string msg) => Show(msg, false, ToastTone.Plain);
@@ -129,6 +138,29 @@ public class GlobalToastUI : MonoBehaviour
             return;
         }
         Ensure().Play(msg);
+    }
+
+    /// <summary>
+    /// 【2026-12-29 主人拍板】多条 toast 依次往上叠：一条一条出现，后一条比前一条高一个单位
+    /// （底板高 88 + 8 间距），全部出完后一起停留、上飘淡出。单条退回普通 <see cref="Show(string, bool)"/>。
+    /// 用于冒险日志领取奖励这类「多个奖励分条展示」的场景。
+    /// </summary>
+    public static void ShowStacked(string[] msgs, bool force = true)
+    {
+        if (msgs == null) return;
+        var list = new List<string>();
+        for (int i = 0; i < msgs.Length; i++)
+            if (!string.IsNullOrEmpty(msgs[i])) list.Add(msgs[i]);
+        if (list.Count == 0) return;
+        if (!force && AnyBubbleShowing) return;
+        if (BattleLoadingOverlay.IsShowing || !TownHubController.WarmupDone || BattleAmbienceBanner.IsTextBannerShowing)
+        {
+            // 时机不对先攥住，等遮罩/横幅收掉后由既有冲刷链放出（不吞）
+            for (int i = 0; i < list.Count; i++) Hold(list[i], force);
+            return;
+        }
+        if (list.Count == 1) { Ensure().Play(list[0]); return; }
+        Ensure().PlayStack(list);
     }
 
     // ============ 【2026-11-06 建 / 2026-12-15 改】任务奖励汇总 toast 攒批一起展示 ============
@@ -360,12 +392,13 @@ public class GlobalToastUI : MonoBehaviour
         return msg + tails[Random.Range(0, tails.Length)];
     }
 
-    /// <summary>从左淡入到中央 → 慢右移 1.5s → 快速右出（精英击破等战斗播报）。</summary>
-    public static void ShowFlythrough(string msg)
+    /// <summary>从左淡入到中央 → 慢右移 1.5s → 快速右出（精英击破等战斗播报）。
+    /// tier（2026-12-29 按怪物层级分档）：0/1/2 = 现状样式；3 首领 = 字号放大 + 更亮橙金。</summary>
+    public static void ShowFlythrough(string msg, int tier = 2)
     {
         if (string.IsNullOrEmpty(msg)) return;
         if (AnyBubbleShowing) return;
-        Ensure().PlayFlythrough(msg);
+        Ensure().PlayFlythrough(msg, tier);
     }
 
     static int _bubbleHolders;
@@ -477,6 +510,7 @@ public class GlobalToastUI : MonoBehaviour
     void Play(string msg)
     {
         if (_label == null || _root == null) Build();
+        CancelStack();
         _lines.Clear();
         AppendLine(msg);
         RestartPlay();
@@ -489,9 +523,144 @@ public class GlobalToastUI : MonoBehaviour
         if (msgs == null || msgs.Length == 0) return;
         if (!force && AnyBubbleShowing) return;
         if (_label == null || _root == null) Build();
+        CancelStack();
         _lines.Clear();
         for (int i = 0; i < msgs.Length; i++) AppendLine(msgs[i]);
         RestartPlay();
+    }
+
+    // ============ 【2026-12-29】多条 toast 依次往上叠（冒险日志多奖励分条展示） ============
+
+    Vector2 StackPos(int index) => _toastBasePos + new Vector2(0f, ToastStackStep * index);
+
+    /// <summary>起播多条堆叠：每条独立底板，第 i 条位于基准位上方 i 个单位；逐条展开出现。</summary>
+    void PlayStack(List<string> msgs)
+    {
+        if (_label == null || _root == null) Build();
+        // 顶掉普通单条 toast，避免两套底板叠在一起
+        if (_co != null) { StopCoroutine(_co); _co = null; }
+        if (_root != null) _root.SetActive(false);
+        _lines.Clear();
+        CancelStack();
+
+        var canvas = GetComponent<Canvas>();
+        if (canvas != null) UICanvasSetup.ApplyPopup(canvas, GameConfig.UiSort.Toast);
+
+        for (int i = 0; i < msgs.Count; i++)
+            _stackRows.Add(CreateStackRow(msgs[i], i));
+        _stackCo = StartCoroutine(CoPlayStack());
+    }
+
+    GameObject CreateStackRow(string msg, int index)
+    {
+        var row = new GameObject("ToastStackRow" + index, typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+        row.transform.SetParent(transform, false);
+        var rt = row.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.55f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(640f, 88f);
+        rt.anchoredPosition = StackPos(index);
+
+        var plate = row.GetComponent<Image>();
+        plate.sprite = _plateSprite;
+        plate.type = _plateSprite != null ? Image.Type.Sliced : _defaultPlateType;
+        plate.color = _plateSprite != null ? Color.white : new Color(0.08f, 0.07f, 0.1f, 0.6f);
+        plate.raycastTarget = false;
+
+        var cg = row.GetComponent<CanvasGroup>();
+        cg.alpha = 0f;
+        cg.blocksRaycasts = false;
+        cg.interactable = false;
+
+        var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+        textGo.transform.SetParent(row.transform, false);
+        var trt = textGo.GetComponent<RectTransform>();
+        trt.anchorMin = Vector2.zero;
+        trt.anchorMax = Vector2.one;
+        trt.offsetMin = new Vector2(20f, 12f);
+        trt.offsetMax = new Vector2(-20f, -12f);
+        var txt = textGo.GetComponent<Text>();
+        txt.font = GameFonts.GetChinese();
+        if (txt.font == null) txt.font = GameFonts.GetDefault();
+        txt.fontSize = 28;
+        txt.alignment = TextAnchor.MiddleCenter;
+        txt.color = new Color(1f, 0.94f, 0.72f, 1f);
+        txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+        txt.verticalOverflow = VerticalWrapMode.Overflow;
+        txt.raycastTarget = false;
+        txt.text = msg;
+        return row;
+    }
+
+    IEnumerator CoPlayStack()
+    {
+        int count = _stackRows.Count;
+        // 第 i 条延迟 i*ToastStackInterval 起播，各自 ToastOpenSec 内完成「中间向两边展开 + 淡入」
+        float totalReveal = ToastOpenSec + Mathf.Max(0, count - 1) * ToastStackInterval;
+        float t = 0f;
+        while (t < totalReveal)
+        {
+            t += Time.unscaledDeltaTime;
+            for (int i = 0; i < count; i++)
+            {
+                var row = _stackRows[i];
+                if (row == null) continue;
+                float u = Mathf.Clamp01((t - i * ToastStackInterval) / ToastOpenSec);
+                row.GetComponent<CanvasGroup>().alpha = u;
+                var rt = (RectTransform)row.transform;
+                rt.localScale = new Vector3(Mathf.Lerp(ToastOpenScaleX, 1f, u), 1f, 1f);
+                rt.anchoredPosition = StackPos(i);
+            }
+            yield return null;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            var row = _stackRows[i];
+            if (row == null) continue;
+            row.GetComponent<CanvasGroup>().alpha = 1f;
+            var rt = (RectTransform)row.transform;
+            rt.localScale = Vector3.one;
+            rt.anchoredPosition = StackPos(i);
+        }
+
+        // 全部出完后整批停留 2s（与单条同口径）
+        yield return new WaitForSecondsRealtime(2f);
+
+        // 整批一起上飘并淡出
+        t = 0f;
+        const float fadeOut = 0.45f;
+        const float rise = 80f;
+        while (t < fadeOut)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / fadeOut);
+            float ease = 1f - (1f - u) * (1f - u);
+            for (int i = 0; i < count; i++)
+            {
+                var row = _stackRows[i];
+                if (row == null) continue;
+                row.GetComponent<CanvasGroup>().alpha = 1f - u;
+                ((RectTransform)row.transform).anchoredPosition = StackPos(i) + new Vector2(0f, rise * ease);
+            }
+            yield return null;
+        }
+
+        DestroyStackRows();
+        _stackCo = null;
+        PlayNextQueued();
+    }
+
+    void DestroyStackRows()
+    {
+        for (int i = 0; i < _stackRows.Count; i++)
+            if (_stackRows[i] != null) Destroy(_stackRows[i]);
+        _stackRows.Clear();
+    }
+
+    void CancelStack()
+    {
+        if (_stackCo != null) { StopCoroutine(_stackCo); _stackCo = null; }
+        DestroyStackRows();
     }
 
     /// <summary>追加一行；超过 <see cref="MAX_LINES"/> 挤掉最早一行，防止刷屏把底板撑到封顶。</summary>
@@ -529,14 +698,15 @@ public class GlobalToastUI : MonoBehaviour
         _co = StartCoroutine(CoPlay());
     }
 
-    void PlayFlythrough(string msg)
+    void PlayFlythrough(string msg, int tier = 2)
     {
         if (_label == null || _root == null) Build();
+        CancelStack();
         var canvas = GetComponent<Canvas>();
         if (canvas != null)
             UICanvasSetup.ApplyPopup(canvas, GameConfig.UiSort.Toast);
         if (_co != null) StopCoroutine(_co);
-        _co = StartCoroutine(CoFlythrough(msg));
+        _co = StartCoroutine(CoFlythrough(msg, tier));
     }
 
     /// <summary>
@@ -605,7 +775,7 @@ public class GlobalToastUI : MonoBehaviour
         PlayNextQueued();   // 收尾时队列非空 → 整批一次性并入新底图（12-15 起不再逐条播）
     }
 
-    IEnumerator CoFlythrough(string msg)
+    IEnumerator CoFlythrough(string msg, int tier = 2)
     {
         _label.text = msg;
         var plate = _root.GetComponent<Image>();
@@ -613,8 +783,10 @@ public class GlobalToastUI : MonoBehaviour
         var normalTextColor = new Color(1f, 0.94f, 0.72f, 1f);
         var normalPlateColor = new Color(0.08f, 0.07f, 0.1f, 0.6f);
 
-        _label.fontSize = 34;
-        _label.color = new Color(1f, 0.88f, 0.38f, 1f);
+        // 【2026-12-29】层级分档：仅首领(tier3)加大加亮；其余与旧样式一致
+        bool bossStyle = tier >= 3;
+        _label.fontSize = bossStyle ? 42 : 34;
+        _label.color = bossStyle ? new Color(1f, 0.74f, 0.20f, 1f) : new Color(1f, 0.88f, 0.38f, 1f);
         if (plate != null)
         {
             // 【2026-12-14】飞字沿用原黑底、不走奖励底板：与 CoPlay 共用 plate，先清掉可能的奖励 sprite。

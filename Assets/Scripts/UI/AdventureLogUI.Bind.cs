@@ -7,6 +7,9 @@ using UnityEngine.UI;
 // 冒险日志 partial —— 预制体绑定/边栏与按钮接线（纯位移拆出，无逻辑改动）
 public partial class AdventureLogUI
 {
+    /// <summary>成就页底部「领取」按钮底图：游戏通用确定按钮（100×33，与 ClaimAch 原尺寸一致）。</summary>
+    const string ClaimButtonSpritePath = "UI/Art/Common/确定按钮";
+
     void BindPrefab()
     {
         if (_bound && _root != null) return;
@@ -86,6 +89,22 @@ public partial class AdventureLogUI
             _claimButtonTemplate = Instantiate(hand.gameObject, transform, false);
             _claimButtonTemplate.name = "ClaimButtonTemplate";
             _claimButtonTemplate.SetActive(false);
+            // 【2026-12-29 二轮主人拍板「按钮还是临时的图，换成确定按钮」】底图改走资源路径加载
+            // （预制体旧 sprite 引用已断链）：Common/确定按钮.png 是 100×33，与 ClaimAch 的 Rect 完全一致，
+            // 文字「领取」保留。模板在上面已克隆，行内「可领取」按钮仍沿用原模板图不受影响。
+            var handImg = hand.GetComponent<Image>();
+            if (handImg != null)
+            {
+                var okSprite = Resources.Load<Sprite>(ClaimButtonSpritePath);
+                if (okSprite != null)
+                {
+                    handImg.sprite = okSprite;
+                    handImg.color = Color.white;
+                    handImg.type = Image.Type.Simple;
+                }
+                else
+                    Debug.LogError("[AdventureLogUI] 缺成就领取按钮底图：" + ClaimButtonSpritePath);
+            }
             // 挂到 Paper 下，成就页关掉 Paper1 时按钮仍在；布局保持手做 Rect
             if (hand.parent != paper)
                 hand.SetParent(paper, false);
@@ -495,7 +514,7 @@ public partial class AdventureLogUI
             claim.onClick.RemoveAllListeners();
             claim.onClick.AddListener(() =>
             {
-                // 【2026-11-12】领到的东西统一由 ClaimAll 弹「获得奖励」窗，这里只在没领到时给提示
+                // 【2026-12-29 主人拍板】冒险日志内领取一律只弹 toast：ClaimAll 已汇总成一条 toast，这里只在没领到时给提示
                 int n = AdventureLogAchievements.ClaimAll(out _);
                 if (n <= 0)
                 {
@@ -555,13 +574,67 @@ public partial class AdventureLogUI
             //    anchor y=0、anchoredPosition=(9,39)、pivot=(0.5,0)、scale=1.3。
             //    【2026-12-28 主人报「商店位置偏上」】旧代码每次首绑把它覆盖回 anchor y=0.15 / pos(9,0)，
             //    比预制体高约 129px；现已移除该覆盖，一律以预制体手调位置为准（代码不再动位置）。
-            ebtn.interactable = true;
-            var emblemImg = emblem.GetComponent<Image>();
-            if (emblemImg != null) emblemImg.color = Color.white;
+            //
+            // 【2026-12-29 主人报「只有引导时商店按钮是暗的，之后打开是亮的；位置偏下，固定到左下角」】
+            // 根因①（暗）：预制体 Emblem 的 Image.sprite 引用 guid 15e2bbbbaa4dd49409ab8152f7bfc699
+            //   全仓无对应 .meta（自 10-20 引入起就断链）；上面这行 color=white 只在首次绑定写一次，
+            //   之后无人复位；而 UiButtonPressFeedback 按下会把 Image.color ×0.72、靠 Restore 还原，
+            //   引导期（洞点击走 onClick.Invoke，不经过指针事件）状态残留时不会自己亮回来，重新打开页面
+            //   OnEnable→Restore 才拉回亮色。→ 统一由 EnsureEmblemEntry() 每次 ShowPage 纠偏：
+            //   按路径补图（Resources/UI/Art/冒险日志/商店/里程商店，100×60 与预制体同尺寸）+ 强制白/不透明/可点
+            //   + 关掉按压反馈（Suppress，不再被 ×0.72 压暗）。
+            // 根因②（位置）：预制体手摆 anchor(0.5,0)、pos(9,39) 挂在侧栏底部偏中，观感偏下；
+            //   EnsureEmblemEntry() 把它钉到侧栏左下角（anchor/pivot=(0,0)+内缩 10px），尺寸/缩放沿用预制体，不改预制体文件。
+            EnsureEmblemEntry();
         }
         else
             Debug.LogError("[AdventureLogUI] 预制体缺 Root/Frame/Sidebar/Emblem，里程商店入口接不上");
     }
+
+    /// <summary>里程商店图标（Emblem）运行时纠偏：补断链 sprite、强制亮色可点、钉到侧栏左下角。见 WireButtons 内 12-29 注释。</summary>
+    void EnsureEmblemEntry()
+    {
+        var emblem = transform.Find("Root/Frame/Sidebar/Emblem") as RectTransform;
+        if (emblem == null)
+        {
+            Debug.LogError("[AdventureLogUI] 预制体缺 Root/Frame/Sidebar/Emblem，里程商店入口无法纠偏");
+            return;
+        }
+
+        var img = emblem.GetComponent<Image>();
+        if (img == null) img = emblem.gameObject.AddComponent<Image>();
+        if (img.sprite == null)
+        {
+            img.sprite = Resources.Load<Sprite>(EmblemSpritePath);
+            if (img.sprite == null)
+                Debug.LogError("[AdventureLogUI] 里程商店图标缺失：Resources/" + EmblemSpritePath);
+        }
+        // 关掉按压反馈（含已挂载的），避免按下 ×0.72 变暗残留；之后强制回亮色
+        UiButtonPressFeedback.Suppress(emblem.gameObject);
+        img.enabled = true;
+        img.color = Color.white;
+        var cr = emblem.GetComponent<CanvasRenderer>();
+        if (cr != null) cr.SetAlpha(1f);
+        var cg = emblem.GetComponent<CanvasGroup>();
+        if (cg != null) cg.alpha = 1f;
+
+        var btn = emblem.GetComponent<Button>();
+        if (btn != null)
+        {
+            btn.transition = Selectable.Transition.None;
+            btn.interactable = true;
+        }
+
+        // 固定到侧栏左下角：anchor/pivot=(0,0) + 内缩；sizeDelta/localScale 沿用预制体
+        emblem.anchorMin = Vector2.zero;
+        emblem.anchorMax = Vector2.zero;
+        emblem.pivot = Vector2.zero;
+        emblem.anchoredPosition = new Vector2(EmblemCornerX, EmblemCornerY);
+    }
+
+    const string EmblemSpritePath = "UI/Art/冒险日志/商店/里程商店";
+    const float EmblemCornerX = 10f;
+    const float EmblemCornerY = 10f;
 
     /// <summary>从冒险日志页内打开里程商店（侧栏 Emblem / 引导）：关商店留在本页。</summary>
     public void OpenMileageShop() => OpenMileageShop(returnToMainOnClose: false);

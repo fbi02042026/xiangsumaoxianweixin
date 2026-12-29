@@ -676,15 +676,24 @@ public static class CareerSkillExecutor
             BattleVFXSystem.Instance.PlaySkillProjectile(
                 VfxFaction.Ally, fire, end, facing, null, AttackVfxKit.Bow, null,
                 1f, 1f,
-                () => DealArrowHit(hero, lockedEnd, baseDamage, hitCount),
+                () => DealArrowHit(hero, fire, lockedEnd, baseDamage, hitCount),
                 caster: hero);
         }
     }
 
-    static void DealArrowHit(Hero hero, Vector3 end, float baseDamage, Dictionary<UnitBase, int> hitCount)
+    /// <summary>
+    /// 【2026-12-29 主人「箭直接从怪身上穿过，应该把碰撞调大点，必须打到」】
+    /// 命中判定由「只看飞行终点 end」改为「沿 fire→end 整条箭道扫掠」，并取怪的躯干中心
+    /// GetHitPosition() 而非脚底 transform.position（旧版纵向差约 0.8，箭道却对着躯干飞，
+    /// 加上散射角偏移/飞行途中怪位移，导致箭穿身而过却不结算）。半径读 CAREER_SCATTER_HIT_RADIUS，
+    /// 每条箭仍只取扫掠距离最近的一只怪，单怪命中上限 CAREER_SCATTER_MAX_HITS_PER_ENEMY 不变。
+    /// </summary>
+    static void DealArrowHit(Hero hero, Vector3 from, Vector3 end, float baseDamage, Dictionary<UnitBase, int> hitCount)
     {
         var bm = BattleManager.Instance;
         if (bm == null || bm.monsters == null || hero == null) return;
+        Vector2 segA = from;
+        Vector2 segB = end;
         UnitBase best = null;
         float bestD = float.MaxValue;
         for (int i = 0; i < bm.monsters.Count; i++)
@@ -692,7 +701,8 @@ public static class CareerSkillExecutor
             var m = bm.monsters[i];
             if (m == null || m.isDead) continue;
             if (!GameConfig.IsInCombatViewport(m)) continue;
-            float d = Vector2.Distance(end, m.transform.position);
+            Vector2 center = m.GetHitPosition();
+            float d = DistanceToSegment(center, segA, segB);
             if (d > GameConfig.CAREER_SCATTER_HIT_RADIUS || d >= bestD) continue;
             if (hitCount.TryGetValue(m, out int n) && n >= GameConfig.CAREER_SCATTER_MAX_HITS_PER_ENEMY) continue;
             bestD = d;
@@ -702,6 +712,16 @@ public static class CareerSkillExecutor
         hitCount.TryGetValue(best, out int prev);
         hitCount[best] = prev + 1;
         HitOne(hero, best, baseDamage, end, GameConfig.CAREER_SKILL_KNOCKBACK);
+    }
+
+    /// <summary>点 p 到线段 a→b 的二维最短距离（箭道扫掠判定用）。</summary>
+    static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float lenSq = ab.sqrMagnitude;
+        if (lenSq < 1e-8f) return (p - a).magnitude;
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
+        return (p - (a + ab * t)).magnitude;
     }
 
     // —— 法师：巨型法球沿朝向飞一段距离后自爆，范围伤害 + 强击退 ——
