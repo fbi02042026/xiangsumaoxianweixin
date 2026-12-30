@@ -684,14 +684,15 @@ public partial class AdventureLogUI
             //   按路径补图（Resources/UI/Art/冒险日志/商店/里程商店，100×60 与预制体同尺寸）+ 强制白/不透明/可点
             //   + 关掉按压反馈（Suppress，不再被 ×0.72 压暗）。
             // 根因②（位置）：预制体手摆 anchor(0.5,0)、pos(9,39) 挂在侧栏底部偏中，观感偏下；
-            //   EnsureEmblemEntry() 把它钉到侧栏左下角（anchor/pivot=(0,0)+内缩 10px），尺寸/缩放沿用预制体，不改预制体文件。
+            //   EnsureEmblemEntry() 把它钉到侧栏底部居中（anchor/pivot=(0.5,0)+底部内缩 10px），尺寸/缩放沿用预制体，不改预制体文件。
+            //   【2026-12-30 主人「商店可以再往右点 居中位置」】由左下角改为水平居中。
             EnsureEmblemEntry();
         }
         else
             Debug.LogError("[AdventureLogUI] 预制体缺 Root/Frame/Sidebar/Emblem，里程商店入口接不上");
     }
 
-    /// <summary>里程商店图标（Emblem）运行时纠偏：补断链 sprite、强制亮色可点、钉到侧栏左下角。见 WireButtons 内 12-29 注释。</summary>
+    /// <summary>里程商店图标（Emblem）运行时纠偏：补断链 sprite、强制亮色可点、钉到侧栏底部居中。见 WireButtons 内 12-29 注释。</summary>
     void EnsureEmblemEntry()
     {
         var emblem = transform.Find("Root/Frame/Sidebar/Emblem") as RectTransform;
@@ -725,11 +726,11 @@ public partial class AdventureLogUI
             btn.interactable = true;
         }
 
-        // 固定到侧栏左下角：anchor/pivot=(0,0) + 内缩；sizeDelta/localScale 沿用预制体
-        emblem.anchorMin = Vector2.zero;
-        emblem.anchorMax = Vector2.zero;
-        emblem.pivot = Vector2.zero;
-        emblem.anchoredPosition = new Vector2(EmblemCornerX, EmblemCornerY);
+        // 固定到侧栏底部居中：anchor/pivot=(0.5,0) + 底部内缩；sizeDelta/localScale 沿用预制体
+        emblem.anchorMin = new Vector2(0.5f, 0f);
+        emblem.anchorMax = new Vector2(0.5f, 0f);
+        emblem.pivot = new Vector2(0.5f, 0f);
+        emblem.anchoredPosition = new Vector2(0f, EmblemCornerY);
     }
 
     const string EmblemSpritePath = "UI/Art/冒险日志/商店/里程商店";

@@ -40,6 +40,13 @@ public static partial class GameConfig
     /// 只作用于敌方（!isAlly）；我方佣兵/玩家从来不受限。
     /// </summary>
     public const float MONSTER_LANE_CHASE_MAX = 0f;
+    /// <summary>
+    /// 【2026-12-30 主人报「玩家移动的时候敌方也跟着一块上下左右移动」】敌方近战并道只认近距离：
+    /// 与目标的水平距离超过「自身攻击射程 + 本值」时只沿 X 追，不再逐帧跟着目标当前车道上下漂
+    /// （旧行为：玩家每次上下走位，整屏近战怪的车道都跟着一起挪）。
+    /// 贴近到出手距离附近（进入本阈值内）才并道对齐，保证能正常出手；不影响我方（佣兵/英雄）追敌并道。
+    /// </summary>
+    public const float MONSTER_LANE_TRACK_MAX_DX = 0.6f;
 
     /// <summary>追敌车道对齐容错开关：true=不严格站到与目标同一条水平线（留随机偏移）；false=完全回退原行为。</summary>
     public const bool ENABLE_LANE_ALIGN_TOLERANCE = true;
@@ -112,8 +119,10 @@ public static partial class GameConfig
     public const float MONSTER_SQUAD_RETREAT_OFFSCREEN_MARGIN = 0.6f;
     /// <summary>【2026-12-25】04 还手窗口（秒）：外围无令牌普通怪被普攻命中后，临时允许贴身反击这么久；重复命中刷新。</summary>
     public const float MONSTER_SQUAD_REVENGE_SEC = 1.6f;
-    /// <summary>【2026-12-25】逃跑/撤退移速倍率（叠在 07 情绪后撤 0.9× 与外围后退 0.85× 之上）：1.2 = 加快 20%。</summary>
-    public const float MONSTER_SQUAD_FLEE_SPEED_MUL = 1.2f;
+    /// <summary>【2026-12-25】逃跑/撤退移速倍率（叠在 07 情绪后撤 0.9× 与外围后退 0.85× 之上）。
+    /// 【2026-12-30 主人报「有的时候往回走的时候会速度加速」】1.2 → 1.0：后撤不再比常规追击更快
+    /// （覆盖 12-25「加快 20%」旧口径；原 0.9×1.2=1.08× 比追击 1.0× 还快，看着像怪一回头就加速）。</summary>
+    public const float MONSTER_SQUAD_FLEE_SPEED_MUL = 1.0f;
     /// <summary>01 分离排斥：X 邻域（世界单位），此范围内且 Y 差小于 SEP_DY 的怪互相推开。
     /// 【2026-12-27 晚】外围近战推力调用已删（槽位已负责分翼分排，再叠推力会上下抖），常量保留备用。</summary>
     public const float MONSTER_SQUAD_SEP_DX = 0.95f;

@@ -94,6 +94,29 @@ public partial class Mercenary : UnitBase
     }
 
     /// <summary>
+    /// 【2026-12-30 修佣兵滑步】每帧按实际水平速度 / 基准移速 调 moveAnimSpeedScale（与 Hero.TickMoveAnimSpeed 同口径）。
+    /// 佣兵移速会被「入队冲刺 2.2× / 掉队追赶 1.5× / 编队追赶 1.35× / 入场 3.5×」临时放大，
+    /// 且基础移速跟随主角职业（0.768~1.152），而 SPUM MOVE 速率是固定常量(按 0.96 标定)，
+    /// 旧实现从不更新倍率 → 加速或跟队速度≠0.96 时脚频追不上身体（远程佣兵站桩后追队、抽中入队冲刺最明显）。
+    /// 直接读 rb.velocity.x（AI 每帧写入，已含全部倍率）；受击恢复期间交给 DAMAGED 专用速率。
+    /// 放在 Update（base.Update 之后）与 Hero 同序，本帧写入当帧 LateUpdate 生效。
+    /// </summary>
+    const float MERC_MOVE_ANIM_SPEED_MIN = 0.6f;
+    const float MERC_MOVE_ANIM_SPEED_MAX = 4.5f;
+    void TickMoveAnimSpeed()
+    {
+        if (isDead || unitAnim == null) return;
+        if (unitAnim.InDamagedRecovery()) return;
+        float vx = rb != null ? Mathf.Abs(rb.velocity.x) : 0f;
+        float refSpeed = Mathf.Max(0.01f, GameConfig.BASE_MOVE_SPEED);
+        bool moving = vx >= refSpeed * 0.05f;
+        float ratio = Mathf.Clamp(vx / refSpeed, MERC_MOVE_ANIM_SPEED_MIN, MERC_MOVE_ANIM_SPEED_MAX);
+        unitAnim.moveAnimSpeedScale = moving
+            ? GameConfig.MOVE_ANIM_SPEED_SCALE * ratio
+            : GameConfig.MOVE_ANIM_SPEED_SCALE;
+    }
+
+    /// <summary>
     /// 从屏外缓步走到 targetX（到达后交还普通 AI）。速度 = 自身移速，朝向 faceDir。
     /// walkWhileFrozen=true = UnitsCanAct=false（开打前）也照走（抽卡入场专用）。
     /// </summary>

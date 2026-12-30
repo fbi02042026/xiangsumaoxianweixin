@@ -46,6 +46,7 @@ Assets/Resources/UI/Icons/MercStand/player
 Assets/Resources/UI/Icons/MercStand/receptionist
 Assets/Resources/UI/Icons/MercStand/receptionist_sitting
 Assets/Resources/UI/Icons/MercStand/guildmaster_sitting
+Assets/Resources/UI/Icons/MercStand/H003
 Assets/Resources/UI/Icons/MercHead/player
 Assets/Resources/UI/Icons/MercHead/H003
 Assets/Resources/Audio/BGM/bgm_story
@@ -63,6 +64,7 @@ Assets/Resources/UI/Icons/玩家职业icon
 
 # ---- 教学战 ----
 Assets/Resources/UI/Battle
+Assets/Resources/UI/战斗力
 Assets/Resources/UI/Art/battle
 Assets/Resources/UI/Art/background/1 Forest
 Assets/Resources/UI/Art/background/新战斗背景/1森林
@@ -90,9 +92,8 @@ Assets/Resources/Audio/Sting
 Assets/Art/Effects
 Assets/Art/2D Minimal-EnemyMonster
 
-# ================= 流式功能分组（回城后 / 进界面按需加载）=================
-
-[组:城镇]
+# ---- 引导后回城 / 城镇软引导（FirstRunGuide：主界面 / 冒险 / 角色 / 天赋 / 酒馆 / 冒险日志）----
+# 2026-12-30 晚间主人反馈「引导后界面框都是模糊的」→ 软引导涉及界面资源重新归首包（原 城镇/冒险剧情/角色天赋 三组）。
 Assets/Resources/UI/Town
 Assets/Resources/UI/NavCharacter
 Assets/Resources/UI/Art/Main
@@ -109,7 +110,6 @@ Assets/Resources/UI/Art/招募
 Assets/Resources/UI/Art/佣兵进阶
 Assets/Resources/UI/Art/挂机奖励
 Assets/Resources/UI/广告送佣兵
-Assets/Resources/UI/战斗力
 Assets/Resources/UI/新功能开启
 Assets/Resources/UI/Recruit
 Assets/Resources/UI/Icons
@@ -118,8 +118,6 @@ Assets/Art/UI/Icons
 Assets/Art/UI/设置
 Assets/Art/UI/招募
 Assets/Art/UI/装备格子
-
-[组:冒险剧情]
 Assets/Resources/UI/Art/Adventure
 Assets/Resources/UI/Art/关卡
 Assets/Resources/UI/Art/世界地图
@@ -129,15 +127,15 @@ Assets/Resources/UI/Quest
 Assets/Resources/Story/Backgrounds
 Assets/Resources/UI/Art/background
 Assets/Art/UI/background
-
-[组:角色天赋]
 Assets/Resources/UI/Talent
 Assets/Resources/UI/TalentIcons
 Assets/Resources/UI/Art/Talent
+Assets/Resources/UI/背包
+
+# ================= 流式功能分组（回城后 / 进界面按需加载）=================
 
 [组:战斗扩展]
 Assets/Resources/UI/Art/对战
-Assets/Resources/UI/背包
 Assets/Resources/Audio/BGM/bgm_boss
 Assets/Art/Cartoon Casual VFX Pack
 Assets/Art/RPG Props and Items 370+

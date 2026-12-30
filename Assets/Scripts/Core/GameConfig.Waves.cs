@@ -437,6 +437,13 @@ public static partial class GameConfig
     public const float HIT_STOP_COMBO_ANNOUNCE = 0.04f;
     /// <summary>暴击落下瞬间顿帧（略高于 HIT_STOP_CRIT）</summary>
     public const float CRIT_STRIKE_HIT_STOP = 0.07f;
+    /// <summary>【2026-12-30 主人「游侠射的箭没有力度」】我方弓矢命中额外顿帧：箭是低频重击（游侠攻速间隔约 1.24s），
+    /// 比近战多顿 0.015s 让每次命中「钉住」一下，不粘手。仍受 COMBAT_JUICE_HIT_STOP 总开关约束。</summary>
+    public const float BOW_HIT_EXTRA_HIT_STOP = 0.015f;
+    /// <summary>【2026-12-30】我方弓矢命中额外震屏幅度（叠加在普通/暴击命中震屏上）。</summary>
+    public const float BOW_HIT_EXTRA_SHAKE_AMP = 0.03f;
+    /// <summary>【2026-12-30】我方弓矢命中额外击退距离（世界单位，叠加在 KNOCKBACK_MONSTER 上；精英/Boss 仍免退）。</summary>
+    public const float BOW_HIT_EXTRA_KNOCKBACK = 0.10f;
 
     /// <summary>我方近战命中时机：相对攻击动画时长比例（0.5=下劈中点）</summary>
     public const float ALLY_MELEE_HIT_NORM = 0.5f;

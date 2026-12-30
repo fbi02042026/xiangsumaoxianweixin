@@ -381,6 +381,25 @@ public class QuestBarBinder : MonoBehaviour
     }
 
     /// <summary>
+    /// 【2026-12-30】已处于完成态时重播盖章动效：有多个完成待领任务时点掉一条，下一条顶上仍是完成态
+    /// （applied 不变，ApplyRowDone 直接返回不重播），由领取点击处显式调用本方法把盖章动效重播一遍。
+    /// </summary>
+    void ReplayRowStamp(RowDoneFx fx)
+    {
+        if (fx == null || !fx.applied || fx.mark == null) return;
+        if (!gameObject.activeInHierarchy || !fx.mark.activeInHierarchy) return;
+        if (fx.stampCo != null)
+        {
+            StopCoroutine(fx.stampCo);
+            fx.stampCo = null;
+        }
+        var mrt = fx.mark.transform as RectTransform;
+        if (mrt != null) mrt.localScale = Vector3.one;
+        fx.mark.transform.SetAsLastSibling();
+        fx.stampCo = StartCoroutine(CoStampMark(fx, mrt));
+    }
+
+    /// <summary>
     /// 盖章动效：行已变暗 → 大图标悬停一拍 → 瞬间缩小（略压过基准到 StampSqueezeScale）→ OutBack 回弹 → 精确回 1。
     /// 全程 unscaled（主界面 timeScale 可能被动过也不受影响）；图标 scale 基准恒为 1。
     /// </summary>
@@ -966,6 +985,7 @@ public class QuestBarBinder : MonoBehaviour
                 Refresh();
                 // 【2026-12-30 二轮】点了之后给一个「横条刷新」展开动效（照 GlobalToastUI 横条展开）
                 PlayRowRefreshFx(_rowMain);
+                ReplayRowStamp(_mainDoneFx);   // 还有下一条完成待领：盖章动效重播
                 RedDot.RefreshCommon();
                 MainQuestSystem.NotifyChanged();
             }
@@ -1006,6 +1026,7 @@ public class QuestBarBinder : MonoBehaviour
                 Refresh();
                 // 【2026-12-30 二轮】点了之后给一个「横条刷新」展开动效（与主线行同款）
                 PlayRowRefreshFx(_rowDaily);
+                ReplayRowStamp(_dailyDoneFx);   // 还有下一条完成待领：盖章动效重播
                 RedDot.RefreshCommon();
                 MainQuestSystem.NotifyChanged();
             }

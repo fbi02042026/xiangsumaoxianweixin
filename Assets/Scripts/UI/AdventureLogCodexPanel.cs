@@ -37,6 +37,11 @@ public class AdventureLogCodexPanel
 
     private static readonly Color NormalMonsterNameColor = new Color(0.78f, 0.12f, 0.12f, 1f);
     private static readonly Color BossMonsterNameColor = new Color(0.55f, 0.20f, 0.78f, 1f);
+    // 【2026-12-30 主人「增加的属性按品质换颜色」】段头下羁绊被动属性字按小队最高佣兵稀有度着色；
+    // 色相取 RarityPalette 三档（灰白/亮青蓝/橙金），压暗到本页米黄纸底上可读（对比度 ≥4:1）。
+    private static readonly Color BondCommonColor = new Color(0.30f, 0.26f, 0.22f, 1f);
+    private static readonly Color BondRareColor = new Color(0.06f, 0.30f, 0.42f, 1f);
+    private static readonly Color BondLegendaryColor = new Color(0.50f, 0.28f, 0.04f, 1f);
 
     readonly Transform _frame;
     GameObject _root;
@@ -481,16 +486,38 @@ public class AdventureLogCodexPanel
         int perRow = Mathf.Max(1, Mathf.Min(Cols, list.Count));
         float rowW = perRow * cellW + (perRow - 1) * CellGapX;
         float bannerW = Mathf.Max(rowW, 200f);
-        y = SpawnSectionBanner(title, y, bannerW);
 
         // 【2026-12-06 主人需求】段头下加一行羁绊被动属性字（真源 = SquadBondDef.PassiveText；无羁绊的「其他人物」不显示）。
         // 只建纯文字、不铺底、不加框（铁律 31 角标口径同款）；文案取自真源，不在这里另写第二套数值。
+        // 【2026-12-30 主人「按品质换颜色」】品质口径 = 队内三人最高佣兵稀有度（Common/Rare/Legendary），
+        // 用于羁绊属性字着色；段头底图 12-30 起统一紫金石座横幅「小队段头横幅」（不分品质）。无羁绊的「其他人物」保持原标签底。
         var bondDef = SquadBondDefs.Get(bond);
+        MercRosterDefs.MercRarity? topRarity = null;
         if (bondDef != null)
-            y = SpawnBondLine(bondDef.PassiveText, y, bannerW);
+        {
+            var maxRarity = MercRosterDefs.MercRarity.Common;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = AdventureCodex.GetMercRarity(list[i]);
+                if (r > maxRarity) maxRarity = r;
+            }
+            topRarity = maxRarity;
+        }
+        y = SpawnSectionBanner(title, y, bannerW, topRarity);
+        if (bondDef != null)
+            y = SpawnBondLine(bondDef.PassiveText, y, bannerW, topRarity.Value);
 
-        // 【2026-12-06】卡下多一行职业名：格子占位高度同步加一行，避免与下一行/下一段重叠。
-        float mercCellH = cellH + RoleLabelH + RoleGapFromName;
+        // 【2026-12-30 主人「这页排版中间的空隙太大」】参考本页手摆格子模板的真实内容边界
+        // （iconbg 顶 +50、name 底 -84.7，共 134.7；GetCellSize 估出的 192.7 多出 58px 虚高，
+        // 被平摊到头像上方与名字下方），并沿用同页横幅下留白 10 / 段间距 SectionGap 16 的节奏。
+        const float BondToGridGap = 10f;   // 与 SpawnSectionBanner 下留白同值
+        var tpl = _cellTemplate != null ? _cellTemplate.transform : null;
+        var iconbgRt = tpl != null ? FindDeep(tpl, "iconbg") as RectTransform : null;
+        var nameRt = tpl != null ? FindDeep(tpl, "name") as RectTransform : null;
+        float contentTop = iconbgRt != null ? iconbgRt.anchoredPosition.y + iconbgRt.rect.height * 0.5f : 50f;
+        float contentBottom = nameRt != null ? nameRt.anchoredPosition.y - nameRt.rect.height * 0.5f : -84.7f;
+        float contentH = contentTop - contentBottom;
+        float mercCellH = contentH + BondToGridGap;
 
         float originX = -rowW * 0.5f;
 
@@ -500,7 +527,7 @@ public class AdventureLogCodexPanel
         {
             if (col == 0) rowTop = y;
             float x = originX + col * (cellW + CellGapX) + cellW * 0.5f;
-            SpawnMercCell(list[i], new Vector2(x, rowTop - cellH * 0.5f), cellW, cellH);
+            SpawnMercCell(list[i], new Vector2(x, rowTop - BondToGridGap - contentTop), cellW, cellH);
             col++;
             if (col >= Cols)
             {
@@ -509,7 +536,7 @@ public class AdventureLogCodexPanel
             }
         }
         if (col != 0) y -= mercCellH + CellGapY;
-        return y - SectionGap;
+        return y - SectionGap + CellGapY;   // 段末不再叠 CellGapY，段间距回到 SectionGap=16
     }
 
     void GetCellSize(out float w, out float h)
@@ -550,7 +577,7 @@ public class AdventureLogCodexPanel
         if (_pageLabel != null) _pageLabel.text = text ?? "";
     }
 
-    float SpawnSectionBanner(string text, float y, float gridW = 0f)
+    float SpawnSectionBanner(string text, float y, float gridW = 0f, MercRosterDefs.MercRarity? rarity = null)
     {
         // 复用格子名条风格：简单 Text 横条
         var go = new GameObject("SectionHeader", typeof(RectTransform));
@@ -563,30 +590,64 @@ public class AdventureLogCodexPanel
         float width = gridW > 1f ? gridW : 420f;
         if (_content != null && _content.rect.width > 1f)
             width = Mathf.Min(width, _content.rect.width - 20f);
-        rt.sizeDelta = new Vector2(width, HeaderH);
-        rt.anchoredPosition = new Vector2(0f, y);
-
+        float bannerH = HeaderH;
         var img = go.AddComponent<Image>();
-        // 2026-11-07 主人拍板：横条底 70% 不透明（单一出口 UiKeyedBackgrounds.LogBarAlpha）
-        UiKeyedBackgrounds.ApplyLogBar(img);
-        if (img.sprite == null) img.color = new Color(0.35f, 0.22f, 0.14f, UiKeyedBackgrounds.LogBarAlpha);
+        float labelLift = 0f;          // 小队段头文字上移量（紫区偏上，见下）
+        int bannerFontSize = SectionHeaderFontSize;
+        bool bannerBold = false;
+        if (rarity.HasValue)
+        {
+            // 【2026-12-30 主人「你直接生成一个这个图不行吗」】AI 按原「图层 1」紫金石座造型绘制的高清原画
+            // 「小队段头横幅」（936×293，原生透明底已清理 alpha=1~2 隐形噪点，零毛边、无内嵌文字）。
+            // 实测紫面内框 y=18~227（中心在整图高 41.8% 处），名字按 labelLift 上移对准；白字 28 加粗。
+            // 宽 260 居中（高按原比例自动算 ≈ 81.4），零拉伸；品质区分留给下方属性字颜色。
+            float bw = Mathf.Min(260f, width);
+            var plate = UiKeyedBackgrounds.LogFrame("小队段头横幅");
+            if (plate != null)
+            {
+                width = bw;
+                bannerH = bw * plate.rect.height / Mathf.Max(1f, plate.rect.width);
+                img.sprite = plate;
+                img.type = Image.Type.Simple;
+                img.preserveAspect = true;
+                img.color = Color.white;
+                labelLift = bannerH * 0.082f; // 紫面视觉中心 41.8% vs 几何中心 50%
+                bannerFontSize = 28;
+                bannerBold = true;
+            }
+            else
+            {
+                Debug.LogError("[Codex] 小队段头横幅底图缺失：UI/AdventureLog/Frames/小队段头横幅（" + text + "）");
+                UiKeyedBackgrounds.ApplyLogBar(img);
+                if (img.sprite == null) img.color = new Color(0.35f, 0.22f, 0.14f, UiKeyedBackgrounds.LogBarAlpha);
+            }
+        }
+        else
+        {
+            // 2026-11-07 主人拍板：横条底 70% 不透明（单一出口 UiKeyedBackgrounds.LogBarAlpha）
+            UiKeyedBackgrounds.ApplyLogBar(img);
+            if (img.sprite == null) img.color = new Color(0.35f, 0.22f, 0.14f, UiKeyedBackgrounds.LogBarAlpha);
+        }
+        rt.sizeDelta = new Vector2(width, bannerH);
+        rt.anchoredPosition = new Vector2(0f, y);
 
         var tGo = new GameObject("Label", typeof(RectTransform));
         tGo.transform.SetParent(go.transform, false);
         var tr = (RectTransform)tGo.transform;
         tr.anchorMin = Vector2.zero;
         tr.anchorMax = Vector2.one;
-        tr.offsetMin = Vector2.zero;
-        tr.offsetMax = Vector2.zero;
+        tr.offsetMin = new Vector2(0f, labelLift);
+        tr.offsetMax = new Vector2(0f, labelLift);
         var tx = tGo.AddComponent<Text>();
         tx.font = GameFonts.GetChinese();
-        tx.fontSize = SectionHeaderFontSize; // 2026-10-23 主人拍板：20 → 32
+        tx.fontSize = bannerFontSize; // 小队段头 28 加粗；怪物/其他人物段沿用 SectionHeaderFontSize(24)
+        if (bannerBold) tx.fontStyle = FontStyle.Bold;
         tx.alignment = TextAnchor.MiddleCenter;
         tx.color = Color.white;
         tx.text = text ?? "";
 
         _spawned.Add(go);
-        return y - HeaderH - 10f;
+        return y - bannerH - 10f;
     }
 
     /// <summary>
@@ -594,7 +655,7 @@ public class AdventureLogCodexPanel
     /// 文案真源 = <see cref="SquadBondDef.PassiveText"/>，本方法只负责摆一行字，不另写数值。
     /// 返回扣掉本行高度后的 y（纵向排版，符合铁律 20 允许的 y 排版）。
     /// </summary>
-    float SpawnBondLine(string text, float y, float gridW)
+    float SpawnBondLine(string text, float y, float gridW, MercRosterDefs.MercRarity rarity)
     {
         const float lineH = 26f;
         if (string.IsNullOrEmpty(text)) return y;
@@ -613,13 +674,23 @@ public class AdventureLogCodexPanel
         t.font = GameFonts.GetChinese();
         t.fontSize = RoleLabelFontSize;
         t.alignment = TextAnchor.MiddleCenter;
-        t.color = new Color(0.16f, 0.28f, 0.58f, 1f); // 与卡下职业名同色
+        t.color = BondRarityColor(rarity); // 按小队最高佣兵稀有度（普通/稀有/传说）
         t.text = text ?? "";
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.raycastTarget = false;
         _spawned.Add(go);
         return y - lineH - 2f;
+    }
+
+    static Color BondRarityColor(MercRosterDefs.MercRarity rarity)
+    {
+        switch (rarity)
+        {
+            case MercRosterDefs.MercRarity.Legendary: return BondLegendaryColor;
+            case MercRosterDefs.MercRarity.Rare: return BondRareColor;
+            default: return BondCommonColor;
+        }
     }
 
     /// <summary>
@@ -749,9 +820,8 @@ public class AdventureLogCodexPanel
                 AdventureCodex.LoadMercHead(e), zoomSprite: null, codexKind: true,
                 topTitleOverride: display, nameColor: RarityPalette.Get(rarity));
         });
-        // 【2026-12-06 主人需求】卡下一行职业名（截图「群体控制」那行的位置，文案用现成 Role）。
-        // 未结识也照显职业（职业不是机密，截图里未获得卡同样带定位词）。
-        SpawnRoleLabel(go.transform, e);
+        // 【2026-12-30 主人「隐藏职业 只显示名字 没有获得时显示？？？」】卡下职业名行隐藏，只留卡内名字（已结识=真名，未结识=？？？）。
+        // SpawnRoleLabel(go.transform, e);
         _spawned.Add(go);
     }
 

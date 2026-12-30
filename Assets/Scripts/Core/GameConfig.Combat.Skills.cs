@@ -145,8 +145,10 @@ public static partial class GameConfig
     /// 叠加后，新档无佣兵单挑第一关被围约 9 秒倒（玩家反馈「刚开局就卡关」）→ 回调到 1.8（-14%）。
     /// 【2026-12-29 主人拍板「怪物整体难度降低30%」】1.8 × 0.7 = 1.26：全模式怪物攻/魔攻再降 30%，
     /// 与 MONSTER_HP_GLOBAL_MUL 同幅下调；EnemyPowerCalc 共用本常量，战力显示/门禁自动同步。
+    /// 【2026-12-30 主人拍板「敌方难度再降30% · 整体含攻击防御」】1.26 × MONSTER_OVERALL_STAT_MUL(0.7) = 0.882：
+    /// 全模式怪物攻/魔攻再降 30%，与血/防同幅；EnemyPowerCalc 共用本常量，战力显示/门禁自动同步。
     /// </summary>
-    public const float MONSTER_DAMAGE_MULTIPLIER = 1.26f;
+    public const float MONSTER_DAMAGE_MULTIPLIER = 1.26f * MONSTER_OVERALL_STAT_MUL;
     /// <summary>
     /// 按章的敌人攻击/魔攻减免倍率（唯一真源，唯一入口 Monster.Init.cs 攻击赋值处）。
     /// 演进：2026-10-20「前期敌人的攻击再降30%」0.7 → 2026-10-22「近战也砍，前期要让玩家稍微

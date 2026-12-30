@@ -551,8 +551,8 @@ public partial class BattleResultScreenUI : MonoBehaviour
 
     void OnDestroy()
     {
-        // 【2026-12-29】独立新功能弹窗已下线（改成在胜利界面画一行字 BuildUnlockSubtitle），
-        // 不再需要 FeatureUnlockPopupUI.Hide；节点随本界面销毁自动清，无残留。
+        // 【2026-12-30】恢复独立新功能弹窗后，界面销毁时按 owner 幂等收掉，防 Canvas 残留
+        FeatureUnlockPopupUI.Hide(transform);
         ShareService.ShareRewardGranted -= OnShareRewardGranted;   // 实例销毁必退订（防悬空事件）
         // 【2026-10-31 主人报修「失败音乐 2 秒后就没了」】失败曲循环开着，界面一关就停
         //（胜利曲一次性，StopDefeat 不动它；场景切换的既有 Stop 依旧兜底）

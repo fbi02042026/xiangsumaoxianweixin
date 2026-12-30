@@ -25,8 +25,10 @@ public class Hero : UnitBase
     private Button _dodgeBtn;
     private Image _dodgeBtnImg;
 
-    // 装备掉落演出期间定身（2026-12-16）：杀怪掉装备 → 落地 → 替换确认 → 装备生效之前，
-    // 玩家不许继续走位（否则怪的掉落点与玩家站位错开）。计数式：多件掉落并行也不提前放行。
+    // 装备掉落生效期间定身（2026-12-16）：替换确认 → 装备生效吸收之前，玩家不许继续走位（否则弹窗期间还能走位）。
+    // 计数式：多件掉落并行也不提前放行。
+    // 【2026-12-30】只定「替换确认 → 生效吸收」这一段；落地演出期间必须放玩家自由走位 —— 12-29 起改成
+    // 「主角走到掉落旁碰撞才弹窗」，落地那 2.2 秒若还定身，玩家看着装备掉在眼前却走不过去，兜底一到就被吸走。
     int _equipDropHoldCount;
     public bool EquipDropHold => _equipDropHoldCount > 0;
     public void PushEquipDropHold()
@@ -328,6 +330,8 @@ public class Hero : UnitBase
 
     protected override void Update()
     {
+        _manualActualVx = 0f;
+        _manualActualVy = 0f;
         base.Update();
         TickMoveAnimSpeed();
         TickLowHpWarn();
@@ -335,11 +339,15 @@ public class Hero : UnitBase
     }
 
     /// <summary>
-    /// 【2026-12-15 修「走路滑步，攻击瞬间尤其明显」】每帧按 |水平速度| / 移速基准 调 moveAnimSpeedScale。
+    /// 【2026-12-15 修「走路滑步，攻击瞬间尤其明显」】每帧按实际移动速度 / 移速基准 调 moveAnimSpeedScale。
     /// <para>原因：MOVE 动画速率是固定常量 MOVE_ANIM_SPEED_SCALE(0.4853，按基础移速 0.96 标定)，
     /// 但玩家移速随职业(0.768~1.152)/连杀加速变化，脚频不跟着走 → 身体滑；攻击收招起步那一下最明显。</para>
+    /// <para>【2026-12-30 修摇杆滑步】摇杆手动位移是直接改 transform（SetWorldPosition 会把 rb.velocity 清零），
+    /// 旧实现只读 rb.velocity.x → 手动走位时恒为 0，倍率永远停在基准；而手动 X 还乘 HERO_MANUAL_MOVE_X_MUL(1.8)，
+    /// 脚频只有身体速度的 1/1.8（游侠等慢职业更明显）。现在手动分支按「摇杆方向 × 移速 × 1.8（集结 1 倍）」算实际速度；
+    /// 且攻击锁内不再跳过（手动边打边走时 UnitAnimation 已强制播 MOVE，锁内跳过会让倍率停留在旧值继续滑）。</para>
     /// <para>复用 Pet.CoPetMoveAnimSpeed 同一范式：只写 unitAnim 的 public 字段，借 UnitAnimation 每帧现成通道生效，
-    /// 不新开第二套 anim.speed 写入；攻击/受击锁期间跳过，那两段由 UnitAnimation 专用倍率接管。</para>
+    /// 不新开第二套 anim.speed 写入；受击锁期间仍跳过，由 DAMAGED 专用倍率接管。</para>
     /// <para>放 Update（不是协程）：Hero 死亡回收 SetActive(false) →复活原地复用同一实例，Update 随 active 自动停/恢复；
     /// 且 Update 必然早于 UnitAnimation.LateUpdate，本帧写入当帧就生效。</para>
     /// <para>基准取 <see cref="GameConfig.BASE_MOVE_SPEED"/>（动画速率当初就是按它标定的），
@@ -347,16 +355,37 @@ public class Hero : UnitBase
     /// </summary>
     const float MOVE_ANIM_SPEED_MIN = 0.6f;
     const float MOVE_ANIM_SPEED_MAX = 3f;
+    // 【2026-12-30】手动走位本帧实测速度（世界单位/秒）：AIUpdate 手动分支里按真实位移算，TickMoveAnimSpeed 读取。
+    // 每帧 Update 开头先清零，AIUpdate 早退（定身/读条/死亡）时自然回到 0，不会拿上一帧的残留值继续播跑步。
+    float _manualActualVx, _manualActualVy;
     void TickMoveAnimSpeed()
     {
         if (isDead || unitAnim == null) return;
-        // 攻击 / 受击锁期间不覆盖：那两段由 UnitAnimation 用自己的攻击倍率 / DAMAGED 速率接管
-        if (unitAnim.InAttackLock || unitAnim.InDamagedRecovery()) return;
+        // 受击锁期间不覆盖：由 UnitAnimation 用 DAMAGED 专用速率接管
+        if (unitAnim.InDamagedRecovery()) return;
 
-        float vx = rb != null ? Mathf.Abs(rb.velocity.x) : 0f;
+        float speed;
+        if (CareerSkillExecutor.IsCharging)
+        {
+            // 【2026-12-30】破阵冲锋：位移由冲锋协程直接写 transform、rb.velocity 恒为 0，且速度 = 移速 × 2.72；
+            // 旧逻辑读 rb.velocity 得 0 → 倍率停基准，冲锋全程脚频只有身体的 1/2~1/3（滑步）。按冲锋真实速度算。
+            float walk = attr != null ? attr.GetAttr(AttrType.MoveSpeed) : GameConfig.BASE_MOVE_SPEED;
+            speed = walk * GameConfig.CAREER_CHARGE_SPEED_MUL;
+        }
+        else if (_manualMove)
+        {
+            // 摇杆手动位移不走 rb.velocity（SetWorldPosition 每帧清零），改读手动分支实测的「本帧实际位移 / moveDt」：
+            // 顶到屏边 / 车道边界被钳住时实际位移为 0 → 不再原地高速踏步（滑步）；顿帧期间位移走 unscaled dt，
+            // 实测值也与真实位移一致（旧公式按指令方向算，钳住或顿帧时会偏大）。
+            speed = Mathf.Sqrt(_manualActualVx * _manualActualVx + _manualActualVy * _manualActualVy);
+        }
+        else
+        {
+            speed = rb != null ? Mathf.Abs(rb.velocity.x) : 0f;
+        }
         float refSpeed = Mathf.Max(0.01f, GameConfig.BASE_MOVE_SPEED);
-        bool moving = vx >= refSpeed * 0.05f;
-        float ratio = Mathf.Clamp(vx / refSpeed, MOVE_ANIM_SPEED_MIN, MOVE_ANIM_SPEED_MAX);
+        bool moving = speed >= refSpeed * 0.05f;
+        float ratio = Mathf.Clamp(speed / refSpeed, MOVE_ANIM_SPEED_MIN, MOVE_ANIM_SPEED_MAX);
         // 移动中按比例联动；静止/近静止回基准倍率，避免站立态倍率漂移（改回移动时突变）。
         unitAnim.moveAnimSpeedScale = moving
             ? GameConfig.MOVE_ANIM_SPEED_SCALE * ratio
@@ -543,10 +572,6 @@ public class Hero : UnitBase
             return;
         }
 
-        // 【2026-11-19 临时探针 · 游侠滑步归因，确认后删除】必须在 TryHoldDuringAttack 之前，
-        // 才能覆盖「被拦截停步」和「放行前压」两条分支。
-        ProbeRangerSlide();
-
         if (!_manualMove && TryHoldDuringAttack())
             return;
         // 手动移动时不做受击脚步硬直（继续走位；DAMAGED 动画照播，UnitAnimation 内部保证播完/被攻击打断）
@@ -605,7 +630,8 @@ public class Hero : UnitBase
                 SetLaneY(lane);
             }
 
-            Vector3 p = transform.position;
+            Vector3 posBefore = transform.position;
+            Vector3 p = posBefore;
             p.x += vx * moveDt;
             p.y = Mathf.MoveTowards(p.y, FootY, GameConfig.BATTLE_LANE_MOVE_SPEED * moveDt);
             if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
@@ -621,6 +647,13 @@ public class Hero : UnitBase
                 }
             }
             GameConfig.SetWorldPosition(transform, p);
+            // 【2026-12-30】实测本帧位移速度（供 TickMoveAnimSpeed 联动脚频）：被屏边/车道钳住时位移≈0，脚频随之停下
+            if (moveDt > 0.0001f)
+            {
+                Vector3 posAfter = transform.position;
+                _manualActualVx = (posAfter.x - posBefore.x) / moveDt;
+                _manualActualVy = (posAfter.y - posBefore.y) / moveDt;
+            }
             RefreshDepthSort();
 
             // 手动移动也每帧刷新当前目标；没有合法候选时立刻清空，不能等到可攻击才换目标
@@ -649,7 +682,16 @@ public class Hero : UnitBase
                 || Mathf.Abs(vx) > 0.05f
                 || Mathf.Abs(_manualDir.y) > 0.08f;
             if (unitAnim != null)
+            {
                 unitAnim.SetMove(stickWalk, facingDir);
+                // 【2026-12-30 修游侠/手动走位滑步】走位动画优先：攻击锁内 SPUM 停在原地攻击姿势（弓手拉弓站姿），
+                // 身体却按摇杆平移 → 滑步。SetMove 的锁内分支只在「静止→移动」时才强制切 MOVE，
+                // 一直推着摇杆时 _isMoving 恒 true、stateChanged=false，攻击动画不会被切回跑步。
+                // 这里在真的在移动（排除摇杆死区）时显式收回 MOVE；箭矢协程与 attackCd 独立，不受影响。
+                bool reallyMoving = Mathf.Abs(vx) > 0.05f || Mathf.Abs(_manualDir.y) > 0.08f;
+                if (reallyMoving && unitAnim.InAttackLock)
+                    unitAnim.ForceWalkAnim();
+            }
             return;
         }
 
@@ -863,24 +905,6 @@ public class Hero : UnitBase
         if (BattleManager.Instance == null || !BattleManager.Instance.PortalWalkMode)
             ClampToScreen();
         ApplyLaneY(dt);
-    }
-
-    // 【2026-11-19 临时探针 · 游侠滑步归因，定位后连同调用点一起删除】
-    // 只在我方弓手普攻出手窗口采样：记录前摇/攻击锁、移动速度、目标是否可交战、是否在并道。
-    // 判别：① 攻击锁内仍在移动 → 前压没被拦；② 攻击锁已过但箭未射出 → 前摇超出锁；
-    //       ③ 目标被判不可交战 → TryHoldDuringAttack 放行导致前压。节流 0.15s 避免刷屏。
-    float _slideProbeNext;
-    void ProbeRangerSlide()
-    {
-        if (Time.time < _slideProbeNext) return;
-        if (!(this is Hero) || PlayerJobDefs.GetSelected() != PlayerJobId.Ranger) return;
-        if (GetAttackVfxKit() != AttackVfxKit.Bow) return;   // 只看弓普攻窗口
-        _slideProbeNext = Time.time + 0.15f;
-        float vx = rb != null ? rb.velocity.x : 0f;
-        bool lockOn = unitAnim != null && unitAnim.InAttackLock;
-        bool inRange = target != null && IsInBasicAttackRange(target);
-        bool engaged = target != null && GetCombatDist(this, target) <= GameConfig.GetCombatScreenWidth();
-        Debug.Log($"[ProbeSlide] lock={lockOn} vx={vx:0.000} inRange={inRange} engaged={engaged} tgtNull={target == null} manual={_manualMove}");
     }
 
     protected override void Die(bool isCritKill = false)

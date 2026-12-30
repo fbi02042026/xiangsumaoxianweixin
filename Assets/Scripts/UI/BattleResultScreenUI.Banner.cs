@@ -72,23 +72,23 @@ public partial class BattleResultScreenUI
     }
 
     /// <summary>
-    /// 【2026-12-29 主人拍板「不再单独弹新功能开启界面，把新功能开启加到战斗胜利界面下面」】
-    /// 旧版：弹 FeatureUnlockPopupUI 独立模态窗（盖在胜利界面上）——已下线。
-    /// 新版：直接在胜利界面的确定按钮下方画一行字「新功能·宠物系统」，与「下一关解锁预告」
-    /// （BuildNextUnlockPreview）同款排版（暖金色 + 描边 + 居中），不接射线、不碰预制体。
+    /// 【2026-12-30 主人报修「新功能开启的时候没有弹出新功能开启界面」】恢复弹出
+    /// FeatureUnlockPopupUI 独立模态窗，同时保留胜利界面确定按钮下方的「新功能 / 功能名」两行字。
     /// 文案真源仍是 <see cref="FeatureUnlock.NewlyUnlockedText"/>（调用方算好传进 _unlockText）。
-    /// 时序：胜利界面先出 → 升级窗盖在上面 → 关了升级窗还是回到胜利界面看这行字。
+    /// 时序：胜利界面先出 → 升级窗盖在上面 → 独立弹窗展示 → 关掉弹窗后仍见下方两行字。
     /// </summary>
     void ShowUnlockPopup()
     {
         if (string.IsNullOrEmpty(_unlockText)) return;
+        FeatureUnlockPopupUI.Show(_unlockText, transform, FeatureUnlockPopupUI.BattleResultPosY);
         BuildUnlockSubtitle();
     }
 
     /// <summary>
-    /// 【2026-12-29 主人拍板】把「新功能开启」画在胜利界面确定按钮下方（不是独立弹窗）。
-    /// 版式完全复用 BuildNextUnlockPreview：宽 600、高 66、暖金色 PowerTitleColor、描边走 PurchasePriceStyle。
-    /// 与「下一关解锁预告」互斥（本关有开启字就不再画预告，一次只说一条），逻辑同 540-541 行。
+    /// 【2026-12-30 主人「不要只显示一个新功能名字，第一行显示新功能，第二行显示功能的名字」】
+    /// 把「新功能 / 功能名」两行画在胜利界面确定按钮下方，版式复用 BuildNextUnlockPreview
+    /// （宽 600、两行高 132、暖金色 PowerTitleColor、描边走 PurchasePriceStyle）。
+    /// 与「下一关解锁预告」互斥（本关有开启字就不再画预告，一次只说一条）。
     /// </summary>
     void BuildUnlockSubtitle()
     {
@@ -108,7 +108,8 @@ public partial class BattleResultScreenUI
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(NextUnlockPreviewW, NextUnlockPreviewH);
+        rt.sizeDelta = new Vector2(NextUnlockPreviewW, NextUnlockPreviewTwoLineH);
+        // 中心保持单行时的落点，两行向上下各扩半高（同 BuildNextUnlockPreview 的两行口径）
         rt.anchoredPosition = new Vector2(0f, btnBottomY - NextUnlockPreviewGapY - NextUnlockPreviewH * 0.5f);
 
         var t = go.GetComponent<Text>();
@@ -118,12 +119,12 @@ public partial class BattleResultScreenUI
         t.alignment = TextAnchor.MiddleCenter;
         t.color = PowerTitleColor;
         t.raycastTarget = false;
-        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.resizeTextForBestFit = true;
         t.resizeTextMinSize = NextUnlockPreviewFontMin;
         t.resizeTextMaxSize = NextUnlockPreviewFontSize;
-        t.text = _unlockText;
+        t.text = "新功能\n" + _unlockText;
         PurchasePriceStyle.Apply(t);
     }
 

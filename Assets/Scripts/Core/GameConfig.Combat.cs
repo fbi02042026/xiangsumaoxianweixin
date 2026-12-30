@@ -166,6 +166,14 @@ public static partial class GameConfig
     /// 敌方保持原速；与 PROJECTILE_SPEED_GLOBAL_MUL 叠乘。想调只改这里；1f = 恢复改前。
     /// </summary>
     public const float ALLY_PROJECTILE_SPEED_MUL = 0.75f;
+    /// <summary>
+    /// 【2026-12-30 主人「游侠射的箭没有力度、软绵绵」】我方弓矢普攻的弹速额外倍率（只作用于弓，法球仍吃 ALLY_PROJECTILE_SPEED_MUL）。
+    /// 当前净速度 = 24 × PROJECTILE_SPEED_GLOBAL_MUL(0.4) × ALLY_PROJECTILE_SPEED_MUL(0.75) × 本值(2.2) ≈ 15.8 单位/秒：
+    /// 3 单位射程飞行约 0.19 秒（改前约 0.42 秒，箭在空中的慢飘是「软绵绵」的主因之一）。想更脆/更稳只改这里。
+    /// </summary>
+    public const float ALLY_BOW_PROJECTILE_SPEED_MUL = 2.2f;
+    /// <summary>【2026-12-30】我方弓矢普攻飞行体放大倍率（原预制体 0.72×0.16 仅 0.66 缩放，太细小；放大让箭更醒目有力）。</summary>
+    public const float ALLY_BOW_PROJECTILE_SCALE_MUL = 1.35f;
     /// <summary>进战斗后首波刷怪延迟（秒）</summary>
     public const float FIRST_WAVE_SPAWN_DELAY = 1.5f;
     /// <summary>
@@ -348,8 +356,18 @@ public static partial class GameConfig
     /// 要整体调难/调易只改这里即可。
     /// 【2026-12-29 主人拍板「怪物整体难度降低30%」】0.5 × 0.7 = 0.35：全局血量再降 30%，
     /// 与 MONSTER_DAMAGE_MULTIPLIER 同幅下调；装备锚点（monster_stats.baseAttack）不受影响。
+    /// 【2026-12-30 主人拍板「敌方难度再降30% · 整体含攻击防御」】0.35 × MONSTER_OVERALL_STAT_MUL(0.7) = 0.245：
+    /// 全局血量再降 30%，与攻击/防御同幅；EnemyPowerCalc 共用本常量，战力显示/门禁自动同步。
     /// </summary>
-    public const float MONSTER_HP_GLOBAL_MUL = 0.35f;
+    public const float MONSTER_HP_GLOBAL_MUL = 0.35f * MONSTER_OVERALL_STAT_MUL;
+
+    /// <summary>
+    /// 【2026-12-30 主人拍板「敌方难度整体降 30%，包括攻击防御什么的」】敌方五项核心数值属性的<b>唯一整体旋钮</b>：
+    /// 血（MONSTER_HP_GLOBAL_MUL）、攻/魔攻（MONSTER_DAMAGE_MULTIPLIER）、防/魔防（Monster.Init 防御写入处）
+    /// 全部乘本常量，整体 ×0.7。攻速/移速/暴击/闪避/Boss 减伤等节奏与机制属性不动（避免攻速与攻击叠乘超 -30%）。
+    /// 将来要整体再调只改这里；基础锚点 monster_stats.baseAttack 不动，装备评分口径不受影响。
+    /// </summary>
+    public const float MONSTER_OVERALL_STAT_MUL = 0.7f;
 
     /// <summary>
     /// 怪物重叠时头顶是否显示 ×N 角标。
