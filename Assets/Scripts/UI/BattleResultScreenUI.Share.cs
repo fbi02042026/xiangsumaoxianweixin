@@ -243,9 +243,17 @@ public partial class BattleResultScreenUI
             var label = labelTf != null ? labelTf.GetComponent<Text>() : null;
             if (label != null)
             {
-                label.text = data.count > 1 ? $"{data.label}×{data.count}" : data.label;
+                if (data.count > 1)
+                {
+                    // 【2026-12-30】奖励数量滚动 0→目标
+                    label.text = $"{data.label}×0";
+                    UiNumberRoll.Play(this, data.count, n => { if (label != null) label.text = $"{data.label}×{n}"; });
+                }
+                else label.text = data.label;
                 // 【2026-10-31 晚 主人拍板「战斗胜利获得的道具下面的字放大30%」】在预制体字号基础上 ×1.3，不写死
                 label.fontSize = Mathf.RoundToInt(label.fontSize * 1.3f);
+                // 【2026-12-30 主人拍板「数字也没显示全」】悬赏格的「金币×N」允许单行溢出，不因预制体 Label 宽 130 折行裁掉数字
+                if (data.topTag == "悬赏") label.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
 
             // 【2026-12-29】胜利奖励格与结算格同一出口：图标上方挂「悬赏」等来源小标签（空 = 不画）

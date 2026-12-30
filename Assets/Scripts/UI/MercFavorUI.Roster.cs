@@ -128,6 +128,8 @@ public partial class MercFavorUI
         LayoutRosterRows(n);
         UpdateRosterContentHeight(n);
         ScrollSelectedIntoView();
+        // 【2026-12-30】左列滑动列表入场错峰
+        UiListStagger.Play(this, _rosterContent);
     }
 
     /// <summary>行布位：首行保持主人手摆位（Row_0 y=280 相对 头像 中心），向下按 prefab 步距排；

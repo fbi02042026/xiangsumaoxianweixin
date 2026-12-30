@@ -15,6 +15,7 @@ public partial class BattleResultScreenUI
     // 字号 38→48（BestFit 下限 24→32），字整体再下移约 47、明显更大。
     const float NextUnlockPreviewW = 600f;
     const float NextUnlockPreviewH = 66f;
+    const float NextUnlockPreviewTwoLineH = 132f; // 【2026-12-30「像这么长的就改成两行」】双功能长文案的高度
     const float NextUnlockPreviewGapY = 110f;     // 文字顶边离按钮行底边的空隙
     const int NextUnlockPreviewFontSize = 48;
     const int NextUnlockPreviewFontMin = 32;
@@ -40,11 +41,16 @@ public partial class BattleResultScreenUI
 
         var go = new GameObject("下一关解锁预告", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
         go.transform.SetParent(rewardPanel, false);
+        // 【2026-12-30 主人「像这么长的就改成两行」】含「·」的双功能文案按「：」折成两行，
+        // 单行 600 宽放不下会溢出屏幕；两行只加高矩形，中心保持不变（不挤动单行排版）
+        bool twoLine = _nextUnlockText.Contains("·");
+        float h = twoLine ? NextUnlockPreviewTwoLineH : NextUnlockPreviewH;
+        float centerOffset = NextUnlockPreviewGapY + NextUnlockPreviewH * 0.5f;
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(NextUnlockPreviewW, NextUnlockPreviewH);
-        rt.anchoredPosition = new Vector2(0f, btnBottomY - NextUnlockPreviewGapY - NextUnlockPreviewH * 0.5f);
+        rt.sizeDelta = new Vector2(NextUnlockPreviewW, h);
+        rt.anchoredPosition = new Vector2(0f, btnBottomY - centerOffset);
 
         var t = go.GetComponent<Text>();
         t.font = GameFonts.GetChinese();
@@ -53,12 +59,15 @@ public partial class BattleResultScreenUI
         t.alignment = TextAnchor.MiddleCenter;
         t.color = PowerTitleColor;   // 与「提升战力」标题同款暖金，暗幕上对比清晰
         t.raycastTarget = false;
-        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.horizontalOverflow = twoLine ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.resizeTextForBestFit = true;
         t.resizeTextMinSize = NextUnlockPreviewFontMin;
         t.resizeTextMaxSize = NextUnlockPreviewFontSize;
-        t.text = _nextUnlockText;
+        int colon = twoLine ? _nextUnlockText.IndexOf('：') : -1;
+        t.text = colon >= 0
+            ? _nextUnlockText.Substring(0, colon + 1) + "\n" + _nextUnlockText.Substring(colon + 1)
+            : _nextUnlockText;
         PurchasePriceStyle.Apply(t);   // 压在大图/暗幕上，统一描边保证可读（同复活余额提示口径）
     }
 

@@ -117,3 +117,16 @@ POWER_REC_CH6,2800,第6章推荐战力
 POWER_REC_CH7,3800,第7章推荐战力
 POWER_REC_CH8,5200,第8章推荐战力
 POWER_REC_WARN_RATIO,0.75,60% 胜率临界战力比（当前战力 < 推荐×此值 ⇔ 估计战胜机率 < 60% → 红字；推荐战力=70%胜率，0.75×推荐=60%胜率）
+# ---- 怪物分级二期（2026-12-30）：Boss 二阶段切换轻演出 + 暴击/击杀镜头轻推（纯视觉；THREAT_PHASE_* 受 THREAT_FX_ENABLED 总开关） ----
+THREAT_PHASE_FLASH_ALPHA,0.22,Boss 二阶段切换瞬间全屏橙红闪浓度（0~1）
+THREAT_PHASE_FLASH_HOLD,0.10,二阶段闪屏停留秒数（unscaled）
+THREAT_PHASE_FLASH_FADE,0.28,二阶段闪屏淡出秒数
+THREAT_PHASE_SHAKE_AMP,0.14,二阶段切换震屏幅度
+THREAT_PHASE_SHAKE_DUR,0.24,二阶段切换震屏时长（秒）
+THREAT_PHASE_HIT_STOP,0.04,二阶段切换极短顿帧秒数（0=不顿；仍受 COMBAT_JUICE_HIT_STOP 约束）
+COMBAT_CRIT_ZOOM_PUNCH,0.025,暴击瞬间镜头轻推幅度（ortho 缩小比例，0=关）
+COMBAT_CRIT_ZOOM_PUNCH_DUR,0.14,暴击镜头轻推时长（秒，unscaled）
+COMBAT_KILL_ZOOM_PUNCH,0.03,击杀瞬间镜头轻推幅度（0=关）
+COMBAT_KILL_ZOOM_PUNCH_DUR,0.16,击杀镜头轻推时长（秒，unscaled）
+HIT_STOP_BGM_DUCK_STRENGTH,0.25,顿帧时 BGM 短压低强度（0~1；0=关；只压音乐不压音效）
+HIT_STOP_BGM_DUCK_TAIL_SEC,0.06,顿帧结束后的 BGM 压低尾巴时长（秒，unscaled）

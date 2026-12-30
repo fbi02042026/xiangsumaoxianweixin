@@ -73,6 +73,12 @@ public static class GameBgm
     /// <summary>【2026-11-15】当前战斗是否已刷出精英/Boss 波，Boss/精英关选曲的唯一真源。</summary>
     static bool _battleStrongWave;
     static Coroutine _fadeCo;
+    // 【2026-12-30 E1】顿帧 BGM 短压低（只压音乐声道，不压音效）
+    static Coroutine _duckCo;
+    static float _duckUntil;
+    static float _duckBaseA;
+    static float _duckBaseB;
+    static bool _ducking;
     static BgmRunner _runner;
     static readonly Dictionary<Track, AudioClip> _cache = new Dictionary<Track, AudioClip>();
 
@@ -129,10 +135,75 @@ public static class GameBgm
         }
     }
 
+    /// <summary>
+    /// 【2026-12-30 E1】顿帧瞬间把 BGM 短暂压低 strength 比例（只压两路音乐声道，不影响音效）。
+    /// 切歌/淡出/静音/无曲时直接跳过；连续触发只延长结束时刻，不会叠加压低。
+    /// </summary>
+    public static void DuckForHitStop(float strength, float durationUnscaled)
+    {
+        if (strength <= 0f || durationUnscaled <= 0f) return;
+        EnsureHost();
+        if (_runner == null || !GameAudio.MusicEnabled) return;
+        if (_loadingMuted || _cutsceneMuted || _fadeCo != null) return;
+        if (_active == null || !_active.isPlaying || _current == Track.None) return;
+        if (!_ducking)
+        {
+            _duckBaseA = _a != null ? _a.volume : 0f;
+            _duckBaseB = _b != null ? _b.volume : 0f;
+            _ducking = true;
+            _duckCo = _runner.StartCoroutine(CoDuck(strength, durationUnscaled));
+        }
+        else if (_duckUntil < Time.unscaledTime + durationUnscaled)
+        {
+            _duckUntil = Time.unscaledTime + durationUnscaled;
+        }
+    }
+
+    static IEnumerator CoDuck(float strength, float dur)
+    {
+        _duckUntil = Time.unscaledTime + dur;
+        float mul = Mathf.Clamp01(1f - strength);
+        while (Time.unscaledTime < _duckUntil)
+        {
+            if (_fadeCo != null || _loadingMuted || _cutsceneMuted || _current == Track.None
+                || _active == null || !GameAudio.MusicEnabled)
+            {
+                _ducking = false;
+                _duckCo = null;
+                yield break;
+            }
+            if (_a != null) _a.volume = _duckBaseA * mul;
+            if (_b != null) _b.volume = _duckBaseB * mul;
+            yield return null;
+        }
+        if (_fadeCo == null && _current != Track.None && !_loadingMuted && !_cutsceneMuted && GameAudio.MusicEnabled)
+        {
+            if (_a != null) _a.volume = _duckBaseA;
+            if (_b != null) _b.volume = _duckBaseB;
+        }
+        _ducking = false;
+        _duckCo = null;
+    }
+
+    static void CancelDuck(bool restoreVolumes)
+    {
+        if (_duckCo != null && _runner != null)
+            _runner.StopCoroutine(_duckCo);
+        _duckCo = null;
+        bool was = _ducking;
+        _ducking = false;
+        if (restoreVolumes && was)
+        {
+            if (_a != null) _a.volume = _duckBaseA;
+            if (_b != null) _b.volume = _duckBaseB;
+        }
+    }
+
     /// <summary>淡入指定曲目；同曲且正在播就不重复切。</summary>
     public static void Play(Track track, float fadeSeconds = DefaultFade)
     {
         EnsureHost();
+        CancelDuck(true);
         Debug.Log($"[BgmDiag] Play enter track={track} current={_current} loadingMuted={_loadingMuted} cutsceneMuted={_cutsceneMuted} pending={_pendingAfterLoading}");
         if (_loadingMuted || _cutsceneMuted)
         {
@@ -268,6 +339,7 @@ public static class GameBgm
                   $"scene={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}");
         _storyHold = 0;
         _restoreAfterStory = Track.None;
+        CancelDuck(false);
         if (_endStoryCo != null)
         {
             _runner.StopCoroutine(_endStoryCo);
@@ -443,6 +515,7 @@ public static class GameBgm
 
     static void StopImmediate()
     {
+        CancelDuck(false);
         if (_a != null) { _a.Stop(); _a.clip = null; _a.volume = 0f; }
         if (_b != null) { _b.Stop(); _b.clip = null; _b.volume = 0f; }
         _active = null;

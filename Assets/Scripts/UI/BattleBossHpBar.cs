@@ -67,6 +67,14 @@ public class BattleBossHpBar : MonoBehaviour
     static readonly Color EnrageTickColor = new Color(1f, 0.36f, 0.12f, 0.95f);
     static readonly Color EnrageTickFlashColor = new Color(1f, 1f, 0.85f, 1f);
 
+    // 【2026-12-30 二期 P1】Boss 二阶段刻度：同款细竖条钉在 BOSS_PHASE2_HP_RATIO（默认 75%，技能范围/伤害升级），
+    // 与狂暴刻度（默认 55%）同一通道；只跟随单只 Boss，纯 UI 读数不改数值。
+    RectTransform _phase2TickRt;
+    Image _phase2TickImg;
+    float _phase2TickFlash;
+    float _lastHp01ForPhase2 = -1f;
+    static readonly Color Phase2TickColor = new Color(0.95f, 0.8f, 0.28f, 0.9f);
+
     public static BattleBossHpBar Ensure(Transform searchRoot = null)
     {
         if (_inst == null)
@@ -129,6 +137,8 @@ public class BattleBossHpBar : MonoBehaviour
         // 【2026-11-26】换 Boss：狂暴刻度的跨线基准从头计，别拿上一只的血比例误判"刚跨线"
         _inst._lastHp01ForEnrage = -1f;
         _inst._enrageTickFlash = 0f;
+        _inst._lastHp01ForPhase2 = -1f;
+        _inst._phase2TickFlash = 0f;
         _inst._bound = boss;
         _inst._deathZeroHold = 0f;
         _inst._boundList.Clear();
@@ -328,6 +338,7 @@ public class BattleBossHpBar : MonoBehaviour
         SyncRatioFromBound();
         TickDelayChase();
         TickEnrageTick(_targetRatio);
+        TickPhase2Tick(_targetRatio);
     }
 
     public void Refresh()
@@ -486,30 +497,64 @@ public class BattleBossHpBar : MonoBehaviour
     /// <summary>
     /// 【2026-11-26】狂暴刻度：运行时建一根细竖条钉在血条 ratio=BOSS_ENRAGE_HP_RATIO 处。
     /// 挂到「血条」的父节点下（与红条同坐标系），几何全部取自 _fillRt 真值，不写死尺寸。
+    /// 【2026-12-30】抽成通用节点创建，供二阶段刻度复用（两者同款细竖条、同坐标系）。
     /// </summary>
-    void EnsureEnrageTick()
+    void EnsureTickNode(ref RectTransform rt, ref Image img, string nodeName, Color color)
     {
-        if (_enrageTickRt != null || _fillRt == null) return;
+        if (rt != null || _fillRt == null) return;
         var parent = _fillRt.parent;
         if (parent == null) return;
 
-        var go = new GameObject("BossEnrageTick", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        var go = new GameObject(nodeName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         go.transform.SetParent(parent, false);
-        var rt = go.transform as RectTransform;
-        rt.anchorMin = _fillRt.anchorMin;
-        rt.anchorMax = _fillRt.anchorMax;
-        rt.pivot = _fillRt.pivot;
-        rt.localScale = _fillRt.localScale;
-        var img = go.GetComponent<Image>();
-        img.color = EnrageTickColor;
-        img.raycastTarget = false;
+        var r = go.transform as RectTransform;
+        r.anchorMin = _fillRt.anchorMin;
+        r.anchorMax = _fillRt.anchorMax;
+        r.pivot = _fillRt.pivot;
+        r.localScale = _fillRt.localScale;
+        var im = go.GetComponent<Image>();
+        im.color = color;
+        im.raycastTarget = false;
         // 细竖条：宽 3px（父坐标乘自身 scale 前的值），高比血条略上下各探 20%，十字好认
-        rt.sizeDelta = new Vector2(3f, _fullHeight * 1.4f);
-        _enrageTickRt = rt;
-        _enrageTickImg = img;
+        r.sizeDelta = new Vector2(3f, _fullHeight * 1.4f);
+        rt = r;
+        img = im;
     }
 
-    /// <summary>每帧刷新刻度的位置 / 颜色 / 显隐。跨过狂暴线时闪一下白光。</summary>
+    /// <summary>每帧刷新单根刻度的位置 / 颜色 / 显隐；血线跨过刻度时闪一下白光。</summary>
+    void TickTickNode(ref RectTransform rt, ref Image img, ref float flash, ref float lastHp01,
+        float hp01, bool eligible, float ratio, string nodeName, Color color, Color flashColor)
+    {
+        if (!eligible || _fillRt == null)
+        {
+            if (rt != null && rt.gameObject.activeSelf)
+                rt.gameObject.SetActive(false);
+            lastHp01 = hp01;
+            return;
+        }
+
+        EnsureTickNode(ref rt, ref img, nodeName, color);
+        if (rt == null) return;
+        if (!rt.gameObject.activeSelf) rt.gameObject.SetActive(true);
+
+        // 位置 = 血条左缘 + 满宽 × 比例；_fillRt pivot=0 左对齐，anchoredPosition.x 即左缘偏移
+        float sx = Mathf.Abs(_fillRt.localScale.x) < 0.0001f ? 1f : Mathf.Abs(_fillRt.localScale.x);
+        float tickX = _fillRt.anchoredPosition.x + _fullWidth * ratio * sx;
+        rt.anchoredPosition = new Vector2(tickX, _fillRt.anchoredPosition.y);
+        rt.sizeDelta = new Vector2(3f / sx, _fullHeight * 1.4f);
+
+        // 跨线检测：从线上方掉到线下方（含入场动画 snap 到 0 的情况）
+        if (lastHp01 > ratio + 0.0001f && hp01 <= ratio + 0.0001f)
+            flash = 0.5f;
+        lastHp01 = hp01;
+
+        if (flash > 0f)
+            flash = Mathf.Max(0f, flash - Time.unscaledDeltaTime);
+        if (img != null)
+            img.color = Color.Lerp(color, flashColor, Mathf.Clamp01(flash / 0.5f));
+    }
+
+    /// <summary>狂暴刻度（BOSS_ENRAGE_HP_RATIO）。跨过时闪一下白光。</summary>
     void TickEnrageTick(float hp01)
     {
         // 门禁：只绑一只 Boss、且 Boss 狂暴机制开启时才画（多目标求和口径不一致，宁可不画）
@@ -517,35 +562,19 @@ public class BattleBossHpBar : MonoBehaviour
         var boundMonster = _bound as Monster;
         bool eligible = _boundList.Count == 1 && boundMonster != null && boundMonster.IsBossUnit
                         && GameConfig.BOSS_ENRAGE_ENABLED;
-        if (!eligible || _fillRt == null)
-        {
-            if (_enrageTickRt != null && _enrageTickRt.gameObject.activeSelf)
-                _enrageTickRt.gameObject.SetActive(false);
-            _lastHp01ForEnrage = hp01;
-            return;
-        }
+        TickTickNode(ref _enrageTickRt, ref _enrageTickImg, ref _enrageTickFlash, ref _lastHp01ForEnrage,
+            hp01, eligible, Mathf.Clamp01(GameConfig.BOSS_ENRAGE_HP_RATIO),
+            "BossEnrageTick", EnrageTickColor, EnrageTickFlashColor);
+    }
 
-        EnsureEnrageTick();
-        if (_enrageTickRt == null) return;
-        if (!_enrageTickRt.gameObject.activeSelf) _enrageTickRt.gameObject.SetActive(true);
-
-        float ratio = Mathf.Clamp01(GameConfig.BOSS_ENRAGE_HP_RATIO);
-        // 位置 = 血条左缘 + 满宽 × 狂暴比例；_fillRt pivot=0 左对齐，anchoredPosition.x 即左缘偏移
-        float sx = Mathf.Abs(_fillRt.localScale.x) < 0.0001f ? 1f : Mathf.Abs(_fillRt.localScale.x);
-        float tickX = _fillRt.anchoredPosition.x + _fullWidth * ratio * sx;
-        _enrageTickRt.anchoredPosition = new Vector2(tickX, _fillRt.anchoredPosition.y);
-        _enrageTickRt.sizeDelta = new Vector2(3f / sx, _fullHeight * 1.4f);
-
-        // 跨线检测：从线上方掉到线下方（含入场动画 snap 到 0 的情况）
-        if (_lastHp01ForEnrage > ratio + 0.0001f && hp01 <= ratio + 0.0001f)
-            _enrageTickFlash = 0.5f;
-        _lastHp01ForEnrage = hp01;
-
-        if (_enrageTickFlash > 0f)
-            _enrageTickFlash = Mathf.Max(0f, _enrageTickFlash - Time.unscaledDeltaTime);
-        if (_enrageTickImg != null)
-            _enrageTickImg.color = Color.Lerp(EnrageTickColor, EnrageTickFlashColor,
-                Mathf.Clamp01(_enrageTickFlash / 0.5f));
+    /// <summary>【2026-12-30 P1】二阶段刻度（BOSS_PHASE2_HP_RATIO）：仅单只真 Boss 显示。</summary>
+    void TickPhase2Tick(float hp01)
+    {
+        var boundMonster = _bound as Monster;
+        bool eligible = _boundList.Count == 1 && boundMonster != null && boundMonster.IsBossUnit;
+        TickTickNode(ref _phase2TickRt, ref _phase2TickImg, ref _phase2TickFlash, ref _lastHp01ForPhase2,
+            hp01, eligible, Mathf.Clamp01(GameConfig.BOSS_PHASE2_HP_RATIO),
+            "BossPhase2Tick", Phase2TickColor, EnrageTickFlashColor);
     }
 
     /// <summary>
@@ -729,7 +758,10 @@ public class BattleBossHpBar : MonoBehaviour
             _lastShowLogged = false;   // 收起后，下次再显示重新 dump
             if (_enrageTickRt != null && _enrageTickRt.gameObject.activeSelf)
                 _enrageTickRt.gameObject.SetActive(false);
+            if (_phase2TickRt != null && _phase2TickRt.gameObject.activeSelf)
+                _phase2TickRt.gameObject.SetActive(false);
             _lastHp01ForEnrage = -1f;
+            _lastHp01ForPhase2 = -1f;
         }
 
         // Boss 血条出现时让出顶部：藏进度条与任务面板

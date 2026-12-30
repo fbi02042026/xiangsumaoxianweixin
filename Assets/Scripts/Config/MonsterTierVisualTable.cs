@@ -20,6 +20,8 @@ public static class MonsterTierVisualTable
         public float victimVfxScale;  // 受击特效缩放
         public float killShakeAmp;    // 击杀追加震屏幅度（0 = 不震）
         public float killShakeDur;    // 击杀震屏时长（秒）
+        public Color border;          // 血条描边色（borderWidth=0 时不使用）
+        public float borderWidth;     // 血条描边单边宽度（世界单位，0 = 无描边）
     }
 
     static readonly Color DefaultFill = new Color(0.9f, 0.15f, 0.15f, 1f);
@@ -53,6 +55,8 @@ public static class MonsterTierVisualTable
             victimVfxScale = 1f,
             killShakeAmp = 0f,
             killShakeDur = 0.2f,
+            border = DefaultFill,
+            borderWidth = 0f,
         };
     }
 
@@ -92,6 +96,9 @@ public static class MonsterTierVisualTable
                     victimVfxScale = GameTableCsv.TryFloat(c[7], out float vs) ? vs : 1f,
                     killShakeAmp = GameTableCsv.TryFloat(c[8], out float ka) ? ka : 0f,
                     killShakeDur = GameTableCsv.TryFloat(c[9], out float kd) ? kd : 0.2f,
+                    // 【2026-12-30】描边两列追加在末尾，旧表缺列时回退无描边
+                    border = c.Length > 10 ? ParseHex(c[10], DefaultFill) : DefaultFill,
+                    borderWidth = c.Length > 11 && GameTableCsv.TryFloat(c[11], out float bw) ? Mathf.Max(0f, bw) : 0f,
                 };
             }
             _rows = arr;

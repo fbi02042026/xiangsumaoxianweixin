@@ -155,9 +155,8 @@ public partial class MercDrawPoolUI : MonoBehaviour
         BondAchievePopupUI.MarkQueueBaseline();
         ReloadPicked();
         Refresh();
-        // 每次打开两块列表都回到顶部（收编当帧收编流程里也设了一次；这里兜重开场景）
+        // 每次打开列表都回到顶部（收编当帧收编流程里也设了一次；这里兜重开场景）
         if (_masterScroll != null) _masterScroll.verticalNormalizedPosition = 1f;
-        if (_lockedScroll != null) _lockedScroll.verticalNormalizedPosition = 1f;
         GameFonts.ApplyToHierarchy(transform);
 
         // 【2026-10-24 主人拍板「提取顶条资源条，哪个界面要显示就显示」】招募队列弹窗也显示
@@ -364,8 +363,9 @@ public partial class MercDrawPoolUI : MonoBehaviour
         }
     }
 
-    // 列表结构字段（_restructurePanel/_masterReady/_center/_ownedViewport/_lockedViewport/
-    // _ownedScrollContent/_lockedScrollContent/_ownedHead/_lockedHead/_listTopY 等）统一在 MercDrawPoolUI.Flow.cs
+    // 列表结构字段（_restructurePanel/_masterReady/_masterContent/_masterScroll/
+    // _flowOwnedHeadNodes/_flowLockedHeadNodes/_hOwnedHead/_hLockedHead/_flowLockedCardsY 等）
+    // 统一在 MercDrawPoolUI.Flow.cs（整体大滚动：top 以下整块一条 ScrollRect，两段头收进 Content 跟随滚动）
 
     // ============================================================
     // 刷新
@@ -414,6 +414,14 @@ public partial class MercDrawPoolUI : MonoBehaviour
 
         RefreshOwned();
         RefreshLocked();
+        // 【2026-12-30 主人拍板】列表入场动效：每张卡从下依次淡入（位移 8px，不大）。
+        // 复用项目统一入口 UiListStagger：自动取 Content 前 12 张卡，alpha 0→1 + 从下 8px 滑回。
+        // filter 只动卡（名字 OwnedCard/LockedCard 开头），段头（yiyongyou/OwnedHead/weiyongyou/LockedHead）保持原样。
+        // 与 RefreshOwned/RefreshLocked 同口径：_masterContent 为空时回退 _ownedContent（同一个 Content 节点）。
+        var animContent = _masterContent != null ? _masterContent : _ownedContent;
+        if (animContent != null)
+            UiListStagger.Play(this, animContent, step: 0.03f, duration: 0.22f, offsetPx: 8f,
+                filter: t => t.name.StartsWith("OwnedCard") || t.name.StartsWith("LockedCard"));
 #if UNITY_EDITOR
         CheckFlowLayout();   // 布局自检（每会话一次）：内容飞出视口当场报错，不许静默空白
 #endif
@@ -440,19 +448,21 @@ public partial class MercDrawPoolUI : MonoBehaviour
             _ownedCountText.text = "当前已有" + owned + "/" + total + "佣兵";
         }
 
-        var ordered = data?.unlockedMercIds != null ? SortByRarity(data.unlockedMercIds) : new List<string>();
-
-        var content = _ownedScrollContent != null ? _ownedScrollContent : _ownedContent;
+        var content = _masterContent != null ? _masterContent : _ownedContent;
         if (!_cardMetricsReady && content != null) MeasureCardMetrics(content);
 
-        // 【2026-12-28 主人拍板】上下两块各自滚动、段头固定不动：先按卡数把两块高度/位置摆好，再往里填卡
-        ApplyListLayout(ordered.Count);
+        // 【2026-12-30 还原整体大滚动】已获得段头 = 大滚动第一个元素（跟随滚动），未获得段头紧跟已获得卡底。
+        // 卡片 startY 用 _hOwnedHead + HeadToCardsGap：段头占 Content 顶部 h，卡从段头之下开始排。
+        PlaceCluster(_flowOwnedHeadNodes, 0f);
+        float ownedEnd = _hOwnedHead;
 
-        float end = 0f;
+        var ordered = data?.unlockedMercIds != null ? SortByRarity(data.unlockedMercIds) : new List<string>();
         if (ordered.Count > 0 && content != null)
-            end = BuildTemplateCards(content, ordered, true, _cardFirstFrameTop);
-        LayoutContent(content, end + ContentBottomPad);
-        ClampScrollTop(_masterScroll);
+            ownedEnd = BuildTemplateCards(content, ordered, true, _hOwnedHead + HeadToCardsGap);
+
+        // 未获得段头跟着已获得段结束位置（卡数变化每刷重摆）
+        PlaceCluster(_flowLockedHeadNodes, ownedEnd + GapSection);
+        _flowLockedCardsY = ownedEnd + GapSection + _hLockedHead + HeadToCardsGap;
     }
 
     void RefreshLocked()
@@ -481,10 +491,8 @@ public partial class MercDrawPoolUI : MonoBehaviour
             byRarity[group].Add(def.HireId);
         }
 
-        var content = _lockedScrollContent != null ? _lockedScrollContent
-            : (_ownedScrollContent != null ? _ownedScrollContent : _ownedContent);
-        if (!_cardMetricsReady && content != null) MeasureCardMetrics(content);
-        float end = _cardFirstFrameTop;
+        var content = _masterContent != null ? _masterContent : _ownedContent;
+        float end = _flowLockedCardsY;
         bool hasGroupBefore = false;
         for (int g = 0; g < byRarity.Count; g++)
         {
@@ -497,7 +505,6 @@ public partial class MercDrawPoolUI : MonoBehaviour
             hasGroupBefore = true;
         }
         LayoutContent(content, end + ContentBottomPad);
-        ClampScrollTop(_lockedScroll);
     }
 
     // ============================================================

@@ -1,25 +1,158 @@
-# 分包测试：留首包（不标流式）白名单
-# 每行一个前缀或精确路径；以 ! 开头表示强制标流式（从某个白名单前缀里剔除）
-# 【2026-12-23 主人拍板】引导 + 第一关 + 引导完成后玩家能体验到的功能全部留首包，不要模糊占位；
-#   只有后续章节（第2~8章）战斗背景、金币副本背景仍标流式（按章解锁后再下）。
-#   说明：白名单只对 AutoStreaming 可流式的资源类型生效（贴图/音频/网格/动画）；Prefab 不参与流式。
+# 分包测试：首包白名单 + 功能分组（SubpackageProbe 08_按白名单标记流式 读取）
+#
+# 语法：
+#   [首包]        以下前缀留首包（不标流式）
+#   [组:组名]     以下前缀标流式，并归入该功能组（仅用于校验 / 统计 / 预下载分组）
+#   # 注释；每行一个路径前缀（StartsWith 匹配，不区分大小写）
+#   未列在 [首包] 也不属于任何 [组:xxx] 的资源会被报错（Logs/SubpackageUnassigned.txt），
+#   不会静默留首包（仍按流式处理）。
+#
+# 说明：只对 AutoStreaming 可流式类型生效（贴图 / 音频 / 网格 / 动画）；prefab / 脚本 / 数据表不参与流式。
+# 首包边界（2026-12-30 主人拍板）：登录 → 开场剧情 → 命名/职业 → 教学战 → 回城。
+#   FirstRunGuide 城镇软引导（冒险/天赋/酒馆/冒险日志）不算首包，回城后再按功能组加载。
 
-# ---- 通用：整库先留首包，再按下面 ! 剔除 ----
-Assets/
+[首包]
+# ---- 启动 / 通用 ----
+Assets/Resources/UI/Boot
+Assets/Resources/UI/loading
+Assets/Resources/UI/Common
+Assets/Resources/UI/Art/Common
+Assets/Resources/UI/Art/Icons
+Assets/Resources/UI/Art/头像指示
+Assets/Resources/Fonts
+Assets/Resources/Data
+Assets/Resources/Config
+Assets/Resources/Shaders
+Assets/Resources/Materials
+Assets/Resources/Effect
+Assets/Resources/SPUM
+Assets/SPUM
+Assets/Art/UI/Common
+Packages/
 
-# ---- 强制流式（后续章节战斗背景，按章解锁后再下） ----
-!Assets/Art/UI/background/2 Undead/
-!Assets/Art/UI/background/3 Jungle/
-!Assets/Art/UI/background/4 Field/
-!Assets/Art/UI/background/5 Sea/
-!Assets/Art/UI/background/6 Cave/
-!Assets/Art/UI/background/7 Devil/
-!Assets/Art/UI/background/8 Ice/
-!Assets/Resources/UI/Art/background/新战斗背景/2墓园
-!Assets/Resources/UI/Art/background/新战斗背景/3雨林
-!Assets/Resources/UI/Art/background/新战斗背景/4草原
-!Assets/Resources/UI/Art/background/新战斗背景/5海岸
-!Assets/Resources/UI/Art/background/新战斗背景/6洞穴
-!Assets/Resources/UI/Art/background/新战斗背景/7熔岩
-!Assets/Resources/UI/Art/background/新战斗背景/8冰川
-!Assets/Resources/UI/Art/background/新战斗背景/金币副本
+# ---- 登录 ----
+Assets/Resources/UI/Art/Login
+Assets/Resources/Audio/BGM/bgm_login
+
+# ---- 开场剧情（会长 / 前台 / 玩家）----
+Assets/Resources/UI/Art/Story
+Assets/Resources/UI/Art/引导
+Assets/Resources/UI/Tutorial
+Assets/Resources/Story/Backgrounds/guild_hall
+Assets/Resources/Story/Backgrounds/guild_office
+Assets/Resources/Story/Backgrounds/森林
+Assets/Resources/Story/Props
+Assets/Resources/UI/Icons/MercStand/player
+Assets/Resources/UI/Icons/MercStand/receptionist
+Assets/Resources/UI/Icons/MercStand/receptionist_sitting
+Assets/Resources/UI/Icons/MercStand/guildmaster_sitting
+Assets/Resources/UI/Icons/MercHead/player
+Assets/Resources/UI/Icons/MercHead/H003
+Assets/Resources/Audio/BGM/bgm_story
+Assets/Resources/Audio/BGM/bgm_town
+Assets/Resources/Audio/BGM/bgm_stage_select
+
+# ---- 命名 / 职业选择 ----
+Assets/Resources/UI/PlayerNaming
+Assets/Resources/UI/Art/玩家起名
+Assets/Resources/UI/JobSelect
+Assets/Resources/UI/Art/职业选择
+Assets/Resources/UI/Icons/Job
+Assets/Resources/UI/Icons/职业icon
+Assets/Resources/UI/Icons/玩家职业icon
+
+# ---- 教学战 ----
+Assets/Resources/UI/Battle
+Assets/Resources/UI/Art/battle
+Assets/Resources/UI/Art/background/1 Forest
+Assets/Resources/UI/Art/background/新战斗背景/1森林
+Assets/Resources/UI/Art/background/ground_tex
+Assets/Resources/UI/Art/box
+Assets/Resources/UI/Art/战斗结算
+Assets/Resources/UI/Art/获得奖励
+Assets/Resources/UI/Art/获得佣兵
+Assets/Resources/UI/Art/装备格子
+Assets/Resources/UI/Art/恭喜升级
+Assets/Resources/UI/box
+Assets/Resources/UI/BuffIcons
+Assets/Resources/UI/Joystick
+Assets/Resources/UI/EquipIcons
+Assets/Resources/UI/Icons/Common
+Assets/Resources/UI/Icons/Item
+Assets/Resources/UI/Icons/SkillIcon
+Assets/Resources/UI/Icons/MercSkill
+Assets/Resources/UI/Icons/击败
+Assets/Resources/VFX
+Assets/Resources/Prefabs/Monster
+Assets/Resources/Audio/BGM/bgm_battle
+Assets/Resources/Audio/SFX
+Assets/Resources/Audio/Sting
+Assets/Art/Effects
+Assets/Art/2D Minimal-EnemyMonster
+
+# ================= 流式功能分组（回城后 / 进界面按需加载）=================
+
+[组:城镇]
+Assets/Resources/UI/Town
+Assets/Resources/UI/NavCharacter
+Assets/Resources/UI/Art/Main
+Assets/Resources/UI/Art/NavCharacter
+Assets/Resources/UI/Art/Tavern
+Assets/Resources/UI/Art/Stickers
+Assets/Resources/UI/Art/公告
+Assets/Resources/UI/Art/设置
+Assets/Resources/UI/Art/礼物
+Assets/Resources/UI/Art/每日登录
+Assets/Resources/UI/Art/邮件
+Assets/Resources/UI/Art/分享
+Assets/Resources/UI/Art/招募
+Assets/Resources/UI/Art/佣兵进阶
+Assets/Resources/UI/Art/挂机奖励
+Assets/Resources/UI/广告送佣兵
+Assets/Resources/UI/战斗力
+Assets/Resources/UI/新功能开启
+Assets/Resources/UI/Recruit
+Assets/Resources/UI/Icons
+Assets/Resources/Audio/BGM/bgm_tavern
+Assets/Art/UI/Icons
+Assets/Art/UI/设置
+Assets/Art/UI/招募
+Assets/Art/UI/装备格子
+
+[组:冒险剧情]
+Assets/Resources/UI/Art/Adventure
+Assets/Resources/UI/Art/关卡
+Assets/Resources/UI/Art/世界地图
+Assets/Resources/UI/Art/冒险日志
+Assets/Resources/UI/AdventureLog
+Assets/Resources/UI/Quest
+Assets/Resources/Story/Backgrounds
+Assets/Resources/UI/Art/background
+Assets/Art/UI/background
+
+[组:角色天赋]
+Assets/Resources/UI/Talent
+Assets/Resources/UI/TalentIcons
+Assets/Resources/UI/Art/Talent
+
+[组:战斗扩展]
+Assets/Resources/UI/Art/对战
+Assets/Resources/UI/背包
+Assets/Resources/Audio/BGM/bgm_boss
+Assets/Art/Cartoon Casual VFX Pack
+Assets/Art/RPG Props and Items 370+
+Assets/Resources/Art
+
+[组:史莱姆农场]
+Assets/Resources/UI/史莱姆农场
+Assets/Resources/UI/抽奖
+Assets/Resources/UI/Art/SlotMachine
+Assets/Resources/Audio/BGM/bgm_slime_farm
+
+[组:玩法扩展]
+Assets/Resources/UI/执照
+Assets/Resources/UI/SLG
+Assets/Resources/UI/羁绊
+Assets/Resources/UI/Pet
+Assets/Resources/UI/Pets
+Assets/Resources/UI/Art/小游戏

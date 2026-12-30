@@ -200,21 +200,43 @@ public static class GameAudio
         return false;
     }
 
-    /// <summary>统一播一次性音效，受声音总开关控制。</summary>
-    public static void PlaySfx(AudioClip clip, float volume = 1f)
+    /// <summary>统一播一次性音效，受声音总开关控制。pitch 支持轻微音高变化（默认 1）。</summary>
+    public static void PlaySfx(AudioClip clip, float volume = 1f, float pitch = 1f)
     {
         Load();
         if (_loadingMuted || !_sfxEnabled || clip == null) return;
-        if (_sfxPlayer == null)
+        if (Mathf.Abs(pitch - 1f) < 0.001f)
         {
-            var go = new GameObject("GameAudioSfx");
-            Object.DontDestroyOnLoad(go);
-            _sfxPlayer = go.AddComponent<AudioSource>();
-            _sfxPlayer.playOnAwake = false;
-            _sfxPlayer.loop = false;
+            if (_sfxPlayer == null)
+            {
+                var go = new GameObject("GameAudioSfx");
+                Object.DontDestroyOnLoad(go);
+                _sfxPlayer = go.AddComponent<AudioSource>();
+                _sfxPlayer.playOnAwake = false;
+                _sfxPlayer.loop = false;
+            }
+            _sfxPlayer.PlayOneShot(clip, Mathf.Clamp01(volume));
+            return;
         }
-        _sfxPlayer.PlayOneShot(clip, Mathf.Clamp01(volume));
+
+        // 【2026-12-30】带音高的一次性音效：4 个独立 Source 轮询，避免共享 Source 改 pitch 影响其它正在播的音
+        if (_sfxPitchedPool[_sfxPitchedNext] == null)
+        {
+            var go = new GameObject("GameAudioSfxPitched" + _sfxPitchedNext);
+            Object.DontDestroyOnLoad(go);
+            var src = go.AddComponent<AudioSource>();
+            src.playOnAwake = false;
+            src.loop = false;
+            _sfxPitchedPool[_sfxPitchedNext] = src;
+        }
+        AudioSource player = _sfxPitchedPool[_sfxPitchedNext];
+        _sfxPitchedNext = (_sfxPitchedNext + 1) % _sfxPitchedPool.Length;
+        player.pitch = pitch;
+        player.PlayOneShot(clip, Mathf.Clamp01(volume));
     }
+
+    static readonly AudioSource[] _sfxPitchedPool = new AudioSource[4];
+    static int _sfxPitchedNext;
 
     /// <summary>
     /// 【2026-12-13 通用规则】全局 UI 点击音出口（UiClickSfx 唯一调用），用独立播放器豁免 Loading 静音。

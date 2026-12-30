@@ -19,13 +19,14 @@ public partial class SaveData
         {
             dailyStageClearDayKey = today;
             dailyStageClearCount = 0;
+            dailyClearExpPending = 0;   // 【2026-12-30】跨天清掉昨日没领的待发经验（日常日清，改手动领取后才有「过夜未领」）
         }
         dailyStageClearCount++;
-        if (dailyStageClearCount >= DAILY_CLEAR_TASK_NEED && dailyClearTaskClaimDayKey != today)
-        {
-            dailyClearTaskClaimDayKey = today;
+        // 【2026-12-30 主人拍板「每日任务改手动领取」】达标不再当场记「已领取」（原写 dailyClearTaskClaimDayKey），
+        // 只返回待发经验数交给 ChapterManager 累加 dailyClearExpPending；真正落「已领取」在任务条点击领取
+        // （DailyTaskSystem.ClaimDaily）。条件改 == ：不写 claimDayKey 后原 >= 会在第 4、5 关重复入账。
+        if (dailyStageClearCount == DAILY_CLEAR_TASK_NEED && dailyClearTaskClaimDayKey != today)
             return DAILY_CLEAR_TASK_EXP;
-        }
         return 0;
     }
 

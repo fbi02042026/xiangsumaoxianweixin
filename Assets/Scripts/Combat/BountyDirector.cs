@@ -459,16 +459,16 @@ public class BountyDirector
         if (_rewardCellAdded) return;
         if (_goldGranted <= 0 || _bm == null || _bm.RunStats == null) return;
 
-        // 【2026-12-29 主人拍板】悬赏金币单独成格、图标上方标「悬赏」（醒目橙红），
-        // 与普通「金币」格分开，不合并、不混色。
+        // 【2026-12-29 主人拍板】悬赏金币单独成格、图标上方标「悬赏」（红色大字，在图标框上面），
+        // 与普通「金币」格分开，不合并、不混色；下面文案与普通金币格一致只写「金币」，不写「悬赏赏金」。
         Sprite icon = CommonIconSprites.Load("icon_gold");
         var cell = new SettlementRewardCell
         {
-            label = "悬赏赏金",
+            label = "金币",
             count = _goldGranted,
             icon = icon,
             topTag = "悬赏",
-            topTagColor = new Color(0.95f, 0.45f, 0.15f, 1f),
+            topTagColor = new Color(1f, 0.18f, 0.12f, 1f),
             frameColor = new Color(0.85f, 0.55f, 0.2f, 1f),
         };
         _bm.RunStats.ActivityRewardCells.Add(cell);

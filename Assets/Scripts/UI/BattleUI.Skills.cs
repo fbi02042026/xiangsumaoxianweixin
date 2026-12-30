@@ -57,7 +57,7 @@ public partial class BattleUI : MonoBehaviour
                 slot.SetEnergyFillVisible(GameConfig.PLAYER_SKILL_USE_ENERGY);
                 slot.SetEnergyFill(0f);
                 if (slot.cooldownText != null) slot.cooldownText.gameObject.SetActive(false);
-                slot.SetCooldownRatio(0f);
+                slot.SetCooldownRatio(0f, false);
                 continue;
             }
 
@@ -737,7 +737,7 @@ public partial class BattleUI : MonoBehaviour
                 slot.SetLevelText("");
                 slot.SetEnergyFill(0f);
                 if (slot.cooldownText != null) slot.cooldownText.gameObject.SetActive(false);
-                slot.SetCooldownRatio(0f);
+                slot.SetCooldownRatio(0f, false);
                 slot.SetNewBadge(false);
                 continue;
             }
@@ -751,7 +751,7 @@ public partial class BattleUI : MonoBehaviour
                 if (slot.labelText != null) slot.labelText.gameObject.SetActive(false);
                 slot.SetLevelText("");
                 if (slot.cooldownText != null) slot.cooldownText.gameObject.SetActive(false);
-                slot.SetCooldownRatio(0f);
+                slot.SetCooldownRatio(0f, false);
                 slot.SetNewBadge(false);
                 slot.SetEnergyFill(0f);
                 continue;
@@ -832,7 +832,7 @@ public partial class BattleUI : MonoBehaviour
                 bool has = ids != null && i < ids.Count;
                 if (!has)
                 {
-                    slot.SetCooldownRatio(0f);
+                    slot.SetCooldownRatio(0f, false);
                     continue;
                 }
                 float cd = sys != null ? sys.GetPlayerSkillCooldownRemaining(i) : 0f;
@@ -861,6 +861,19 @@ public partial class BattleUI : MonoBehaviour
                 float total = caster.CooldownTotal;
                 slot.SetCooldownRatio(total > 0f ? cd / total : 0f);
             }
+        }
+
+        // 【2026-12-30 B2】驱动技能槽「冷却结束就绪弹跳」（每帧，unscaled）
+        float unscaledDt = Time.unscaledDeltaTime;
+        if (runSkillSlots != null)
+        {
+            for (int i = 0; i < runSkillSlots.Count; i++)
+                runSkillSlots[i]?.TickCooldownReadyFlash(unscaledDt);
+        }
+        if (mercSkillSlots != null)
+        {
+            for (int i = 0; i < mercSkillSlots.Count; i++)
+                mercSkillSlots[i]?.TickCooldownReadyFlash(unscaledDt);
         }
     }
 

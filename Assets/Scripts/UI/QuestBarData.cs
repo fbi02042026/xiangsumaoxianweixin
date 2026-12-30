@@ -27,7 +27,7 @@ public static class QuestBarData
     {
         public MainQuestView main;        // 主线：当前该做的一条（null = 本章全完成/未配表）
         public SideIslandView? side;      // 支线：当前待打的支线岛（null = 隐藏行）
-        public DailyQuestView? daily;     // 日常：第一条未完成的（null = 今日全做完，或日常未开启（引导未完成）—— 栏按 DailyTasksUnlocked 分别显示文案）
+        public DailyQuestView? daily;     // 日常：可领取的一条优先（2026-12-30 手动领取），否则第一条未完成的（null = 今日全做完，或日常未开启（引导未完成）—— 栏按 DailyTasksUnlocked 分别显示文案）
     }
 
     /// <summary>组装当前快照。纯读，不写存档、不触发结算（结算归 MainQuestSystem.Tick）。</summary>
@@ -37,7 +37,9 @@ public static class QuestBarData
         {
             main = MainQuestSystem.CurrentView(),
             side = CurrentSideIsland(),
-            daily = MainQuestSystem.FirstOpenDaily()
+            // 【2026-12-30 主人拍板「每日任务改手动领取」】日常行与主线行同口径：有已达标未领取的先显示它
+            // （完成态：变暗 + ✓ 图标，点击领取），领完自动换下一条；没有再显示第一条未完成日常。
+            daily = MainQuestSystem.FirstClaimableDaily() ?? MainQuestSystem.FirstOpenDaily()
         };
         return s;
     }

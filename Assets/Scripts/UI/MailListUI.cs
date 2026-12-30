@@ -447,6 +447,8 @@ public class MailListUI : MonoBehaviour
         _listContent.sizeDelta = new Vector2(0f, Mathf.Max(sorted.Count * (ROW_H + ROW_GAP), 10f));
         if (_emptyText != null)
             _emptyText.gameObject.SetActive(sorted.Count == 0);
+        // 【2026-12-30】滑动列表入场错峰：前若干行逐个淡入 + 上滑
+        UiListStagger.Play(this, _listContent);
     }
 
     MailRow CreateRowFromTemplate(MailEntry mail, int index)

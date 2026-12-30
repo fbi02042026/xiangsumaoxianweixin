@@ -458,36 +458,98 @@ namespace SubpackageProbe
             Log("DumpResources -> " + Path.GetFullPath(outFile) + " lines=" + sb.ToString().Split('\n').Length);
         }
 
-        // ================= 08: 按白名单标记流式 =================
+        // ================= 08: 按白名单标记流式（首包白名单 + 功能分组） =================
+        // 规则文件格式见 keep_first_pack.txt 顶部：
+        //   [首包]      -> 留首包
+        //   [组:组名]   -> 标流式并归入该功能组（仅用于校验/统计/预下载分组）
+        // 未列入首包且不属于任何组的资源：报错写 Logs/SubpackageUnassigned.txt（仍按流式处理，不静默留首包）。
         static string[] s_KeepRules = new string[0];
-        static string[] s_ExcludeRules = new string[0];
+        static List<GroupRule> s_Groups = new List<GroupRule>();
+        static int s_RuleErrors;
+
+        class GroupRule
+        {
+            public string Name;
+            public readonly List<string> Prefixes = new List<string>();
+        }
 
         static void LoadRules()
         {
             var keep = new List<string>();
-            var ex = new List<string>();
+            var groups = new List<GroupRule>();
+            s_RuleErrors = 0;
             string f = Path.Combine(Application.dataPath, "../Tools/SubpackageProbe/keep_first_pack.txt");
-            if (!File.Exists(f)) Log("规则文件不存在: " + f);
+            if (!File.Exists(f)) { Log("规则文件不存在: " + f); s_RuleErrors++; }
             else
             {
+                GroupRule cur = null;
+                bool inKeep = false;
+                int lineNo = 0;
                 foreach (var raw in File.ReadAllLines(f))
                 {
+                    lineNo++;
                     var l = raw.Trim();
                     if (l.Length == 0 || l.StartsWith("#")) continue;
-                    if (l.StartsWith("!")) ex.Add(l.Substring(1)); else keep.Add(l);
+                    if (l.StartsWith("[") && l.EndsWith("]"))
+                    {
+                        string name = l.Substring(1, l.Length - 2).Trim();
+                        if (name == "首包") { inKeep = true; cur = null; }
+                        else
+                        {
+                            inKeep = false;
+                            if (name.StartsWith("组:") || name.StartsWith("组：")) name = name.Substring(2).Trim();
+                            cur = groups.FirstOrDefault(g => g.Name == name);
+                            if (cur == null) { cur = new GroupRule { Name = name }; groups.Add(cur); }
+                        }
+                        continue;
+                    }
+                    if (l.StartsWith("!"))
+                    {
+                        Log("规则文件第 " + lineNo + " 行: 新格式不再支持 ! 剔除，请改用 [组:xxx] 分组: " + l);
+                        s_RuleErrors++;
+                        continue;
+                    }
+                    if (inKeep) keep.Add(l);
+                    else if (cur != null) cur.Prefixes.Add(l);
+                    else { Log("规则文件第 " + lineNo + " 行: 不在任何段内，已忽略: " + l); s_RuleErrors++; }
                 }
             }
             s_KeepRules = keep.ToArray();
-            s_ExcludeRules = ex.ToArray();
-            Log("规则: keep=" + s_KeepRules.Length + " exclude=" + s_ExcludeRules.Length);
+            s_Groups = groups;
+            Log("规则: keep=" + s_KeepRules.Length + " groups=" + s_Groups.Count
+                + " (" + string.Join(",", s_Groups.Select(g => g.Name + ":" + g.Prefixes.Count)) + ")"
+                + " errors=" + s_RuleErrors);
         }
 
         static bool IsKeep(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
-            foreach (var x in s_ExcludeRules) { if (path.StartsWith(x, StringComparison.OrdinalIgnoreCase)) return false; }
             foreach (var k in s_KeepRules) { if (path.StartsWith(k, StringComparison.OrdinalIgnoreCase)) return true; }
             return false;
+        }
+
+        static string GroupOf(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            foreach (var g in s_Groups)
+                foreach (var p in g.Prefixes)
+                    if (path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return g.Name;
+            return "";
+        }
+
+        static void RecordGroup(StringBuilder rows, Dictionary<string, long[]> stats, List<string> unassigned,
+            string type, string path, long ab, long rt, bool streaming)
+        {
+            string g = streaming ? GroupOf(path) : "首包";
+            if (streaming && g.Length == 0)
+            {
+                unassigned.Add(type + "\t" + path);
+                g = "未分组";
+            }
+            if (!stats.TryGetValue(g, out var a)) { a = new long[2]; stats[g] = a; }
+            a[0]++;
+            a[1] += rt;
+            rows.AppendLine(type + "\t" + g + "\t" + ab + "\t" + rt + "\t" + path);
         }
 
         [MenuItem("Tools/分包测试/08_按白名单标记流式")]
@@ -497,6 +559,11 @@ namespace SubpackageProbe
             {
                 LoadRules();
                 var sb = new StringBuilder();
+                var rows = new StringBuilder();
+                rows.AppendLine("type\tgroup\tabSize\trtSize\tpath");
+                var stats = new Dictionary<string, long[]>();
+                var unassigned = new List<string>();
+
                 int tOn = 0, tKeep = 0; long tOnRt = 0, tKeepRt = 0;
                 int n = Convert.ToInt32(ASStatic("GetTextureCount"));
                 for (int i = 0; i < n; i++)
@@ -506,7 +573,9 @@ namespace SubpackageProbe
                     bool cur = Convert.ToBoolean(ASStatic("GetTexUsePlaceholder", i));
                     if (cur != target) ASStatic("SetTexUsePlaceholder", i, target);
                     int rt = Convert.ToInt32(ASStatic("GetTexRuntimeMemorySize", i));
+                    int ab = Convert.ToInt32(ASStatic("GetTexAssetBundleSize", i));
                     if (target) { tOn++; tOnRt += rt; } else { tKeep++; tKeepRt += rt; }
+                    RecordGroup(rows, stats, unassigned, "tex", p, ab, rt, target);
                 }
                 sb.AppendLine("tex: onDemand=" + tOn + " rt=" + (tOnRt / 1048576.0).ToString("F2") + "MiB, keep=" + tKeep + " rt=" + (tKeepRt / 1048576.0).ToString("F2") + "MiB");
 
@@ -520,6 +589,7 @@ namespace SubpackageProbe
                     if (cur != target) ASStatic("SetAudioOnDemandDownload", i, target);
                     int rt = Convert.ToInt32(ASStatic("GetAudioRuntimeMemorySize", i));
                     if (target) { aOn++; aOnRt += rt; } else { aKeep++; aKeepRt += rt; }
+                    RecordGroup(rows, stats, unassigned, "audio", p, 0, rt, target);
                 }
                 sb.AppendLine("audio: onDemand=" + aOn + " rt=" + (aOnRt / 1048576.0).ToString("F2") + "MiB, keep=" + aKeep + " rt=" + (aKeepRt / 1048576.0).ToString("F2") + "MiB");
 
@@ -532,6 +602,7 @@ namespace SubpackageProbe
                     bool cur = Convert.ToBoolean(ASStatic("GetMeshOnDemandDownload", i));
                     if (cur != target) ASStatic("SetMeshOnDemandDownload", i, target);
                     if (target) mOn++; else mKeep++;
+                    RecordGroup(rows, stats, unassigned, "mesh", p, 0, 0, target);
                 }
                 sb.AppendLine("mesh: onDemand=" + mOn + " keep=" + mKeep);
 
@@ -544,6 +615,7 @@ namespace SubpackageProbe
                     bool cur = Convert.ToBoolean(ASStatic("GetAnimationOnDemandDownload", i));
                     if (cur != target) ASStatic("SetAnimationOnDemandDownload", i, target);
                     if (target) nOn++; else nKeep++;
+                    RecordGroup(rows, stats, unassigned, "anim", p, 0, 0, target);
                 }
                 sb.AppendLine("anim: onDemand=" + nOn + " keep=" + nKeep);
 
@@ -555,6 +627,19 @@ namespace SubpackageProbe
                     if (cur) ASStatic("SetSceneOnDemandDownload", i, false);
                 }
                 sb.AppendLine("scene: all keep (unchanged)");
+
+                // 功能分组统计 + 分组明细（供校验 / 预下载 / 运行时按组加载使用）
+                foreach (var kv in stats.OrderByDescending(k => k.Value[1]).ThenBy(k => k.Key))
+                    sb.AppendLine("group " + kv.Key + ": assets=" + kv.Value[0] + " rt=" + (kv.Value[1] / 1048576.0).ToString("F2") + "MiB");
+                Directory.CreateDirectory("Logs");
+                File.WriteAllText("Logs/SubpackageGroups.tsv", rows.ToString(), new UTF8Encoding(false));
+                if (unassigned.Count > 0)
+                {
+                    File.WriteAllLines("Logs/SubpackageUnassigned.txt", unassigned.ToArray(), Encoding.UTF8);
+                    sb.AppendLine("ERROR 未分组流式资源 " + unassigned.Count + " 条（已写 Logs/SubpackageUnassigned.txt；仍按流式处理，不留在首包）");
+                }
+                if (s_RuleErrors > 0)
+                    sb.AppendLine("ERROR 规则文件有 " + s_RuleErrors + " 处错误，请查看上方日志");
 
                 AssetDatabase.SaveAssets();
                 File.AppendAllText(LogFile, sb.ToString(), Encoding.UTF8);

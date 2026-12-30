@@ -15,12 +15,15 @@ public class BattleBountyHud : MonoBehaviour
     public static BattleBountyHud Instance { get; private set; }
 
     const int MarkerPoolSize = 4;
-    // 左侧悬赏 icon 位置（720×1280 设计口径；参照主界面背包图标贴边形式，左边距收到 ~24）
-    const float IconPosX = 24f;
+    // 左侧悬赏 icon 位置（720×1280 设计口径）。
+    // 【2026-12-30 主人拍板「悬赏图标和怪的介绍重叠了」】AffixMonsterNoticeUI 左缘槽占 x 10~98，
+    // 原 IconPosX=24（icon 24~120）与词条怪头像/黄感叹号叠在一起；右移至 112 留出 14px 间隔，
+    // 倒计时同步右移到 icon 下方（x 112 起），两处都不再压住怪物介绍槽。
+    const float IconPosX = 112f;
     const float IconPosY = -300f;
     const float IconSize = 96f;
-    const float IconTimerPosX = 60f;
-    const float IconTimerPosY = -408f;
+    const float IconTimerPosX = 192f;   // 宽 160 的 Text 以顶中为轴，左沿 = 192-80 = 112，与 icon 左沿对齐
+    const float IconTimerPosY = -404f;
     // 金币标记相对怪原点（脚底）的头顶高度（世界单位；Play 后若有偏差只调这一个常量）
     const float MarkerHeadHeight = 1.85f;
     const float TerminalHoldSeconds = 1.4f;
@@ -200,10 +203,14 @@ public class BattleBountyHud : MonoBehaviour
             BattleBountyBriefPanel.Show(_lastSnap, true);
         });
 
-        // icon 下方秒数 Text（白色 26，显示剩余整数秒；末 _pulseSeconds 秒内红色脉冲）
-        _iconTimerText = CreateText(_iconRoot, "BountyIconTimer", "", 26, TextAnchor.MiddleLeft,
-            new Vector2(IconTimerPosX - IconPosX, IconTimerPosY - IconPosY), new Vector2(140f, 36f));
+        // icon 下方秒数 Text（白色 36 粗体 + 黑描边，显示剩余整数秒；末 _pulseSeconds 秒内红色脉冲）
+        _iconTimerText = CreateText(_iconRoot, "BountyIconTimer", "", 36, TextAnchor.MiddleLeft,
+            new Vector2(IconTimerPosX - IconPosX, IconTimerPosY - IconPosY), new Vector2(160f, 48f));
+        _iconTimerText.fontStyle = FontStyle.Bold;
         _iconTimerText.color = Color.white;
+        var timerOutline = _iconTimerText.gameObject.AddComponent<Outline>();
+        timerOutline.effectColor = Color.black;
+        timerOutline.effectDistance = new Vector2(2f, -2f);
     }
 
     static Sprite LoadBountyIcon()

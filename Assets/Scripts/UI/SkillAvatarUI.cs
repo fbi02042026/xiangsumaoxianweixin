@@ -105,20 +105,63 @@ public class SkillAvatarUI
         }
     }
 
+    // 【2026-12-30 B2】冷却结束瞬间技能槽弹一下（就绪闪光）
+    bool _coolingActive;
+    float _readyFlashT;
+    Vector3 _readyFlashBaseScale = Vector3.one;
+    Transform _readyFlashSrc;
+    bool _readyFlashBaseCached;
+    const float ReadyFlashDur = 0.26f;
+
     /// <summary>
     /// 设置冷却遮罩比例（钟表式收缩）：
     /// ratio<=0 隐藏遮罩；>0 时显示并按比例填充（Radial360，满→空）。
+    /// allowReadyFlash：冷却中→就绪时触发一次弹跳（清空/重置槽位传 false 防误弹）。
     /// </summary>
-    public void SetCooldownRatio(float ratio)
+    public void SetCooldownRatio(float ratio, bool allowReadyFlash = true)
     {
         if (cooldownMask == null) return;
         if (ratio <= 0f)
         {
-            cooldownMask.gameObject.SetActive(false);
+            if (cooldownMask.gameObject.activeSelf)
+                cooldownMask.gameObject.SetActive(false);
+            if (allowReadyFlash && _coolingActive)
+                StartCooldownReadyFlash();
+            _coolingActive = false;
             return;
         }
+        _coolingActive = true;
         cooldownMask.gameObject.SetActive(true);
         cooldownMask.fillAmount = Mathf.Clamp01(ratio);
+    }
+
+    void StartCooldownReadyFlash()
+    {
+        if (root == null) return;
+        Transform t = root.transform;
+        if (!_readyFlashBaseCached || _readyFlashSrc != t)
+        {
+            var s = t.localScale;
+            _readyFlashBaseScale = (s.x <= 0.0001f || s.y <= 0.0001f || s.z <= 0.0001f) ? Vector3.one : s;
+            _readyFlashSrc = t;
+            _readyFlashBaseCached = true;
+        }
+        _readyFlashT = ReadyFlashDur;
+    }
+
+    /// <summary>每帧驱动就绪弹跳（由 BattleUI.TickCooldownMasks 调用，unscaledDt）。</summary>
+    public void TickCooldownReadyFlash(float unscaledDt)
+    {
+        if (_readyFlashT <= 0f || root == null) return;
+        _readyFlashT -= unscaledDt;
+        float k = Mathf.Clamp01(1f - Mathf.Max(0f, _readyFlashT) / ReadyFlashDur);
+        float mul = 1f + 0.18f * Mathf.Sin(k * Mathf.PI);
+        root.transform.localScale = _readyFlashBaseScale * mul;
+        if (_readyFlashT <= 0f)
+        {
+            root.transform.localScale = _readyFlashBaseScale;
+            _readyFlashT = 0f;
+        }
     }
 
     /// <summary>

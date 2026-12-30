@@ -59,6 +59,7 @@ public partial class AdventureLogUI
         HidePaper1Template();
         PrepareDoneTemplate();
         ApplyReadableFontSizes();
+        EnsureOngoingHeaderLayout();
         EnsureLogChromeUsable();
         WireTabs();
         BindSidebarTabIcons();
@@ -326,6 +327,59 @@ public partial class AdventureLogUI
         }
     }
 
+    /// <summary>【2026-12-30 主人拍板】主线/支线/世界三页右侧内容底图换成成就卡片底条（底条.png）。</summary>
+    /// 只换右侧「当前目标」框与任务行底色；左侧标签 / 文字 / 图标 / 图鉴两页一律不动。
+    const string LogContentBgPath = "UI/Art/冒险日志/底条";
+    // 【2026-12-30 主人报「有点跳」】底条原浅米色太亮，乘暖棕并降透明度融入 Paper 底色
+    static readonly Color LogContentBgColor = new Color(0.92f, 0.84f, 0.74f, 0.78f);
+
+    void ApplyLogContentBg(bool useAchCardBar)
+    {
+        var bar = Resources.Load<Sprite>(LogContentBgPath);
+        if (bar == null)
+        {
+            Debug.LogError("[AdventureLogUI] 缺右侧内容底图：" + LogContentBgPath);
+            return;
+        }
+        if (!_logBgOrigCached)
+        {
+            _rowBgImage = _rowTemplate != null ? _rowTemplate.GetComponent<Image>() : null;
+            if (_rowBgImage != null)
+            {
+                _origRowBg = _rowBgImage.sprite;
+                _origRowType = _rowBgImage.type;
+                _origRowColor = _rowBgImage.color;
+            }
+            var art = FindTransform("Art");
+            _artBgImage = art != null ? art.GetComponent<Image>() : null;
+            if (_artBgImage != null)
+            {
+                _origArtBg = _artBgImage.sprite;
+                _origArtType = _artBgImage.type;
+                _origArtColor = _artBgImage.color;
+            }
+            _logBgOrigCached = true;
+        }
+        var rowColor = useAchCardBar ? LogContentBgColor : _origRowColor;
+        SetLogBg(_rowBgImage, useAchCardBar ? bar : _origRowBg, useAchCardBar ? Image.Type.Sliced : _origRowType, rowColor);
+        for (int i = 0; i < _spawnedRows.Count; i++)
+        {
+            var row = _spawnedRows[i];
+            if (row != null)
+                SetLogBg(row.GetComponent<Image>(), useAchCardBar ? bar : _origRowBg, useAchCardBar ? Image.Type.Sliced : _origRowType, rowColor);
+        }
+        SetLogBg(_artBgImage, useAchCardBar ? bar : _origArtBg, useAchCardBar ? Image.Type.Sliced : _origArtType,
+            useAchCardBar ? LogContentBgColor : _origArtColor);
+    }
+
+    static void SetLogBg(Image img, Sprite sp, Image.Type type, Color color)
+    {
+        if (img == null || sp == null) return;
+        img.sprite = sp;
+        img.type = type;
+        img.color = color;
+    }
+
     /// <summary>
     /// 冒险日志可点性修复（不改预制体）：
     /// Paper / Paper1 是全屏拉伸容器，自身 Image 参与射线且渲染序压在 Sidebar 之上，
@@ -337,6 +391,14 @@ public partial class AdventureLogUI
     {
         DisableOwnRaycast(_paper);
         DisableOwnRaycast(transform.Find("Root/Frame/Paper1")?.gameObject);
+
+        // 【2026-12-30 主人报「滑动列表下面有空隙，下限再往下一点」】
+        // Paper/Scroll 预制体锚点下限 0.08 留白偏多，下移到 0.02；
+        // 各页签共用这一个 Scroll，故一次设置对所有页生效（成就页只改上限，不冲突）。
+        const float ScrollBottomAnchor = 0.02f;
+        var scrollRt = _paper != null ? _paper.transform.Find("Scroll") as RectTransform : null;
+        if (scrollRt != null && scrollRt.anchorMin.y > ScrollBottomAnchor)
+            scrollRt.anchorMin = new Vector2(scrollRt.anchorMin.x, ScrollBottomAnchor);
 
         var biaotou = transform.Find("Root/Frame/biaotou");
         if (biaotou == null)
@@ -416,6 +478,44 @@ public partial class AdventureLogUI
         biaotou.pivot = new Vector2(0.5f, 0.5f);
         biaotou.anchoredPosition = new Vector2(bgTr.rect.width * 0.5f - FrameSidePad, headerH * 0.5f - HeaderInsideDrop);
         biaotou.SetAsLastSibling(); // 横幅最上，但已不与标签重叠
+    }
+
+    /// <summary>
+    /// 【2026-12-30 14:09 主人拍板「冒险这几个右侧的标题都居中并放大一点」】
+    /// 右侧标头 = Paper/bg（棕色绶带图）+ 其子节点 OngoingHeader（文字，随页签写 主线/支线/成就/世界）。
+    /// 预制体里绶带锚在 Paper 顶中但 x 偏 -58（不在面板正中），文字又锚在绶带左半（0.04..0.5）→ 字牌整体偏左、字也不在牌心。
+    /// 这里只动几何与字号：绶带 x 归 0 对中 Paper（y 保持原值）、文字框改成以绶带中心为中心（MiddleCenter）、字号 25→32。
+    /// </summary>
+    const int OngoingHeaderFontSize = 32;
+    // 【2026-12-30 主人报「这个标题可以再往上一点」】绶带从 Paper 顶下 49.88 上移 14px 到约 36px
+    const float OngoingHeaderLift = 14f;
+
+    void EnsureOngoingHeaderLayout()
+    {
+        if (_paper == null) return;
+        var bgTr = _paper.transform.Find("bg") as RectTransform;
+        if (bgTr == null)
+        {
+            Debug.LogError("[AdventureLogUI] 找不到 Paper/bg，右侧标头居中跳过");
+            return;
+        }
+        bgTr.anchoredPosition = new Vector2(0f, bgTr.anchoredPosition.y + OngoingHeaderLift);
+
+        var head = bgTr.Find("OngoingHeader") as RectTransform;
+        if (head == null)
+        {
+            Debug.LogError("[AdventureLogUI] 找不到 Paper/bg/OngoingHeader，右侧标头居中跳过");
+            return;
+        }
+        head.anchorMin = head.anchorMax = new Vector2(0.5f, 0.5f);
+        head.pivot = new Vector2(0.5f, 0.5f);
+        head.anchoredPosition = Vector2.zero;
+        var t = head.GetComponent<Text>();
+        if (t != null)
+        {
+            t.alignment = TextAnchor.MiddleCenter;
+            t.fontSize = OngoingHeaderFontSize;
+        }
     }
 
     /// <summary>

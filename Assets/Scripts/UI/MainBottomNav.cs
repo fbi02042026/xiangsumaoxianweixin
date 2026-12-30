@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -43,6 +44,8 @@ public class MainBottomNav : MonoBehaviour
     Button[] _buttons;
     RectTransform[] _buttonRts;
     bool[] _pivotReady;
+    // 【2026-12-30】切页选中/取消的缩放弹跳协程
+    Coroutine[] _scaleCos;
     static Sprite _navBgDefault;
     static Sprite _navBgSelected;
     bool _wired;
@@ -393,7 +396,8 @@ public class MainBottomNav : MonoBehaviour
         }
     }
 
-    /// <summary>选中：底部中心为原点放大；未选中恢复 1。</summary>
+    /// <summary>选中：底部中心为原点放大；未选中恢复 1。
+    /// 【2026-12-30】改为缩放缓动：新选中按钮 1→1.2 轻回弹，取消 1.2→1 平滑回落（unscaled）。</summary>
     void ApplySelectedScale(int index, bool on)
     {
         if (_buttonRts == null || index < 0 || index >= _buttonRts.Length) return;
@@ -401,13 +405,57 @@ public class MainBottomNav : MonoBehaviour
         if (rt == null) return;
 
         EnsureBottomPivot(index, rt);
-        float s = on ? SelectedScale : 1f;
-        rt.localScale = new Vector3(s, s, 1f);
+        float target = on ? SelectedScale : 1f;
+        bool running = _scaleCos != null && index < _scaleCos.Length && _scaleCos[index] != null;
+        if (!running && Mathf.Abs(rt.localScale.x - target) < 0.001f)
+        {
+            rt.localScale = new Vector3(target, target, 1f);
+            var p0 = rt.GetComponent<UiButtonPressFeedback>();
+            if (p0 != null) p0.SyncBaseScale(rt.localScale);
+            return;
+        }
+        if (_scaleCos != null && index < _scaleCos.Length && _scaleCos[index] != null)
+            StopCoroutine(_scaleCos[index]);
+        if (_scaleCos != null && index < _scaleCos.Length)
+            _scaleCos[index] = StartCoroutine(CoSelectedScale(index, rt, target, on));
+    }
 
-        // 同步按压缩放基准，避免松手后回到 1 冲掉选中放大
-        var press = rt.GetComponent<UiButtonPressFeedback>();
-        if (press != null)
-            press.SyncBaseScale(rt.localScale);
+    IEnumerator CoSelectedScale(int index, RectTransform rt, float target, bool pop)
+    {
+        float from = rt != null ? rt.localScale.x : target;
+        float dur = pop ? 0.16f : 0.10f;
+        float t = 0f;
+        while (t < dur)
+        {
+            if (rt == null) break;
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / dur);
+            float s;
+            if (pop)
+            {
+                // EaseOutBack（1.55 过冲）：弹到略大于目标再回落
+                float c1 = 1.55f;
+                float c3 = c1 + 1f;
+                float e = 1f + c3 * (u - 1f) * (u - 1f) * (u - 1f) + c1 * (u - 1f) * (u - 1f);
+                s = Mathf.LerpUnclamped(from, target, e);
+            }
+            else
+            {
+                s = Mathf.Lerp(from, target, 1f - (1f - u) * (1f - u));
+            }
+            rt.localScale = new Vector3(s, s, 1f);
+            var pr = rt.GetComponent<UiButtonPressFeedback>();
+            if (pr != null) pr.SyncBaseScale(rt.localScale);
+            yield return null;
+        }
+        if (rt != null)
+        {
+            rt.localScale = new Vector3(target, target, 1f);
+            var pr = rt.GetComponent<UiButtonPressFeedback>();
+            if (pr != null) pr.SyncBaseScale(rt.localScale);
+        }
+        if (_scaleCos != null && index >= 0 && index < _scaleCos.Length)
+            _scaleCos[index] = null;
     }
 
     /// <summary>把 pivot 改到底边中心，并补偿位置，避免视觉跳动。</summary>
@@ -562,6 +610,7 @@ public class MainBottomNav : MonoBehaviour
         _buttons = new[] { guildButton, characterButton, adventureButton, tavernButton, logButton };
         _buttonRts = new RectTransform[_buttons.Length];
         _pivotReady = new bool[_buttons.Length];
+        _scaleCos = new Coroutine[_buttons.Length];
         for (int i = 0; i < _selected.Length; i++)
         {
             _selectedImages[i] = _selected[i] != null ? _selected[i].GetComponent<Image>() : null;

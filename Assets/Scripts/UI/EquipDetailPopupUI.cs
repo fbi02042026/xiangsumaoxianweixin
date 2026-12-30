@@ -208,6 +208,7 @@ public class EquipDetailPopupUI : MonoBehaviour
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
         GameFonts.ApplyToHierarchy(transform);
+        UiPopupIntro.Play(gameObject);
     }
 
     void Hide()

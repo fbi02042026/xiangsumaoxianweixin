@@ -28,6 +28,13 @@ public class BattleBountyBriefPanel : MonoBehaviour
     static readonly Color GoldColor = new Color(1f, 0.83f, 0.38f, 1f);
     static readonly Color WhiteColor = Color.white;
     static readonly Color ButtonBgColor = new Color(0.15f, 0.11f, 0.06f, 0.9f);
+    // 【2026-12-30 主人二次定调「太粗了 太黑了 奖励换个颜色 不用加粗了」】
+    // 撤掉加粗与深黑描边：任务用暖棕常规体；奖励单独换暖橙棕与任务拉开；
+    // 木梁标题用浅米字+1px 细棕描边（木底上仍要看得清）；灰槽时限保留细棕描边不用纯黑。
+    static readonly Color TaskBrown = new Color(0.46f, 0.29f, 0.13f, 1f);
+    static readonly Color RewardAmber = new Color(0.72f, 0.36f, 0.10f, 1f);
+    static readonly Color TitleCream = new Color(1f, 0.92f, 0.74f, 1f);
+    static readonly Color SoftOutline = new Color(0.34f, 0.19f, 0.07f, 1f);
 
     static Sprite _panelSprite;
     static Sprite _iconSprite;
@@ -209,39 +216,42 @@ public class BattleBountyBriefPanel : MonoBehaviour
         _panelCanvasGroup = panelGo.AddComponent<CanvasGroup>();   // 弹出/弹回淡入淡出用
 
         // 文本（自建 Text，与 BattleBountyHud.CreateText 同款）。
-        // 排版基准：底图原图 1600×1432，等比缩到 580 宽 → 高 ≈ 520（preserveAspect）；
-        // 米色空白区 y ≈ +190 ~ -210；沙漏灰条槽 ≈ y -100 ~ -150；底部黄按钮槽 ≈ y -255 ~ -335。
-        // 文本一律避开沙漏槽与黄按钮，按 y 从上往下排：标题 → 任务 → 奖励，倒计时独占沙漏槽。
-        _titleText = CreateText(_panel, "BriefTitle", "悬赏狂潮", 30, TextAnchor.MiddleCenter,
-            new Vector2(0f, 150f), new Vector2(520f, 44f));
-        _titleText.color = new Color(0.45f, 0.27f, 0.10f, 1f);   // 深棕：压在米色底上看得清（原金字在米色上发飘）
-        _titleText.fontStyle = FontStyle.Bold;
+        // 排版基准：底图 500×450 等比放大 1.16 倍 → 面板 580×522，本地 y=(225-原图y)×1.16：
+        // 木梁 ≈ y +93~+145（左上卷轴/封蜡占 x<-45），米色空白区 ≈ y +93~-58，
+        // 沙漏灰条槽 ≈ y -58~-116（沙漏占原图 x 150~190 → 本地 x -116~-70），底部黄按钮 ≈ y -139~-220。
+        // 【2026-12-30 主人拍板】标题挪到木梁右侧避开卷轴；任务/奖励下移进米色区、奖励拆两行；
+        // 倒计时上移进灰槽并加细棕描边；「确定」回到黄按钮中心（原 y -295 掉出面板外）。
+        // 二次定调：全部取消 Bold，去掉深黑描边，奖励换暖橙棕。
+        _titleText = CreateText(_panel, "BriefTitle", "悬赏狂潮", 28, TextAnchor.MiddleCenter,
+            new Vector2(50f, 118f), new Vector2(240f, 44f));
+        _titleText.color = TitleCream;
+        AddOutline(_titleText, SoftOutline, new Vector2(1f, -1f));
 
-        _taskText = CreateText(_panel, "BriefTask", "", 24, TextAnchor.MiddleCenter,
-            new Vector2(0f, 60f), new Vector2(500f, 36f));
-        _taskText.color = new Color(0.40f, 0.26f, 0.12f, 1f);
+        _taskText = CreateText(_panel, "BriefTask", "", 26, TextAnchor.MiddleCenter,
+            new Vector2(0f, 42f), new Vector2(460f, 44f));
+        _taskText.color = TaskBrown;
 
-        // 奖励行：放任务与沙漏槽之间的米色区，不再挤在黄按钮上方
-        _rewardText = CreateText(_panel, "BriefReward", "", 20, TextAnchor.MiddleCenter,
-            new Vector2(0f, -30f), new Vector2(480f, 30f));
-        _rewardText.color = new Color(0.55f, 0.36f, 0.12f, 1f);
+        // 奖励行：任务下方、灰槽上方两行显示，一行字不要太多；单独换暖橙棕且不加粗
+        _rewardText = CreateText(_panel, "BriefReward", "", 24, TextAnchor.MiddleCenter,
+            new Vector2(0f, -16f), new Vector2(420f, 62f));
+        _rewardText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _rewardText.color = RewardAmber;
 
-        // 「限时 X 秒」直接压在底图自带的沙漏灰条槽上（灰槽本来就是给倒计时/时限用的位置）：
-        // 白字居中在灰槽内，不再叠到沙漏本体上（沙漏在槽左端，文字整体右移避开）。
-        _timeText = CreateText(_panel, "BriefTime", "", 26, TextAnchor.MiddleCenter,
-            new Vector2(40f, -125f), new Vector2(360f, 40f));
+        // 「限时 X 秒」上移到灰条槽正中（避开左端沙漏），白字加细棕描边压深棕底
+        _timeText = CreateText(_panel, "BriefTime", "", 28, TextAnchor.MiddleCenter,
+            new Vector2(45f, -87f), new Vector2(220f, 52f));
         _timeText.color = Color.white;
-        _timeText.fontStyle = FontStyle.Bold;
+        AddOutline(_timeText, SoftOutline, new Vector2(1.5f, -1.5f));
 
-        // 底部「确定」直接写在底图自带的黄色按钮槽上（黄按钮槽按底图比例 ≈ y -295），不再自建深色半透按钮叠上去。
+        // 底部「确定」直接写在底图自带的黄色按钮槽上（本地 y -180 = 原图 y 380 按钮正中）
         var btnGo = new GameObject("BriefConfirmBtn", typeof(RectTransform), typeof(Image), typeof(Button));
         btnGo.transform.SetParent(_panel, false);
         var btnRt = (RectTransform)btnGo.transform;
         btnRt.anchorMin = new Vector2(0.5f, 0.5f);
         btnRt.anchorMax = new Vector2(0.5f, 0.5f);
         btnRt.pivot = new Vector2(0.5f, 0.5f);
-        btnRt.anchoredPosition = new Vector2(0f, -295f);
-        btnRt.sizeDelta = new Vector2(300f, 64f);   // 与底图黄按钮区域对齐（纯点击热区，无底图色）
+        btnRt.anchoredPosition = new Vector2(0f, -180f);
+        btnRt.sizeDelta = new Vector2(260f, 80f);   // 与底图黄按钮区域对齐（纯点击热区，无底图色）
         var btnImg = btnGo.GetComponent<Image>();
         btnImg.color = new Color(0f, 0f, 0f, 0.01f);   // 近透明：只吃点击不遮底图黄按钮（a>0 保证 UGUI 命中）
         btnImg.raycastTarget = true;
@@ -257,10 +267,9 @@ public class BattleBountyBriefPanel : MonoBehaviour
             Hide();
         }
 
-        _confirmText = CreateText(btnRt, "BriefConfirmText", "确 定", 26, TextAnchor.MiddleCenter,
-            Vector2.zero, new Vector2(300f, 64f));
-        _confirmText.color = new Color(0.45f, 0.27f, 0.08f, 1f);   // 深棕字压黄按钮，比金字更可读
-        _confirmText.fontStyle = FontStyle.Bold;
+        _confirmText = CreateText(btnRt, "BriefConfirmText", "确 定", 30, TextAnchor.MiddleCenter,
+            Vector2.zero, new Vector2(260f, 80f));
+        _confirmText.color = TaskBrown;   // 暖棕字压黄按钮，比金字更可读
 
         // 独立 Canvas：排序取战斗弹窗段 300~375 内的 340，无冲突——
         // 高于 HUD / 技槽 / 抽奖面板，低于结算（365）；overrideSorting 保证压住 BattleUI 根画布
@@ -360,7 +369,14 @@ public class BattleBountyBriefPanel : MonoBehaviour
 
         _taskText.text = $"击杀 金币鼠群 ×{snap.ConfiguredCount}";
         _timeText.text = $"限时 {snap.ConfiguredTimeLimitSec} 秒";
-        _rewardText.text = $"每只 {snap.ConfiguredGoldEach} 金币 · 神速额外 +50%";
+        _rewardText.text = $"每只 {snap.ConfiguredGoldEach} 金币\n神速额外 +50%";
+    }
+
+    static void AddOutline(Text t, Color color, Vector2 distance)
+    {
+        var outline = t.gameObject.AddComponent<Outline>();
+        outline.effectColor = color;
+        outline.effectDistance = distance;
     }
 
     static Text CreateText(Transform parent, string name, string content, int size,

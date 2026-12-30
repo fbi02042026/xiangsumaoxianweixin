@@ -167,6 +167,7 @@ public class SettingsPopupUI : MonoBehaviour
         root.SetActive(true);
         root.transform.SetAsLastSibling();
         transform.SetAsLastSibling();
+        UiPopupIntro.Play(gameObject);
 
         RefreshToggles();
         RefreshHostChrome();

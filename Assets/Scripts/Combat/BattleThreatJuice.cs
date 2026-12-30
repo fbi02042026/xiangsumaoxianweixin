@@ -32,6 +32,33 @@ public class BattleThreatJuice : Singleton<BattleThreatJuice>
     static float IntroEliteShakeAmp => CombatTuningTable.Get("THREAT_INTRO_ELITE_SHAKE_AMP", 0.07f);
     static float IntroEliteShakeDur => CombatTuningTable.Get("THREAT_INTRO_ELITE_SHAKE_DUR", 0.16f);
 
+    // ===== 【2026-12-30】Boss 二阶段切换（75% 线，Monster.CoBossPhaseShift 开场） =====
+    static float PhaseFlashAlpha => CombatTuningTable.Get("THREAT_PHASE_FLASH_ALPHA", 0.22f);
+    static float PhaseFlashHold => CombatTuningTable.Get("THREAT_PHASE_FLASH_HOLD", 0.10f);
+    static float PhaseFlashFade => CombatTuningTable.Get("THREAT_PHASE_FLASH_FADE", 0.28f);
+    static float PhaseShakeAmp => CombatTuningTable.Get("THREAT_PHASE_SHAKE_AMP", 0.14f);
+    static float PhaseShakeDur => CombatTuningTable.Get("THREAT_PHASE_SHAKE_DUR", 0.24f);
+    static float PhaseHitStop => CombatTuningTable.Get("THREAT_PHASE_HIT_STOP", 0.04f);
+
+    public static void OnBossPhaseShift()
+    {
+        if (!Enabled) return;
+
+        BattleThreatJuice inst = Instance;
+        if (inst != null && PhaseFlashAlpha > 0f)
+        {
+            inst.StartCoroutine(BattleScreenFlash.Play(
+                new Color(1f, 0.42f, 0.12f, PhaseFlashAlpha),
+                PhaseFlashHold, PhaseFlashFade));
+        }
+
+        if (GameConfig.COMBAT_JUICE_CAMERA_SHAKE)
+            CombatJuice.Shake(PhaseShakeAmp, PhaseShakeDur);
+
+        if (GameConfig.COMBAT_JUICE_HIT_STOP && PhaseHitStop > 0f)
+            CombatJuice.Instance?.RequestHitStop(PhaseHitStop);
+    }
+
     /// <summary>Boss 进入狂暴的瞬间调用（Monster.TryBeginEnrage，与喊话/变大/染红同一时刻）。</summary>
     public static void OnBossEnraged()
     {

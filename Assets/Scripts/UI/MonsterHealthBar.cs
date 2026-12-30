@@ -25,6 +25,10 @@ public class MonsterHealthBar : MonoBehaviour
     public Color fillColor = new Color(0.9f, 0.15f, 0.15f, 1f);
     [Tooltip("受到伤害时闪烁色")]
     public Color damageFlashColor = new Color(1f, 0.5f, 0f, 1f);
+    [Tooltip("描边色（层级规格，borderWidth=0 时不用）")]
+    public Color borderColor = new Color(0.9f, 0.15f, 0.15f, 1f);
+    [Tooltip("描边单边宽度（世界单位，0=无描边）")]
+    public float borderWidth = 0f;
 
     /// <summary>关联的单位</summary>
     [SerializeField] private UnitBase _unit;
@@ -85,7 +89,8 @@ public class MonsterHealthBar : MonoBehaviour
         // 自动查找填充Image（如果Inspector未赋值）
         if (_fillImage == null)
         {
-            Transform fill = transform.Find("HPBg/HPFill");
+            Transform fill = transform.Find("HPBg/HPInner/HPFill");
+            if (fill == null) fill = transform.Find("HPBg/HPFill");
             if (fill != null)
                 _fillImage = fill.GetComponent<Image>();
         }
@@ -183,11 +188,28 @@ public class MonsterHealthBar : MonoBehaviour
             barHeight = Mathf.Max(0.01f, tierRow.barHeight);
             fillColor = tierRow.fill;
             bgColor = tierRow.bg;
+            borderColor = tierRow.border;
             Transform bgNode = transform.Find("HPBg");
+            Transform innerNode = transform.Find("HPBg/HPInner");
+            // 【2026-12-30】描边：HPBg 当外框（borderWidth>0 时用 borderColor），HPInner 内缩后铺底色；
+            // 没有 HPInner 的旧预制体回退无描边，避免整条被染成描边色。
+            borderWidth = innerNode != null ? Mathf.Max(0f, tierRow.borderWidth) : 0f;
             if (bgNode != null)
             {
                 var bgImg = bgNode.GetComponent<Image>();
-                if (bgImg != null) bgImg.color = bgColor;
+                if (bgImg != null) bgImg.color = borderWidth > 0f ? borderColor : bgColor;
+            }
+            if (innerNode != null)
+            {
+                var innerImg = innerNode.GetComponent<Image>();
+                if (innerImg != null) innerImg.color = bgColor;
+                if (innerNode is RectTransform innerRt)
+                {
+                    innerRt.anchorMin = Vector2.zero;
+                    innerRt.anchorMax = Vector2.one;
+                    innerRt.offsetMin = new Vector2(borderWidth, borderWidth);
+                    innerRt.offsetMax = new Vector2(-borderWidth, -borderWidth);
+                }
             }
             EnsureFillImage();
             if (_fillImage != null && _flashTimer <= 0f)
@@ -247,7 +269,8 @@ public class MonsterHealthBar : MonoBehaviour
     void EnsureFillImage()
     {
         if (_fillImage != null) return;
-        Transform fill = transform.Find("HPBg/HPFill");
+        Transform fill = transform.Find("HPBg/HPInner/HPFill");
+        if (fill == null) fill = transform.Find("HPBg/HPFill");
         if (fill == null) return;
         _fillImage = fill.GetComponent<Image>();
         if (_fillImage == null) return;
@@ -366,9 +389,21 @@ public class MonsterHealthBar : MonoBehaviour
         bgImg.color = bar.bgColor;
         bgImg.raycastTarget = false;
 
+        // 内层底槽（【2026-12-30】描边用：HPBg 当外框，HPInner 按 borderWidth 内缩铺底色）
+        GameObject innerGo = new GameObject("HPInner", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        innerGo.transform.SetParent(bgGo.transform, false);
+        RectTransform innerRect = innerGo.GetComponent<RectTransform>();
+        innerRect.anchorMin = Vector2.zero;
+        innerRect.anchorMax = Vector2.one;
+        innerRect.offsetMin = Vector2.zero;
+        innerRect.offsetMax = Vector2.zero;
+        Image innerImg = innerGo.GetComponent<Image>();
+        innerImg.color = bar.bgColor;
+        innerImg.raycastTarget = false;
+
         // 填充
         GameObject fillGo = new GameObject("HPFill");
-        fillGo.transform.SetParent(bgGo.transform, false);
+        fillGo.transform.SetParent(innerGo.transform, false);
         RectTransform fillRect = fillGo.AddComponent<RectTransform>();
         fillRect.anchorMin = new Vector2(0f, 0.5f);
         fillRect.anchorMax = new Vector2(1f, 0.5f);

@@ -595,7 +595,8 @@ public static class MainQuestSystem
                     need = need,
                     rewardText = row.rewardText,
                     done = clearClaimed || cur >= need,
-                    claimable = false
+                    // 【2026-12-30 主人拍板「每日任务改手动领取」】达标未领 → 可领取（任务条显示完成态，点一下领）
+                    claimable = cur >= need && !clearClaimed
                 });
                 continue;
             }
@@ -613,7 +614,8 @@ public static class MainQuestSystem
                 need = cntNeed,
                 rewardText = row.rewardText,
                 done = cntClaimed || cnt >= cntNeed,
-                claimable = false
+                // 【2026-12-30 主人拍板「每日任务改手动领取」】达标未领 → 可领取
+                claimable = cnt >= cntNeed && !cntClaimed
             });
         }
 
@@ -660,6 +662,18 @@ public static class MainQuestSystem
         var list = DailyViews();
         for (int i = 0; i < list.Count; i++)
             if (!list[i].done) return list[i];
+        return null;
+    }
+
+    /// <summary>
+    /// 【2026-12-30 主人拍板「每日任务改手动领取」】第一条「已达标未领取」的日常（没有返回 null）。
+    /// 任务栏日常行优先显示它（完成态：变暗 + ✓ 图标），点击领取后换下一条。
+    /// </summary>
+    public static DailyQuestView? FirstClaimableDaily()
+    {
+        var list = DailyViews();
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].claimable) return list[i];
         return null;
     }
 

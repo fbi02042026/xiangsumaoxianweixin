@@ -102,6 +102,12 @@ public partial class AdventureLogUI : MonoBehaviour, ITownPage
     readonly Dictionary<int, Color> _claimTextBaseColors = new Dictionary<int, Color>();
     static readonly Color ClaimGrayMultiplier = new Color(0.45f, 0.45f, 0.45f, 0.9f);
     GameObject _rowTemplate;
+    // 【2026-12-30 主人拍板】主线/支线/世界三页右侧内容底图换成成就卡片底条；缓存预制体原值供图鉴页还原
+    Image _rowBgImage, _artBgImage;
+    Sprite _origRowBg, _origArtBg;
+    Image.Type _origRowType, _origArtType;
+    Color _origRowColor, _origArtColor;
+    bool _logBgOrigCached;
     string _probeBody;
     readonly List<GameObject> _tabSelectGems = new List<GameObject>();
     readonly List<GameObject> _spawnedRows = new List<GameObject>();

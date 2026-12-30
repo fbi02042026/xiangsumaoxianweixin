@@ -281,6 +281,14 @@ public partial class BattleUI : MonoBehaviour
     /// 变化统一走 BattleEntryDraftPanel.NotifyPoolGoldChanged（AddRunGold/SpendBattleGold 调），
     /// 别处不许直接改文本。没做跳动特效 —— 抽奖扣钱/进钱都在抽奖面板上有完整反馈，这里只对数。
     /// </summary>
+    // 【2026-12-30 C3】顶栏抽奖币/次数数值变化脉冲（与金币条 CoGoldPulse 同款，不改预制体）
+    Coroutine _draftCoinPulseCo;
+    Vector3 _draftCoinBaseScale = Vector3.one;
+    Color _draftCoinBaseColor;
+    Transform _draftCoinBaseSrc;
+    bool _draftCoinBaseCached;
+    bool _draftCoinInit;
+
     public void UpdateDraftCoin(long coins)
     {
         if (draftCoinText == null) return;
@@ -288,12 +296,55 @@ public partial class BattleUI : MonoBehaviour
         // 顶栏抽奖币位改显示剩余抽奖次数（真源 = SlotMachineSystem.FreeDrawsLeft，随每抽刷新）。
         // 图标是主人预制体摆的，代码不猜节点不动它；要连图标一起换说一声。
         var bm = BattleManager.Instance;
-        if (bm != null && bm.IsArena)
+        string next = (bm != null && bm.IsArena)
+            ? $"剩余{SlotMachineSystem.FreeDrawsLeft()}次"
+            : coins.ToString();
+        if (draftCoinText.text == next) return;
+        bool first = !_draftCoinInit;
+        _draftCoinInit = true;
+        draftCoinText.text = next;
+        if (!first) PulseDraftCoin();
+    }
+
+    void PulseDraftCoin()
+    {
+        if (draftCoinText == null) return;
+        Transform t = draftCoinText.transform;
+        if (!_draftCoinBaseCached || _draftCoinBaseSrc != t)
         {
-            draftCoinText.text = $"剩余{SlotMachineSystem.FreeDrawsLeft()}次";
-            return;
+            var s = t.localScale;
+            _draftCoinBaseScale = (s.x <= 0.0001f || s.y <= 0.0001f || s.z <= 0.0001f) ? Vector3.one : s;
+            _draftCoinBaseColor = draftCoinText.color;
+            _draftCoinBaseSrc = t;
+            _draftCoinBaseCached = true;
         }
-        draftCoinText.text = coins.ToString();
+        if (_draftCoinPulseCo != null)
+        {
+            StopCoroutine(_draftCoinPulseCo);
+            t.localScale = _draftCoinBaseScale;
+            draftCoinText.color = _draftCoinBaseColor;
+        }
+        _draftCoinPulseCo = StartCoroutine(CoDraftCoinPulse());
+    }
+
+    /// <summary>数值变化：scale 1→1.16→1（180ms）+ 短暂提亮，让顶栏数字跳一下。</summary>
+    IEnumerator CoDraftCoinPulse()
+    {
+        if (draftCoinText == null) { _draftCoinPulseCo = null; yield break; }
+        const float dur = 0.18f;
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / dur);
+            float wave = Mathf.Sin(k * Mathf.PI);
+            draftCoinText.transform.localScale = _draftCoinBaseScale * (1f + 0.16f * wave);
+            draftCoinText.color = Color.Lerp(_draftCoinBaseColor, Color.white, 0.55f * wave);
+            yield return null;
+        }
+        draftCoinText.transform.localScale = _draftCoinBaseScale;
+        draftCoinText.color = _draftCoinBaseColor;
+        _draftCoinPulseCo = null;
     }
 
     // 击杀抽奖券增量的顶栏提示（2026-11-29 主人口径：怪身上飘「+N」像加血，改到顶栏资源条上弹）。

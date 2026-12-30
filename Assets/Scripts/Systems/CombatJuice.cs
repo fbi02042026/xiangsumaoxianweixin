@@ -75,7 +75,16 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
             RequestHitStop(ResolveHitStopDuration(victim, isCrit));
 
         if (GameConfig.COMBAT_JUICE_CAMERA_SHAKE)
+        {
             ApplyHitShake(victim, isCrit);
+            // 【2026-12-30】暴击瞬间镜头轻推（幅度/时长走 combat_tuning COMBAT_CRIT_ZOOM_PUNCH*）
+            if (isCrit)
+            {
+                float zp = CombatTuningTable.Get("COMBAT_CRIT_ZOOM_PUNCH", 0.025f);
+                float zd = CombatTuningTable.Get("COMBAT_CRIT_ZOOM_PUNCH_DUR", 0.14f);
+                if (zp > 0f) GetCameraFollow()?.PunchZoom(zp, zd);
+            }
+        }
 
         if (GameConfig.COMBAT_JUICE_SFX)
             PlayHitSfx(victim, isCrit);
@@ -123,7 +132,14 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
             GetCameraFollow()?.AddShake(GameConfig.KILL_FINISHER_SHAKE_AMP, GameConfig.KILL_FINISHER_SHAKE_DUR);
 
         if (GameConfig.COMBAT_JUICE_CAMERA_SHAKE)
-            GetCameraFollow()?.AddShake(0.12f, 0.18f);
+        {
+            var cam = GetCameraFollow();
+            cam?.AddShake(0.12f, 0.18f);
+            // 【2026-12-30】击杀瞬间镜头轻推（走 combat_tuning COMBAT_KILL_ZOOM_PUNCH*）
+            float zp = CombatTuningTable.Get("COMBAT_KILL_ZOOM_PUNCH", 0.03f);
+            float zd = CombatTuningTable.Get("COMBAT_KILL_ZOOM_PUNCH_DUR", 0.16f);
+            if (zp > 0f) cam?.PunchZoom(zp, zd);
+        }
     }
 
     /// <summary>近战/远程出手破空音（命中音仍走 OnHit）。</summary>
@@ -248,7 +264,8 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
         if (key == _lastSfxKey && now - _lastSfxTime < SfxCooldown) return;
         _lastSfxKey = key;
         _lastSfxTime = now;
-        GameAudio.PlaySfx(clip, volume);
+        // 【2026-12-30】打击音效轻微随机音高（±5%），避免连续命中听感单调
+        GameAudio.PlaySfx(clip, volume, Random.Range(0.95f, 1.05f));
     }
 
     /// <summary>
@@ -285,6 +302,15 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
 
         _hitStopSavedScale = Time.timeScale;
         Time.timeScale = 0.01f;
+
+        // 【2026-12-30 E1】顿帧期间 BGM 短压低（只压音乐、不压音效，unscaled 真实时间）
+        float duckStr = CombatTuningTable.Get("HIT_STOP_BGM_DUCK_STRENGTH", 0.25f);
+        if (duckStr > 0f)
+        {
+            float duckTail = CombatTuningTable.Get("HIT_STOP_BGM_DUCK_TAIL_SEC", 0.06f);
+            float remain = Mathf.Max(0f, _hitStopUntil - Time.unscaledTime);
+            GameBgm.DuckForHitStop(duckStr, remain + Mathf.Max(0f, duckTail));
+        }
 
         while (Time.unscaledTime < _hitStopUntil)
             yield return null;

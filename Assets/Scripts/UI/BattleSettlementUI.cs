@@ -609,7 +609,13 @@ public class BattleSettlementUI : MonoBehaviour
         var count = countTf != null ? countTf.GetComponent<Text>() : null;
         if (count != null)
         {
-            count.text = data.count > 1 ? data.count.ToString() : "";
+            if (data.count > 1)
+            {
+                // 【2026-12-30】奖励数量滚动 0→目标（图标原有 CoPopRewardIcon 弹跳保留）
+                count.text = "0";
+                UiNumberRoll.Play(this, data.count, n => { if (count != null) count.text = n.ToString(); });
+            }
+            else count.text = "";
             // 【2026-10-15 主人拍板】数量位置以**预制体**为准（铁律 9）：RewardCellTemplate/Count
             // 本就锚在格子右下角（锚(1,0)/pos(-4,-2.1)/pivot(1,0)），运行时候补路径（CreateRewardCellRuntime）
             // 也是右下角。2026-10-14 那段「Count 强制 reparent 到 Icon 下方居中」的运行时覆盖已按主人
@@ -646,22 +652,23 @@ public class BattleSettlementUI : MonoBehaviour
         {
             tagGo = Mk(cell.transform, "TopTag").gameObject;
             var rt = (RectTransform)tagGo.transform;
+            // 【2026-12-30 主人拍板】「悬赏」大字放在图标框正上方（不压图标），字号放大、红色描边醒目
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -4f);
-            rt.sizeDelta = new Vector2(100f, 22f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 4f);
+            rt.sizeDelta = new Vector2(100f, 34f);
             var txt = tagGo.AddComponent<Text>();
             txt.alignment = TextAnchor.MiddleCenter;
             txt.font = GameFonts.GetChinese();
-            txt.fontSize = 17;
+            txt.fontSize = 26;
             txt.fontStyle = FontStyle.Bold;
             txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
-            // 小标签压在各种图标/底图上，加粗描边保证可读
+            // 大字悬在框上方，深色描边保证在任意底图上都可读
             var ol = tagGo.AddComponent<Outline>();
             ol.effectColor = new Color(0f, 0f, 0f, 0.85f);
-            ol.effectDistance = new Vector2(1f, -1f);
+            ol.effectDistance = new Vector2(1.5f, -1.5f);
         }
         else
         {

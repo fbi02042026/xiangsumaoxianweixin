@@ -38,8 +38,8 @@ public partial class AdventureUI
     bool[] _newStageUnlocked;
     /// <summary>【12-05】StartBtn 的预制体基准 y（首次懒记）。无难度显示时上移、恢复时回到此值，幂等不累积。</summary>
     float _startBtnBaseY = float.NaN;
-    /// <summary>【12-29】DetailPanel 预制体原始高度（首次懒记）。有难度显示时加高腾推荐战力行空间、主线模式还原，幂等不累积。</summary>
-    float _detailPanelBaseH = float.NaN;
+    /// <summary>【12-30】无难度选择时开始按钮（及我方战力）的上移量。推荐战力已由主人摆在预制体固定位，只上移一点避免压住推荐条。</summary>
+    const float StartBtnHiddenDiffUp = 10f;
 
     /// <summary>幂等绑定：从 prefab 层级找 8 条；缺节点 LogError 不静默。</summary>
     void BindNewStage()
@@ -162,13 +162,9 @@ public partial class AdventureUI
                 SetDetailChildActive(detail, "Diff_普通", keepLegacy);
                 SetDetailChildActive(detail, "Diff_困难", keepLegacy);
                 SetDetailChildActive(detail, "Diff_噩梦", keepLegacy);
-                // 【12-05 主人「没有难度显示的地方可以把开始冒险按钮往上移」】同一出口：
-                // 三档难度藏起时按钮上移占那一行的位置，有难度时回预制体原位。
+                // 【12-05 / 12-30 主人「没有难度选择时把开始战斗按钮和我方战力往上点」】
+                // 三档难度藏起时按钮只上移一点（推荐战力条按 prefab 原位不动），有难度时回预制体原位。
                 SetStartBtnForHiddenDifficulty(detail, !keepLegacy);
-                // 【12-29 主人「有难度显示时把窗口拉高，推荐战力字不跟难度按钮重叠」】
-                // 有难度显示（活动/裂隙）：推荐战力行落在按钮正上方 18px，正好压到难度按钮行 →
-                // DetailPanel 整体加高一行（推荐行高 + 间隙），给推荐行腾位置；主线模式难度已藏，不加高。
-                RaiseDetailPanelForRecommendRow(detail, keepLegacy);
             }
         }
 
@@ -239,9 +235,9 @@ public partial class AdventureUI
     }
 
     /// <summary>
-    /// 【12-05 主人「没有难度显示的地方可以把开始冒险按钮往上移」】主线隐藏三档难度时，
-    /// StartBtn 上移到原难度行位置（真源取同容器的 Diff_普通，两者锚点/pivot 一致），
-    /// 有难度显示时回到 prefab 基准 y。只写 y，x / 尺寸 / 缩放一概不碰，缺真源就回基准不猜坐标。
+    /// 【12-05 / 12-30 主人「没有难度选择时把开始战斗按钮和我方战力往上点」】主线隐藏三档难度时，
+    /// StartBtn 从 prefab 基准 y 上移一点（<see cref="StartBtnHiddenDiffUp"/>，推荐战力条已在 prefab 固定位，
+    /// 上移过多会压住推荐条），有难度显示时回到 prefab 基准 y。只写 y，x / 尺寸 / 缩放一概不碰。
     /// </summary>
     void SetStartBtnForHiddenDifficulty(Transform detail, bool difficultyHidden)
     {
@@ -250,67 +246,21 @@ public partial class AdventureUI
         if (btn == null) return;
         if (float.IsNaN(_startBtnBaseY)) _startBtnBaseY = btn.anchoredPosition.y;
 
-        float targetY = _startBtnBaseY;
-        if (difficultyHidden)
-        {
-            var diffT = detail.Find("难度/Diff_普通") ?? detail.Find("Diff_普通");
-            var diff = diffT as RectTransform;
-            // 不同父级 / 锚点 / pivot 就不套用别人的 y，避免旧 prefab 或 Build 自建 UI 错位。
-            if (diff != null && diff.parent == btn.parent &&
-                diff.anchorMin.y == btn.anchorMin.y && diff.anchorMax.y == btn.anchorMax.y &&
-                diff.pivot.y == btn.pivot.y)
-                targetY = diff.anchoredPosition.y;
-            // 「冒险入口」标签常显且就在难度行左侧，按钮上去不能压住它：顶到标签底边为止。
-            var labelT = detail.Find("难度/难度选择") ?? detail.Find("难度选择");
-            var label = labelT as RectTransform;
-            if (label != null && label.parent == btn.parent)
-            {
-                float labelBottom = label.anchoredPosition.y - label.rect.height * label.localScale.y * 0.5f;
-                // 【12-06 主人反馈「按钮有点偏上」】终点在标签底边基础上再下移 30，
-                // 上移量 64.55→34.55，按钮上下留白接近；有难度显示仍回 prefab 基准，不碰 x/尺寸。
-                float upperLimit = labelBottom - 30f;
-                if (targetY > upperLimit) targetY = upperLimit;
-            }
-        }
+        float targetY = difficultyHidden ? _startBtnBaseY + StartBtnHiddenDiffUp : _startBtnBaseY;
         if (Mathf.Abs(btn.anchoredPosition.y - targetY) < 0.01f) return;
         var pos = btn.anchoredPosition;
         pos.y = targetY;
         btn.anchoredPosition = pos;
     }
 
-    /// <summary>【12-29 主人「有难度显示时把窗口拉高」】有难度显示（活动/裂隙模式）时，
-    /// DetailPanel 整体加高一行（推荐行高 RecPowerRowHeight(36) + 按钮间隙 RecPowerBtnGap(18) + 6px 余量 = 60），
-    /// 给「推荐战力」行腾出空间，避免文字压到 Diff_普通/困难/噩梦按钮。主线模式难度已藏、不加高。
-    /// 幂等：首次懒记预制体原始高度，有难度时加高、切回主线还原，不累积。
-    /// 【2026-12-29 修「第一次打开冒险界面下面的面板跑出屏幕外」】
-    /// 旧写法直接写 anchoredPosition.y = 预制体基准 -364 + extra × pivot.y，只在预制体几何（锚 0.5 / pivot 0.5）成立；
-    /// 瘦屏 FitAdventureDetailPanel 会把面板重锚成贴底 + pivot (0,0)（anchoredPosition.y = 底距），再写 -364
-    /// 就把面板底边顶到屏幕下方 364px（ShowPage 后任何一次 RefreshAll 触发：引导/任务 FocusChapter、切模式、切章）。
-    /// 改为「底边不动、只改高度」：底边 = anchoredPosition.y − pivot.y × 高，按当前 pivot 反推后重算目标 y，
-    /// 预制体几何下与旧式等价（-364 + extra×0.5），Fit 后几何下保持底距不动、只向上长。</summary>
-    void RaiseDetailPanelForRecommendRow(Transform detail, bool difficultyShown)
+    /// <summary>开始按钮相对 prefab 基准的上移量（无难度 = <see cref="StartBtnHiddenDiffUp"/>，有难度 = 0），
+    /// 供「我方战力」同步上移，避免两处各写一份位移量。</summary>
+    float StartBtnUpShift()
     {
-        var rt = detail as RectTransform;
-        if (rt == null) return;
-        if (float.IsNaN(_detailPanelBaseH)) _detailPanelBaseH = rt.sizeDelta.y;
-
-        float extra = difficultyShown ? (RecPowerRowHeight + RecPowerBtnGap + 6f) : 0f;
-        float targetH = _detailPanelBaseH + extra;
-        float bottomEdge = rt.anchoredPosition.y - rt.pivot.y * rt.sizeDelta.y;
-        float targetY = bottomEdge + rt.pivot.y * targetH;
-
-        if (Mathf.Abs(rt.sizeDelta.y - targetH) >= 0.01f)
-        {
-            var sd = rt.sizeDelta;
-            sd.y = targetH;
-            rt.sizeDelta = sd;
-        }
-        if (Mathf.Abs(rt.anchoredPosition.y - targetY) >= 0.01f)
-        {
-            var pos = rt.anchoredPosition;
-            pos.y = targetY;
-            rt.anchoredPosition = pos;
-        }
+        if (float.IsNaN(_startBtnBaseY)) return 0f;
+        var btn = FindStartBtnRt();
+        if (btn == null) return 0f;
+        return btn.anchoredPosition.y - _startBtnBaseY;
     }
 
     void OnNewStageChapterClicked(int chapter)

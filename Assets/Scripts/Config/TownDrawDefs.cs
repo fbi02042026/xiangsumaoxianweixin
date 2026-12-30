@@ -211,7 +211,7 @@ public static class TownDrawDefs
     public static int RollDiamondAmount() => Random.Range(10, 31);
 
     // ── 美术路径（2026-12-20 主人把文件夹挪出抽奖，统一放 Resources/UI/史莱姆农场/）──
-    // 序列帧在 动画序列/{普通,稀有,史诗}/{idle,spawn,walk,squash}/0001..NNNN。
+    // 序列帧在 动画序列/{普通,史诗}/{idle,spawn,walk,squash}/0001..NNNN（稀有序列帧已删，稀有史莱姆复用普通序列）。
     // 静态图（史莱姆_普通/稀有/史诗）只在序列帧缺失时由 SlimeFrameAnimator 兜底并报错。
     // 缺图只 LogError 不造图（AGENTS.md §4 施工红线）。
     const string ArtRoot = "UI/史莱姆农场/";
@@ -245,11 +245,10 @@ public static class TownDrawDefs
         return sp;
     }
 
-    /// <summary>序列帧目录名（中文，与主人放的目录一致）。</summary>
+    /// <summary>序列帧目录名（中文，与主人放的目录一致）。稀有序列帧已删（2026-12-30 主人拍板只留普通/史莱姆王），稀有复用普通序列。</summary>
     public static string AnimFolder(SlimeColor c)
     {
         if (c == SlimeColor.Legend) return "史诗";
-        if (c == SlimeColor.Rare) return "稀有";
         return "普通";
     }
 

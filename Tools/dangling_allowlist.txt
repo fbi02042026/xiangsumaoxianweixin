@@ -8,3 +8,7 @@
 61646aca2d120069d768ad9a2f1c68fc   # huodeyongbing.prefab:2488 羁绊页 Row_1/mask/Icon、ArenaPopupUI.prefab:7604 HeadImg；运行时按 MercHead 路径加载覆盖（原 H010.png，meta 已被引擎换发 56 字符标识）
 ced312e6c1e797b64c972bd69533d32c   # huodeyongbing.prefab:2685 羁绊页 Row_0/mask/Icon；运行时按 MercHead 路径加载覆盖（原 H002.png，meta 已被引擎换发 56 字符标识）
 cbf2639a6b0a4efe8f420658a5dd79ef   # huodeyongbing.prefab:6156 Panel/zuo/Iconmask/Icon 大立绘；MercObtainPopupUI.Fill.cs 运行时按 UI/Icons/MercStand/{hireId} 覆盖
+
+# 2026-12-30 主人指定屏蔽：MercDrawPoolUI.prefab 共 8 处（7 + 1）静态图片引用丢失报错
+61943d86975965280c4756fc70680c5f   # MercDrawPoolUI.prefab 行855/2048/2584/3187/9694/10158；主人要求屏蔽
+ebf8be9ef02423d4e949b7e1f785a675   # MercDrawPoolUI.prefab 行4285/11217；主人要求屏蔽

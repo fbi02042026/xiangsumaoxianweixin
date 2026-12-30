@@ -78,6 +78,8 @@ public class StageShopPopupUI : MonoBehaviour
         ui.transform.SetAsLastSibling();
         ui.RefreshAll();
         ui.gameObject.SetActive(true);
+        // 【2026-12-30】统一弹窗入场：淡入 + 面板 0.94→1 轻弹
+        UiPopupIntro.Play(ui.gameObject, ui._panel != null ? ui._panel.transform : null);
     }
 
     /// <summary>关闭商店并触发 onClosed（幂等：回调只发一次）。</summary>

@@ -235,6 +235,7 @@ public partial class WorldMapPopup : MonoBehaviour, UnityEngine.EventSystems.IPo
         }
         RefreshRegions();
         PlayNewUnlockFxIfNeeded();
+        UiPopupIntro.Play(gameObject);
     }
 
     /// <summary>每次打开恢复原始缩放和位置，避免上次的拖动/缩放状态残留。</summary>

@@ -341,6 +341,8 @@ public class QuestPanelUI : MonoBehaviour
         ClearRows();
         if (_mainTab) RefreshMain();
         else RefreshDaily();
+        // 【2026-12-30】滑动列表入场错峰
+        UiListStagger.Play(this, _content);
     }
 
     void RefreshMain()

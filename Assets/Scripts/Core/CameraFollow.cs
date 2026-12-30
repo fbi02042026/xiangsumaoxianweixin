@@ -30,6 +30,9 @@ public class CameraFollow : MonoBehaviour
     private float _baseOrthoSize;
     private float _zoomMul = 1f;
     Coroutine _zoomCo;
+    // 【2026-12-30】暴击/击杀瞬间的镜头轻推（临时 ortho 缩放，不参与击杀特写 _zoomMul 与 HUD 反缩放）
+    private float _punchMul = 1f;
+    Coroutine _punchCo;
 
     // ===== 视野缩放 =====
     // 【2026-11-24 主人拍板·下线】原「队伍聚散动态拉远视野」已去掉：镜头只跟玩家，
@@ -148,7 +151,7 @@ public class CameraFollow : MonoBehaviour
         // 【2026-11-24 主人拍板·下线】原「队伍聚散拉远视野」已去掉，_formationZoom 恒 1，
         // total 实际就等于击杀特写 _zoomMul（<1 = 拉近特写）；map 同倍率同步缩放保持落点不变。
         float total = _zoomMul / Mathf.Max(0.01f, _formationZoom);
-        _cam.orthographicSize = baseSize * total;
+        _cam.orthographicSize = baseSize * total * _punchMul;
         BattleUI.ApplyKillCamHudCompensation(total);
     }
 
@@ -181,9 +184,41 @@ public class CameraFollow : MonoBehaviour
             _zoomCo = null;
         }
         _zoomMul = 1f;
+        if (_punchCo != null)
+        {
+            StopCoroutine(_punchCo);
+            _punchCo = null;
+        }
+        _punchMul = 1f;
         ApplyOrthoZoom();
         Object.FindObjectOfType<ParallaxBackground>()?.ResetKillCamZoom();
         BattleUI.ResetKillCamHudCompensation();
+    }
+
+    /// <summary>
+    /// 【2026-12-30】镜头轻推（zoom punch）：瞬间拉近 strength 比例再平滑回 1，纯世界镜头、unscaled 计时。
+    /// 与击杀特写 _zoomMul 独立叠加；HUD 反缩放仍只按 _zoomMul 算，不跟着抖。
+    /// </summary>
+    public void PunchZoom(float strength, float durationUnscaled)
+    {
+        if (strength <= 0f || durationUnscaled <= 0f || _cam == null) return;
+        if (_punchCo != null) StopCoroutine(_punchCo);
+        _punchCo = StartCoroutine(CoPunchZoom(strength, durationUnscaled));
+    }
+
+    IEnumerator CoPunchZoom(float strength, float durationUnscaled)
+    {
+        float t = 0f;
+        while (t < durationUnscaled)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / durationUnscaled);
+            // 起始即拉到最大推近，之后二次曲线回 1
+            _punchMul = 1f - strength * (1f - u) * (1f - u);
+            yield return null;
+        }
+        _punchMul = 1f;
+        _punchCo = null;
     }
 
     IEnumerator CoZoomTo(float targetMul, float durationUnscaled)

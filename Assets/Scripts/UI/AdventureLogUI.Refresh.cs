@@ -119,6 +119,8 @@ public partial class AdventureLogUI
             HideAchievementGrid();
             ApplyAchievementChrome(false);
             RebuildRows(rows);
+            // 【2026-12-30 主人拍板】主线/支线/世界三页右侧底图换成成就卡片底条；图鉴两页保持预制体原图
+            ApplyLogContentBg(_tab == LogTab.MainStory || _tab == LogTab.SideStory || _tab == LogTab.World);
         }
 
         var sb = new StringBuilder();
@@ -489,6 +491,16 @@ public partial class AdventureLogUI
         SetFontSize(paperT.Find("ActiveCard/ActiveTitle"), 26);
         SetFontSize(paperT.Find("ActiveCard/ActiveDesc"), 24);
         SetFontSize(paperT.Find("ActiveCard/Art/Objective"), 24);
+        // 【2026-12-30 主人报「当前目标进度数字太小、还在右下角 / 没和左边字对齐」】字号对齐 24，
+        // 纵向锚点中心 0.5 与 Objective（单点锚点 y=0.5）同一水平线，靠右对齐。
+        var activeProg = paperT.Find("ActiveCard/Art/Progress");
+        SetFontSize(activeProg, 24);
+        if (activeProg is RectTransform progRt)
+        {
+            progRt.anchorMin = new Vector2(0.66f, 0.25f);
+            progRt.anchorMax = new Vector2(0.96f, 0.75f);
+            progRt.offsetMin = progRt.offsetMax = Vector2.zero;
+        }
 
         // 「当前目标」小节标：节点名是 Text (Legacy) 且预制体文案写死，按文案找更稳。
         var card = paperT.Find("ActiveCard");

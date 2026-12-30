@@ -3,7 +3,7 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// 冒险日志成就 A001–A015：条件达成 → 可领奖（与战斗 AchievementSystem 分离）。
+/// 冒险日志成就（A001–A017 + 第 2–8 章章节线 + 常驻线，共 101 条）：条件达成 → 可领奖（与战斗 AchievementSystem 分离）。
 /// 达成时发日志里程；资源奖在日志成就页领取。
 /// </summary>
 public static class AdventureLogAchievements
@@ -72,6 +72,103 @@ public static class AdventureLogAchievements
             case "A013": return new AchReward { Talent = 10, Label = "天赋石×10" };
             case "A014": return new AchReward { FrameId = "frame_nightmare", Label = NoRewardLabel };
             case "A015": return new AchReward { SkinId = "skin_laodun_rust", Label = NoRewardLabel };
+            // 【2026-12-30 成就系统扩展】新增 86 条：A016/A017 + 第 2–8 章章节线 56 + 常驻线 28。
+            case "A016": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "A017": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            // 第 2 章 · 幽冥墓园
+            case "C2-01": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "C2-02": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            case "C2-03": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "C2-04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C2-05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "C2-06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "C2-07": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C2-08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 第 3 章 · 翡翠秘境
+            case "C3-01": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "C3-02": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            case "C3-03": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "C3-04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C3-05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "C3-06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "C3-07": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C3-08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 第 4 章 · 晨曦草原
+            case "C4-01": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "C4-02": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            case "C4-03": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "C4-04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C4-05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "C4-06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "C4-07": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C4-08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 第 5 章 · 海岛遗迹
+            case "C5-01": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "C5-02": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            case "C5-03": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "C5-04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C5-05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "C5-06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "C5-07": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C5-08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 第 6 章 · 巨岩深窟
+            case "C6-01": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "C6-02": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            case "C6-03": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "C6-04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C6-05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "C6-06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "C6-07": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C6-08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 第 7 章 · 赤焰炼狱
+            case "C7-01": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "C7-02": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            case "C7-03": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "C7-04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C7-05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "C7-06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "C7-07": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C7-08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 第 8 章 · 永霜雪境
+            case "C8-01": return new AchReward { Diamond = 10, Label = "钻石×10" };
+            case "C8-02": return new AchReward { Diamond = 20, Label = "钻石×20" };
+            case "C8-03": return new AchReward { Talent = 5, Label = "天赋石×5" };
+            case "C8-04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C8-05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "C8-06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "C8-07": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "C8-08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 常驻线 · 生涯
+            case "career_01": return new AchReward { Gold = 100, Label = "金币×100" };
+            case "career_02": return new AchReward { Gold = 200, Label = "金币×200" };
+            case "career_03": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            case "career_04": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "career_05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "career_06": return new AchReward { Diamond = 100, Label = "钻石×100" };
+            // 常驻线 · 玩法
+            case "play_01": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "play_02": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "play_03": return new AchReward { Diamond = 100, Label = "钻石×100" };
+            case "play_04": return new AchReward { Gold = 100, Label = "金币×100" };
+            case "play_05": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            case "play_06": return new AchReward { Diamond = 100, Label = "钻石×100" };
+            case "play_07": return new AchReward { Gold = 200, Label = "金币×200" };
+            case "play_08": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            // 常驻线 · 收集 / 剧情
+            case "collect_01": return new AchReward { Gold = 200, Label = "金币×200" };
+            case "collect_02": return new AchReward { Diamond = 100, Label = "钻石×100" };
+            case "collect_03": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "collect_04": return new AchReward { Diamond = 100, Label = "钻石×100" };
+            case "collect_05": return new AchReward { Gold = 150, Label = "金币×150" };
+            case "collect_06": return new AchReward { Gold = 300, Label = "金币×300" };
+            case "collect_07": return new AchReward { Diamond = 50, Label = "钻石×50" };
+            case "collect_08": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "story_01": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "story_02": return new AchReward { Gold = 200, Label = "金币×200" };
+            case "story_03": return new AchReward { Diamond = 100, Label = "钻石×100" };
+            case "story_04": return new AchReward { Gold = 100, Label = "金币×100" };
+            case "story_05": return new AchReward { Talent = 10, Label = "天赋石×10" };
+            case "story_06": return new AchReward { Diamond = 50, Label = "钻石×50" };
             default: return new AchReward { Label = "" };
         }
     }
@@ -159,8 +256,158 @@ public static class AdventureLogAchievements
             case "A013": return (data?.ch1BestClearDifficulty ?? -1) >= 1;
             case "A014": return (data?.ch1BestClearDifficulty ?? -1) >= 2;
             case "A015": return GetProgress(ProgressLaodunBattles) >= 20;
+            // 【2026-12-30 成就系统扩展】新增 86 条（全部走现有存档字段，零新字段/零新钩子）
+            case "A016": return data != null && data.HasStageCleared(1, 2);
+            case "A017": return data != null && data.HasStageCleared(1, 7);
+            // 第 2 章 · 幽冥墓园（M201–M212，小 Boss M210 / 大 Boss M212）
+            case "C2-01": return data != null && data.HasStageCleared(2, 2);
+            case "C2-02": return data != null && data.HasStageCleared(2, 7);
+            case "C2-03": return data?.defeatedMonsterIds?.Contains("M210") == true;
+            case "C2-04": return data?.defeatedMonsterIds?.Contains("M212") == true;
+            case "C2-05": return CountChapterMonsterDefeated(2) >= 3;
+            case "C2-06": return data != null && data.HasTrulyClearedChapter(2);
+            case "C2-07": return data != null && data.HasTrulyClearedChapterAtDiff(2, 1);
+            case "C2-08": return data != null && data.HasTrulyClearedChapterAtDiff(2, 2);
+            // 第 3 章 · 翡翠秘境（M101–M112，小 Boss M110 / 大 Boss M112）
+            case "C3-01": return data != null && data.HasStageCleared(3, 2);
+            case "C3-02": return data != null && data.HasStageCleared(3, 7);
+            case "C3-03": return data?.defeatedMonsterIds?.Contains("M110") == true;
+            case "C3-04": return data?.defeatedMonsterIds?.Contains("M112") == true;
+            case "C3-05": return CountChapterMonsterDefeated(3) >= 3;
+            case "C3-06": return data != null && data.HasTrulyClearedChapter(3);
+            case "C3-07": return data != null && data.HasTrulyClearedChapterAtDiff(3, 1);
+            case "C3-08": return data != null && data.HasTrulyClearedChapterAtDiff(3, 2);
+            // 第 4 章 · 晨曦草原（M401–M412，小 Boss M410 / 大 Boss M412）
+            case "C4-01": return data != null && data.HasStageCleared(4, 2);
+            case "C4-02": return data != null && data.HasStageCleared(4, 7);
+            case "C4-03": return data?.defeatedMonsterIds?.Contains("M410") == true;
+            case "C4-04": return data?.defeatedMonsterIds?.Contains("M412") == true;
+            case "C4-05": return CountChapterMonsterDefeated(4) >= 3;
+            case "C4-06": return data != null && data.HasTrulyClearedChapter(4);
+            case "C4-07": return data != null && data.HasTrulyClearedChapterAtDiff(4, 1);
+            case "C4-08": return data != null && data.HasTrulyClearedChapterAtDiff(4, 2);
+            // 第 5 章 · 海岛遗迹（M301–M312，小 Boss M310 / 大 Boss M312）
+            case "C5-01": return data != null && data.HasStageCleared(5, 2);
+            case "C5-02": return data != null && data.HasStageCleared(5, 7);
+            case "C5-03": return data?.defeatedMonsterIds?.Contains("M310") == true;
+            case "C5-04": return data?.defeatedMonsterIds?.Contains("M312") == true;
+            case "C5-05": return CountChapterMonsterDefeated(5) >= 3;
+            case "C5-06": return data != null && data.HasTrulyClearedChapter(5);
+            case "C5-07": return data != null && data.HasTrulyClearedChapterAtDiff(5, 1);
+            case "C5-08": return data != null && data.HasTrulyClearedChapterAtDiff(5, 2);
+            // 第 6 章 · 巨岩深窟（M501–M512，小 Boss M510 / 大 Boss M512）
+            case "C6-01": return data != null && data.HasStageCleared(6, 2);
+            case "C6-02": return data != null && data.HasStageCleared(6, 7);
+            case "C6-03": return data?.defeatedMonsterIds?.Contains("M510") == true;
+            case "C6-04": return data?.defeatedMonsterIds?.Contains("M512") == true;
+            case "C6-05": return CountChapterMonsterDefeated(6) >= 3;
+            case "C6-06": return data != null && data.HasTrulyClearedChapter(6);
+            case "C6-07": return data != null && data.HasTrulyClearedChapterAtDiff(6, 1);
+            case "C6-08": return data != null && data.HasTrulyClearedChapterAtDiff(6, 2);
+            // 第 7 章 · 赤焰炼狱（M601–M612，小 Boss M610 / 大 Boss M612）
+            case "C7-01": return data != null && data.HasStageCleared(7, 2);
+            case "C7-02": return data != null && data.HasStageCleared(7, 7);
+            case "C7-03": return data?.defeatedMonsterIds?.Contains("M610") == true;
+            case "C7-04": return data?.defeatedMonsterIds?.Contains("M612") == true;
+            case "C7-05": return CountChapterMonsterDefeated(7) >= 3;
+            case "C7-06": return data != null && data.HasTrulyClearedChapter(7);
+            case "C7-07": return data != null && data.HasTrulyClearedChapterAtDiff(7, 1);
+            case "C7-08": return data != null && data.HasTrulyClearedChapterAtDiff(7, 2);
+            // 第 8 章 · 永霜雪境（M701–M712，小 Boss M710 / 大 Boss M712）
+            case "C8-01": return data != null && data.HasStageCleared(8, 2);
+            case "C8-02": return data != null && data.HasStageCleared(8, 7);
+            case "C8-03": return data?.defeatedMonsterIds?.Contains("M710") == true;
+            case "C8-04": return data?.defeatedMonsterIds?.Contains("M712") == true;
+            case "C8-05": return CountChapterMonsterDefeated(8) >= 3;
+            case "C8-06": return data != null && data.HasTrulyClearedChapter(8);
+            case "C8-07": return data != null && data.HasTrulyClearedChapterAtDiff(8, 1);
+            case "C8-08": return data != null && data.HasTrulyClearedChapterAtDiff(8, 2);
+            // 常驻线 · 生涯
+            case "career_01": return data != null && data.playerLevel >= 5;
+            case "career_02": return data != null && data.playerLevel >= 15;
+            case "career_03": return data != null && data.playerLevel >= 30;
+            case "career_04": return data != null && data.playerLevel >= 50;
+            case "career_05": return data != null && data.talentClickTotal >= 10;
+            case "career_06": return data != null && data.talentClickTotal >= 30;
+            // 常驻线 · 玩法
+            case "play_01": return data != null && data.endlessRiftBestStage >= 10;
+            case "play_02": return data != null && data.endlessRiftBestStage >= 20;
+            case "play_03": return data != null && data.endlessRiftBestStage >= 30;
+            case "play_04": return data != null && data.arenaBattlesTotal >= 10;
+            case "play_05": return data != null && data.arenaBattlesTotal >= 50;
+            case "play_06": return data != null && data.arenaPlayerPos >= 0 && data.arenaPlayerPos < 10;
+            case "play_07": return (data?.clearedSideIslandIds?.Count ?? 0) >= 3;
+            case "play_08": return data != null && data.HasClearedAllSideIslands();
+            // 常驻线 · 收集 / 剧情
+            case "collect_01": return (data?.defeatedMonsterIds?.Count ?? 0) >= 30;
+            case "collect_02": return (data?.defeatedMonsterIds?.Count ?? 0) >= 60;
+            case "collect_03": return (data?.seenMercIds?.Count ?? 0) >= 12;
+            case "collect_04": return (data?.seenMercIds?.Count ?? 0) >= 20;
+            case "collect_05": return (data?.petUnlocked?.Count ?? 0) >= 3;
+            case "collect_06": return GetProgress(ProgressEquipPick) >= 100;
+            case "collect_07": return GetProgress(AdventureLogCatalog.ProgressShopSpend) >= 1000;
+            case "collect_08": return GetProgress(AdventureLogCatalog.ProgressShopSpend) >= 3000;
+            case "story_01": return CountMainUnlocked() >= 9;
+            case "story_02": return CountSideUnlocked() >= 5;
+            case "story_03": return (data?.seenEndingIds?.Count ?? 0) >= 2;
+            case "story_04": return data != null && data.tavernGossipCount >= 20;
+            case "story_05": return (data?.favorBondClearedIds?.Count ?? 0) >= 1;
+            case "story_06": return (data?.favorBondClearedIds?.Count ?? 0) >= 3;
             default: return false;
         }
+    }
+
+    /// <summary>【2026-12-30 成就系统扩展】见闻判定：按 §3.2 显式 M 区间统计命中种数（禁止拼 M+章号前缀）。</summary>
+    static int CountChapterMonsterDefeated(int chapter)
+    {
+        int lo, hi;
+        switch (chapter)
+        {
+            case 2: lo = 201; hi = 212; break;
+            case 3: lo = 101; hi = 112; break;
+            case 4: lo = 401; hi = 412; break;
+            case 5: lo = 301; hi = 312; break;
+            case 6: lo = 501; hi = 512; break;
+            case 7: lo = 601; hi = 612; break;
+            case 8: lo = 701; hi = 712; break;
+            default: return 0;
+        }
+        var set = SaveSystem.Instance?.Data?.defeatedMonsterIds;
+        if (set == null) return 0;
+        int n = 0;
+        foreach (var id in set)
+        {
+            if (string.IsNullOrEmpty(id) || id[0] != 'M') continue;
+            if (!int.TryParse(id.Substring(1), out int num)) continue;
+            if (num >= lo && num <= hi) n++;
+        }
+        return n;
+    }
+
+    /// <summary>【2026-12-30 成就系统扩展】主线图鉴已解锁条数（必须走派生判定 MainUnlocked，禁止读 completedMainEntries）。</summary>
+    static int CountMainUnlocked()
+    {
+        var list = AdventureLogCatalog.Main;
+        if (list == null) return 0;
+        int n = 0;
+        for (int i = 0; i < list.Length; i++)
+        {
+            if (AdventureLogCatalog.MainUnlocked(list[i])) n++;
+        }
+        return n;
+    }
+
+    /// <summary>【2026-12-30 成就系统扩展】支线图鉴已解锁条数（派生判定 SideUnlocked）。</summary>
+    static int CountSideUnlocked()
+    {
+        var list = AdventureLogCatalog.Side;
+        if (list == null) return 0;
+        int n = 0;
+        for (int i = 0; i < list.Length; i++)
+        {
+            if (AdventureLogCatalog.SideUnlocked(list[i])) n++;
+        }
+        return n;
     }
 
     public static string FormatProgress(string id)
@@ -171,6 +418,32 @@ public static class AdventureLogAchievements
             case "A007": return $"{Mathf.Min(50, GetProgress(ProgressEquipPick))}/50";
             case "A010": return $"{Mathf.Min(10, GetProgress(ProgressRiftEntries))}/10";
             case "A015": return $"{Mathf.Min(20, GetProgress(ProgressLaodunBattles))}/20";
+            // 【2026-12-30 成就系统扩展】常驻线数值进度（x/目标）；一次阈值类（play_06/play_08/story_05 及章节线）走默认分支
+            case "career_01": return $"{Mathf.Min(5, SaveSystem.Instance?.Data?.playerLevel ?? 0)}/5";
+            case "career_02": return $"{Mathf.Min(15, SaveSystem.Instance?.Data?.playerLevel ?? 0)}/15";
+            case "career_03": return $"{Mathf.Min(30, SaveSystem.Instance?.Data?.playerLevel ?? 0)}/30";
+            case "career_04": return $"{Mathf.Min(50, SaveSystem.Instance?.Data?.playerLevel ?? 0)}/50";
+            case "career_05": return $"{System.Math.Min(10L, SaveSystem.Instance?.Data?.talentClickTotal ?? 0L)}/10";
+            case "career_06": return $"{System.Math.Min(30L, SaveSystem.Instance?.Data?.talentClickTotal ?? 0L)}/30";
+            case "play_01": return $"{Mathf.Min(10, SaveSystem.Instance?.Data?.endlessRiftBestStage ?? 0)}/10";
+            case "play_02": return $"{Mathf.Min(20, SaveSystem.Instance?.Data?.endlessRiftBestStage ?? 0)}/20";
+            case "play_03": return $"{Mathf.Min(30, SaveSystem.Instance?.Data?.endlessRiftBestStage ?? 0)}/30";
+            case "play_04": return $"{Mathf.Min(10, SaveSystem.Instance?.Data?.arenaBattlesTotal ?? 0)}/10";
+            case "play_05": return $"{Mathf.Min(50, SaveSystem.Instance?.Data?.arenaBattlesTotal ?? 0)}/50";
+            case "play_07": return $"{Mathf.Min(3, SaveSystem.Instance?.Data?.clearedSideIslandIds?.Count ?? 0)}/3";
+            case "collect_01": return $"{Mathf.Min(30, SaveSystem.Instance?.Data?.defeatedMonsterIds?.Count ?? 0)}/30";
+            case "collect_02": return $"{Mathf.Min(60, SaveSystem.Instance?.Data?.defeatedMonsterIds?.Count ?? 0)}/60";
+            case "collect_03": return $"{Mathf.Min(12, SaveSystem.Instance?.Data?.seenMercIds?.Count ?? 0)}/12";
+            case "collect_04": return $"{Mathf.Min(20, SaveSystem.Instance?.Data?.seenMercIds?.Count ?? 0)}/20";
+            case "collect_05": return $"{Mathf.Min(3, SaveSystem.Instance?.Data?.petUnlocked?.Count ?? 0)}/3";
+            case "collect_06": return $"{Mathf.Min(100, GetProgress(ProgressEquipPick))}/100";
+            case "collect_07": return $"{Mathf.Min(1000, GetProgress(AdventureLogCatalog.ProgressShopSpend))}/1000";
+            case "collect_08": return $"{Mathf.Min(3000, GetProgress(AdventureLogCatalog.ProgressShopSpend))}/3000";
+            case "story_01": return $"{Mathf.Min(9, CountMainUnlocked())}/9";
+            case "story_02": return $"{Mathf.Min(5, CountSideUnlocked())}/5";
+            case "story_03": return $"{Mathf.Min(2, SaveSystem.Instance?.Data?.seenEndingIds?.Count ?? 0)}/2";
+            case "story_04": return $"{Mathf.Min(20, SaveSystem.Instance?.Data?.tavernGossipCount ?? 0)}/20";
+            case "story_06": return $"{Mathf.Min(3, SaveSystem.Instance?.Data?.favorBondClearedIds?.Count ?? 0)}/3";
             default:
                 if (IsCompleted(id)) return "已完成";
                 if (IsClaimed(id)) return "已领取";
@@ -198,7 +471,7 @@ public static class AdventureLogAchievements
             // 【2026-10-27 主人拍板】「见习冒险者」（完成新手引导）不再弹达成提示：
             // 它必然在引导收尾瞬间自动达成，toast 会跟「教完了」气泡/每日登录弹窗抢屏（主人截图实锤）。
             // 只静默入账，冒险日志成就页照常可领。
-            if (id != "A001")
+            if (ShouldToastOnComplete(id))
                 UIManager.Instance?.ShowToast($"成就达成：{list[i].Name}（去冒险日志领取奖励与里程点数）");
         }
         if (any)
@@ -209,6 +482,20 @@ public static class AdventureLogAchievements
         else
             SaveSystem.Instance.Save();
         TryAutoCompleteSides();
+    }
+
+    /// <summary>【2026-12-30 成就系统扩展】达成 Toast 白名单：
+    /// 现有 A001 保持静默、A002–A015 保持弹；新增条目只弹 A016/A017 与章节线的大 Boss(-04)/全通(-06)/困难(-07)/噩梦(-08)，
+    /// 见闻与常驻线（career/play/collect/story）只静默置完成 + 亮红点。</summary>
+    static bool ShouldToastOnComplete(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
+        if (id == "A001") return false;
+        if (id.StartsWith("A")) return true;          // A002–A015 原行为 + A016/A017
+        if (id.StartsWith("C") && (id.EndsWith("-04") || id.EndsWith("-06")
+                                || id.EndsWith("-07") || id.EndsWith("-08")))
+            return true;
+        return false;
     }
 
     static void TryAutoCompleteSides()
