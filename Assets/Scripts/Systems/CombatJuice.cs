@@ -71,12 +71,18 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
         if (Time.unscaledTime - _lastOnHitTime < HitJuiceCooldown) return;
         _lastOnHitTime = Time.unscaledTime;
 
+        // 【2026-12-30 主人「游侠射的箭没有力度、软绵绵」】我方弓矢命中单独加权：
+        // 箭是低频重击（游侠攻速间隔约 1.24s），比近战多顿一下 / 多震一点 / 多推一点，命中才有「钉住」感。
+        UnitBase src = victim.LastDamageSource;
+        bool bowHit = !victim.isAlly && src != null && src.isAlly
+            && src.GetBasicAttackVfxKit() == AttackVfxKit.Bow;
+
         if (GameConfig.COMBAT_JUICE_HIT_STOP)
-            RequestHitStop(ResolveHitStopDuration(victim, isCrit));
+            RequestHitStop(ResolveHitStopDuration(victim, isCrit, bowHit));
 
         if (GameConfig.COMBAT_JUICE_CAMERA_SHAKE)
         {
-            ApplyHitShake(victim, isCrit);
+            ApplyHitShake(victim, isCrit, bowHit);
             // 【2026-12-30】暴击瞬间镜头轻推（幅度/时长走 combat_tuning COMBAT_CRIT_ZOOM_PUNCH*）
             if (isCrit)
             {
@@ -100,6 +106,8 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
                 kb = victim.currentHp <= 0
                     ? GameConfig.COMBAT_KNOCKBACK_CRIT_KILL
                     : GameConfig.COMBAT_KNOCKBACK_CRIT;
+            if (bowHit)
+                kb += GameConfig.BOW_HIT_EXTRA_KNOCKBACK;
             victim.ApplyKnockback(-victim.facingDir * kb);
         }
 
@@ -222,16 +230,19 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
         _comboToastShown.Clear();
     }
 
-    float ResolveHitStopDuration(UnitBase victim, bool isCrit)
+    float ResolveHitStopDuration(UnitBase victim, bool isCrit, bool bowHit = false)
     {
+        float dur;
         if (victim is Monster mon && mon.IsBossUnit)
-            return GameConfig.HIT_STOP_BOSS;
-        if (isCrit)
-            return GameConfig.CRIT_STRIKE_HIT_STOP;
-        return GameConfig.HIT_STOP_NORMAL;
+            dur = GameConfig.HIT_STOP_BOSS;
+        else if (isCrit)
+            dur = GameConfig.CRIT_STRIKE_HIT_STOP;
+        else
+            dur = GameConfig.HIT_STOP_NORMAL;
+        return bowHit ? dur + GameConfig.BOW_HIT_EXTRA_HIT_STOP : dur;
     }
 
-    void ApplyHitShake(UnitBase victim, bool isCrit)
+    void ApplyHitShake(UnitBase victim, bool isCrit, bool bowHit = false)
     {
         var cam = GetCameraFollow();
         if (cam == null) return;
@@ -241,6 +252,8 @@ public class CombatJuice : Singleton<CombatJuice>, ICombatBoundSingleton
             amp = isCrit ? 0.09f : 0.06f;
         else
             amp = isCrit ? 0.12f : 0.04f;
+        if (bowHit)
+            amp += GameConfig.BOW_HIT_EXTRA_SHAKE_AMP;
         cam.AddShake(amp, isCrit ? 0.17f : 0.12f);
     }
 

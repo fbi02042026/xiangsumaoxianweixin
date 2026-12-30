@@ -194,6 +194,11 @@ public partial class BattleVFXSystem : Singleton<BattleVFXSystem>, ICombatBoundS
                     if (pss[i] == null) continue;
                     var main = pss[i].main;
                     main.loop = false;
+                    // 【2026-12-30 主人「一定要挂到身上」】星芒 prefab 粒子是 World 模拟空间：
+                    // 只挪根节点，已经喷出的粒子仍钉在旧世界坐标 → 怪往前走/被击退时星芒掉在身后（偏后）。
+                    // 改 Local + Hierarchy，配合 CoFollowVictim 每帧贴住敌人受击点，粒子才真正随怪走。
+                    main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                    main.scalingMode = ParticleSystemScalingMode.Hierarchy;
                 }
                 ApplyFactionLook(go, bondFaction);
                 PlayAllParticles(go);

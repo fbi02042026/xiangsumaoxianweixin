@@ -88,8 +88,16 @@ public static class WeChatGameClub
         // 窗口尺寸 / Unity 屏幕像素 —— 都用 CSS 像素口径，显式 float 避免 double 运算（CS0266）。
         float sx = cssW / Mathf.Max(1, Screen.width);
         float sy = cssH / Mathf.Max(1, Screen.height);
-        float left = bl.x * sx;
-        float width = Mathf.Max(40f, (tr.x - bl.x) * sx);
+        // 【2026-12-30 主人报「设置界面游戏圈没居中、要往右一些」】
+        // 锚点宽 240（逻辑像素），而原生 text 按钮实际只显示「游戏圈」三字（fontSize 20，
+        // 约 60 CSS px）；部分基础库 textAlign=center 未把文字推到 240 宽框中心，
+        // 按钮左边缘落在屏幕中线左侧，视觉明显偏左。改为在 CSS 像素空间直接按文字宽度居中：
+        // 用锚点中心 x 对齐屏幕中线，按钮左边缘 = 中线 - 文字半宽 + 内边距补偿。
+        const float ClubTextWidthCss = 72f;
+        const float ClubHorizontalNudgeCss = 6f;
+        float centerX = (bl.x + tr.x) * 0.5f * sx;
+        float left = centerX - ClubTextWidthCss * 0.5f + ClubHorizontalNudgeCss;
+        float width = ClubTextWidthCss;
         float height = Mathf.Max(28f, (tr.y - bl.y) * sy);
         float top = cssH - tr.y * sy;   // 顶边向下偏移（左上原点）
 

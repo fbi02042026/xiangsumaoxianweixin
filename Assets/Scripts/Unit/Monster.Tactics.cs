@@ -106,7 +106,8 @@ public partial class Monster
     void DriveRetreat(UnitBase tgt)
     {
         float away = GetCombatX(this) >= GetCombatX(tgt) ? 1f : -1f;
-        // 【2026-12-25】逃跑移速加快 20%（0.9 × FLEE_SPEED_MUL = 1.08 × MoveSpeed）
+        // 【2026-12-30】后撤不再加速（FLEE_SPEED_MUL 1.2 → 1.0，0.9 × 1.0 = 0.9 × MoveSpeed）；
+        // 旧 0.9 × 1.2 = 1.08× 比常规追击还快，主人报「有的时候往回走的时候会速度加速」。
         float spd = attr.GetAttr(AttrType.MoveSpeed) * 0.9f * GameConfig.MONSTER_SQUAD_FLEE_SPEED_MUL;
         if (rb != null) rb.velocity = new Vector2(away * spd, rb.velocity.y);
         FaceToward(tgt);
@@ -160,6 +161,13 @@ public partial class Monster
     internal void AdjustSquadMeleeLane(UnitBase tgt, float dt)
     {
         if (tgt == null || attr == null) return;
+        // 【2026-12-30 主人报「玩家移动时敌方也跟着一块上下左右的移动」】远距离只沿 X 追，不跟着目标车道上下漂：
+        // 旧行为是每帧把车道目标锚在目标「当前」车道（tgt.GetWorldLaneOffset()），玩家一推上下，
+        // 整屏近战怪（含精英/Boss 走 AdjustLaneTowardTarget 的路径）都跟着上下挪。
+        // 贴近到出手距离附近才并道对齐，既保留能打到人，又不再隔半屏镜像玩家走位。
+        if (Mathf.Abs(GetCombatX(this) - GetCombatX(tgt))
+            > GetEffectiveAttackRange() + GameConfig.MONSTER_LANE_TRACK_MAX_DX)
+            return;
         if (_isBossUnit || _eliteWave || !MonsterSquadAI.IsSquadBattle())
         {
             AdjustLaneTowardTarget(tgt, dt);
@@ -234,7 +242,7 @@ public partial class Monster
 
         float vx = 0f;
         bool moving = false;
-        // 太近：后撤回站距（保持面向目标倒退，逃跑同样加快 20%）；但只退到屏内为止，贴边就原地站住，
+        // 太近：后撤回站距（保持面向目标倒退，后撤不加速，见 MONSTER_SQUAD_FLEE_SPEED_MUL）；但只退到屏内为止，贴边就原地站住，
         // 不往屏外退（避免 12-26 前那样被玩家一路推出屏、整只消失）。
         if (dist < standoff - 0.10f && GameConfig.IsInCombatViewport(this, 0f))
         {

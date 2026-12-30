@@ -12,3 +12,8 @@ cbf2639a6b0a4efe8f420658a5dd79ef   # huodeyongbing.prefab:6156 Panel/zuo/Iconmas
 # 2026-12-30 主人指定屏蔽：MercDrawPoolUI.prefab 共 8 处（7 + 1）静态图片引用丢失报错
 61943d86975965280c4756fc70680c5f   # MercDrawPoolUI.prefab 行855/2048/2584/3187/9694/10158；主人要求屏蔽
 ebf8be9ef02423d4e949b7e1f785a675   # MercDrawPoolUI.prefab 行4285/11217；主人要求屏蔽
+
+# 2026-12-30 主人指定屏蔽：AdventureUI.prefab 共 3 处静态头像占位引用丢失
+d35d92375874f151a860ae655bc54ec6   # AdventureUI.prefab 行6048 佣兵Icons/Icon1/Icon；原 Icons/MercHead/H006.png 迁移到 UI/Icons/MercHead 后引擎换发 56 字符标识，运行时 AdventureUI.Detail.RefreshTeamIcons 按路径覆盖
+5071dd3ba275e3b6e78bfae13928a48f   # AdventureUI.prefab 行6164 佣兵Icons/Icon3/Icon；原 Icons/MercHead/H015.png 迁移后换发 56 字符标识，运行时按路径覆盖
+ffe32034c5e215798a71424a9d0a83e4   # AdventureUI.prefab 行12556 佣兵Icons/Icon2/Icon；原 Icons/MercHead/H011.png 迁移后换发 56 字符标识，运行时按路径覆盖

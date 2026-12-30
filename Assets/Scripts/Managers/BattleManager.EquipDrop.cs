@@ -24,12 +24,14 @@ public partial class BattleManager
     /// </summary>
     const float PICKUP_RADIUS = 2.0f;
     /// <summary>
-    /// 落地后玩家一直不走近也自动吸附的兜底秒数。
-    /// 【2026-12-29 主人拍板「再加一个如果 3 秒玩家没有过去，装备自动飞到玩家身上然后装备弹出 toast」】
-    /// 走近仍立即拾取；3 秒未走近则自动结束等待，走既有生效出口 → 装备飞入身上 → 弹出获得 toast。
-    /// 旧 30s 太长，玩家站着打怪时装备一直躺地上；引导局不走此值（见 <see cref="TUTORIAL_PICKUP_WAIT"/>）。
+    /// 落地停稳后「玩家一直没走过去」的兜底秒数：到点自动吸附（装备飞进身上 + 必弹 toast）。
+    /// 走近仍立即拾取；未走近则自动结束等待，走既有生效出口 → 装备飞入身上 → 弹出获得 toast。
+    /// 引导局不走此值（见 <see cref="TUTORIAL_PICKUP_WAIT"/>）。
+    /// 【2026-12-29 主人拍板】原设 3 秒；【2026-12-30 主人拍板「把兜底时间改成 1 秒」】改为 1 秒，
+    /// 装备落地停稳后最多躺 1 秒就自动获取，不再让玩家等。
+    /// 计时口径：scaled 时间且玩家不能操作（冻场/暂停/升级三选一）时停表，不把兜底烧在弹窗上。
     /// </summary>
-    const float PICKUP_POP_TIMEOUT = 3f;
+    const float PICKUP_POP_TIMEOUT = 1f;
     /// <summary>引导局落地后固定等待秒数：引导关玩家常站桩输出，不走走近碰撞，2 秒后直接弹替换窗。</summary>
     const float TUTORIAL_PICKUP_WAIT = 2f;
 
@@ -275,7 +277,7 @@ public partial class BattleManager
     /// 通关链等掉落队列收尾（由 <see cref="StartStageClearRewardSequence"/> 在末只怪掉落未完成时挂起）：
     /// 掉落演出 / 替换确认 / 生效全部走完再真正进通关结算，保证 Boss / 精英的必掉装备能生效并随
     /// <c>ClearRunEquipment → SnapshotEquippedToPersistent</c> 带出。
-    /// 超时兜底 120s（覆盖 30s 走近兜底 + 替换确认 60s 自动选 + 落地/吸收演出，旧 70s 会提前放行吞掉装备）。
+    /// 超时兜底 120s（覆盖走近/1 秒自动吸附兜底 + 替换确认 60s 自动选 + 落地/吸收演出）。
     /// </summary>
     IEnumerator CoWaitDropsThenStageClear()
     {
@@ -302,29 +304,24 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 单件掉落：怪身蹦出演出（停稳后挂起）→ 生效（空槽自动穿 / 有旧件弹替换确认）→ 放行飞进槽位或原地收回
-    /// → 战力反馈（数字滚动 + 飘字 + 精英/Boss 开奖卡）。与 <c>CoInstantPick</c> 的装备分支同一套节拍。
-    /// </summary>
-    /// <summary>
-    /// 掉落链外壳：蹦出 → 落地停稳（定身）→ 等波清完（放行，玩家继续打怪）→ 替换确认 → 生效吸收（定身）。
-    /// 【2026-12-20 主人报「打怪掉武器后玩家不动、替换窗不弹」】定身范围收窄到「落地停稳」和
-    /// 「替换确认 → 生效吸收」两段；等波清完一段放行 —— 原先整条链定身，玩家被冻住打不了怪，
-    /// 波永远清不掉，替换窗 120s 兜底前一直不弹。计数式定身，外壳 finally 保证平衡。
+    /// 单件掉落外壳：蹦出 → 落地停稳 → 走近拾取（或超时自动吸附）→ 替换确认 → 生效吸收。
+    /// 【2026-12-20 主人报「打怪掉武器后玩家不动、替换窗不弹」】定身范围收窄到「替换确认 → 生效吸收」一段
+    /// （计数式定身，在 <see cref="CoDropAndApplyEquipCore"/> 里 Push、finally 里 Pop）。
+    /// 【2026-12-30 主人报「装备就在眼前却不弹界面、绕几圈捡不起来，非得等时间到了才自动获取」】
+    /// 去掉「落地停稳」那一段定身：12-29 改成「主角走过去碰到才弹」后，落地演出（约 2.2s）期间必须让玩家
+    /// 立刻能走位 —— 否则玩家看着装备掉在眼前、推着摇杆却走不过去，兜底一到就被自动吸附。
+    /// 落点钉在击杀位置（<see cref="EquipGroundDropFx.Apply"/> 的 _land），不再依赖主角站住不动。
     /// </summary>
     IEnumerator CoDropAndApplyEquip(DraftCard card, bool showCard, EquipDropOrigin origin = default)
     {
-        var hero = Hero.Instance;
-        if (hero != null) hero.PushEquipDropHold();
-        try
-        {
-            yield return CoDropAndApplyEquipCore(card, showCard, origin);
-        }
-        finally
-        {
-            if (hero != null) hero.PopEquipDropHold();
-        }
+        yield return CoDropAndApplyEquipCore(card, showCard, origin);
     }
 
+    /// <summary>
+    /// 单件掉落流程（由 <see cref="CoDropAndApplyEquip"/> 调用）：怪身蹦出演出（停稳后挂起）→ 走近拾取 / 超时自动吸附
+    /// → 生效（空槽自动穿 / 有旧件弹替换确认）→ 放行飞进槽位或原地收回 → 战力反馈（数字滚动 + 飘字 + 属性 toast）。
+    /// 与 <c>CoInstantPick</c> 的装备分支同一套节拍；定身只在「替换确认 → 生效吸收」这一段（见下方 Push/finally Pop）。
+    /// </summary>
     IEnumerator CoDropAndApplyEquipCore(DraftCard card, bool showCard, EquipDropOrigin origin)
     {
         var eq = card.Equip;
@@ -346,7 +343,8 @@ public partial class BattleManager
         Debug.Log($"[BattleManager.EquipDrop诊断] 掉落装备={eq.templateId} fx={(fx != null ? "有" : "null")} originValid={origin.IsValid}");
         if (fx != null)
         {
-            // 等落地停稳再弹替换窗（与抽奖掉落同一口径，主人口径「掉了 1-2 秒后再出现替换弹窗」）
+            // 等落地停稳再开始计「走近拾取」窗口（与抽奖掉落同一口径，主人口径「掉了 1-2 秒后再出现替换弹窗」）；
+            // 这 2.2 秒里主角不再定身（见 CoDropAndApplyEquip 注释），玩家看到掉落就能立刻走过去。
             float waitGuard = 0f;
             while (!fx.Rested && waitGuard < 5f && !_runClosed)
             {
@@ -362,22 +360,43 @@ public partial class BattleManager
         }
 
         // 【2026-12-29 主人拍板「掉落装备到弹出替换界面的间隔太长 → 改成主角走过去碰撞后弹出」】
-        // 旧流程：落地停稳 → 等场上怪全死光（最长 120s）→ 才弹替换窗。只要还在打怪就一直不弹，玩家嫌慢。
-        // 新流程：落地停稳后装备挂在地上呼吸，主角走动碰到（横向距离 < PICKUP_RADIUS）就弹替换窗；
-        // 兜底 3s 玩家一直不碰也自动吸附（防止玩家站在原地打怪、装备一直躺地上）。
-        // 这期间玩家自由走位打怪（外壳定身已在下方 Pop），不被弹窗冻住。
+        // 落地停稳后装备挂在地上呼吸，主角走动碰到（横向距离 < PICKUP_RADIUS）就弹替换窗；
+        // 兜底 1s 玩家一直不碰也自动吸附（【2026-12-30 主人拍板】由 3s 改为 1s）。
+        // 这期间玩家自由走位打怪（外壳已不再整链定身，落地演出期间就能走向掉落）。
         // 【2026-12-29 P1】引导局不走走近碰撞：引导关玩家常站桩输出，固定 2 秒后直接弹替换窗；
-        // 普通局维持「走近碰撞才弹 + 3 秒自动吸附」。
-        if (hero != null) hero.PopEquipDropHold();
+        // 普通局维持「走近碰撞才弹 + 1 秒自动吸附」。
+        // 【2026-12-30 修「就在眼前却不弹界面、绕几圈捡不起来、非得等时间到」】
+        // 计时改 scaled 时间且「玩家不能操作（冻场/暂停）」时整窗停表 —— 不再把兜底烧在玩家动不了的时候。
+        string pickupReason = "超时自动吸附";
         {
             bool tutorial = IsTutorialRun;
             float pickupGuard = 0f;
             float pickupLimit = tutorial ? TUTORIAL_PICKUP_WAIT : PICKUP_POP_TIMEOUT;
-            while (!_runClosed && !_stageCleared && pickupGuard < pickupLimit)
+            while (!_runClosed && !_stageCleared)
             {
-                if (!tutorial && IsHeroTouchingDrop(fx)) break;
-                pickupGuard += Time.unscaledDeltaTime;
+                if (!tutorial && IsHeroTouchingDrop(fx))
+                {
+                    pickupReason = "走近拾取";
+                    break;
+                }
+                // 玩家此刻不能操作（剧情/弹窗冻场）：整窗停表，等能动了再继续算，别把装备提前吸走
+                if (!UnitsCanAct)
+                {
+                    yield return null;
+                    continue;
+                }
+                pickupGuard += Time.deltaTime;
+                if (pickupGuard >= pickupLimit)
+                {
+                    pickupReason = tutorial ? "引导固定等待" : "超时自动吸附";
+                    break;
+                }
                 yield return null;
+            }
+            if (fx != null && hero != null)
+            {
+                float dist = Mathf.Abs(UnitBase.GetCombatX(hero) - fx.transform.position.x);
+                Debug.Log($"[BattleManager.EquipDrop诊断] 拾取窗口结束：{pickupReason} 横向距离={dist:0.00} 耗时={pickupGuard:0.00}s");
             }
         }
         if (_runClosed)
@@ -385,29 +404,37 @@ public partial class BattleManager
             if (fx != null) fx.Dismiss();
             yield break;
         }
-        if (hero != null) hero.PushEquipDropHold();
 
+        // 替换确认 → 生效吸收这一段定身（计数式，finally 保证任何提前退场都平衡）。
+        if (hero != null) hero.PushEquipDropHold();
         bool ok = false;
         string msg = null;
-        yield return dir.CoApplyEquipCard(card, (o, m) => { ok = o; msg = m; });
-
-        if (fx != null)
+        try
         {
-            if (ok && !_runClosed) fx.ReleaseAbsorb(slotTarget);
-            else fx.Dismiss();
-            float fxDoneGuard = 0f;
-            while (fx != null && !fx.Finished && fxDoneGuard < 2f && !_runClosed)
+            yield return dir.CoApplyEquipCard(card, (o, m) => { ok = o; msg = m; });
+
+            if (fx != null)
             {
-                fxDoneGuard += Time.unscaledDeltaTime;
-                yield return null;
+                if (ok && !_runClosed) fx.ReleaseAbsorb(slotTarget);
+                else fx.Dismiss();
+                float fxDoneGuard = 0f;
+                while (fx != null && !fx.Finished && fxDoneGuard < 2f && !_runClosed)
+                {
+                    fxDoneGuard += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+            }
+            if (_runClosed) yield break;
+
+            if (!ok)
+            {
+                Debug.LogWarning($"[BattleManager.EquipDrop] 掉落装备未能生效：{msg}");
+                yield break;
             }
         }
-        if (_runClosed) yield break;
-
-        if (!ok)
+        finally
         {
-            Debug.LogWarning($"[BattleManager.EquipDrop] 掉落装备未能生效：{msg}");
-            yield break;
+            if (hero != null) hero.PopEquipDropHold();
         }
 
         RunLoadout.Save();
@@ -421,7 +448,7 @@ public partial class BattleManager
             // 【2026-12-20 主人报「获得 普通·伐木斧 这行字要按稀有度颜色变，普通应是白色」】
             // 稀有度词+装备名按稀有度着色（色值唯一出口 RarityPalette.Get，普通档 = Common 灰白近白）；
             //「获得 」与属性增量仍走 toast 默认报喜金。GlobalToastUI 的 Text 默认吃 <color> 富文本。
-            // 【2026-12-29】3 秒自动吸附也要弹 toast：属性增量偶发为空时只显示装备名，保证必弹。
+            // 【2026-12-29】自动吸附也要弹 toast：属性增量偶发为空时只显示装备名，保证必弹。
             string rarityHex = ColorUtility.ToHtmlStringRGB(RarityPalette.Get(eq.rarity));
             string namePart = "<color=#" + rarityHex + ">" + EquipUiText.RarityName(eq.rarity) + "·" + card.Title + "</color>";
             string gainToast = string.IsNullOrEmpty(attrGain)

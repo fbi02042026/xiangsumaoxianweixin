@@ -228,6 +228,7 @@ public partial class Monster : UnitBase
             if (_skillEnergy >= 0.999f) TryReleaseChargedSkill();
         }
         base.Update();
+        TickMoveAnimSpeed();   // 【2026-12-30】走路脚频按实际速度联动（见 Monster.AI.cs），修「怪一边加速一边滑步」
     }
 
     protected override void Attack(UnitBase target)

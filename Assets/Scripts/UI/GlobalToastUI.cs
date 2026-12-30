@@ -159,7 +159,9 @@ public class GlobalToastUI : MonoBehaviour
             for (int i = 0; i < list.Count; i++) Hold(list[i], force);
             return;
         }
-        if (list.Count == 1) { Ensure().Play(list[0]); return; }
+        // 【2026-12-30】单条也强制重播展开动效：连续点任务条领多条完成任务时，
+        // 上一条 toast 可能还在停留期，不能直接就是展开好的（否则玩家以为没领到）。
+        if (list.Count == 1) { Ensure().Play(list[0], replayOpen: true); return; }
         Ensure().PlayStack(list);
     }
 
@@ -507,13 +509,13 @@ public class GlobalToastUI : MonoBehaviour
 
     /// <summary>【2026-12-16 主人拍板「toast 尽量一次出现」】单条新消息替换当前底图文案并重播一次，
     /// 不在已展示的 toast 上追加行。</summary>
-    void Play(string msg)
+    void Play(string msg, bool replayOpen = false)
     {
         if (_label == null || _root == null) Build();
         CancelStack();
         _lines.Clear();
         AppendLine(msg);
-        RestartPlay();
+        RestartPlay(replayOpen);
     }
 
     /// <summary>把攒住的一批消息作为一次新 toast 展示（只起一次协程，不追加到旧内容上）。
@@ -689,13 +691,13 @@ public class GlobalToastUI : MonoBehaviour
     }
 
     /// <summary>起播 / 追加消息后重启整批协程；不在这里改文案，避免和 AppendLine 两处写文本。</summary>
-    void RestartPlay()
+    void RestartPlay(bool replayOpen = false)
     {
         var canvas = GetComponent<Canvas>();
         if (canvas != null)
             UICanvasSetup.ApplyPopup(canvas, GameConfig.UiSort.Toast);
         if (_co != null) StopCoroutine(_co);
-        _co = StartCoroutine(CoPlay());
+        _co = StartCoroutine(CoPlay(replayOpen));
     }
 
     void PlayFlythrough(string msg, int tier = 2)
@@ -713,10 +715,11 @@ public class GlobalToastUI : MonoBehaviour
     /// 【2026-12-15】整批展示：文案由 <see cref="_lines"/> 提供（AppendLine 已排好版），
     /// 一块底图、一次淡入淡出。新消息在停留期到达时只重置计时、不重新淡入，避免整块闪烁。
     /// </summary>
-    IEnumerator CoPlay()
+    IEnumerator CoPlay(bool replayOpen = false)
     {
         // 已在稳定展示（含停留期）→ 追加消息不重播淡入；淡出中 / 未显示 → 正常淡入。
-        bool wasVisible = _root.activeSelf && _cg != null && _cg.alpha > 0.5f;
+        // 【2026-12-30】领取奖励单条 toast（ShowStacked）传 replayOpen=true：上一条还在停留期也重播展开动效。
+        bool wasVisible = !replayOpen && _root.activeSelf && _cg != null && _cg.alpha > 0.5f;
 
         var plate = _root.GetComponent<Image>();
         if (plate != null)

@@ -275,9 +275,13 @@ public partial class UnitBase
         AttackVfxKit kit, VfxFaction faction,
         int facingDir, float releaseDelay = 0f)
     {
+        // 【2026-12-30 主人「游侠射的箭没有力度、软绵绵」】弓矢单独提速 + 放大：法球仍走原 1 倍。
+        bool bow = kit == AttackVfxKit.Bow;
         StartCoroutine(CoRangedBasicProjectile(
             target, damage, isCrit, openingHit, kit, faction, facingDir, releaseDelay,
-            speedMul: 1f, scaleMul: 1f, dodgeOnMiss: false));
+            speedMul: bow ? GameConfig.ALLY_BOW_PROJECTILE_SPEED_MUL : 1f,
+            scaleMul: bow ? GameConfig.ALLY_BOW_PROJECTILE_SCALE_MUL : 1f,
+            dodgeOnMiss: false));
     }
 
     /// <summary>
@@ -299,6 +303,19 @@ public partial class UnitBase
 
         if (this == null || isDead)
             yield break;
+
+        // 【2026-12-30】延迟期间目标若还活着，释放瞬间重采样受击点（注释原意如此，旧代码只重采了 firePos）：
+        // 旧实现锁的是「开始举弓那一帧」的落点，游侠 0.35s 前摇里怪往前走/被击退后，箭会射向旧位置、命中特效落空，
+        // 只有伤害数字在怪身上跳 → 观感就是「箭软绵绵没打中」。目标已死/失活才沿用锁死落点，不吞弹。
+        if (target != null && !target.isDead && target.gameObject.activeInHierarchy)
+        {
+            lockedHitPos = target.GetHitPosition();
+            lockedHitTf = target.transform;
+        }
+
+        // 【2026-12-30】弓矢出手破空音（补远程出手只有命中音的空白，听感上给箭「射出去」的力度）
+        if (isAlly && kit == AttackVfxKit.Bow)
+            CombatJuice.Instance?.PlaySwingSfx();
 
         Vector3 firePos = GetFirePosition();
         Vector3 hitPos = lockedHitPos;
@@ -333,7 +350,8 @@ public partial class UnitBase
                     }
                     ResolveBasicAttackHit(pendingTarget, pendingDamage, pendingCrit, pendingOpening);
                 },
-                caster: this);
+                caster: this,
+                impactScaleMul: kit == AttackVfxKit.Bow ? 1.3f : 1f);
         }
         else
             ResolveBasicAttackHit(target, damage, isCrit, openingHit);
@@ -411,7 +429,12 @@ public partial class UnitBase
                 target.TakeDamage(fire, false, openingHit, false, vfxDir, this);
         }
 
-        target.TakeDamage(damage, isCrit, openingHit, true, vfxDir, this);
+        // 【2026-12-30】我方弓矢普攻命中额外击退（普通怪）：箭矢要打出「钉住/推一下」的力度；
+        // 精英/Boss 免退规则在 ApplyHitKnockback 内部，照旧不受影响。
+        float kbOverride = -1f;
+        if (isAlly && GetBasicAttackVfxKit() == AttackVfxKit.Bow)
+            kbOverride = GameConfig.KNOCKBACK_MONSTER + GameConfig.BOW_HIT_EXTRA_KNOCKBACK;
+        target.TakeDamage(damage, isCrit, openingHit, true, vfxDir, this, false, kbOverride);
         OnAttack?.Invoke(target, damage, isCrit);
         // 【2026-12-25】小队战术 04 还手：我方普攻命中外围待命的普通怪 → 给它一个短时还手窗口（不算令牌）
         if (isAlly) MonsterSquadAI.NotifyBasicAttackHitOnMonster(target, this);

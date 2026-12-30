@@ -507,12 +507,13 @@ public partial class Monster
                 ? template.baseMagicDefense
                 : baseDef * GameConfig.MONSTER_MAGIC_DEF_RATIO;
             attr.SetAttr(AttrType.MagicAttack, baseMagAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale);
-            attr.SetAttr(AttrType.MagicDefense, baseMagDef * mobScale * devDef);
+            // 【2026-12-30 主人拍板「敌方难度整体降30%，包括攻击防御」】防御/魔防同吃整体旋钮（与血/攻同幅）
+            attr.SetAttr(AttrType.MagicDefense, baseMagDef * mobScale * devDef * GameConfig.MONSTER_OVERALL_STAT_MUL);
         }
         else
         {
             attr.SetAttr(AttrType.Attack, baseAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale);
-            attr.SetAttr(AttrType.Defense, baseDef * mobScale * devDef);
+            attr.SetAttr(AttrType.Defense, baseDef * mobScale * devDef * GameConfig.MONSTER_OVERALL_STAT_MUL);
             attr.SetAttr(AttrType.MagicAttack, 0f);
             attr.SetAttr(AttrType.MagicDefense, 0f);
         }

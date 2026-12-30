@@ -451,6 +451,7 @@ public partial class Mercenary : UnitBase
     protected override void Update()
     {
         base.Update();
+        TickMoveAnimSpeed();
         TickCounterWindow();
     }
 

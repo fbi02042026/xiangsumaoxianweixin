@@ -461,7 +461,7 @@ public partial class GuildHallUI : MonoBehaviour
         SetBtnHidden(shopButton);
         // 按节点名再兜底（引用丢失时仍能藏）
         HideNamed("NoticeButton", "RankButton", "ActivityButton",
-            "NoticeBoard", "Armory", "LicenseHall", "ShopButton");
+            "NoticeBoard", "Armory", "LicenseHall", "ShopButton", "Turn");
         // 保留：底栏五入口、设置、咨询台、金币/体力加号
     }
 

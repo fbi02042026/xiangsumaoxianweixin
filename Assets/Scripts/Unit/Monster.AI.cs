@@ -375,7 +375,9 @@ public partial class Monster
         if (affix != null && affix.IsKiting)
         {
             float away = GetCombatX(target) >= GetCombatX(this) ? -1f : 1f;
-            float kiteSpd = attr.GetAttr(AttrType.MoveSpeed) * 1.5f;
+            // 【2026-12-30 主人报「有的时候往回走的时候会速度加速」】1.5 → 1.0：迅捷怪本身移速已是 2 倍，
+            // 后撤不再额外乘 1.5（原 1.5× 会让它一回头就比追击还快一大截）；仍按自身常速拉开距离。
+            float kiteSpd = attr.GetAttr(AttrType.MoveSpeed);
             if (rb != null) rb.velocity = new Vector2(away * kiteSpd, rb.velocity.y);
             if (unitAnim != null) unitAnim.SetMove(true, facingDir);
             ApplyLaneY(Time.deltaTime);
@@ -481,5 +483,43 @@ public partial class Monster
         if (rb != null) rb.velocity = new Vector2(dir * spd, rb.velocity.y);
         if (unitAnim != null) unitAnim.SetMove(true, facingDir);
         ApplyLaneY(Time.deltaTime);
+    }
+
+    // ============================================================
+    // 走路脚频跟实际位移联动（2026-12-30）
+    // 【主人报「往回走的时候我和怪都一边加速一边滑步」】与 Hero.TickMoveAnimSpeed / Mercenary.TickMoveAnimSpeed 同口径。
+    // 怪物 run 片段速率此前恒为基准常量 MOVE_ANIM_SPEED_SCALE(0.4853，按 0.96 世界速度标定)，
+    // 但怪物真实移速随「入场 2.5× / 小队个体抖动 ±12% / 后撤 0.9× / 远程后退 0.85× / 被击退」大幅变化，
+    // 身体走了多少脚频都不变 → 走得快时脚频追不上（滑步）、走得慢时原地碎步。
+    // 这里每帧按实际水平速度 / 基准移速 写 moveAnimSpeedScale，借 UnitAnimation 现成通道生效；
+    // 入场段走 SetWorldPosition（rb.velocity 恒 0），单独取 _enterSpeed；受击恢复交给 DAMAGED 专用速率。
+    // 只在 Monster.Update 的 base.Update() 之后调用（此时 AI 本帧速度已写入），与 Hero/Mercenary 同序。
+    // ============================================================
+    const float MONSTER_MOVE_ANIM_SPEED_MIN = 0.6f;
+    const float MONSTER_MOVE_ANIM_SPEED_MAX = 3f;
+
+    void TickMoveAnimSpeed()
+    {
+        if (isDead || unitAnim == null) return;
+        if (unitAnim.InDamagedRecovery()) return;
+        float vx;
+        if (_isEnteringMap)
+            vx = Mathf.Abs(_enterSpeed);
+        else if (_isTeleportingOrLeapingForAnim())
+            vx = 0f;
+        else
+            vx = rb != null ? Mathf.Abs(rb.velocity.x) : 0f;
+        float refSpeed = Mathf.Max(0.01f, GameConfig.BASE_MOVE_SPEED);
+        bool moving = vx >= refSpeed * 0.05f;
+        float ratio = Mathf.Clamp(vx / refSpeed, MONSTER_MOVE_ANIM_SPEED_MIN, MONSTER_MOVE_ANIM_SPEED_MAX);
+        unitAnim.moveAnimSpeedScale = moving
+            ? GameConfig.MOVE_ANIM_SPEED_SCALE * ratio
+            : GameConfig.MOVE_ANIM_SPEED_SCALE;
+    }
+
+    /// <summary>瞬移/跳跃演出期间不算走路（它们本就 SetMove(false)，这里只防 rb 残留速度把脚频拉高）。</summary>
+    bool _isTeleportingOrLeapingForAnim()
+    {
+        return _leaping || _teleporting;
     }
 }
