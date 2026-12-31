@@ -148,18 +148,9 @@ public partial class CharacterUI
         SumTalentAttrBonuses(ref talAtk, ref talMag, ref talHp, ref talDef, ref talCrit, ref talSpd);
         try
         {
-            AttrSystem src = null;
-            var hero = Hero.Instance;
-            if (hero != null && hero.attr != null)
-            {
-                src = hero.attr;
-            }
-            else
-            {
-                src = new AttrSystem(AttrOwnerKind.Player);
-                var bonuses = EquipStatRollup.BuildBonusList(BattleBagSystem.Instance);
-                src.RecalcAllAttr(bonuses);
-            }
+            // 【2026-12-31 修】角色页原来走 Hero.attr（城镇为空 → 新建裸装 AttrSystem）/ 城镇 BattleBagSystem（回城即清空），
+            // 漏了等级倾向成长与当前职业穿戴件 → 面板一直显示 1 级裸装值。统一改取城镇唯一构建口（与战力/进战同源）。
+            AttrSystem src = PowerCalc.BuildTownPlayerAttr();
 
             if (src != null)
             {

@@ -92,7 +92,7 @@ public class Hero : UnitBase
     /// 嘲讽（TauntForcer）只在重新索敌时生效（本口走 acquire 时由 UnitBase 索敌口返回嘲讽怪），
     /// 不会在已有有效锁时抢锁。
     /// </summary>
-    UnitBase ResolveHeroTarget(Func<UnitBase> acquire, bool allowRetaliate = false)
+    UnitBase ResolveHeroTarget(Func<UnitBase> acquire, bool allowRetaliate = false, bool repickIfOutOfRange = false)
     {
         if (allowRetaliate && _retaliateTarget != null)
         {
@@ -100,10 +100,13 @@ public class Hero : UnitBase
                 return _retaliateTarget;
             ClearRetaliate();
         }
-        if (IsTargetValid(target))
+        // 站桩分支：旧目标在射程内保持锁定；已出射程则允许改打射程内更近的怪
+        if (IsTargetValid(target) && (!repickIfOutOfRange || IsInBasicAttackRange(target)))
             return target;
         var next = acquire();
-        return IsTargetValid(next) ? next : null;
+        if (IsTargetValid(next))
+            return next;
+        return IsTargetValid(target) ? target : null;   // 没有更好候选仍留旧锁，等怪走近
     }
 
     [Header("SPUM换装")]
@@ -199,6 +202,9 @@ public class Hero : UnitBase
 
         // 重置死亡状态和动画
         ResetForReuse();
+        _acquireLock = null;
+        ClearRetaliate();
+        _manualReleaseUntil = 0f;
 
         EnsureDodgeButton();
 
@@ -586,7 +592,7 @@ public class Hero : UnitBase
         {
             if (rb != null) rb.velocity = Vector2.zero;
             if (unitAnim != null) unitAnim.SetMove(false, facingDir);
-            var nearHold = ResolveHeroTarget(FindNearestEnemyInDetectRange);
+            var nearHold = ResolveHeroTarget(FindNearestEnemyInDetectRange, repickIfOutOfRange: true);
             if (nearHold != null && IsInBasicAttackRange(nearHold)
                 && attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
             {
@@ -735,7 +741,7 @@ public class Hero : UnitBase
         if (autoWalk && Time.time < _manualReleaseUntil)
         {
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
-            var nearGrace = ResolveHeroTarget(FindNearestEnemyInDetectRange);
+            var nearGrace = ResolveHeroTarget(FindNearestEnemyInDetectRange, repickIfOutOfRange: true);
             target = nearGrace;
             if (nearGrace != null && IsInBasicAttackRange(nearGrace)
                 && attackCd <= 0f
@@ -794,7 +800,7 @@ public class Hero : UnitBase
             // 【2026-12-25 主人拍板】玩家没操作就原地等、让怪自己走过来：
             // 不再自动走向屏幕内的怪、也不自动并道；只保留「原地站定 + 射程内自动普攻」。
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
-            var nearHold = ResolveHeroTarget(FindNearestEnemyInDetectRange, allowRetaliate: true);
+            var nearHold = ResolveHeroTarget(FindNearestEnemyInDetectRange, allowRetaliate: true, repickIfOutOfRange: true);
             // 无合法候选时也要清掉旧目标；有怪且已在普攻射程内才转身出手
             target = nearHold;
             // 【2026-12-26 主人「移动才会攻击、不移动打一下就停」】原地等时补一次并道：

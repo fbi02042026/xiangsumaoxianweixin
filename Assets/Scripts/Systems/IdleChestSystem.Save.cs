@@ -54,7 +54,7 @@ public static partial class IdleChestSystem
         AccumulatedSeconds = System.Math.Min(IdleConfig.OfflineCapSeconds, System.Math.Max(0L, data.idleChestAccumSeconds));
         // 旧档兼容：无累计秒字段但经验池非空时按当前每秒经验折算已挂时长，避免时间显示从 0 起跳
         if (AccumulatedSeconds <= 0 && PendingExp > 0)
-            AccumulatedSeconds = System.Math.Min(IdleConfig.OfflineCapSeconds, PendingExp / (long)System.Math.Max(1, ExpPerSecond));
+            AccumulatedSeconds = System.Math.Min(IdleConfig.OfflineCapSeconds, PendingExp / (long)Mathf.Max(1f, ExpPerSecond));
 
         // 【2026-12-27】读入前先拷出本地列表，避免旧会话残留引用与 PendingEquips 同一 List 时被 Clear() 一起清空
         var savedEquips = data.idleChestPendingEquips != null

@@ -16,6 +16,9 @@ public static partial class IdleChestSystem
     /// <summary>宝箱累积的经验池（领取时按人头平分，12-09 口径）。</summary>
     public static int PendingExp { get; private set; }
 
+    // 【2026-12-31】经验小数累加器：每秒 0.12 点攒够 1 点才进 PendingExp（不丢小数、不钳成 1/秒）
+    static float _expCarry;
+
     // 【2026-12-19 主人口径】概率项（钻石/装备/徽记）按挂机时间累积进宝箱：
     // 点开宝箱弹窗时已累积的都要出现，领取时一次性发放（不在领取时重 roll）。
     /// <summary>待领取钻石（按挂机时间概率累积）。</summary>
@@ -73,8 +76,9 @@ public static partial class IdleChestSystem
     static float PerSecond => IdleConfig.ChestProgressMax / IdleConfig.ChestReadySeconds;
 
     /// <summary>每秒经验增量（基准 ChestExp / 满箱秒数，随 k 缩放 × 前期衰减 IdleExpEarlyDampen）。
-    /// 【2026-12-29】前期（第1~5章）经验按章节压低，防挂机把前期升级冲太快；第6章起衰减=1 与原设计持平。</summary>
-    static int ExpPerSecond => Mathf.Max(1, Mathf.RoundToInt(IdleConfig.ChestExp / IdleConfig.ChestReadySeconds * K * IdleConfig.IdleExpEarlyDampen(Chapter)));
+    /// 【2026-12-29】前期（第1~5章）经验按章节压低，防挂机把前期升级冲太快；第6章起衰减=1 与原设计持平。
+    /// 【2026-12-31】改浮点速率 + 小数累加：原 Mathf.Max(1, RoundToInt(...)) 把第1章 0.12/秒 钳成 1/秒（放大 8.3 倍）。</summary>
+    static float ExpPerSecond => IdleConfig.ChestExp / IdleConfig.ChestReadySeconds * K * IdleConfig.IdleExpEarlyDampen(Chapter);
 
     /// <summary>当前 Unix 秒（离线补算与产能窗口共用时钟源）。</summary>
     public static long NowUtc => System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -83,13 +87,22 @@ public static partial class IdleChestSystem
     /// 累积宝箱进度与经验（由 IdleDriver 每秒调用）。
     /// 经验只进池，不直接发角色——领取时才按人头平分。
     /// </summary>
-    public static void AddProgress(float progressDelta, int expDelta)
+    public static void AddProgress(float progressDelta, float expDelta)
     {
-        if (progressDelta <= 0f && expDelta <= 0) return;
+        if (progressDelta <= 0f && expDelta <= 0f) return;
         if (progressDelta > 0f)
             Progress = Mathf.Min(Progress + progressDelta, IdleConfig.ChestProgressMax);
-        if (expDelta > 0) PendingExp += expDelta;
+        if (expDelta > 0f) AddExp(expDelta);
         LastTickUtc = NowUtc;
+    }
+
+    static void AddExp(float amount)
+    {
+        _expCarry += amount;
+        int whole = (int)_expCarry;
+        if (whole <= 0) return;
+        _expCarry -= whole;
+        PendingExp += whole;
     }
 
     /// <summary>金币每小时产出（GoldPerMin×60×k）。</summary>
@@ -99,7 +112,7 @@ public static partial class IdleChestSystem
     public static int GoldPerClaim => Mathf.RoundToInt(IdleConfig.GoldPerMin * IdleConfig.ChestReadyMin * K);
 
     /// <summary>经验池每小时产出（与实际每秒 tick 的 ExpPerSecond×3600 完全同源，不虚标）。</summary>
-    public static int ExpPerHour => ExpPerSecond * 3600;
+    public static int ExpPerHour => Mathf.RoundToInt(ExpPerSecond * 3600f);
 
     /// <summary>
     /// 在线一秒 tick（IdleDriver 调用）：进度 + 经验 + 概率项累积。
@@ -128,7 +141,7 @@ public static partial class IdleChestSystem
         long room = System.Math.Max(0L, IdleConfig.OfflineCapSeconds - AccumulatedSeconds);
         long capped = System.Math.Min(offlineSeconds, room);
         AccumulatedSeconds += capped;
-        AddProgress(PerSecond * capped, ExpPerSecond * (int)capped);
+        AddProgress(PerSecond * capped, ExpPerSecond * capped);
         LastTickUtc = NowUtc;   // capped=0（已满8h）时也要推进时间戳，避免重进反复补算同一批离线秒数
     }
 

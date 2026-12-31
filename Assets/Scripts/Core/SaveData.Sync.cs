@@ -475,6 +475,30 @@ public partial class SaveData
         return l;
     }
 
+    /// <summary>
+    /// 【2026-12-31 进度被清事故】域重载丢状态检测：Play 中改脚本触发重编译 → Unity 域重载 +
+    /// 序列化备份恢复，SaveData 的 [NonSerialized] 运行时集合（talents / clearedStages / unlockedSkills …）
+    /// 只会得到字段初始化的空集合，而落盘镜像清单（talentEntries / clearedStageEntries / …）仍是重载前的数据。
+    /// 此时若直接 Save()，SyncListsFromRuntime() 会用空集合把所有镜像清单写空 → 天赋、通关、解锁全部清盘。
+    /// 判定：任一核心运行时集合为 null，或「镜像清单有数据但全部核心运行时集合为空」即为状态已丢。
+    /// 正常流程（Load 后 SyncRuntimeFromLists）两边必然一致；游戏内改数据只动运行时集合、镜像等 Save 刷新，
+    /// 不会出现镜像非空而运行时集合齐空。
+    /// </summary>
+    public bool RuntimeCollectionsLost()
+    {
+        if (talents == null || clearedStages == null || unlockedSkills == null
+            || unlockedLegendaryWeapons == null || shopPurchases == null)
+            return true;
+        if (talents.Count > 0 || clearedStages.Count > 0 || unlockedSkills.Count > 0
+            || unlockedLegendaryWeapons.Count > 0 || shopPurchases.Count > 0)
+            return false;
+        return (talentEntries != null && talentEntries.Count > 0)
+            || (clearedStageEntries != null && clearedStageEntries.Count > 0)
+            || (unlockedSkillEntries != null && unlockedSkillEntries.Count > 0)
+            || (unlockedLegendaryWeaponEntries != null && unlockedLegendaryWeaponEntries.Count > 0)
+            || (shopPurchaseEntries != null && shopPurchaseEntries.Count > 0);
+    }
+
     /// <summary>写入 JSON 前调用：运行时 Dictionary/HashSet → List。</summary>
     public void SyncListsFromRuntime()
     {

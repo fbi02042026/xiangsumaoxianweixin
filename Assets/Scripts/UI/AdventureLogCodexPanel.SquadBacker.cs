@@ -13,9 +13,10 @@ public partial class AdventureLogCodexPanel
     /// </summary>
     void SpawnSquadBacker(float y, float rowW, float contentH, out float gridStartY, out float tailReserve)
     {
-        const float padX = 26f;    // 左右内边距（格子外缘到金边内沿）
-        const float padTop = 26f;  // 上内边距（格子顶到框顶）
-        const float padBottom = 26f; // 下内边距（格子底到框底）
+        // 【2026-12-31 主人「3个头像的底框要大一点」】四边内边距整体放大
+        const float padX = 36f;    // 左右内边距（格子外缘到金边内沿）；与 gapX=20 合计底框宽 412，不超出滚动区 439.8
+        const float padTop = 36f;  // 上内边距（格子顶到框顶）
+        const float padBottom = 36f; // 下内边距（格子底到框底）
         float backW = rowW + padX * 2f;
         float backH = contentH + padTop + padBottom;
 

@@ -267,10 +267,14 @@ public static class TownEquipWearSystem
         {
             title = "替换装备";
             okLabel = "替换";
-            hint = "旧装备折算 " + gold + " 金币";
+            // 【2026-12-31 主人拍板】「取消」改「卖出」：不想替换就把这件新装备折成金币卖掉（旧穿戴件不动）。
+            // 卖价与旧件折算同源 EquipScrapDraftCoin（同弹窗内两按钮口径一致，普通主手=20 金币）。
+            int sellGold = GameConfig.EquipScrapDraftCoin(inst.rarity, slot);
+            hint = "替换：旧装备折算 " + gold + " 金币　卖出：获得 " + sellGold + " 金币";
             shown = EquipReplaceConfirmUI.ShowTown(inst, oldInst, title, okLabel, hint,
                 () => ApplyEquip(poolIndex, oldIdx, inst, gold),
-                null);
+                () => SellUnworn(poolIndex, inst, sellGold),
+                "卖出");
         }
         else
         {
@@ -316,6 +320,26 @@ public static class TownEquipWearSystem
             ? "已替换「" + name + "」，旧装备折算 " + scrapGold + " 金币"
             : "已装上「" + name + "」");
         Debug.Log("[TownEquipWear] 装上/替换：" + name + "，旧件折金 " + scrapGold);
+    }
+
+    /// <summary>【2026-12-31 主人拍板】替换弹窗点「卖出」：把未穿戴的这件新装备按 EquipScrapDraftCoin 折金币，
+    /// 从池里移除、落盘并刷新界面（旧穿戴件保持不动；与 ApplyEquip 的旧件折算同一价格口径）。</summary>
+    static void SellUnworn(int poolIndex, EquipInstance inst, int gold)
+    {
+        var data = SaveSystem.Instance?.Data;
+        var pool = data?.legacyEquipPool;
+        if (pool == null || poolIndex < 0 || poolIndex >= pool.Count) return;
+        var rec = pool[poolIndex];
+        if (rec == null || IsWorn(rec)) return;   // 已穿戴件绝不能被卖掉
+        pool.RemoveAt(poolIndex);
+        if (gold > 0) ResourceWallet.Add(ResourceWallet.ResourceType.Gold, gold);
+        SaveSystem.Instance?.Save();
+        NotifyEquipChanged();
+
+        string name = inst != null && !string.IsNullOrEmpty(inst.equipName)
+            ? inst.equipName : (inst != null ? inst.templateId : "装备");
+        UIManager.Instance?.ShowToast("已卖出「" + name + "」，获得 " + gold + " 金币");
+        Debug.Log("[TownEquipWear] 卖出：" + name + "，得金币 " + gold);
     }
 
     /// <summary>

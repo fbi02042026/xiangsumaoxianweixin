@@ -33,10 +33,11 @@ public static class ItemNoticeText
     public const string FarmBaitDesc = "用于史莱姆农场放诱饵。\n主线战斗掉落。";
 
     /// <summary>
-    /// 洗练石说明（2026-12-27 主人拍板三条来源：高品质装备拆解 / 关卡 / 史莱姆农场抽奖）：
+    /// 洗练石说明（2026-12-27 主人拍板三条来源：高品质装备拆解 / 关卡 / 史莱姆农场抽奖；
+    /// 2026-12-31 主人嫌过长，压成单行 15 字）：
     /// 城镇仓库洗练石展示位告知窗用。
     /// </summary>
-    public const string EnchantStoneDesc = "用于装备洗练。\n高品质装备拆解、关卡掉落、史莱姆农场抽奖可获得。";
+    public const string EnchantStoneDesc = "用于装备洗练。\n装备拆解、关卡、农场抽奖掉落。";
 
     /// <summary>是否史莱姆农场诱饵（id 前缀 bait_，与 FarmBaitDefs.Baits / item_defs.csv 同源）。</summary>
     public static bool IsFarmBait(string defId)

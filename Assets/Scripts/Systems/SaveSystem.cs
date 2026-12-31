@@ -183,6 +183,15 @@ public class SaveSystem : Singleton<SaveSystem>
         if (_data == null)
             _data = CreateFreshSave();
 
+        // 【2026-12-31 进度被清事故】Play 中重编译脚本触发域重载后，Unity 只恢复可序列化字段，
+        // SaveData 的 [NonSerialized] 运行时集合变空、镜像清单还在；直接 SyncListsFromRuntime()
+        // 会把镜像清单全部写空（天赋/通关/解锁被清盘）。检测到就用镜像清单重建运行时集合再写盘。
+        if (_data.RuntimeCollectionsLost())
+        {
+            Debug.LogWarning("[SaveSystem] 检测到域重载导致运行时集合丢失，按落盘镜像重建运行时集合后再保存");
+            _data.SyncRuntimeFromLists();
+        }
+
         _data.lastSaveTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         try
         {

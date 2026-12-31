@@ -506,8 +506,11 @@ public partial class AdventureLogCodexPanel
         GetCellSize(out cellW, out cellH);
 
         // 一队只有 3 人：段头宽度跟这一行格子同宽（不再用 4 列满宽，否则横条比内容宽出一截）
+        // 【2026-12-31 主人需求】小队段 3 个头像之间间隔放大；怪物页仍走 CellGapX。
+        // 20 是上限校验过的值：底框宽 = 3×100 + 2×20 + 2×36 = 412 ≤ 滚动区宽 439.8（720 逻辑宽，两侧各留 13.9）
+        float gapX = bond != SquadBondId.None ? 20f : CellGapX;
         int perRow = Mathf.Max(1, Mathf.Min(Cols, list.Count));
-        float rowW = perRow * cellW + (perRow - 1) * CellGapX;
+        float rowW = perRow * cellW + (perRow - 1) * gapX;
         float bannerW = Mathf.Max(rowW, 200f);
 
         // 【2026-12-06 主人需求】段头下加一行羁绊被动属性字（真源 = SquadBondDef.PassiveText；无羁绊的「其他人物」不显示）。
@@ -564,7 +567,7 @@ public partial class AdventureLogCodexPanel
         for (int i = 0; i < list.Count; i++)
         {
             if (col == 0) rowTop = gridStartY;
-            float x = originX + col * (cellW + CellGapX) + cellW * 0.5f;
+            float x = originX + col * (cellW + gapX) + cellW * 0.5f;
             SpawnMercCell(list[i], new Vector2(x, rowTop - BondToGridGap - contentTop), cellW, cellH);
             col++;
             if (col >= Cols)
@@ -574,7 +577,9 @@ public partial class AdventureLogCodexPanel
             }
         }
         if (col != 0) gridStartY -= mercCellH + CellGapY;
-        return gridStartY - tailReserve - SectionGap + CellGapY;   // 段末扣框底留白，段间距回到 SectionGap=16
+        // 【2026-12-31 主人需求】队伍与队伍之间多留间隔；怪物页仍走 SectionGap=16
+        float squadGap = bond != SquadBondId.None ? 40f : SectionGap;
+        return gridStartY - tailReserve - squadGap + CellGapY;   // 段末扣框底留白，段间距 = squadGap
     }
 
     void GetCellSize(out float w, out float h)
@@ -695,7 +700,7 @@ public partial class AdventureLogCodexPanel
     /// </summary>
     float SpawnBondLine(string text, float y, float gridW, MercRosterDefs.MercRarity rarity)
     {
-        const float lineH = 26f;
+        const float lineH = 34f;   // 属性字 26 号加粗，行高跟着加
         if (string.IsNullOrEmpty(text)) return y;
         var go = new GameObject("BondLine", typeof(RectTransform));
         go.transform.SetParent(_content, false);
@@ -710,7 +715,10 @@ public partial class AdventureLogCodexPanel
 
         var t = go.AddComponent<Text>();
         t.font = GameFonts.GetChinese();
-        t.fontSize = RoleLabelFontSize;
+        // 【2026-12-31 主人「队伍属性要在大点 加粗」】20 → 26 + Bold
+        // 26 是实测上限：最长文案「全队攻击 +8%、防御 +8%、受伤 -8%」按 fusion-pixel 宽 416 ≤ 滚动区 439.8（28 号会到 448 被裁）
+        t.fontSize = 26;
+        t.fontStyle = FontStyle.Bold;
         t.alignment = TextAnchor.MiddleCenter;
         t.color = BondRarityColor(rarity); // 按小队最高佣兵稀有度（普通/稀有/传说）
         t.text = text ?? "";

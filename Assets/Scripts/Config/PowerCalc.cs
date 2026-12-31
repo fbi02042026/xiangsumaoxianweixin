@@ -386,7 +386,7 @@ public static class PowerCalc
     /// （等级倾向 + 当前职业穿戴件/起步套 + 武器攻速乘区），供敌方战力「一击闸」等只读调用。
     /// SaveSystem 为空返回 null（调用方自行处理，不静默兜底）。
     /// </summary>
-    static AttrSystem BuildTownPlayerAttr()
+    public static AttrSystem BuildTownPlayerAttr()
     {
         var save = SaveSystem.Instance;
         if (save == null || save.Data == null) return null;

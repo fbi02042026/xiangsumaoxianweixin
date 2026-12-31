@@ -141,7 +141,12 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     {
         var ui = _inst;
         if (ui == null || ui._root == null || !ui._root.activeSelf || ui._pendingNew == null) return;
-        if (ui._townMode) { ui.Answer(false); return; }   // 城镇确认框：剧情开播按「取消」收窗走回调
+        if (ui._townMode)
+        {
+            // 城镇确认框：剧情开播只静默收窗，不触发「替换/卖出」回调（2026-12-31：取消键已改为卖出，不能借这条路径卖装备）
+            ui.CloseTownSilently();
+            return;
+        }
         ui._discarded = false;   // 剧情是「立即结算」，不是作废（与 CloseIfOpen 的分界）
         ui._answer = AutoPickByPower(ui._pendingNew, ui._pendingOld);
         ui._answered = true;
@@ -228,7 +233,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     /// 弹窗建不起来返回 false（缺预制体已在 Ensure 里 LogError）。
     /// </summary>
     public static bool ShowTown(EquipInstance newEq, EquipInstance oldEq, string title, string okLabel, string hint,
-        System.Action onReplace, System.Action onCancel = null)
+        System.Action onReplace, System.Action onCancel = null, string keepLabel = null)
     {
         var ui = Ensure();
         if (ui == null)
@@ -236,7 +241,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
             Debug.LogError("[EquipReplaceConfirm] 城镇替换弹窗建不起来");
             return false;
         }
-        ui.BeginTown(newEq, oldEq, title, okLabel, hint, onReplace, onCancel);
+        ui.BeginTown(newEq, oldEq, title, okLabel, hint, onReplace, onCancel, keepLabel);
         return true;
     }
 
@@ -259,7 +264,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
     }
 
     void BeginTown(EquipInstance newEq, EquipInstance oldEq, string title, string okLabel, string hint,
-        System.Action onReplace, System.Action onCancel)
+        System.Action onReplace, System.Action onCancel, string keepLabel = null)
     {
         _townMode = true;
         _townOnReplace = onReplace;
@@ -279,7 +284,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
         Fill(newEq, oldEq, townDelta);
         if (_biaoti != null) _biaoti.text = string.IsNullOrEmpty(title) ? _defaultBiaoti : title;
         if (_replaceLabel != null) _replaceLabel.text = string.IsNullOrEmpty(okLabel) ? _defaultReplaceLabel : okLabel;
-        if (_keepLabel != null) _keepLabel.text = "取消";
+        if (_keepLabel != null) _keepLabel.text = string.IsNullOrEmpty(keepLabel) ? "取消" : keepLabel;
         if (_hint != null) _hint.text = hint ?? "";
     }
 
@@ -417,10 +422,28 @@ public class EquipReplaceConfirmUI : MonoBehaviour
             _keepBtn.onClick.RemoveAllListeners();
             _keepBtn.onClick.AddListener(() => Answer(false));
         }
-        // 【2026-10-20 主人原话「出现替换装备那个窗口时不要给玩家关闭」】
-        // 点空白处不再当「留着旧的」关弹窗 —— 玩家必须点「换上新的」或「留着旧的」二选一。
-        // Dim 节点保留（它还要挡住点击穿透到底下面板），只是不再绑关闭回调。
-        // 60 秒超时按战力自动选是 2026-10-16 的既有拍板，不受本条影响。
+        // 【2026-12-31 主人拍板「点空白处关闭」】城镇弹窗点 Dim（空白遮罩）直接收窗：不替换也不卖出，新装备留在背包。
+        // 战斗弹窗仍按 2026-10-20 口径：不响应空白点击，玩家必须二选一（超时按战力自动选）。
+        if (_dimBtn != null)
+        {
+            _dimBtn.onClick.RemoveAllListeners();
+            _dimBtn.onClick.AddListener(OnBlankClick);
+        }
+    }
+
+    void OnBlankClick()
+    {
+        if (!_townMode) return;
+        CloseTownSilently();
+    }
+
+    /// <summary>城镇弹窗静默收窗：清掉城镇回调再隐藏，不触发「替换/卖出」（空白点击、剧情开播共用）。</summary>
+    void CloseTownSilently()
+    {
+        _townMode = false;
+        _townOnReplace = null;
+        _townOnCancel = null;
+        Hide();
     }
 
     /// <summary>
