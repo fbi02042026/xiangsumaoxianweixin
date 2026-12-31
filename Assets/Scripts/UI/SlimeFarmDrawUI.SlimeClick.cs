@@ -111,7 +111,6 @@ public partial class SlimeFarmDrawUI
     void FinishSquashReward(bool crit)
     {
         AddSquashLuckyPoint(crit);
-        SaveSystem.Instance?.Save();   // 把幸运值一起落盘
-        RefreshSquashMeters();
+        SaveSystem.Instance?.Save();   // 把隐藏幸运保底值一起落盘
     }
 }

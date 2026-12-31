@@ -142,7 +142,6 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         ClearChestFloats();
         SyncKingState();
         SpawnField();
-        RefreshSquashMeters();
         SetButtonsEnabled(true);
         UpdateHint();
 

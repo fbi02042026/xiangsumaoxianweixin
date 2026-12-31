@@ -32,8 +32,7 @@ public partial class SlimeFarmDrawUI
             ol.effectColor = new Color(0.45f, 0.20f, 0.04f, 1f);
             ol.effectDistance = new Vector2(2f, -2f);
         }
-        var sh = _singleLabel.GetComponent<Shadow>();
-        if (sh != null) sh.enabled = false;
+        // Outline 继承自 Shadow，GetComponent<Shadow>() 拿到的是同一个 Outline，再 enabled=false 会把描边一起关掉。
         // fusion-pixel 无斜体字形：用错切效果保证视觉斜体（Outline 已在前，一起错切）
         var skew = _singleLabel.gameObject.AddComponent<TextSkewEffect>();
         skew.angle = 10f;

@@ -17,10 +17,11 @@ public partial class SlimeFarmDrawUI
     {
         _btnBaitBuff = MakeArtButton(_panel, "BtnBaitBuff", "UI/史莱姆农场/放置诱饵按钮",
             new Vector2(-258f, 448f), new Vector2(104f, 104f), OnBaitBuffClicked);
-        // 【2026-12-31 主人拍板】图标加描边（压在农场上也看得清）
+        // 【2026-12-31 主人拍板】图标加粗黑描边（2.5 在农场底色上几乎看不见 → 5px 四向描边）
         var baitOl = _btnBaitBuff.gameObject.AddComponent<Outline>();
-        baitOl.effectColor = new Color(0f, 0f, 0f, 0.95f);
-        baitOl.effectDistance = new Vector2(2.5f, -2.5f);
+        baitOl.effectColor = new Color(0f, 0f, 0f, 1f);
+        baitOl.effectDistance = new Vector2(5f, -5f);
+        baitOl.useGraphicAlpha = true;
         // 字号 18 → 28 + 加粗，截图里太小看不清
         _baitBuffLabel = MakeText(_panel, "BaitBuffLabel", "诱饵", 28, TextAnchor.MiddleCenter,
             new Vector2(-258f, 372f), new Vector2(230f, 40f));

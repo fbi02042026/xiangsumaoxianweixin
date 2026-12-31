@@ -11,6 +11,9 @@ using UnityEngine;
 /// <para>2026-12-24 主人拍板「只列装备 / 道具 / 金币 / 钻石四类、各一个准确数、加起来正好 100，
 /// 不分段、不列品质、不给区间」：四类全部直引 <c>TownDrawDefs.RollCategory</c> 同源常量
 /// （装备 55 / 道具 25 / 金币 15 / 钻石 5 = 100）。</para>
+/// <para>【2026-12-31】主人反馈「简单点，不要这么多、这么乱」：尾注删去史莱姆王 / 洗练石 / 单抽十连等长段说明
+/// （农场主界面已有「保底 x/100」与「史莱姆王现身」提示，无需在公示里重复），
+/// 只留一行保底结论；且尾注模板行宽仅 331、行高 36，长句会换行盖住概率行。</para>
 /// </summary>
 public partial class SlimeFarmDrawUI
 {
@@ -26,15 +29,9 @@ public partial class SlimeFarmDrawUI
             new DraftPool.OddsRow { Section = DraftPool.SEC_TYPE, Label = "金币", Percent = TownDrawDefs.WeightGold, Color = RarityPalette.Gold },
             new DraftPool.OddsRow { Section = DraftPool.SEC_TYPE, Label = "钻石", Percent = TownDrawDefs.WeightDiamond, Color = RarityPalette.Get(Rarity.Legendary) },
         };
-        // 农场弹窗层 TownPopup(900)，公示须高于它；尾注写保底 / 洗练石 / 史莱姆王口径（全部直引 TownDrawDefs，与掷奖同源）
-        // 【2026-12-31】王改为「好货预告」：保底将触发必出现 / 每次抽完 5% 随机出现；在场时 10 抽内大概率出史诗，抽到史诗后消失
+        // 农场弹窗层 TownPopup(900)，公示须高于它；尾注一句话，不换行、不压概率行
         DraftOddsPopupUI.ToggleWith(rows,
-            "每十连保底稀有，累计抽满 " + TownDrawDefs.PityLegendPulls + " 抽必出史诗；道具奖励有几率获得洗练石；"
-            + "史莱姆王为好货预告：保底将触发（保底计数≥" + (TownDrawDefs.PityLegendPulls - TownDrawDefs.KingGoodWindowPulls) + "）必出现，"
-            + "或每次抽奖后有 " + (TownDrawDefs.KingSpawnChance * 100f).ToString("0.#") + "% 概率出现；"
-            + "王在场时单抽每抽 " + (TownDrawDefs.KingSingleGoodChance * 100f).ToString("F0") + "% 走史诗档、十连保底位 "
-            + (TownDrawDefs.KingGuaranteeLegendChance * 100f).ToString("F0") + "% 变史诗（" + TownDrawDefs.KingGoodWindowPulls
-            + " 抽内大概率出史诗），抽到史诗及以上或预告抽数用完王消失",
+            "每 " + TownDrawDefs.PityLegendPulls + " 抽必出史诗",
             GameConfig.UiSort.TownOddsPopup);
     }
 }
