@@ -11,13 +11,15 @@ public partial class WavePlanner
     public const float NON_FIRST_WAVE_COUNT_MUL = 2f;
 
     /// <summary>
-    /// 【2026-12-20】第一章最终波权重（唯一分配口用）：首波 1 / 中间波 <see cref="NON_FIRST_WAVE_COUNT_MUL"/> /
-    /// 末波再加成 <c>FORMAL_WAVE_PEAK_WEIGHT</c>。第一章的 ×2 与尖峰都在这套权重里一次算完，
-    /// 不再走 <see cref="ApplyNonFirstWaveCountScale"/> 二次翻倍（1-1 曾 [5,10,22]=37 只）。
+    /// 【2026-12-20】第一章最终波权重（唯一分配口用）：首波 <c>CH1_FIRST_WAVE_WEIGHT</c>(1.5) / 中间波
+    /// <see cref="NON_FIRST_WAVE_COUNT_MUL"/>(2) / 末波再加成 <c>FORMAL_WAVE_PEAK_WEIGHT</c>(1.5)。
+    /// 第一章的 ×2 与尖峰都在这套权重里一次算完，不再走 <see cref="ApplyNonFirstWaveCountScale"/> 二次翻倍。
+    /// 【2026-12-31 前期怪量提爽感】首波 1→1.5、末波 2.2→1.5：占比 13.5/27/59.5 → 23.1/30.8/46.2，
+    /// 递进 1 : 1.33 : 2（三波逐波更厚，末波不再贴死 32 封顶）。
     /// </summary>
     internal static float Ch1FinalWaveWeight(int waveIndex, int waveCount)
     {
-        float w = waveIndex == 0 ? 1f : NON_FIRST_WAVE_COUNT_MUL;
+        float w = waveIndex == 0 ? GameConfig.CH1_FIRST_WAVE_WEIGHT : NON_FIRST_WAVE_COUNT_MUL;
         if (waveIndex == waveCount - 1) w *= GameConfig.FORMAL_WAVE_PEAK_WEIGHT;
         return w;
     }

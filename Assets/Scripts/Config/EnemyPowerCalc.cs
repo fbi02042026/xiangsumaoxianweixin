@@ -464,7 +464,7 @@ public static class EnemyPowerCalc
         float H, Dpeak;
         // 【2026-12-27 自检补齐】关内第二波（waveIndex = 1）攻击 ×WAVE2_ATTACK_MUL（1.12）：
         // 主线正式关波次按「波权重摊总量」铺（WavePlanner.Plan 正式关段），第 1 波（下标 1）是非首波里
-        // 必 ≥4 只的一波（1-1 [2,4,8] 起、后续章节更大），且与末波同吃非首波×2 → 其 4×avgDps×1.12 恒高于
+        // 必 ≥4 只的一波（1-1 [6,7,11] 起、后续章节更大），且与末波同吃非首波×2 → 其 4×avgDps×1.12 恒高于
         // 其它普通波的 4×avgDps，故峰值 DPS 的「普通怪段」整体乘本系数；Boss 波在末位（下标 ≥3）、
         // 精英在末波，都不吃该加成，精英/Boss 段不乘。
         float wave2Atk = Wave2AtkMul();

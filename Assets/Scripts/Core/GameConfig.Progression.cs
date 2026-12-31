@@ -52,9 +52,14 @@ public static partial class GameConfig
 
     [Header("隐藏经验等级")]
     public const int HIDDEN_LEVEL_MAX = 60;
-    public const int HIDDEN_EXP_KILL_NORMAL = 8;
-    public const int HIDDEN_EXP_KILL_ELITE = 20;
-    public const int HIDDEN_EXP_KILL_BOSS = 50;
+    // 【2026-12-31 主人「怪数量多了后经验降一档，不要升级太快」】击杀经验整体降一档（×0.75）：
+    // 普通 8→6 / 精英 20→15 / Boss 50→38（旧值 8/20/50 保留便于回退）。
+    // 消费方两处：佣兵战斗经验 GrantMercKillExp（击杀者全额、其余半额）+ 隐藏等级 AddKillExp（裂缝掉落稀有度）。
+    // 与第一章怪量上调（1-1 14→24、全章合计 391→440 只）对冲：1-1 双佣兵分摊约 108 经验仍停在 Lv2（改前 84），
+    // 全章击杀经验合计约 2640（改前 3128）；玩家经验按关发放不吃怪量，PLAYER_EXP_STAGE_CLEAR 不动。
+    public const int HIDDEN_EXP_KILL_NORMAL = 6;
+    public const int HIDDEN_EXP_KILL_ELITE = 15;
+    public const int HIDDEN_EXP_KILL_BOSS = 38;
     public const int HIDDEN_EXP_STAGE_CLEAR = 35;
     public const int HIDDEN_EXP_STAGE_CLEAR_PER_CHAPTER = 5;
 

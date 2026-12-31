@@ -169,11 +169,24 @@ public static partial class GameConfig
     /// </summary>
     public const float FORMAL_WAVE_WEIGHT_STEP = 0.15f;
     /// <summary>
-    /// 【2026-12-20】Ch1 尖峰节奏：末波权重（其余波权重 1×非首波翻倍系数，见 WavePlanner.Ch1FinalWaveWeight）。
-    /// 归一化后末波≈相邻普通波 2.2×；总量 wantTotal 不变，末波吃余数、封顶 FormalWaveMaxOf(32)。
+    /// 第一章波次权重（2026-12-31 前期怪量提爽感）：
+    /// 首波 <see cref="CH1_FIRST_WAVE_WEIGHT"/>(1.5) / 中间波 <see cref="WavePlanner.NON_FIRST_WAVE_COUNT_MUL"/>(2) /
+    /// 末波 2×<see cref="FORMAL_WAVE_PEAK_WEIGHT"/>(1.5)=3.0 → 占比 23.1% / 30.8% / 46.2%，三波递进 1 : 1.33 : 2。
+    /// 旧口径（12-20）首波 1 / 末波 ×2.2（2.2×2=4.4，占比 13.5%/27%/59.5%）会让 1-9 末波顶破 32 封顶；
+    /// 12-31 总量上调后把末波权重 2.2→1.5、首波 1→1.5，1-1 [2,4,8]=14 → [6,7,11]=24。
+    /// 归一化后 Σ 恒等于 wantTotal，末波吃余数、封顶 FormalWaveMaxOf(32)（改后全章峰值 26）。
     /// 唯一消费方 = WavePlanner.Ch1FinalWaveWeight（BuildCombatWaves 的 CurrentChapter<=1 分配段）。
     /// </summary>
-    public const float FORMAL_WAVE_PEAK_WEIGHT = 2.2f;
+    public const float FORMAL_WAVE_PEAK_WEIGHT = 1.5f;
+    /// <summary>【2026-12-31 前期怪量提爽感】第一章首波权重（原内联 1f）；与 <see cref="FORMAL_WAVE_PEAK_WEIGHT"/> 配套，仅消费方 = WavePlanner.Ch1FinalWaveWeight。</summary>
+    public const float CH1_FIRST_WAVE_WEIGHT = 1.5f;
+    /// <summary>
+    /// 【2026-12-31 前期怪量提爽感】第一章第 1 座（1-1~1-10）总怪量定表（下标 = stageIdx 0..9，唯一真源）。
+    /// 旧值 14/21/34/37/40/43/46/49/52/55 → 新值 24/29/34/38/45/48/51/54/57/60
+    ///（1-1 +71%、1-2 +38%、1-3 精英保底不动、其余 +9~12%）。改后三波见 WavePlanner.Plan.cs 注释。
+    /// 回退：把本表改回旧值，并把 FORMAL_WAVE_PEAK_WEIGHT 还原 2.2f、CH1_FIRST_WAVE_WEIGHT 还原 1f。
+    /// </summary>
+    static readonly int[] CH1_STAGE_TOTAL = { 24, 29, 34, 38, 45, 48, 51, 54, 57, 60 };
     /// <summary>
     /// 【2026-11-14 主人拍板「第2关波数涨太多、不要让玩家觉得打得久；参考植物大战僵尸：
     /// 下一波来袭 1-2 次就够，要的是每次来袭怪更多，不是来袭次数更多」】
@@ -194,11 +207,7 @@ public static partial class GameConfig
         if (chapter <= 1)
         {
             if (grand <= 1)
-            {
-                if (i == 0) return (28 + i * 3) / 2;               // 2026-11-24 主人拍板：第一关敌人减半 28→14，其余关不动
-                if (i == 1) return Mathf.RoundToInt((28 + i * 3) * 2f / 3f);  // 2026-11-24 主人拍板：第二关减三分之一 31→21
-                return 28 + i * 3;                                 // 第 1 座其余关：34/37/40
-            }
+                return CH1_STAGE_TOTAL[Mathf.Clamp(i, 0, CH1_STAGE_TOTAL.Length - 1)];
             int waves = grand >= 5 ? 6 : 4;                        // [2,2] / [2,2,2]
             int cap = (waves - 1) * FormalWaveMaxOf(chapter) + FORMAL_FIRST_WAVE_MIN;
             return Mathf.Min(40 + (grand - 2) * 12 + i * 3, cap);

@@ -263,7 +263,7 @@ public partial class WavePlanner
             // 每波密度与加波前一致（不是把原来的怪摊薄）。
             int extraWaves = ExtraFormalWaveCount();
             // 【2026-12-20 主人「第一关第一波怪太多、打半天打不完，重新调一版」】
-            // 第一章不加波膨胀：总量仍按 FormalStageMonsterTotal 定表（1-1=14 / 1-2=21 / 1-3=34 …），
+            // 第一章不加波膨胀：总量仍按 FormalStageMonsterTotal 定表（1-1=24 / 1-2=29 / 1-3=34 …，12-31 上调后），
             // 多出来的那一波从原有总量里摊（1-1 曾 14→21→再被非首波×2 → [5,10,22]=37 只）。
             if (CurrentChapter > 1 && extraWaves > 0 && waveCount > extraWaves)
                 wantTotal = Mathf.RoundToInt(wantTotal * waveCount / (float)(waveCount - extraWaves));
@@ -275,9 +275,10 @@ public partial class WavePlanner
                 {
                     // 【2026-12-20 主人「第一关第一波怪太多、打半天打不完，重新调一版」】
                     // 第一章尖峰节奏 + 非首波×2 合并成一套权重（唯一分配口，不再在统一出口二次翻倍）：
-                    //   首波 1 / 中间波 NON_FIRST_WAVE_COUNT_MUL(2) / 末波 2×FORMAL_WAVE_PEAK_WEIGHT(2.2)=4.4，
+                    //   首波 CH1_FIRST_WAVE_WEIGHT(1.5) / 中间波 NON_FIRST_WAVE_COUNT_MUL(2) / 末波 2×FORMAL_WAVE_PEAK_WEIGHT(1.5)=3.0，
                     //   末波吃余数、Σ 恒等于 wantTotal；末波超 waveMax(32) 由下方峰值封顶守卫削峰填谷。
-                    // 结果：1-1 [2,4,8]=14（原 [5,10,22]=37）、1-2 [3,6,12]=21、1-3 [5,9,20]=34。
+                    // 【2026-12-31 前期怪量提爽感】旧权重 1/2/4.4 占比 13.5/27/59.5 → 现 1.5/2/3 占比 23.1/30.8/46.2。
+                    // 结果：1-1 [6,7,11]=24、1-2 [7,9,13]=29、1-3 [8,10,16]=34、1-9 [13,18,26]=57（全章峰值 26）。
                     float ch1WeightSum = 0f;
                     for (int k = 0; k < waveCount; k++)
                         ch1WeightSum += Ch1FinalWaveWeight(k, waveCount);

@@ -262,8 +262,8 @@ public partial class BattleManager
     /// 【2026-11-28 主人拍板】打怪给佣兵发战斗经验：击杀者全额、其他存活佣兵半额。
     /// <para>击杀归属取 <see cref="UnitBase.LastDamageSource"/>（UnitBase.Damage.cs:74 赋值），
     /// 与上方 RecordAllyKill 同一口径；玩家补刀时无全额得主，全员拿半额。</para>
-    /// <para>经验值复用隐藏经验的 8/20/50 三档常量（GameConfig.Progression.cs:55-57），
-    /// 不另造一份数值；满级与连升多级由 MercLevelSystem.AddExp 统一处理。</para>
+    /// <para>经验值复用隐藏经验的击杀三档常量（GameConfig.Progression.cs 的 HIDDEN_EXP_KILL_*；
+    /// 12-31 降一档后 = 6/15/38），不另造一份数值；满级与连升多级由 MercLevelSystem.AddExp 统一处理。</para>
     /// </summary>
     void GrantMercKillExp(Monster m)
     {
