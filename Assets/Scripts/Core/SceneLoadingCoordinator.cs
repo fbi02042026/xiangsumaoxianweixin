@@ -98,6 +98,16 @@ public static class SceneLoadingCoordinator
         Report(start + span * inner);
     }
 
+    /// <summary>后置步骤内进度：第 step 步（1 起）进行到 inner01(0~1) 时上报（T2d 流式资源组预下载用）。</summary>
+    public static void ReportPostLoadStepProgress(int step, int total, float inner01)
+    {
+        if (!_active || total <= 0) return;
+        float start = _target == LoadTarget.Town ? SceneLoadEndTown : SceneLoadEndBattle;
+        float span = 1f - start;
+        float inner = Mathf.Clamp01((step - 1 + Mathf.Clamp01(inner01)) / total);
+        Report(start + span * inner);
+    }
+
     public static void Finish()
     {
         if (!_active || _finishRequested) return;

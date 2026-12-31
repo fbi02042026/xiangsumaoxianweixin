@@ -470,6 +470,8 @@ namespace SubpackageProbe
         class GroupRule
         {
             public string Name;
+            /// <summary>解锁关卡：通关全局第 N 关后回城 Loading 才需要加载本组；0 = 引导结束首次回城就加载。</summary>
+            public int UnlockStage;
             public readonly List<string> Prefixes = new List<string>();
         }
 
@@ -498,8 +500,26 @@ namespace SubpackageProbe
                         {
                             inKeep = false;
                             if (name.StartsWith("组:") || name.StartsWith("组：")) name = name.Substring(2).Trim();
+                            int unlock = 0;
+                            int at = name.LastIndexOf('@');
+                            if (at > 0)
+                            {
+                                string s = name.Substring(at + 1).Trim();
+                                if (!int.TryParse(s, out unlock) || unlock < 0)
+                                {
+                                    Log("规则文件第 " + lineNo + " 行: 组解锁关号 @ 后不是非负整数: " + l);
+                                    s_RuleErrors++;
+                                    unlock = 0;
+                                }
+                                name = name.Substring(0, at).Trim();
+                            }
                             cur = groups.FirstOrDefault(g => g.Name == name);
-                            if (cur == null) { cur = new GroupRule { Name = name }; groups.Add(cur); }
+                            if (cur == null) { cur = new GroupRule { Name = name, UnlockStage = unlock }; groups.Add(cur); }
+                            else if (cur.UnlockStage != unlock)
+                            {
+                                Log("规则文件第 " + lineNo + " 行: 组 " + name + " 解锁关号前后不一致 (" + cur.UnlockStage + " vs " + unlock + ")");
+                                s_RuleErrors++;
+                            }
                         }
                         continue;
                     }
@@ -517,7 +537,7 @@ namespace SubpackageProbe
             s_KeepRules = keep.ToArray();
             s_Groups = groups;
             Log("规则: keep=" + s_KeepRules.Length + " groups=" + s_Groups.Count
-                + " (" + string.Join(",", s_Groups.Select(g => g.Name + ":" + g.Prefixes.Count)) + ")"
+                + " (" + string.Join(",", s_Groups.Select(g => g.Name + (g.UnlockStage > 0 ? "@" + g.UnlockStage : "@0") + ":" + g.Prefixes.Count)) + ")"
                 + " errors=" + s_RuleErrors);
         }
 
@@ -692,9 +712,154 @@ namespace SubpackageProbe
                 // 输出标记后统计
                 DumpResources();
                 AssetDatabase.SaveAssets();
+                // T2d：生成运行时按组预下载清单（只列最终标记为流式的 Resources 内贴图/音频）
+                try { WriteStreamingGroupManifest(); }
+                catch (Exception e) { Log("WriteStreamingGroupManifest err: " + (e.InnerException ?? e)); }
                 Log("GenerateStreamingDataAndPlaceholders ALL DONE " + sw.ElapsedMilliseconds + "ms");
             }
             catch (Exception e) { Log("GenerateStreamingDataAndPlaceholders err: " + (e.InnerException ?? e) + " at " + sw.ElapsedMilliseconds + "ms"); }
+        }
+
+        // ================= 流式资源分组清单（运行时预下载用，T2d） =================
+        // 输出 Assets/Resources/Data/StreamingGroups.txt，每行：group<TAB>type<TAB>Resources相对路径(无扩展名)
+        // 只收 Assets/Resources/ 下的流式贴图/音频（可被 Resources.Load 按路径加载）；
+        // 非 Resources 资源（如章节战斗背景 / VFX 贴图）无法按路径加载，另生成引用挂载预制体
+        // Resources/Data/StreamingExtraRefs.prefab，运行时由 StreamingGroupPreloader 一并预下载。
+        static void WriteStreamingGroupManifest()
+        {
+            LoadRules();
+            var sb = new StringBuilder();
+            sb.AppendLine("# 流式资源分组清单（SubpackageProbe 09_生成流式数据与占位 自动生成，勿手改）");
+            sb.AppendLine("# 格式: group<TAB>type<TAB>Resources相对路径(无扩展名)");
+            sb.AppendLine("# #unlock<TAB>group<TAB>N = 该组需通关全局第 N 关后回城 Loading 才预下载（0 = 首次回城即加载）");
+            foreach (var g in s_Groups)
+                sb.AppendLine("#unlock\t" + g.Name + "\t" + g.UnlockStage);
+            var perGroup = new Dictionary<string, List<string>>();
+            var nonResTex = new List<string>();
+            int skippedNonResources = 0;
+            Action<string, string> add = (type, assetPath) =>
+            {
+                const string res = "Assets/Resources/";
+                if (!assetPath.StartsWith(res, StringComparison.OrdinalIgnoreCase))
+                {
+                    skippedNonResources++;
+                    if (type == "tex") nonResTex.Add(assetPath);
+                    return;
+                }
+                string rel = assetPath.Substring(res.Length).Replace('\\', '/');
+                int dot = rel.LastIndexOf('.');
+                if (dot > 0) rel = rel.Substring(0, dot);
+                string g = GroupOf(assetPath);
+                if (string.IsNullOrEmpty(g)) g = "未分组";
+                if (!perGroup.TryGetValue(g, out var list)) { list = new List<string>(); perGroup[g] = list; }
+                list.Add(type + "\t" + rel);
+            };
+            int n = Convert.ToInt32(ASStatic("GetTextureCount"));
+            for (int i = 0; i < n; i++)
+            {
+                if (Convert.ToBoolean(ASStatic("GetTexUsePlaceholder", i)))
+                    add("tex", Convert.ToString(ASStatic("GetTexAssetPath", i)));
+            }
+            n = Convert.ToInt32(ASStatic("GetAudioCount"));
+            for (int i = 0; i < n; i++)
+            {
+                if (Convert.ToBoolean(ASStatic("GetAudioOnDemandDownload", i)))
+                    add("audio", Convert.ToString(ASStatic("GetAudioAssetPath", i)));
+            }
+            var counts = new List<string>();
+            int total = 0;
+            foreach (var g in s_Groups)
+            {
+                if (!perGroup.TryGetValue(g.Name, out var list)) continue;
+                foreach (var row in list) sb.AppendLine(g.Name + "\t" + row);
+                counts.Add(g.Name + ":" + list.Count);
+                total += list.Count;
+            }
+            if (perGroup.TryGetValue("未分组", out var un))
+            {
+                foreach (var row in un) sb.AppendLine("未分组\t" + row);
+                counts.Add("未分组:" + un.Count);
+                total += un.Count;
+            }
+            string outFile = Path.Combine(Application.dataPath, "Resources/Data/StreamingGroups.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(outFile));
+            File.WriteAllText(outFile, sb.ToString(), new UTF8Encoding(false));
+            AssetDatabase.ImportAsset("Assets/Resources/Data/StreamingGroups.txt", ImportAssetOptions.ForceUpdate);
+            Log("StreamingGroupManifest -> Assets/Resources/Data/StreamingGroups.txt total=" + total
+                + " (" + string.Join(",", counts.ToArray()) + ") skippedNonResources=" + skippedNonResources);
+            BuildStreamingExtraRefsPrefab(nonResTex);
+        }
+
+        // 把不在 Resources 下的流式贴图（章节战斗背景 / VFX 等，无法 Resources.Load 按路径加载）
+        // 挂进 Resources/Data/StreamingExtraRefs.prefab；运行时 StreamingGroupPreloader 加载该预制体后
+        // 调 AutoStreaming.PreDownloadAsAssetAsync 预下载，避免首次进战斗/界面时还是占位图。
+        static void BuildStreamingExtraRefsPrefab(List<string> texPaths)
+        {
+            const string prefabPath = "Assets/Resources/Data/StreamingExtraRefs.prefab";
+            var root = new GameObject("StreamingExtraRefs");
+            int spriteCount = 0, rawCount = 0, miss = 0;
+            try
+            {
+                for (int i = 0; i < texPaths.Count; i++)
+                {
+                    string p = texPaths[i];
+                    var sp = AssetDatabase.LoadAssetAtPath<Sprite>(p);
+                    if (sp != null)
+                    {
+                        var c = new GameObject("s", typeof(RectTransform), typeof(CanvasRenderer), typeof(UnityEngine.UI.Image));
+                        c.transform.SetParent(root.transform, false);
+                        c.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
+                        c.GetComponent<UnityEngine.UI.Image>().sprite = sp;
+                        spriteCount++;
+                        continue;
+                    }
+                    var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+                    if (tex != null)
+                    {
+                        var c = new GameObject("t", typeof(RectTransform), typeof(CanvasRenderer), typeof(UnityEngine.UI.RawImage));
+                        c.transform.SetParent(root.transform, false);
+                        c.GetComponent<UnityEngine.UI.RawImage>().raycastTarget = false;
+                        c.GetComponent<UnityEngine.UI.RawImage>().texture = tex;
+                        rawCount++;
+                        continue;
+                    }
+                    miss++;
+                    Log("StreamingExtraRefs 无法加载资源: " + p);
+                }
+                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            AssetDatabase.SaveAssets();
+            Log("StreamingExtraRefs -> " + prefabPath + " sprite=" + spriteCount + " tex=" + rawCount + " miss=" + miss);
+        }
+
+        // ================= 13: 构建微信包 + 上传首包资源（等价面板「生成并转换」）=================
+        [MenuItem("Tools/分包测试/13_构建并上传首包")]
+        public static void BuildAndUploadFirstBundle()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var t = FindType("WeChatWASM.WXConvertCore");
+                if (t == null) { Log("WXConvertCore NOT FOUND"); return; }
+                var mi = t.GetMethod("DoExport", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                if (mi == null) { Log("WXConvertCore.DoExport NOT FOUND"); return; }
+                Log("DoExport(true) start (BuildAndUpload)");
+                var r = mi.Invoke(null, new object[] { true });
+                Log("DoExport(true) end: " + r + " in " + sw.ElapsedMilliseconds + "ms");
+
+                var fbp = t.GetField("FirstBundlePath", BindingFlags.Public | BindingFlags.Static);
+                string first = fbp != null ? Convert.ToString(fbp.GetValue(null)) : "";
+                Log("FirstBundlePath=" + first);
+
+                var ig = FindType("Unity.InstantGame.IGBuildPipeline");
+                if (ig == null) { Log("IGBuildPipeline NOT FOUND"); return; }
+                var up = ig.GetMethod("UploadWeChatDataFile", BindingFlags.Public | BindingFlags.Static);
+                if (up == null) { Log("UploadWeChatDataFile NOT FOUND"); return; }
+                var ok = up.Invoke(null, new object[] { first });
+                Log("UploadWeChatDataFile -> " + ok + " in " + sw.ElapsedMilliseconds + "ms");
+            }
+            catch (Exception e) { Log("BuildAndUploadFirstBundle err: " + (e.InnerException ?? e) + " in " + sw.ElapsedMilliseconds + "ms"); }
         }
 
         // ================= 10: 构建微信包 =================

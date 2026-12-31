@@ -90,10 +90,10 @@ public class TownSceneBootstrap : MonoBehaviour
         {
             Debug.LogWarning("[TownBootstrap] 字体预热异常: " + e.Message);
         }
-        SceneLoadingCoordinator.ReportPostLoadStep(1, 3);
+        SceneLoadingCoordinator.ReportPostLoadStep(1, 4);
         yield return null;
 
-        // 2/3 常用预制体
+        // 2/4 常用预制体
         try
         {
             Resources.Load<GameObject>("Prefabs/Town/TavernUI");
@@ -103,10 +103,21 @@ public class TownSceneBootstrap : MonoBehaviour
         {
             Debug.LogWarning("[TownBootstrap] 预制体预热异常: " + e.Message);
         }
-        SceneLoadingCoordinator.ReportPostLoadStep(2, 3);
+        SceneLoadingCoordinator.ReportPostLoadStep(2, 4);
         yield return null;
 
-        // 3/3 功能页预实例化
+        // 3/4 剩余流式资源组预下载（T2d：微信真机 AutoStreaming；编辑器 / 已加载过本会话则秒过）
+        // 首包只留引导必需资源，其余功能组趁 Loading 提前下载进本地缓存，
+        // 避免剧情 / 主界面 / 软引导首次显示时还是占位图（模糊）。
+        // 内部已逐组兜底异常并 LogError，不抛到协程外。
+        yield return StreamingGroupPreloader.PreloadRemainingGroups((p, group) =>
+        {
+            SceneLoadingCoordinator.ReportPostLoadStepProgress(3, 4, p);
+        });
+        SceneLoadingCoordinator.ReportPostLoadStep(3, 4);
+        yield return null;
+
+        // 4/4 功能页预实例化
         try
         {
             TownHubController hub = TownHubController.Instance;
@@ -119,7 +130,7 @@ public class TownSceneBootstrap : MonoBehaviour
             Debug.LogError("[TownBootstrap] 功能页预加载异常: " + e);
         }
 
-        SceneLoadingCoordinator.ReportPostLoadStep(3, 3);
+        SceneLoadingCoordinator.ReportPostLoadStep(4, 4);
         yield return null;
 
         _done = true;

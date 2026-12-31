@@ -10,6 +10,7 @@
 # 说明：只对 AutoStreaming 可流式类型生效（贴图 / 音频 / 网格 / 动画）；prefab / 脚本 / 数据表不参与流式。
 # 首包边界（2026-12-30 主人拍板）：登录 → 开场剧情 → 命名/职业 → 教学战 → 回城。
 #   FirstRunGuide 城镇软引导（冒险/天赋/酒馆/冒险日志）不算首包，回城后再按功能组加载。
+#   T2d：进城镇 Loading 期间由 StreamingGroupPreloader 按本文件 [组:xxx] 预下载剩余分组（清单由 09 生成到 Resources/Data/StreamingGroups.txt）。
 
 [首包]
 # ---- 启动 / 通用 ----
@@ -91,9 +92,46 @@ Assets/Resources/Audio/SFX
 Assets/Resources/Audio/Sting
 Assets/Art/Effects
 Assets/Art/2D Minimal-EnemyMonster
+# ---- 隐藏入口（不参与按关卡回城加载，随首包走）----
+Assets/Resources/UI/SLG
+Assets/Resources/UI/Art/小游戏
 
-# ---- 引导后回城 / 城镇软引导（FirstRunGuide：主界面 / 冒险 / 角色 / 天赋 / 酒馆 / 冒险日志）----
-# 2026-12-30 晚间主人反馈「引导后界面框都是模糊的」→ 软引导涉及界面资源重新归首包（原 城镇/冒险剧情/角色天赋 三组）。
+# ================= 流式功能分组（按解锁关卡，回城 Loading 时按组预下载）=================
+# 语法：[组:组名@N]
+#   N = 通关「全局第 N 关」后，回城 Loading 才需要加载该组（0 = 引导结束首次回城就加载）。
+#   运行时 StreamingGroupPreloader 按存档 clearedStages 算已通关最大关号，只预下载「已解锁且本会话未加载」的组；
+#   新功能在解锁它的那一关打完回城 Loading 时加载，不提前下、不遗漏。
+#   🔴 门槛与 FeatureUnlock 同源：改解锁关号时 FeatureUnlock 常量与本文件 @N 两处一起改。
+#   🔴 组顺序即匹配顺序（StartsWith 先匹配先得）：具体前缀必须排在宽泛前缀前，
+#      如 [组:宠物@3] 的 UI/Icons/宠物 必须排在 [组:城镇@0] 的 UI/Icons 之前。
+
+[组:宠物@3]
+Assets/Resources/UI/Icons/宠物
+Assets/Resources/UI/Icons/PetSkill
+Assets/Resources/UI/Pet
+Assets/Resources/UI/Pets
+
+[组:每日登录@3]
+Assets/Resources/UI/Art/每日登录
+
+[组:史莱姆农场@5]
+Assets/Resources/UI/史莱姆农场
+Assets/Resources/UI/Art/SlotMachine
+Assets/Resources/Audio/BGM/bgm_slime_farm
+
+[组:招募羁绊@8]
+Assets/Resources/UI/Recruit
+Assets/Resources/UI/Art/招募
+Assets/Art/UI/招募
+Assets/Resources/UI/羁绊
+
+[组:佣兵进阶@14]
+Assets/Resources/UI/Art/佣兵进阶
+
+[组:执照@20]
+Assets/Resources/UI/执照
+
+[组:城镇@0]
 Assets/Resources/UI/Town
 Assets/Resources/UI/NavCharacter
 Assets/Resources/UI/Art/Main
@@ -103,21 +141,20 @@ Assets/Resources/UI/Art/Stickers
 Assets/Resources/UI/Art/公告
 Assets/Resources/UI/Art/设置
 Assets/Resources/UI/Art/礼物
-Assets/Resources/UI/Art/每日登录
 Assets/Resources/UI/Art/邮件
 Assets/Resources/UI/Art/分享
-Assets/Resources/UI/Art/招募
-Assets/Resources/UI/Art/佣兵进阶
 Assets/Resources/UI/Art/挂机奖励
-Assets/Resources/UI/广告送佣兵
+Assets/Resources/UI/Art/广告送佣兵
 Assets/Resources/UI/新功能开启
-Assets/Resources/UI/Recruit
 Assets/Resources/UI/Icons
+Assets/Resources/UI/抽奖
+Assets/Resources/UI/广告送佣兵
 Assets/Resources/Audio/BGM/bgm_tavern
 Assets/Art/UI/Icons
 Assets/Art/UI/设置
-Assets/Art/UI/招募
 Assets/Art/UI/装备格子
+
+[组:冒险剧情@0]
 Assets/Resources/UI/Art/Adventure
 Assets/Resources/UI/Art/关卡
 Assets/Resources/UI/Art/世界地图
@@ -127,30 +164,16 @@ Assets/Resources/UI/Quest
 Assets/Resources/Story/Backgrounds
 Assets/Resources/UI/Art/background
 Assets/Art/UI/background
+
+[组:角色天赋@0]
 Assets/Resources/UI/Talent
 Assets/Resources/UI/TalentIcons
 Assets/Resources/UI/Art/Talent
-Assets/Resources/UI/背包
 
-# ================= 流式功能分组（回城后 / 进界面按需加载）=================
-
-[组:战斗扩展]
+[组:战斗扩展@0]
 Assets/Resources/UI/Art/对战
+Assets/Resources/UI/背包
 Assets/Resources/Audio/BGM/bgm_boss
 Assets/Art/Cartoon Casual VFX Pack
 Assets/Art/RPG Props and Items 370+
 Assets/Resources/Art
-
-[组:史莱姆农场]
-Assets/Resources/UI/史莱姆农场
-Assets/Resources/UI/抽奖
-Assets/Resources/UI/Art/SlotMachine
-Assets/Resources/Audio/BGM/bgm_slime_farm
-
-[组:玩法扩展]
-Assets/Resources/UI/执照
-Assets/Resources/UI/SLG
-Assets/Resources/UI/羁绊
-Assets/Resources/UI/Pet
-Assets/Resources/UI/Pets
-Assets/Resources/UI/Art/小游戏
