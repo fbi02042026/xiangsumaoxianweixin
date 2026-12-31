@@ -17,11 +17,11 @@ using UnityEngine;
 /// </summary>
 public static class TownDrawDefs
 {
-    // ── 价格 ──
-    /// <summary>单抽价格（城镇金币）。</summary>
-    public const int SingleCostGold = 120;
-    /// <summary>十连价格（城镇金币，约 8.3 折）。</summary>
-    public const int TenCostGold = 1000;
+    // ── 价格（2026-12-31 主人拍板：抽奖改按钻石 + 广告；每日首抽免费 → 看广告一次 → 之后钻石）──
+    /// <summary>单抽价格（钻石；每日首次免费、第二次看广告，之后花钻抽）。</summary>
+    public const int SingleCostDiamond = 50;
+    /// <summary>十连价格（钻石，9 折）。</summary>
+    public const int TenCostDiamond = 450;
 
     // ── 场上史莱姆 ──
     /// <summary>界面打开时场上走动的普通史莱姆数量（初始氛围）。</summary>
@@ -48,19 +48,73 @@ public static class TownDrawDefs
     // ── 场上史莱姆 / 抽取 / 史诗史莱姆王（2026-12-27 主人拍板：不按压扁、抽一只少一只；去诱饵与升级，只有单抽 / 10连）──
     /// <summary>【2026-12-27】诱饵经营 + 农田升级开关：停用后界面只有单抽 / 10连，战斗结算不再掉诱饵。</summary>
     public const bool BaitEnabled = false;
-    /// <summary>场上一批普通史莱姆数量（抽一只少一只；不够下一次抽取时清场补满这一批）。</summary>
-    public const int FieldSlimeCount = 12;
-    /// <summary>【2026-12-27】史诗史莱姆王：每次抽奖收尾出现概率（很小；已在场不重复掷；落 SaveData.townDrawKingActive）。</summary>
+    /// <summary>【2026-12-31 主人拍板】单抽 / 十连演出用的最低普通史莱姆数量（场上不足时临时补齐，不占存档数量）。</summary>
+    public const int FieldSlimeCount = 4;
+    /// <summary>【2026-12-31 主人拍板】农场普通史莱姆上限（定时刷新最多攒到 20 只）。</summary>
+    public const int FieldSlimeMax = 20;
+    /// <summary>【2026-12-31】首次开农场时初始普通史莱姆数量。</summary>
+    public const int FieldInitSlimeCount = 4;
+    /// <summary>【2026-12-31 主人拍板】每隔 10 分钟判定一次，有概率出现 1 只（诱饵加速时判定间隔减半）。</summary>
+    public const int FieldSpawnIntervalSec = 600;
+    /// <summary>【2026-12-31】每次到点判定出现 1 只史莱姆的概率（主人口径「10 分钟有概率出现 1 只」）。</summary>
+    public const float FieldSpawnChance = 0.5f;
+
+    // ── 诱饵加速（2026-12-31 主人拍板：每日阶梯付费，持续 30 分钟出现间隔缩短一半）──
+    /// <summary>诱饵加速持续秒数（30 分钟）。</summary>
+    public const int BaitBuffDurationSec = 1800;
+    /// <summary>诱饵加速时刷新判定间隔倍率（0.5 = 10 分钟缩短为 5 分钟）。</summary>
+    public const float BaitBuffIntervalScale = 0.5f;
+    /// <summary>诱饵每日第 2 次费用（金币）；第 1 次看广告，第 3 次 500 金币，第 4 次起 50 钻石，每日重置。</summary>
+    public const int BaitGoldCost2 = 300;
+    public const int BaitGoldCost3 = 500;
+    public const int BaitDiamondCost4 = 50;
+    /// <summary>广告不可用时第 1 次诱饵的兜底金币价（按主人给的基准价 500 金币）。</summary>
+    public const int BaitFallbackGold = 500;
+
+    // ── 点击普通史莱姆压扁的小奖励（2026-12-31 主人拍板：大部分是 10 金币，带小概率暴击/道具/钻石）──
+    // 权重合计 1000：金币10 750 / 金币20 120 / 金币50 70 / 暴击金币188 35 / 强化材料 20 / 钻石5 5
+    public const int SquashGold10Weight = 750;
+    public const int SquashGold20Weight = 120;
+    public const int SquashGold50Weight = 70;
+    public const int SquashCritGoldWeight = 35;
+    public const int SquashItemWeight = 20;
+    public const int SquashDiamondWeight = 5;
+    public const int SquashGoldAmount = 10;
+    public const int SquashBigGoldAmount = 20;
+    public const int SquashGold50Amount = 50;
+    public const int SquashCritGoldAmount = 188;
+    public const int SquashDiamondAmount = 5;
+    public const string SquashItemId = "item_mat_decompose";
+    public const int SquashItemMin = 1;
+    public const int SquashItemMax = 2;
+
+    // ── 压扁上瘾向玩法（2026-12-31 主人拍板：幸运保底 / 闪光史莱姆 / 积分换免费抽，纯单机；连击倍率已删）──
+    /// <summary>幸运值上限：连续压扁未出大奖累积幸运值，每点额外 +1% 暴击率，满值下一只必出暴击。</summary>
+    public const int SquashLuckyMax = 10;
+    /// <summary>每点幸运值给暴击档额外加的权重（总权重 1000，10 权重 = 1%）。</summary>
+    public const int SquashLuckyCritBonusWeight = 10;
+    /// <summary>刷出闪光史莱姆的概率（普通史莱姆生成时判定一次并持久化，压扁必出大奖）。</summary>
+    public const float ShinySlimeChance = 0.08f;
+    public const int ShinyGoldWeight = 85;
+    public const int ShinyDiamondWeight = 15;
+    /// <summary>【2026-12-31 主人拍板】史莱姆王 = 好货预告（不再抽中王吃加成、不再按抽中王消失）：
+    /// 出现后 KingGoodWindowPulls 抽之内大概率出史诗，抽到史诗（Tier≥2）后王消失；窗口抽数用完仍未出史诗王也消失。</summary>
+    public const int KingGoodWindowPulls = 10;
+    /// <summary>【2026-12-31】随机好货预告出现概率：每次抽奖收尾小概率出现王（已在场不重复掷）；另保底将触发时必出现。</summary>
     public const float KingSpawnChance = 0.05f;
-    // 【2026-12-27 主人口径「单抽也有几率抽到王，10连只是概率大但并不是必出」】王是场上 12+1 只里的一只：
-    // 单抽随机抽 1 只（1/13 概率抽中王）、十连随机抽 10 只（10/13 概率抽中王，非必出）；抽中王才吃加成、王才消失。
-    /// <summary>单抽抽到史莱姆王时走「史诗档奖池」（Tier≥2 的传说装备 / 史诗道具）的概率（高概率但非必出）。</summary>
-    public const float KingSingleGoodChance = 0.80f;
-    /// <summary>十连抽到史莱姆王时：保底那只特殊史莱姆变史诗的概率（否则稀有；高概率但非必出）。</summary>
+    /// <summary>王在场时：单抽每抽走「史诗档奖池」（Tier≥2 传说装备 / 史诗道具）的概率（25% → 10 抽内约 94% 出史诗）。</summary>
+    public const float KingSingleGoodChance = 0.25f;
+    /// <summary>王在场时：十连保底那只特殊史莱姆变史诗的概率（否则稀有）。</summary>
     public const float KingGuaranteeLegendChance = 0.80f;
-    /// <summary>十连抽到史莱姆王时：额外特殊史莱姆概率提升（本常量）、其中史诗概率提升（KingExtraLegendChance）。</summary>
+    /// <summary>王在场时：十连额外特殊史莱姆概率提升（本常量）、其中史诗概率提升（KingExtraLegendChance）。</summary>
     public const float KingExtraSpecialChance = 0.60f;
     public const float KingExtraLegendChance = 0.50f;
+    /// <summary>【2026-12-31】点击史莱姆王有几率才开口（不是每次都说）；气泡还在时不重复触发。</summary>
+    public const float KingSpeakChance = 0.35f;
+    /// <summary>点击史莱姆王两次判定之间的最短间隔（秒），防连点刷屏。</summary>
+    public const float KingSpeakCooldown = 1.2f;
+    /// <summary>王开口时额外触发「王之赐福」（30 分钟诱饵加速）的概率。</summary>
+    public const float KingBlessChance = 0.08f;
 
     // ── 普通史莱姆主奖池大类权重（装备 / 道具 / 金币 / 钻石，合计 100）──
     // 【2026-12-23 主人拍板「抽奖不该抽出技能」】技能档整体移出史莱姆农场奖池。
@@ -220,11 +274,13 @@ public static class TownDrawDefs
     public const string ArtSlimeLegend = ArtRoot + "史莱姆_史诗";
     /// <summary>主界面入口图标（像素风魔法宝箱）。</summary>
     public const string ArtEntryIcon = ArtRoot + "抽奖入口图标";
-    /// <summary>单抽 / 十连按钮图（由「抽奖与十连抽华丽按钮」左右切开；当前主界面图自带同款按钮，未直接叠图）。</summary>
-    public const string ArtSingleButton = ArtRoot + "抽奖按钮";
+    /// <summary>单抽按钮图（2026-12-31 换去掉「抽奖」字样的无字底图，运行时叠「免费 / 看广告 / 50钻抽奖」）。</summary>
+    public const string ArtSingleButton = ArtRoot + "抽奖按钮_无字";
     public const string ArtTenButton = ArtRoot + "十连抽按钮";
-    /// <summary>农场主界面底图（2026-12-20 主人拍板：用已抠图的「农场奖励背景」，按钮另叠）。</summary>
+    /// <summary>农场主界面底图（2026-12-31 主人换「纯农场背景_无UI」版，500×596；按钮/标题栏另叠）。</summary>
     public const string ArtFarmMain = ArtRoot + "农场奖励背景";
+    /// <summary>农场界面顶部标题栏木牌（2026-12-31 主人提供，400×72）。</summary>
+    public const string ArtTitleBanner = ArtRoot + "标题栏";
     /// <summary>奖励界面底图（与主界面同图；保留旧名兼容）。</summary>
     public const string ArtFarmBackground = ArtRoot + "农场奖励背景";
     /// <summary>全部压扁后弹出的「抽奖完成」金色庆典横幅（2026-12-16 主人提供）。</summary>
@@ -269,8 +325,12 @@ public static class TownDrawDefs
     public static void LogDiagnostics()
     {
         float goldEV = WeightGold / 100f * 115f;
-        Debug.Log("[TownDraw] 单抽 " + SingleCostGold + " 金币 / 十连 " + TenCostGold + " 金币；"
-            + "场上一批普通史莱姆 " + FieldSlimeCount + " 只（抽一只少一只，不够下一次抽取清场补满）；"
+        Debug.Log("[TownDraw] 单抽 " + SingleCostDiamond + " 钻 / 十连 " + TenCostDiamond + " 钻（每日首抽免费→看广告一次→之后钻石）；"
+            + "农场普通史莱姆每" + FieldSpawnIntervalSec + "秒判定一次、" + (FieldSpawnChance * 100f).ToString("F0")
+            + "% 概率 +1，上限 " + FieldSlimeMax + " 只；点击压扁给少量金币/道具（大部分是 "
+            + SquashGoldAmount + " 金币，小概率 " + SquashBigGoldAmount + " 金币或强化材料）；"
+            + "诱饵加速 " + BaitBuffDurationSec + " 秒、判定间隔×" + BaitBuffIntervalScale
+            + "（每日阶梯：广告→" + BaitGoldCost2 + "金→" + BaitGoldCost3 + "金→" + BaitDiamondCost4 + "钻）；"
             + "十连 = 普通 " + TenNormalCount + " 只 + 保底 1 只特殊"
             + " + " + (TenExtraSpecialChance * 100f).ToString("F0") + "% 额外 1 只特殊（其中 "
             + (TenExtraLegendChance * 100f).ToString("F0") + "% 史诗），最终奖励恒 " + TenRewardCount + " 件；"
@@ -280,11 +340,13 @@ public static class TownDrawDefs
             + "装备档 普通" + EquipCommonWeight + "/优秀" + EquipUncommonWeight + "/稀有" + EquipRareWeight + "/传说" + EquipLegendWeight + "；"
             + "金币回血期望≈" + goldEV.ToString("F1") + "/件；"
             + "保底 每" + PityLegendPulls + "抽必出史诗（单抽+1/十连+10/免费抽+1，出史诗清零）；"
-            + "史诗史莱姆王 每次抽奖收尾 " + (KingSpawnChance * 100f).ToString("F0") + "% 出现（场上 12+1 只之一），"
-            + "单抽 " + 1 + "/" + (FieldSlimeCount + 1) + "、十连 " + TenRewardCount + "/" + (FieldSlimeCount + 1) + " 概率抽中王（非必出）；"
-            + "抽中王：单抽 " + (KingSingleGoodChance * 100f).ToString("F0") + "% 走史诗档，"
+            + "史诗史莱姆王（好货预告）保底将触发（保底计数≥" + (PityLegendPulls - KingGoodWindowPulls) + "）必出现、"
+            + "或每次抽奖收尾 " + (KingSpawnChance * 100f).ToString("F0") + "% 随机出现；"
+            + "王在场时单抽每抽 " + (KingSingleGoodChance * 100f).ToString("F0") + "% 走史诗档（" + KingGoodWindowPulls + " 抽内约 "
+            + ((1f - Mathf.Pow(1f - KingSingleGoodChance, KingGoodWindowPulls)) * 100f).ToString("F0") + "% 出史诗），"
             + "十连保底位 " + (KingGuaranteeLegendChance * 100f).ToString("F0") + "% 变史诗、额外特殊 "
-            + (KingExtraSpecialChance * 100f).ToString("F0") + "% 其中史诗 " + (KingExtraLegendChance * 100f).ToString("F0") + "%，抽中即王消失；"
+            + (KingExtraSpecialChance * 100f).ToString("F0") + "% 其中史诗 " + (KingExtraLegendChance * 100f).ToString("F0") + "%；"
+            + "抽到史诗及以上或 " + KingGoodWindowPulls + " 抽窗口用完王消失；"
             + "历史累计" + SkipVideoUnlockPulls + "抽解锁跳过抽奖视频；"
             + "诱饵经营/农田升级 " + (BaitEnabled ? "开启" : "停用"));
     }

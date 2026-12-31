@@ -76,11 +76,15 @@ public partial class BattleResultScreenUI
     /// FeatureUnlockPopupUI 独立模态窗，同时保留胜利界面确定按钮下方的「新功能 / 功能名」两行字。
     /// 文案真源仍是 <see cref="FeatureUnlock.NewlyUnlockedText"/>（调用方算好传进 _unlockText）。
     /// 时序：胜利界面先出 → 升级窗盖在上面 → 独立弹窗展示 → 关掉弹窗后仍见下方两行字。
+    /// 【2026-12-31 主人拍板「这个界面回城后再弹，先升级窗弹完关闭后再弹新功能」】
+    /// 结算页不再即时弹功能窗：只把文案存进 TownFeatureUnlockDriver 的挂起队列
+    /// （Town 就绪后由它等升级窗全部看完再弹）；本方法改名 QueuePendingUnlockText，
+    /// 「确定钮下方两行字」（BuildUnlockSubtitle）照旧在结算页画，与独立弹窗不再同屏抢戏。
     /// </summary>
-    void ShowUnlockPopup()
+    void QueuePendingUnlockText()
     {
         if (string.IsNullOrEmpty(_unlockText)) return;
-        FeatureUnlockPopupUI.Show(_unlockText, transform, FeatureUnlockPopupUI.BattleResultPosY);
+        TownFeatureUnlockDriver.QueuePending(_unlockText);
         BuildUnlockSubtitle();
     }
 

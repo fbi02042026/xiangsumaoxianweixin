@@ -58,21 +58,21 @@ public static partial class GameConfig
     public const int HIDDEN_EXP_STAGE_CLEAR = 35;
     public const int HIDDEN_EXP_STAGE_CLEAR_PER_CHAPTER = 5;
 
-    // ===== 玩家等级经验（打完一个小关发一次；满级 50；2026-11-25 抬高前期门槛后 cum(50)=64,300）=====
+    // ===== 玩家等级经验（打完一个小关发一次；满级 50；2026-12-31 前期提速后 cum(50)=33,932）=====
     /// <summary>供给总账（发放点 = BeginRewardSequence 每小关一次；每章小关数 50/80/100，三难度各 730 个）：
-    /// 【2026-11-23 主人拍板「经验减少」+ 满级 50】普通 57×730+2×2,780=47,170；困难 60,170；噩梦 73,170；
-    /// 任务（日常 670/天，不动）≈13,400。
-    /// 【2026-11-25 主人拍板「前期升得有点快」】曲线 GetExpForLevel=150+30lv+lv²/2 → cum(50)=64,300：主线 47,170+日常 13,400=60,570
-    /// → 主线全通+日常约 48 级，**不打困难噩梦满不了 50**（噩梦 73,170 可满；溢出经验转金币）。
-    /// 前期节奏（按当前常量推演）：1→2 要 180（原 90），第 1 章末约 lv10。</summary>
-    /// <summary>普通难度通关一小关的基础经验（按章 +PLAYER_EXP_STAGE_CLEAR_PER_CHAPTER 递增）。支线岛同率（可重复刷，属额外加速）。</summary>
-    public const int PLAYER_EXP_STAGE_CLEAR = 57;
+    /// 【2026-12-31 主人「前期一关让玩家升一次级」】普通 75×730+2×2,780=60,310；困难 90×730+3×2,780=73,740；
+    /// 噩梦 105×730+4×2,780=87,170；曲线 GetExpForLevel=30+10lv+lv²/2 → cum(50)=33,932。
+    /// 前期节奏：1→2 要 40，普通单关 75 → 前期每关稳升 1 级（AddStageClearExp 每关封顶 1 级）；
+    /// 主线全通即可满 50，溢出经验转金币。</summary>
+    /// <summary>【2026-12-31 主人「前期一关让玩家升一次级」】普通难度通关一小关的基础经验 57→75
+    ///（按章 +PLAYER_EXP_STAGE_CLEAR_PER_CHAPTER 递增）。支线岛同率（可重复刷，属额外加速）。</summary>
+    public const int PLAYER_EXP_STAGE_CLEAR = 75;
     public const int PLAYER_EXP_STAGE_CLEAR_PER_CHAPTER = 2;
-    /// <summary>困难难度通关一小关的经验，每章都高于普通同章（主人拍板「困难的比普通经验多」）。</summary>
-    public const int PLAYER_EXP_HARD_STAGE_CLEAR = 71;
+    /// <summary>困难难度通关一小关的经验 71→90，每章都高于普通同章。</summary>
+    public const int PLAYER_EXP_HARD_STAGE_CLEAR = 90;
     public const int PLAYER_EXP_HARD_STAGE_CLEAR_PER_CHAPTER = 3;
-    /// <summary>噩梦难度通关一小关的经验，每章都高于困难同章（主人拍板「噩梦比困难多」）。</summary>
-    public const int PLAYER_EXP_NIGHTMARE_STAGE_CLEAR = 85;
+    /// <summary>噩梦难度通关一小关的经验 85→105，每章都高于困难同章。</summary>
+    public const int PLAYER_EXP_NIGHTMARE_STAGE_CLEAR = 105;
     public const int PLAYER_EXP_NIGHTMARE_STAGE_CLEAR_PER_CHAPTER = 4;
     /// <summary>每日酒馆招募次数上限</summary>
     public const int DAILY_MERC_RECRUIT_MAX = 1;

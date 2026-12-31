@@ -13,8 +13,8 @@ public class TownDrawSession
     public int Cost;
     /// <summary>本次是否命中 100 抽史诗保底（单抽时据此处走史诗奖池）。</summary>
     public bool PityLegend;
-    /// <summary>【2026-12-27】本场是否抽中「史诗史莱姆王」（王是场上 12+1 只之一，单抽 1/13、十连 10/13 概率抽中；
-    /// 抽中才吃加成、王才消失，抽不中王留在场上）。</summary>
+    /// <summary>【2026-12-31 主人拍板】本场是否处于「史诗史莱姆王在场」的好货预告状态（王出现后 10 抽内高概率出史诗，
+    /// 抽到史诗后王消失；不再要求抽中王）。</summary>
     public bool KingBonus;
     public readonly List<TownDrawDefs.SlimeColor> Slimes = new List<TownDrawDefs.SlimeColor>();
     /// <summary>每只史莱姆是否已被压扁（自动压扁 / 玩家手动点扁都记这里，不重复计）。</summary>
@@ -122,7 +122,7 @@ public class TownDrawPrize
 
 /// <summary>
 /// 局外史莱姆农场抽奖的付款 / 掷奖 / 发放唯一出口。
-/// <para>铁律：金币扣费走 <see cref="ResourceWallet.TrySpend"/>；装备发放走
+/// <para>铁律：钻石扣费走 <see cref="ResourceWallet.TrySpendDiamond"/>（2026-12-31 起抽奖按钻石 + 广告）；装备发放走
 /// <see cref="ItemGrantSystem.GrantEquipInstance"/>（永久仓库，2026-12-24 起进随身仓库不自动穿戴，玩家点它决定装上/替换）；技能走
 /// <see cref="PlayerSkillDefs.Unlock"/>；道具走 <see cref="ItemGrantSystem.GrantItem"/>；
 /// 金币钻石走 <see cref="ResourceWallet.Add"/>。不碰 SlotCoin。</para>
@@ -135,18 +135,22 @@ public static class TownDrawSystem
 
     /// <summary>
     /// 开一场抽奖。扣款成功才生成史莱姆；余额不足返回 false 且不生成。
+    /// 【2026-12-31】扣款改钻石（单抽 50 / 十连 450）；freeSingle=true（每日首抽免费 / 看广告抽）不扣费、仍走普通单抽奖池并计保底。
     /// 单抽：1 只普通史莱姆（命中 100 抽保底时为史诗）。
     /// 十连：12 只普通 + 保底 1 只特殊（命中 100 抽史诗保底为史诗，否则稀有）+ 概率额外 1 只特殊，
     /// 带宝箱的恰好 10 只（特殊必有、普通随机）→ 最终奖励恒 10 件。
     /// <para>【2026-12-27】preview 非空时（十连预检已掷好整场）直接复用，不再二次掷奖——预检 / 选片 / 发奖同一份。</para>
-    /// <para>【2026-12-27】kingDrawn = 本场从场上抽中的史莱姆里含「史诗史莱姆王」（由 UI 选场决定：单抽 1/13、十连 10/13，非必出）；
-    /// 抽中王才置 KingBonus 并消耗王（王消失），抽不中王不受影响、王留在场上。</para>
+    /// <para>【2026-12-31 主人拍板】史莱姆王改为「好货预告」：王在场即 KingBonus=true（不再需要抽中王），
+    /// 本场抽完按抽数扣减预告窗口 townDrawKingPullsLeft；抽到史诗及以上或窗口用完时王消失（见 ApplyKingResult）。</para>
     /// </summary>
-    public static bool TryBegin(bool ten, out TownDrawSession session, TownDrawSession preview = null, bool kingDrawn = false)
+    public static bool TryBegin(bool ten, out TownDrawSession session, TownDrawSession preview = null, bool freeSingle = false)
     {
         session = null;
-        int cost = ten ? TownDrawDefs.TenCostGold : TownDrawDefs.SingleCostGold;
-        if (!ResourceWallet.TrySpend(ResourceWallet.ResourceType.Gold, cost, true, true))
+        int cost = ten ? TownDrawDefs.TenCostDiamond : TownDrawDefs.SingleCostDiamond;
+        // 【2026-12-31 主人拍板】抽奖改按钻石 + 广告：每日首抽免费 / 看广告抽传 freeSingle=true 不扣费；
+        // 钻石扣费走唯一出口 TrySpendDiamond（UI 层先经 DiamondSpendGate 二次确认）。
+        if (freeSingle) cost = 0;
+        if (cost > 0 && !ResourceWallet.TrySpendDiamond(cost, ten ? "史莱姆农场十连" : "史莱姆农场单抽", true, true))
             return false;
 
         var data = SaveSystem.Instance?.Data;
@@ -163,7 +167,7 @@ public static class TownDrawSystem
         }
         else
         {
-            bool kingBonus = kingDrawn && data != null && data.townDrawKingActive;
+            bool kingBonus = data != null && data.townDrawKingActive;
             session = new TownDrawSession { IsTen = ten, Cost = cost, PityLegend = pityLegend, KingBonus = kingBonus };
             if (ten)
             {
@@ -178,25 +182,25 @@ public static class TownDrawSystem
             }
         }
 
-        // 【2026-12-27】抽中史莱姆王才消耗（王消失）；抽不中王则王留在场上
-        if (session.KingBonus && data != null)
-            data.townDrawKingActive = false;
-
         // 推进计数（单抽 +1 / 十连 +10）：历史累计永不清零；保底计数出史诗清零。
+        // 【2026-12-31】王在场时扣减「好货预告」窗口抽数（王是否消失由 Resolve → ApplyKingResult 按实际奖品判定）。
         if (data != null)
         {
             data.townDrawTotalPulls += pulls;
             bool hasLegend = session.CountColor(TownDrawDefs.SlimeColor.Legend) > 0;
             data.townDrawPityPulls = hasLegend ? 0 : Mathf.Min(pity + pulls, TownDrawDefs.PityLegendPulls - 1);
+            if (data.townDrawKingActive && data.townDrawKingPullsLeft > 0)
+                data.townDrawKingPullsLeft = Mathf.Max(0, data.townDrawKingPullsLeft - pulls);
             SaveSystem.Instance?.Save();
         }
 
-        Debug.Log("[TownDraw] 开场 " + (ten ? "十连" : "单抽") + (session.KingBonus ? "（抽中史莱姆王）" : "") + "，扣金币 " + cost
+        Debug.Log("[TownDraw] 开场 " + (ten ? "十连" : "单抽") + (session.KingBonus ? "（史莱姆王预告中）" : "") + "，扣钻石 " + cost
+                  + (freeSingle ? "（免费/广告抽）" : "")
                   + "，史莱姆 " + session.Total + " 只（稀有" + session.CountColor(TownDrawDefs.SlimeColor.Rare)
                   + " 史诗" + session.CountColor(TownDrawDefs.SlimeColor.Legend) + "，宝箱 " + session.ChestCount + " 个），"
                   + "保底计数 " + (data != null ? data.townDrawPityPulls : 0) + "/" + TownDrawDefs.PityLegendPulls
                   + "，累计 " + (data != null ? data.townDrawTotalPulls : 0) + "，余额 "
-                  + ResourceWallet.Get(SaveSystem.Instance?.Data, ResourceWallet.ResourceType.Gold));
+                  + ResourceWallet.Get(SaveSystem.Instance?.Data, ResourceWallet.ResourceType.Diamond));
         return true;
     }
 
@@ -205,17 +209,17 @@ public static class TownDrawSystem
     /// 按同一套掷奖分布预掷一次，算出装备占格 + 道具种类占格与随身仓库剩余格比较；
     /// 不足时由调用方提示并阻止开抽（装备永不丢：放不下的仍留在池里，可在装备栏/下局注入使用）。
     /// <para>【2026-12-27】previewSession 输出整场预掷结果（含 PreRolledPrizes / KingBonus），TryBegin 直接复用，杜绝二次掷奖。</para>
-    /// <para>【2026-12-27】kingDrawn = 本场从场上选中的 10 只里含史莱姆王（10/13 概率，非必出）；含王才按王加成掷奖。</para>
+    /// <para>【2026-12-31】王在场即按好货预告加成预掷（不要求抽中王）；预检阶段不改王状态（Resolve 传 applyKing=false）。</para>
     /// </summary>
-    public static bool PreviewTen(out List<TownDrawPrize> prizes, out int needCells, out int freeCells, out TownDrawSession previewSession, bool kingDrawn = false)
+    public static bool PreviewTen(out List<TownDrawPrize> prizes, out int needCells, out int freeCells, out TownDrawSession previewSession)
     {
         var data = SaveSystem.Instance?.Data;
         int pity = data != null ? data.townDrawPityPulls : 0;
         bool pityLegend = pity + TownDrawDefs.TenRewardCount >= TownDrawDefs.PityLegendPulls;
-        bool kingBonus = kingDrawn && data != null && data.townDrawKingActive;
+        bool kingBonus = data != null && data.townDrawKingActive;
         var tmp = new TownDrawSession { IsTen = true, PityLegend = pityLegend, KingBonus = kingBonus };
         RollTenSlimes(tmp, pityLegend, kingBonus);
-        prizes = Resolve(tmp);
+        prizes = Resolve(tmp, false);
         tmp.PreRolledPrizes = prizes;
         previewSession = tmp;
 
@@ -300,7 +304,7 @@ public static class TownDrawSystem
             s.HasChest.Add(false);
         }
 
-        // ② 保底 1 只特殊（100 抽保底必史诗；抽中王时高概率史诗，非必出）
+        // ② 保底 1 只特殊（100 抽保底必史诗；王在场预告时高概率史诗，非必出）
         bool guaranteeLegend = pityLegend || (kingBonus && Random.value < TownDrawDefs.KingGuaranteeLegendChance);
         s.Slimes.Add(guaranteeLegend ? TownDrawDefs.SlimeColor.Legend : TownDrawDefs.SlimeColor.Rare);
         s.Squashed.Add(false);
@@ -308,7 +312,7 @@ public static class TownDrawSystem
         if (pityLegend)
             Debug.Log("[TownDraw] 史诗保底触发（累计抽数达 " + TownDrawDefs.PityLegendPulls + "）");
 
-        // ③ 额外特殊（0 / 1 只）：抽中王时概率与史诗率提升
+        // ③ 额外特殊（0 / 1 只）：王在场预告时概率与史诗率提升
         float extraChance = kingBonus ? TownDrawDefs.KingExtraSpecialChance : TownDrawDefs.TenExtraSpecialChance;
         float extraLegendChance = kingBonus ? TownDrawDefs.KingExtraLegendChance : TownDrawDefs.TenExtraLegendChance;
         if (Random.value < extraChance)
@@ -355,12 +359,16 @@ public static class TownDrawSystem
     /// 十连：每只特殊史莱姆按品质给 1 份（稀有→稀有+；史诗→传说），其余用普通池补足到
     /// <see cref="TownDrawDefs.TenRewardCount"/> 件（= 宝箱 +1 总数），最后打乱展示顺序。
     /// </summary>
-    public static List<TownDrawPrize> Resolve(TownDrawSession s)
+    public static List<TownDrawPrize> Resolve(TownDrawSession s, bool applyKing = true)
     {
         var prizes = new List<TownDrawPrize>();
         if (s == null) return prizes;
         // 全屏视频模式下开抽时已预掷并缓存，直接复用，保证选片与实际发放同一份奖励。
-        if (s.PreRolledPrizes != null) return s.PreRolledPrizes;
+        if (s.PreRolledPrizes != null)
+        {
+            if (applyKing) ApplyKingResult(s.PreRolledPrizes);
+            return s.PreRolledPrizes;
+        }
 
         if (!s.IsTen)
         {
@@ -369,13 +377,14 @@ public static class TownDrawSystem
             else if (s.IsFree) single = RollFreePrize();
             else if (s.KingBonus)
             {
-                // 【2026-12-27】单抽抽中史莱姆王：高概率走史诗档奖池（Tier≥2 传说装备 / 史诗道具），否则正常池
+                // 【2026-12-31】史莱姆王在场（好货预告）：单抽每抽有 KingSingleGoodChance 概率走史诗档奖池（Tier≥2），否则正常池
                 single = Random.value < TownDrawDefs.KingSingleGoodChance ? RollHigh(true) : RollNormal();
             }
             else single = s.Slimes.Count > 0 && s.Slimes[0] == TownDrawDefs.SlimeColor.Legend ? RollHigh(true) : RollNormal();
             prizes.Add(single);
             Debug.Log("[TownDraw] 结算：" + (s.IsFree ? "农场免费单抽" : "单抽") + (s.PityLegend ? "（史诗保底）" : "")
-                      + (s.KingBonus ? "（抽中史莱姆王）" : "") + " → " + prizes.Count + " 件奖励");
+                      + (s.KingBonus ? "（史莱姆王预告中）" : "") + " → " + prizes.Count + " 件奖励");
+            if (applyKing) ApplyKingResult(prizes);
             return prizes;
         }
 
@@ -398,7 +407,29 @@ public static class TownDrawSystem
                   + s.CountColor(TownDrawDefs.SlimeColor.Rare) + " / 史诗 "
                   + s.CountColor(TownDrawDefs.SlimeColor.Legend) + "，宝箱 " + s.ChestCount
                   + " 个）→ " + prizes.Count + " 件奖励");
+        if (applyKing) ApplyKingResult(prizes);
         return prizes;
+    }
+
+    /// <summary>【2026-12-31 主人拍板】史莱姆王好货预告收尾：本场抽到史诗及以上（Tier≥2）→ 王消失；
+    /// 预告窗口抽数用完仍未出史诗 → 王也消失（平时不消耗王）。</summary>
+    static void ApplyKingResult(List<TownDrawPrize> prizes)
+    {
+        var data = SaveSystem.Instance?.Data;
+        if (data == null || !data.townDrawKingActive) return;
+        bool gotGood = false;
+        if (prizes != null)
+        {
+            for (int i = 0; i < prizes.Count; i++)
+            {
+                if (prizes[i] != null && prizes[i].Tier >= 2) { gotGood = true; break; }
+            }
+        }
+        if (!gotGood && data.townDrawKingPullsLeft > 0) return;
+        data.townDrawKingActive = false;
+        data.townDrawKingPullsLeft = 0;
+        SaveSystem.Instance?.Save();
+        Debug.Log("[TownDraw] 史莱姆王消失：" + (gotGood ? "本场抽到史诗及以上" : "好货预告窗口抽数用完"));
     }
 
     /// <summary>把一批奖品全部发放（单一出口）。装备永久进随身仓库、不自动穿戴，由玩家点它决定装上/替换。</summary>

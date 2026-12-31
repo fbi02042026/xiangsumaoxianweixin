@@ -76,7 +76,9 @@ public static class AdaptiveDifficulty
         // 【2026-11-22 主人拍板「按 mode 隔离」】按当前玩法各存一份，活动副本/裂隙通关不会推进主线橡皮筋。
         int rubberPhase = GetRubberPhase(d, CurrentMode());
         if (rubberPhase == PhaseEase) mul *= RUBBER_EASE_MUL;
-        else if (rubberPhase == PhaseSteep) mul *= RUBBER_STEEP_MUL;
+        // 【2026-12-31 主人拍板】第一章主线正式关降血提爽感期间不施加陡坡（×1.12 会把降血反手吃回去）；
+        // 状态机照常推进，第二章起原样生效。
+        else if (rubberPhase == PhaseSteep && !IsCh1FormalMain(bm)) mul *= RUBBER_STEEP_MUL;
 
         // ④ 强武器送暖：剩余放水局数 > 0
         if (d.adaptiveWeaponEaseRuns > 0) mul *= WEAPON_EASE_MUL;
@@ -116,6 +118,10 @@ public static class AdaptiveDifficulty
         var bm = BattleManager.Instance;
         return bm != null && bm.Mode != null ? bm.Mode.Id.ToString() : "mode0";
     }
+
+    /// <summary>【2026-12-31】第一章主线正式关（降血提爽感期）：不施加陡坡，引导/裂隙/副本等 IsFormalMainRun=false 不受影响。</summary>
+    static bool IsCh1FormalMain(BattleManager bm)
+        => bm != null && bm.IsFormalMainRun && !bm.IsTutorialRun && bm.CurrentChapter == 1;
 
     static int GetFail(SaveData d, string key)
     {

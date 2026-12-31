@@ -17,7 +17,7 @@ public partial class SlimeFarmDrawUI
     /// <summary>在抽奖 / 十连按钮下方中间建「勾选框 + 一行字」（位置避开 FarmCount 与面板底边）。</summary>
     void BuildSkipVideoRow()
     {
-        const float rowY = -450f;
+        const float rowY = -514f;   // 【2026-12-31】十连钻石价/保底/王提示下移后顺次下移，保持不重叠
         const float rowW = 440f, rowH = 46f;
         const float boxSize = 34f;
         const float boxX = -rowW * 0.5f + 24f + boxSize * 0.5f;   // 行内靠左

@@ -83,7 +83,10 @@ public partial class BattleResultScreenUI
         // 旧版「回角色界面开启宠物上阵」指路气泡（锚确定按钮 + 引导手）已下线：
         // 时序改为 战斗胜利 → 新功能开启弹窗 → 玩家升级（升级窗底部加一行「新功能·宠物系统」）
         // → 回城后再出佣兵上阵那种气泡指路（PetFeatureGuideDriver 接管）。
-        ShowUnlockPopup();
+        // 【2026-12-31 主人拍板「这个界面回城后再弹，先升级窗弹完关闭后再弹新功能」】
+        // 结算页不再即时弹功能窗：只把文案存进挂起队列（QueuePendingUnlockText），
+        // 回城后由 TownFeatureUnlockDriver 在升级窗全部看完关闭后再统一弹出（动效因此不再被升级窗压在底下播完）。
+        QueuePendingUnlockText();
         // 奖励演完 → 放开「点任意处跳过」（之后照旧可跳过收窗）；升级窗显示期间仍由 Skip() 挡住。
         _blockEarlySkip = false;
 

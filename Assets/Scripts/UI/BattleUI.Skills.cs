@@ -590,7 +590,12 @@ public partial class BattleUI : MonoBehaviour
         // 【2026-12-13 修·引导被技能栏挡住】技能栏嵌套 Canvas 固定 ≥ BattlePopup+1(301)，
         // 引导基准已改为 TutorialHint = BattlePopup+2(302) 稳定压过它 → 这里不再需要一次性抬层。
         hint.SetBannerSpriteOnce(BattleManager.DraftHintBubble);   // 气泡底框 + 尖角指「自动」
-        hint.Show(text, target, 3f, false, ManualCastBubbleLayout,
+        // 【2026-12-31 主人拍板·方向2】通关第 5 关引导勾选自动这条气泡（unlocked）：
+        // 时长 3f→6f，且关掉「软引导期间点 UI 按钮即收」——它正浮在底部技能栏上方，玩家手在附近乱点会把它秒关（体感不到 1 秒）。
+        // 前期手动气泡（unlocked=false）维持原 3f + 点按钮即收，不受影响。
+        float autoHide = unlocked ? 6f : 3f;
+        if (unlocked) hint.SetNoTapToHideOnButtonOnce(true);
+        hint.Show(text, target, autoHide, false, ManualCastBubbleLayout,
                   ignoreHeadTalkGuard: false);   // 2026-12-24 修：头顶台词在播不抢屏，改由揭开后再补弹
         // 被台词 / 别的提示占屏挡掉时 Show 不会生效：这次不记标记，下次刷技槽再试。
         if (!hint.IsVisible)
@@ -600,10 +605,12 @@ public partial class BattleUI : MonoBehaviour
         }
         if (hint.CurrentHint != text) return;   // 被别的提示占用：不抢、不记标记
 
-        hint.SetTapToHideOnce(true);
+        // 【2026-12-31 自检修正】自动施放气泡（unlocked）不挂「点任意处即收」：否则它仍会被任意点击秒关，
+        // 与上面关掉「点 UI 按钮即收」的意图冲突；只靠 6 秒自动收起。前期手动气泡维持点哪收哪。
+        if (!unlocked) hint.SetTapToHideOnce(true);
         PlayerPrefs.SetInt(key, 1);
         PlayerPrefs.Save();
-        Debug.Log($"[BattleUI] 技能释放气泡已弹出（{(unlocked ? "自动已开放" : "前期手动")}）：{text}（3s，点击即收，全局一次）");
+        Debug.Log($"[BattleUI] 技能释放气泡已弹出（{(unlocked ? "自动已开放" : "前期手动")}）：{text}（{autoHide:0}s，{(unlocked ? "自动收起" : "点击即收")}，全局一次）");
     }
 
     /// <summary>黑幕 / Loading / 章节卡 / 剧情 / 弹窗占用判定（口径对齐 BattleJoystick.IsBlockedByOverlay 的黑幕与遮罩项）。</summary>

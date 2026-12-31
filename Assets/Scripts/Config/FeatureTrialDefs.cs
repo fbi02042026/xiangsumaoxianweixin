@@ -10,7 +10,7 @@ using System.Collections.Generic;
 ///    其他功能也是」——每包只给「刚好体验一次」的量，不屯富余，不做大礼包。
 ///
 /// 只给**有消耗口**的功能配试用包（没消耗的功能本来就能免费点，发了也没用）：
-/// ├ 史莱姆农场（第 5 关）→ 金币 ×120（= 单抽价，体验一次单抽；2026-12-27 诱饵经营停用后由诱饵改金币）
+/// ├ 史莱姆农场（第 5 关）→ 钻石 ×50（= 单抽价，体验一次单抽；2026-12-31 抽奖改按钻石）
 /// ├ 佣兵招募（第 8 关）→ 金币 ×1000（= 普通佣兵第 1 次招募价；首通另有免费三选一，这是让玩家自己再招一次）
 /// └ 装备洗炼（第 10 关）→ 洗练石 ×3 + 金币 ×100（= 稀有品质单件第 1 次洗炼的量）
 ///
@@ -34,8 +34,8 @@ public static class FeatureTrialDefs
     /// <summary>农场试用诱饵：第 1 章普通诱饵（<see cref="FarmBaitDefs"/> 里 bait_c1_t0 = 酸溜溜的浆果）。【2026-12-27 诱饵停用，保留常量防外部引用】</summary>
     public const string TrialBaitId = "bait_c1_t0";
 
-    /// <summary>农场试用包（2026-12-27 诱饵经营停用后）：金币 = 单抽价（现 120 金），刚好体验一次单抽。</summary>
-    public static int TrialSlimeFarmGold => TownDrawDefs.SingleCostGold;
+    /// <summary>农场试用包（2026-12-31 抽奖改按钻石后）：钻石 = 单抽价（现 50 钻），刚好体验一次单抽。</summary>
+    public static int TrialSlimeFarmDiamond => TownDrawDefs.SingleCostDiamond;
 
     /// <summary>洗炼试用包的洗练石量 = 稀有品质单件第 1 次洗炼的消耗（现为 3 石）；不写死数字，跟消耗公式同源。</summary>
     public static int TrialRefineStone => EquipReforgeDefs.StoneCost(Rarity.Rare, 0, 0);
@@ -92,8 +92,8 @@ public static class FeatureTrialDefs
         switch (bit)
         {
             case BitSlimeFarm:
-                // 【2026-12-27】诱饵经营停用 → 农场试用包改发「一次单抽」的金币（与单抽价同源）
-                ResourceWallet.Add(ResourceWallet.ResourceType.Gold, TrialSlimeFarmGold, save: false, notify: false);
+                // 【2026-12-31】抽奖改按钻石 → 农场试用包发「一次单抽」的钻石（与单抽价同源）
+                ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, TrialSlimeFarmDiamond, save: false, notify: false);
                 return true;
             case BitMercRecruit:
                 ResourceWallet.Add(ResourceWallet.ResourceType.Gold, TrialRecruitGold, save: false, notify: false);

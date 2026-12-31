@@ -26,7 +26,7 @@ using UnityEngine.UI;
 ///   每行 = Icon / Name（行名标签）/ Info（正文，绑这个刷文案）/ 前往（点击跳转，绑这个）。
 ///   「Info」「前往」找不到时退回按名字/首个 Text 的老判法兜美术改版，兜不上会 LogError dump。
 /// </summary>
-public class QuestBarBinder : MonoBehaviour
+public partial class QuestBarBinder : MonoBehaviour
 {
     const string BarNode = "任务栏";
     const string RowMain = "主线";
@@ -71,58 +71,6 @@ public class QuestBarBinder : MonoBehaviour
     bool _warnedNoSideRow;
     float _timer;
 
-    // ── 完成态表现（2026-12-30 主人拍板）：主线/日常行「已完成未领取」时 行变暗 + 任务条中间显示「任务完成」图标 ──
-    /// <summary>完成态变暗系数：行内图元原色 × 该系数（只压 RGB，alpha 不动；从原色算，不累乘）。</summary>
-    const float DoneDimFactor = 0.55f;
-    /// <summary>「任务完成」图标资源（Resources 路径，与任务栏其它图同目录）。</summary>
-    const string ArtTaskDonePath = "UI/Art/Main/任务栏/任务完成";
-    /// <summary>图标在行内的位置（行中心锚点系）与尺寸：落在「正文右缘 ~ 前往箭头左缘」的空位。
-    /// 【2026-12-30 二轮】主人「图标可再大点 再往左点」：42→54，x 215→190（想再调只改这两个值）。</summary>
-    static readonly Vector2 DoneMarkPos = new Vector2(190f, -13f);
-    const float DoneMarkSize = 54f;
-
-    // ── 盖章动效（2026-12-30 主人「任务完成时要有个盖章的动效：先变暗，然后这个图标从大瞬间变小回弹一下」）──
-    /// <summary>盖章起手图标倍数（行先变暗，图标以大姿态悬一下再砸下）。</summary>
-    const float StampStartScale = 2.6f;
-    /// <summary>大图标悬停一拍（秒）：先把变暗和图标亮相看清，再瞬间缩小。</summary>
-    const float StampHoldSec = 0.07f;
-    /// <summary>大图标瞬间缩小（秒）：从大缩到略小于基准（压过一点像盖章落印）。</summary>
-    const float StampDropSec = 0.10f;
-    /// <summary>缩到底后的回弹归位（秒）：OutBack 带过冲回一下再精确回 1。</summary>
-    const float StampBounceSec = 0.16f;
-    /// <summary>瞬间缩小的落点（相对基准 1 略小，回弹的起点）。</summary>
-    const float StampSqueezeScale = 0.86f;
-
-    // ── 横条刷新特效（2026-12-30 主人「点了后加一个横条的刷新特效，项目里应该有类似的」）──
-    //   参照物 = 项目现成的横条展开动效 GlobalToastUI（「从中间向两边展开」：横向 localScale.x 0.12→1 + 淡入，
-    //   0.22s，unscaled，见 GlobalToastUI.CoPlayStack / CoPlay）。任务行 pivot 在 (0.5,0.5)，但视觉横条（Icon 底图）
-    //   中心相对行 pivot 偏右，所以用 anchoredPosition 做等量补偿，让行真的绕「横条视觉中心」向两边展开，
-    //   不动 anchor / pivot / sizeDelta，播完精确还原基准值。
-    /// <summary>横向展开起始缩放（与 GlobalToastUI.ToastOpenScaleX 同值）。</summary>
-    const float RefreshFxScaleX = 0.12f;
-    /// <summary>横向展开时长（秒，与 GlobalToastUI.ToastOpenSec 同值）。</summary>
-    const float RefreshFxSec = 0.22f;
-
-    /// <summary>一行的完成态表现（变暗 + 中间 ✓ 图标）：原色只在 Bind 记一次，变暗/还原都从原色算。</summary>
-    class RowDoneFx
-    {
-        public Graphic[] graphics;
-        public Color[] baseColors;
-        public GameObject mark;
-        public bool applied;
-        public Coroutine stampCo;
-    }
-    RowDoneFx _mainDoneFx, _dailyDoneFx;
-
-    /// <summary>一行的横条刷新展开动画记录（用于重入先还原、OnDisable 中断也还原，不留缩放/位置/透明残留）。</summary>
-    class RowRefreshAnim
-    {
-        public Vector2 basePos;
-        public Vector3 baseScale;
-        public float baseAlpha;
-        public Coroutine co;
-    }
-    readonly Dictionary<Transform, RowRefreshAnim> _rowRefreshAnims = new Dictionary<Transform, RowRefreshAnim>();
 
     // ── 左侧任务逐行弹入（2026-10-28 主人需求「像冒险界面的标签动效一样 一个一个出来」）──
     //   参照物 = 冒险页左侧章节标签的逐颗滑入（AdventureUI.Anim.cs：滑入 + 前 40% 淡入 + 行间错峰）。
@@ -303,236 +251,6 @@ public class QuestBarBinder : MonoBehaviour
         t.fontSize = fontSize;
     }
 
-    /// <summary>
-    /// 【2026-12-30 主人拍板】建一行的完成态表现：行变暗 + 任务条中间显示「任务完成」图标。
-    /// 只收【行的直接子节点】上的图元（Icon 底图 / Name 行名 / Info 正文 / 前往 箭头）——
-    /// 不能递归收：两行制下支线行挂在主线行里面，递归会把支线行一起变暗。
-    /// 图标运行时新建（不改预制体），层级排在行内最后（盖在底图/正文之上），raycastTarget=false（点击仍由行按钮接）。
-    /// </summary>
-    RowDoneFx BuildRowDoneFx(Transform row)
-    {
-        if (row == null) return null;
-        var fx = new RowDoneFx();
-        var list = new List<Graphic>();
-        for (int i = 0; i < row.childCount; i++)
-        {
-            var g = row.GetChild(i).GetComponent<Graphic>();
-            if (g != null) list.Add(g);
-        }
-        fx.graphics = list.ToArray();
-        fx.baseColors = new Color[fx.graphics.Length];
-        for (int i = 0; i < fx.graphics.Length; i++) fx.baseColors[i] = fx.graphics[i].color;
-
-        var go = new GameObject("DoneMark", typeof(RectTransform), typeof(Image));
-        go.transform.SetParent(row, false);
-        var img = go.GetComponent<Image>();
-        img.sprite = LoadArt(ArtTaskDonePath, "任务完成图标");
-        img.color = Color.white;
-        img.preserveAspect = true;
-        img.raycastTarget = false;
-        var rt = (RectTransform)go.transform;
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = DoneMarkPos;
-        rt.sizeDelta = new Vector2(DoneMarkSize, DoneMarkSize);
-        rt.localScale = Vector3.one;
-        go.SetActive(false);
-        fx.mark = go;
-        return fx;
-    }
-
-    /// <summary>
-    /// 套/撤完成态：变暗 = 行内图元颜色 ×DoneDimFactor（从原色算，不累乘）+ 显示/隐藏中间 ✓ 图标。
-    /// 【2026-12-30 二轮】行进入完成态（含每次进主界面首次刷到可领取、以及游戏中任务刚完成）时，
-    /// 先立即变暗并亮出大图标，再播「盖章」协程（大图标瞬间缩小 → 回弹归位）；
-    /// 已在完成态的后续 0.5s 轮询 Refresh 因 applied==done 直接返回，不重播、不闪。
-    /// </summary>
-    void ApplyRowDone(RowDoneFx fx, bool done)
-    {
-        if (fx == null || fx.applied == done) return;
-        bool playStamp = done;
-        fx.applied = done;
-
-        // 切状态前先收尾上一段可能还在跑的盖章，避免旧协程继续写新状态图标
-        if (fx.stampCo != null)
-        {
-            StopCoroutine(fx.stampCo);
-            fx.stampCo = null;
-        }
-
-        for (int i = 0; i < fx.graphics.Length; i++)
-        {
-            var g = fx.graphics[i];
-            if (g == null) continue;
-            Color c = fx.baseColors[i];
-            g.color = done ? new Color(c.r * DoneDimFactor, c.g * DoneDimFactor, c.b * DoneDimFactor, c.a) : c;
-        }
-
-        if (fx.mark == null) return;
-        var mrt = fx.mark.transform as RectTransform;
-        fx.mark.SetActive(done);
-        if (mrt != null) mrt.localScale = Vector3.one;   // 先归零基准，盖章协程再从大起手
-
-        if (playStamp && gameObject.activeInHierarchy && fx.mark.activeInHierarchy)
-        {
-            fx.mark.transform.SetAsLastSibling();   // 确保盖在行内文字之上
-            fx.stampCo = StartCoroutine(CoStampMark(fx, mrt));
-        }
-    }
-
-    /// <summary>
-    /// 【2026-12-30】已处于完成态时重播盖章动效：有多个完成待领任务时点掉一条，下一条顶上仍是完成态
-    /// （applied 不变，ApplyRowDone 直接返回不重播），由领取点击处显式调用本方法把盖章动效重播一遍。
-    /// </summary>
-    void ReplayRowStamp(RowDoneFx fx)
-    {
-        if (fx == null || !fx.applied || fx.mark == null) return;
-        if (!gameObject.activeInHierarchy || !fx.mark.activeInHierarchy) return;
-        if (fx.stampCo != null)
-        {
-            StopCoroutine(fx.stampCo);
-            fx.stampCo = null;
-        }
-        var mrt = fx.mark.transform as RectTransform;
-        if (mrt != null) mrt.localScale = Vector3.one;
-        fx.mark.transform.SetAsLastSibling();
-        fx.stampCo = StartCoroutine(CoStampMark(fx, mrt));
-    }
-
-    /// <summary>
-    /// 盖章动效：行已变暗 → 大图标悬停一拍 → 瞬间缩小（略压过基准到 StampSqueezeScale）→ OutBack 回弹 → 精确回 1。
-    /// 全程 unscaled（主界面 timeScale 可能被动过也不受影响）；图标 scale 基准恒为 1。
-    /// </summary>
-    System.Collections.IEnumerator CoStampMark(RowDoneFx fx, RectTransform markRt)
-    {
-        // ① 悬停一拍：先看到行变暗 + 大图标
-        float t = 0f;
-        while (t < StampHoldSec)
-        {
-            if (markRt == null) { if (fx != null) fx.stampCo = null; yield break; }
-            t += Time.unscaledDeltaTime;
-            markRt.localScale = Vector3.one * StampStartScale;
-            yield return null;
-        }
-
-        // ② 瞬间缩小：ease-in 加速下落，落到 StampSqueezeScale（略压扁过冲）
-        t = 0f;
-        while (t < StampDropSec)
-        {
-            if (markRt == null) { if (fx != null) fx.stampCo = null; yield break; }
-            t += Time.unscaledDeltaTime;
-            float u = Mathf.Clamp01(t / StampDropSec);
-            float e = u * u;
-            float s = Mathf.Lerp(StampStartScale, StampSqueezeScale, e);
-            markRt.localScale = Vector3.one * s;
-            yield return null;
-        }
-
-        // ③ 回弹归位：从略小弹回 1（OutBack 过冲到略大再落回，「回弹一下」）
-        t = 0f;
-        while (t < StampBounceSec)
-        {
-            if (markRt == null) { if (fx != null) fx.stampCo = null; yield break; }
-            t += Time.unscaledDeltaTime;
-            float u = Mathf.Clamp01(t / StampBounceSec);
-            float e = StampEaseOutBack(u, 1.7f);
-            float s = Mathf.LerpUnclamped(StampSqueezeScale, 1f, e);
-            markRt.localScale = Vector3.one * s;
-            yield return null;
-        }
-
-        if (markRt != null) markRt.localScale = Vector3.one;
-        if (fx != null) fx.stampCo = null;
-    }
-
-    static float StampEaseOutBack(float u, float c1)
-    {
-        float c3 = c1 + 1f;
-        float p = u - 1f;
-        return 1f + c3 * p * p * p + c1 * p * p;
-    }
-
-    /// <summary>停掉指定行的横条刷新协程并按记录还原（basePos/baseScale/baseAlpha 三者一起）。</summary>
-    void StopRowRefresh(Transform row)
-    {
-        if (row == null || !_rowRefreshAnims.TryGetValue(row, out var rec) || rec == null) return;
-        _rowRefreshAnims.Remove(row);
-        if (rec.co != null) StopCoroutine(rec.co);
-        var rt = row as RectTransform;
-        if (rt != null)
-        {
-            rt.anchoredPosition = rec.basePos;
-            rt.localScale = rec.baseScale;
-        }
-        var cg = row.GetComponent<CanvasGroup>();
-        if (cg != null) cg.alpha = rec.baseAlpha;
-    }
-
-    void StopAllRowRefresh()
-    {
-        // 先拷 key 防遍历中删元素；逐个 StopRowRefresh 自会从字典移除并还原
-        var keys = new List<Transform>(_rowRefreshAnims.Keys);
-        for (int i = 0; i < keys.Count; i++) StopRowRefresh(keys[i]);
-    }
-
-    /// <summary>
-    /// 【2026-12-30 二轮】点击领取后横条刷新特效：照 GlobalToastUI 的「从中间向两边展开」
-    /// （横向 localScale.x 0.12→1 + alpha 0→1，0.22s），但把缩放中心补到行内视觉横条中心
-    /// （Icon 底图中心相对行 pivot 的横向偏移），播完精确还原基准位置/缩放/透明度。
-    /// </summary>
-    void PlayRowRefreshFx(Transform row)
-    {
-        if (row == null || !row.gameObject.activeInHierarchy) return;
-        StopRowRefresh(row);   // 上一次还没播完先还原，再从头播
-
-        var rt = row as RectTransform;
-        if (rt == null) return;
-        var cg = GetRowPopGroup(rt);   // 没有 CanvasGroup 就建一个（仅借 alpha 做淡入，交互设置与原弹入一致）
-        var rec = new RowRefreshAnim
-        {
-            basePos = rt.anchoredPosition,
-            baseScale = rt.localScale,
-            baseAlpha = cg != null ? cg.alpha : 1f
-        };
-
-        // 横条视觉中心相对行 pivot 的横向偏移：取 Icon（行底图）的实际中心（anchor 0.5 = 行中心）
-        float centerOffsetX = 0f;
-        var iconRt = row.Find("Icon") as RectTransform;
-        if (iconRt != null)
-            centerOffsetX = iconRt.anchoredPosition.x + (0.5f - iconRt.pivot.x) * iconRt.rect.width;
-
-        rec.co = StartCoroutine(CoRowRefreshOpen(rt, rec, centerOffsetX));
-        _rowRefreshAnims[row] = rec;
-    }
-
-    System.Collections.IEnumerator CoRowRefreshOpen(RectTransform rt, RowRefreshAnim rec, float centerOffsetX)
-    {
-        // 注意：Unity 的 StopCoroutine 不会执行协程 finally 块，中断还原靠 StopRowRefresh 用 rec 里的基准值写回
-        float t = 0f;
-        while (t < RefreshFxSec)
-        {
-            if (rt == null || rec == null) yield break;
-            t += Time.unscaledDeltaTime;
-            float u = Mathf.Clamp01(t / RefreshFxSec);
-            float sx = Mathf.Lerp(RefreshFxScaleX, 1f, u);
-            rt.localScale = new Vector3(rec.baseScale.x * sx, rec.baseScale.y, rec.baseScale.z);
-            // 视觉中心原在世界点 basePos.x + centerOffsetX：缩放后它偏移了 offset*(1-sx)，用位置补偿把它顶回原位
-            rt.anchoredPosition = new Vector2(rec.basePos.x + centerOffsetX * rec.baseScale.x * (1f - sx), rec.basePos.y);
-            var cg = rt.GetComponent<CanvasGroup>();
-            if (cg != null) cg.alpha = rec.baseAlpha * u;
-            yield return null;
-        }
-
-        if (rt != null)
-        {
-            rt.localScale = rec.baseScale;
-            rt.anchoredPosition = rec.basePos;
-            var cg = rt.GetComponent<CanvasGroup>();
-            if (cg != null) cg.alpha = rec.baseAlpha;
-        }
-        if (rt != null && _rowRefreshAnims.TryGetValue(rt, out var cur) && cur == rec)
-            _rowRefreshAnims.Remove(rt);
-    }
 
     /// <summary>按候选名找折叠按钮；顺带检查它别挂在三行里面（挂行里 = 折叠时连按钮一起藏，展开不了）。</summary>
     Transform FindFoldButton(Transform bar)
@@ -983,9 +701,8 @@ public class QuestBarBinder : MonoBehaviour
             if (QuestRewardClaim.ClaimMain(claim.id))
             {
                 Refresh();
-                // 【2026-12-30 二轮】点了之后给一个「横条刷新」展开动效（照 GlobalToastUI 横条展开）
-                PlayRowRefreshFx(_rowMain);
-                ReplayRowStamp(_mainDoneFx);   // 还有下一条完成待领：盖章动效重播
+                // 【2026-12-30 二轮 / 12-31 改】点了之后任务条从左边滑入，滑完再盖章（还有下一条完成待领时）
+                PlayRowRefreshFx(_rowMain, _mainDoneFx);
                 RedDot.RefreshCommon();
                 MainQuestSystem.NotifyChanged();
             }
@@ -1024,9 +741,8 @@ public class QuestBarBinder : MonoBehaviour
             if (DailyTaskSystem.ClaimDaily(d.Value.id))
             {
                 Refresh();
-                // 【2026-12-30 二轮】点了之后给一个「横条刷新」展开动效（与主线行同款）
-                PlayRowRefreshFx(_rowDaily);
-                ReplayRowStamp(_dailyDoneFx);   // 还有下一条完成待领：盖章动效重播
+                // 【2026-12-30 二轮 / 12-31 改】点了之后任务条从左边滑入，滑完再盖章（与主线行同款）
+                PlayRowRefreshFx(_rowDaily, _dailyDoneFx);
                 RedDot.RefreshCommon();
                 MainQuestSystem.NotifyChanged();
             }

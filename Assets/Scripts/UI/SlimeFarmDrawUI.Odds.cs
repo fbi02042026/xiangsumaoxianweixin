@@ -27,12 +27,14 @@ public partial class SlimeFarmDrawUI
             new DraftPool.OddsRow { Section = DraftPool.SEC_TYPE, Label = "钻石", Percent = TownDrawDefs.WeightDiamond, Color = RarityPalette.Get(Rarity.Legendary) },
         };
         // 农场弹窗层 TownPopup(900)，公示须高于它；尾注写保底 / 洗练石 / 史莱姆王口径（全部直引 TownDrawDefs，与掷奖同源）
-        // 【2026-12-27】道具池含洗练石；新增史诗史莱姆王（出现概率、抽中王概率 单抽 1/13 · 十连 10/13、抽中王高概率出史诗）
-        int kingPool = TownDrawDefs.FieldSlimeCount + 1;   // 场上 12 普通 + 1 王
+        // 【2026-12-31】王改为「好货预告」：保底将触发必出现 / 每次抽完 5% 随机出现；在场时 10 抽内大概率出史诗，抽到史诗后消失
         DraftOddsPopupUI.ToggleWith(rows,
             "每十连保底稀有，累计抽满 " + TownDrawDefs.PityLegendPulls + " 抽必出史诗；道具奖励有几率获得洗练石；"
-            + "每次抽奖后有 " + (TownDrawDefs.KingSpawnChance * 100f).ToString("0.#") + "% 概率出现史诗史莱姆王，"
-            + "单抽 1/" + kingPool + "、十连 " + TownDrawDefs.TenRewardCount + "/" + kingPool + " 概率抽中王（非必出），抽中王有高概率获得史诗奖励",
+            + "史莱姆王为好货预告：保底将触发（保底计数≥" + (TownDrawDefs.PityLegendPulls - TownDrawDefs.KingGoodWindowPulls) + "）必出现，"
+            + "或每次抽奖后有 " + (TownDrawDefs.KingSpawnChance * 100f).ToString("0.#") + "% 概率出现；"
+            + "王在场时单抽每抽 " + (TownDrawDefs.KingSingleGoodChance * 100f).ToString("F0") + "% 走史诗档、十连保底位 "
+            + (TownDrawDefs.KingGuaranteeLegendChance * 100f).ToString("F0") + "% 变史诗（" + TownDrawDefs.KingGoodWindowPulls
+            + " 抽内大概率出史诗），抽到史诗及以上或预告抽数用完王消失",
             GameConfig.UiSort.TownOddsPopup);
     }
 }

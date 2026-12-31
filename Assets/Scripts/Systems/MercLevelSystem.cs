@@ -28,15 +28,14 @@ public static class MercLevelSystem
     public const int MaxLevel = 60;
 
     /// <summary>
-    /// 升到下一级所需经验 = 160 + 12×当前等级（唯一曲线）。
-    /// 按击杀经验 普通8/精英20/Boss50 推：Lv1 约 22 只普通怪、Lv30 约 65 只、Lv59 约 109 只。
-    /// 经验曲线与击杀经验常量都不在这里写死第二份，改数值只动本方法。
-    /// 满级返回 0（UI 按 0 显示满条）。
+    /// 【2026-12-31 主人「经验加多点，佣兵也是，前期一关升一级」】升到下一级所需经验 = 30 + 18×当前等级：
+    /// Lv1=48 / Lv2=66 / Lv3=84 / Lv4=102，首关 14 只普通怪单佣兵约得 70~80 → 前 3 关每关稳升 1 级；
+    /// 后期随等级递增放缓（Lv30=570、Lv59=1092）。满级返回 0（UI 按 0 显示满条）。
     /// </summary>
     public static int ExpForLevel(int currentLevel)
     {
         if (currentLevel >= MaxLevel) return 0;
-        return 160 + 12 * Mathf.Max(1, currentLevel);
+        return 30 + 18 * Mathf.Max(1, currentLevel);
     }
 
     /// <summary>当前级内已攒经验（满级恒 0）。</summary>

@@ -32,8 +32,16 @@ public class SlimeFrameAnimator : MonoBehaviour
     float _time;
     int _frame;
     Action _onDone;
+    Color _tint = Color.white;
 
     public bool IsPlaying => _playing;
+
+    /// <summary>【2026-12-31】染色（闪光史莱姆用金色；序列帧每帧会重设 Image.color，必须走这里）。</summary>
+    public void SetTint(Color c)
+    {
+        _tint = c;
+        if (_image != null) _image.color = c;
+    }
 
     /// <summary>绑定目标 Image 与史莱姆品质；立即显示该品质 idle 第 1 帧（无帧则走静态图兜底）。</summary>
     public void Bind(Image image, TownDrawDefs.SlimeColor color)
@@ -46,6 +54,7 @@ public class SlimeFrameAnimator : MonoBehaviour
         _missingLogged = false;
         _fallbackSprite = null;
         _fallbackChecked = false;
+        _tint = Color.white;
         EnsureLoaded();
         Play(TownDrawDefs.FrameState.Idle, TownDrawDefs.FpsIdle, true);
     }
@@ -175,7 +184,7 @@ public class SlimeFrameAnimator : MonoBehaviour
         {
             int idx = Mathf.Clamp(_frame, 0, frames.Length - 1);
             _image.sprite = frames[idx];
-            _image.color = Color.white;
+            _image.color = _tint;
             _image.enabled = true;
             return;
         }
@@ -189,7 +198,7 @@ public class SlimeFrameAnimator : MonoBehaviour
         if (sp != null)
         {
             _image.sprite = sp;
-            _image.color = Color.white;
+            _image.color = _tint;
             _image.enabled = true;
         }
         else

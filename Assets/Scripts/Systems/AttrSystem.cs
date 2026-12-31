@@ -26,6 +26,10 @@ public class AttrSystem
     public int Intelligence = 0;
     public int Agility = 0;
     public int Vitality = 0;
+    // 【2026-12-31 主人「血和防拆开给」】等级独立给的生命/防御，不走体质一份派生两条；
+    // 与四大基础属性同生命周期（InitBaseDict 清零、RecalcAllAttr 重放），仅 Player 消费。
+    public int LevelBonusHp = 0;
+    public int LevelBonusDefense = 0;
 
     public AttrSystem() : this(AttrOwnerKind.Unspecified) { }
 
@@ -62,6 +66,8 @@ public class AttrSystem
         Intelligence = GameConfig.BASE_INTELLIGENCE;
         Agility = GameConfig.BASE_AGILITY;
         Vitality = GameConfig.BASE_VITALITY;
+        LevelBonusHp = 0;
+        LevelBonusDefense = 0;
 
         bool wroteJob = UsesPlayerJobTable
             && PlayerJobBaseStats.TryWriteCombatBases(this, PlayerJobDefs.GetSelected());
@@ -266,7 +272,14 @@ public class AttrSystem
         // 只给 Player 补魔防侧：本方法是玩家/佣兵/怪物三方共用，怪物魔防走 Monster.Init、
         // 佣兵走 Mercenary.Attributes，数值一律不动（同 226-227 行口径）。
         if (OwnerKind == AttrOwnerKind.Player)
+        {
             AddAttr(AttrType.MagicDefense, vit * 1f, false);
+            // 【2026-12-31】血和防拆开给：等级成长独立项，不挂在体质上；仅 Player 生效，
+            // 怪物/佣兵的体质派生与游戏开局基数一字不动。
+            AddAttr(AttrType.MaxHp, LevelBonusHp, false);
+            AddAttr(AttrType.Defense, LevelBonusDefense, false);
+            AddAttr(AttrType.MagicDefense, LevelBonusDefense, false);
+        }
     }
 
     /// <summary>

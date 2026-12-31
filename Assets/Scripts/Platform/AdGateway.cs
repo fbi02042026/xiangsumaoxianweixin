@@ -45,6 +45,12 @@ public static class AdGateway
     /// <summary>点位名：挂机奖励双倍领取（2026-12-25 预留；广告未接通时走钻石确认门）。</summary>
     public const string PlacementIdleDouble = "idle_double";
 
+    /// <summary>点位名：史莱姆农场单抽（2026-12-31 每日首次免费 → 第二次看广告 → 之后钻石）。</summary>
+    public const string PlacementSlimeFarmSingle = "slime_farm_single";
+
+    /// <summary>点位名：史莱姆农场诱饵（2026-12-31 每日第 1 次看广告，之后按金币/钻石阶梯）。</summary>
+    public const string PlacementSlimeFarmBait = "slime_farm_bait";
+
     /// <summary>
     /// 当前运行环境是否真的能播出一条激励视频（不含业务开关与远程急停，只判「有没有实现」）。
     /// </summary>

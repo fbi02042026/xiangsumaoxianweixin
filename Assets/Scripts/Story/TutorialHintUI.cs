@@ -155,6 +155,14 @@ public partial class TutorialHintUI : MonoBehaviour
     bool _tapToHideOnce;
     float _tapHideArmAt;
 
+    /// <summary>
+    /// 【2026-12-31 主人拍板】一次性「软引导期间点 UI 按钮不秒收」：
+    /// 用于「通关第 5 关引导勾选自动」气泡——它就浮在底部技能栏上方，玩家手还在面板附近乱点，
+    /// 原「软引导点出任何按钮即收」会把它秒关（体感不到 1 秒）。开启后本条气泡在读满/点空前不被按钮点击收掉。
+    /// 只作用于带此标志的一条 Show，Hide 自动还原；其余引导零影响。
+    /// </summary>
+    bool _noTapToHideOnButtonOnce;
+
     /// <summary>设置一次性自定义底框：下一次 Show 生效，Hide 后还原默认引导底框。</summary>
     public void SetBannerSpriteOnce(Sprite sp)
     {
@@ -208,6 +216,12 @@ public partial class TutorialHintUI : MonoBehaviour
     {
         _tapToHideOnce = on;
         _tapHideArmAt = Time.unscaledTime + 0.25f;   // 武装门限：防弹窗关闭那一下的残余点击把刚弹出的提示秒关
+    }
+
+    /// <summary>【2026-12-31】一次性「软引导期间点 UI 按钮不秒收」：下一次 Show 生效，Hide 后自动还原。</summary>
+    public void SetNoTapToHideOnButtonOnce(bool on = true)
+    {
+        _noTapToHideOnButtonOnce = on;
     }
 
     // ── 单次排版覆盖（【2026-11-11 主人拍板】只调「拖动改顺序」这一条引导，全局常量一字不动）──
@@ -337,7 +351,11 @@ public partial class TutorialHintUI : MonoBehaviour
         // 【2026-11-25】结算指路气泡专用单次放行：结算界面已出完，头顶台词残留不该再吞框；
         // 默认 false，既有调用一律保持原守卫，台词演出零影响。
         if (!ignoreHeadTalkGuard && BattleHeadTalkUI.Instance != null && BattleHeadTalkUI.Instance.IsShowing)
+        {
+            // 【2026-12-31 自检修正】Show 没生效时清掉本次一次性标志，防残留给正在显示的另一条引导。
+            _noTapToHideOnButtonOnce = false;
             return;
+        }
 
         _activeLayout = layout;   // 【2026-11-11】本次 Show 的排版；null = 走全局常量，其余引导零影响
         EnsureBuilt();
@@ -458,6 +476,7 @@ public partial class TutorialHintUI : MonoBehaviour
         _joystickSwipePhase = 0f;
         _joystickCircleOnce = false;    // 【2026-12-25】一次性画圈手势同上
         _noSoftDimOnce = false;         // 【2026-12-24】一次性不画软遮罩同上
+        _noTapToHideOnButtonOnce = false; // 【2026-12-31】一次性点按钮不秒收同上：Hide 即失效
         // 【2026-11-16】banner 的 localScale 由下方 636 行还原；文字补翻节点须在此显式还原，防串到下一条引导。
         if (_label != null) _label.rectTransform.localScale = Vector3.one;
         _tapToHideOnce = false;         // 【2026-11-16】一次性点击收掉同上：Hide 即失效
@@ -604,7 +623,9 @@ public partial class TutorialHintUI : MonoBehaviour
 
         // 【2026-11-25 主人拍板】软引导：玩家点出别的界面按钮就立刻收掉，别压在新界面上。
         // 硬引导（引导关流程）与故意抬到弹窗之上的引导（SetSortOrderOnce）照旧不动。
-        if (!_hard && _sortBoostOnce <= 0 && Time.unscaledTime >= _tapHideArmAt
+        // 【2026-12-31】带 _noTapToHideOnButtonOnce 的本条气泡（通关第 5 关引导勾选自动）除外：
+        // 它正浮在底部技能栏上方，玩家手在附近乱点不该被秒收，读满/点空才收。
+        if (!_hard && !_noTapToHideOnButtonOnce && _sortBoostOnce <= 0 && Time.unscaledTime >= _tapHideArmAt
             && ScreenTapped() && TapHitUiButton())
         {
             Hide();

@@ -20,7 +20,11 @@ public static class FeatureUnlockPopupUI
 
     /// <summary>底图：新功能开启.png（标题已画在图里，下方留空白铭牌写功能名）。换图只改这里。</summary>
     const string FrameRes = "UI/新功能开启/新功能开启";
-    const float BannerWidth = 540f;
+    /// <summary>横幅宽（逻辑像素）。
+    /// 【2026-12-31 主人「有点小」】540 → 620：瘦屏逻辑宽恒 720，原 540 只占 75% 偏小；
+    /// 620/720 ≈ 86%，左右各留约 50 安全边，按原图 700×370 比例自动等比拉高（h = 620 × 370/700 ≈ 328），
+    /// 铭牌区归一化锚点（TextAreaMin/Max）不动，换图只改本值。</summary>
+    const float BannerWidth = 620f;
     /// <summary>缺图时按原图 700×370（2026-12-27 主人换用裁切版）的宽高比兜底，保证纯色底形状不乱。</summary>
     const float FallbackAspect = 370f / 700f;
     /// <summary>【2026-12-28】独立弹窗居中：不再用 BattleResultPosY 贴在奖励页下方。</summary>

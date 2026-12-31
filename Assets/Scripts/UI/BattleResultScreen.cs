@@ -551,8 +551,8 @@ public partial class BattleResultScreenUI : MonoBehaviour
 
     void OnDestroy()
     {
-        // 【2026-12-30】恢复独立新功能弹窗后，界面销毁时按 owner 幂等收掉，防 Canvas 残留
-        FeatureUnlockPopupUI.Hide(transform);
+        // 【2026-12-31 起】结算页不再即时弹功能窗，文案改挂在 TownFeatureUnlockDriver 队列里等回城后统一弹，
+        // 故这里不再按 owner 强制 Hide——否则刚挂进队列的文案会被结算界面销毁顺手清掉，功能窗永远弹不出来。
         ShareService.ShareRewardGranted -= OnShareRewardGranted;   // 实例销毁必退订（防悬空事件）
         // 【2026-10-31 主人报修「失败音乐 2 秒后就没了」】失败曲循环开着，界面一关就停
         //（胜利曲一次性，StopDefeat 不动它；场景切换的既有 Stop 依旧兜底）

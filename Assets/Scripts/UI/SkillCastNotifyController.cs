@@ -20,6 +20,9 @@ public class SkillCastNotifyController : MonoBehaviour
     /// <summary>单条总生命周期（秒）。</summary>
     const float LifeTime = 2.0f;
 
+    /// <summary>【2026-12-31 主人拍板「技能通知出来时先放大几倍再缩小插进屏幕」】飞入起始缩放倍数（模板原始缩放 × 本值），FlyTime 内缩回 1。</summary>
+    const float PopScale = 2.0f;
+
     /// <summary>第一段：飞到飞入终点（见 <see cref="FlyReachRatio"/> 与 ResolveMidX），EaseOutQuad。</summary>
     const float FlyTime = 0.5f;
 
@@ -69,6 +72,9 @@ public class SkillCastNotifyController : MonoBehaviour
 
         /// <summary>当前实际 y。堆叠 index 变化时平滑靠拢目标 y，避免整条跳动。</summary>
         public float displayY;
+
+        /// <summary>模板原始缩放（敌人模板带镜像 -1 链），放大动画乘在它上面，回收时复位。</summary>
+        public Vector3 baseScale;
     }
 
     /// <summary>单侧上下文：一根条的根节点 / 模板 / 对象池 / 活动列表（SkillUI=我方，SkillUI1=敌人）。</summary>
@@ -382,6 +388,7 @@ public class SkillCastNotifyController : MonoBehaviour
             finalPos = new Vector2(finalX, side.tplFinalPos.y),
             isEnemy = isEnemy,
             displayY = side.tplFinalPos.y,
+            baseScale = side.template.localScale,
         };
 
         if (entry.icon != null)
@@ -409,6 +416,7 @@ public class SkillCastNotifyController : MonoBehaviour
         // 最新一条插到队首（占模板原位），旧条目 index 变大后平滑下移
         list.Insert(0, entry);
         entry.rt.anchoredPosition = entry.startPos;
+        entry.rt.localScale = entry.baseScale * PopScale;
     }
 
     /// <summary>
@@ -440,10 +448,13 @@ public class SkillCastNotifyController : MonoBehaviour
             e.displayY = Mathf.Lerp(e.displayY, targetY, 1f - Mathf.Exp(-StackLerpSpeed * dt));
 
             Vector2 p;
+            float s = 1f;
             if (e.timer <= FlyTime)
             {
                 float k = EaseOutQuad(e.timer / FlyTime);
                 p = e.startPos + (e.midPos - e.startPos) * k;
+                // 【2026-12-31】飞入同时从 PopScale 缩回 1：先放大出现，再缩小插进屏幕。
+                s = Mathf.Lerp(PopScale, 1f, k);
             }
             else
             {
@@ -452,7 +463,10 @@ public class SkillCastNotifyController : MonoBehaviour
             }
 
             if (e.rt != null)
+            {
                 e.rt.anchoredPosition = new Vector2(p.x, e.displayY);
+                e.rt.localScale = e.baseScale * s;
+            }
 
             float a = e.timer <= FadeStartTime
                 ? 1f
@@ -473,6 +487,7 @@ public class SkillCastNotifyController : MonoBehaviour
 
         if (e.rt != null)
         {
+            e.rt.localScale = e.baseScale;   // 复位放大动画，避免池复用残留
             e.rt.gameObject.SetActive(false);
             side.pool.Enqueue(e.rt);
         }

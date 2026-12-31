@@ -45,7 +45,9 @@ public class GlobalToastUI : MonoBehaviour
     // 【2026-12-15 主人拍板】所有普通 / 奖励 toast 统一用「提示框」九宫格图片当底图。
     // sprite 走路径加载（项目铁律：56 字符 guid 一律路径加载，代码不依赖 prefab 的 sprite guid 引用）。
     const string PlatePath = "UI/Art/Common/提示框";
+    const string FlythroughPlatePath = "UI/Art/Common/战斗通知横幅";
     Sprite _plateSprite;
+    Sprite _flythroughSprite;
     Image.Type _defaultPlateType = Image.Type.Simple;
 
     /// <summary>
@@ -792,11 +794,26 @@ public class GlobalToastUI : MonoBehaviour
         _label.color = bossStyle ? new Color(1f, 0.74f, 0.20f, 1f) : new Color(1f, 0.88f, 0.38f, 1f);
         if (plate != null)
         {
-            // 【2026-12-14】飞字沿用原黑底、不走奖励底板：与 CoPlay 共用 plate，先清掉可能的奖励 sprite。
-            plate.sprite = null;
-            plate.type = _defaultPlateType;
-            plate.color = new Color(0.06f, 0.05f, 0.08f, 0.42f);
+            // 【2026-12-31 主人拍板】战斗飞字底图统一换成「战斗通知横幅」九宫格图（精英击破 / Boss 等）。
+            // 图缺失时回落原半透明黑底，不影响飞字功能。
+            if (_flythroughSprite == null)
+                _flythroughSprite = Resources.Load<Sprite>(FlythroughPlatePath);
+            if (_flythroughSprite != null)
+            {
+                plate.sprite = _flythroughSprite;
+                plate.type = Image.Type.Sliced;
+                plate.color = Color.white;
+            }
+            else
+            {
+                plate.sprite = null;
+                plate.type = _defaultPlateType;
+                plate.color = new Color(0.06f, 0.05f, 0.08f, 0.42f);
+            }
         }
+        // 横幅原图 500×55（宽:高 ≈ 9.09）：把 root 调成同比例，避免九宫格被横向拉伸变形。
+        // 原 640×88 偏矮（7.27），换成 640×70 贴合横幅比例；文字仍居中，字号不动。
+        if (_rootRt != null) _rootRt.sizeDelta = new Vector2(640f, 70f);
 
         _root.SetActive(true);
         _root.transform.SetAsLastSibling();

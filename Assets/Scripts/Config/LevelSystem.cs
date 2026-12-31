@@ -9,7 +9,7 @@ using UnityEngine;
 ///   活动副本（金币/徽记/卷轴）、无限裂隙、引导局一律不给（单一出口见 StageFeedsExp）；
 /// · 账本 = 【2026-10-25 矫正】真源在存档（SaveData.playerLevel/playerExp），跨关卡/跨章累计。
 ///   原挂在 RunLoadout（局内）上，但 10-24 拍板「只要打完就清」后每关都是新局 → 等级每关归 1、永远升不了级；
-/// · 升级收益 = 每级「本职业倾向」+1 点（映射见 <see cref="JobTendencyAttr"/>），
+/// · 升级收益 = 每级「本职业倾向」+<see cref="TendencyPointsPerLevel"/> 点（映射见 <see cref="JobTendencyAttr"/>），
 ///   进战斗按「基底 + (level-1)」一次性重放（见 <see cref="RestoreHeroLevel"/>），不在局内逐级结算；
 ///   【2026-11-13 追加】法师/游侠每级额外 +1 体质 = +10 血 +1 防（见 <see cref="ExtraVitalityPerLevel"/>），
 ///   倾向收益（法师魔攻 / 游侠攻速）不变；两条成长统一走 <see cref="ApplyLevelGrowthToAttr"/>；
@@ -18,16 +18,30 @@ using UnityEngine;
 /// </summary>
 public static class LevelSystem
 {
-    /// <summary>升到 level 级所需经验【2026-11-25 主人拍板「前期升得有点快」】150+30*lv+lv*lv/2（线性+二次项）：
-    /// 只把常数项 60→150 抬高前期门槛（1→2 由 90 变 180），后期二次项不变（49→50 要 2,820）；
-    /// 累计到 50 级总需 64,300，主线供给 47,170 + 任务 ≈13,400 只到 48 级，噩梦满级（主人拍板「可以更难满」）。</summary>
-    public static int GetExpForLevel(int level) => 150 + level * 30 + level * level / 2;
+    /// <summary>升到 level 级所需经验【2026-12-31 主人「打两关才能升一级有点慢，前期一关升一次」】30+10*lv+lv*lv/2：
+    /// 1→2 由 181 降到 40，普通关卡经验 75 → 前期每关稳升 1 级（AddStageClearExp 每关封顶 1 级）；
+    /// 二次项不变（49→50 仍 2,820），累计到 50 级 33,932，主线全通即可满级。</summary>
+    public static int GetExpForLevel(int level) => 30 + level * 10 + level * level / 2;
 
     public const int MaxLevel = 50;                 // 【2026-11-23 主人拍板「玩家满级50」】80→50：左列 150 节点 / 3 格一行 = 50 行，升一级开一行；
-                                                    // 倾向属性每级 +1 → 满级 +49；
-                                                    // 经验曲线 150+30lv+lv²/2 → 满级总需 64,300；
-                                                    // 主线 47,170+日常 ≈13,400 只到 48 级，需噩梦才满 50（见 GameConfig.Progression）。
+                                                    // 经验曲线 30+10lv+lv²/2（12-31 前期提速）→ 满级总需 33,932；
+                                                    // 主线普通 60,310 可满 50（见 GameConfig.Progression）。
     public const int ExpOverflowGoldPerExp = 5;      // 满级后每点溢出经验转金币数（可调）
+
+    /// <summary>
+    /// 【2026-12-31 主人「每次玩家升级加的属性多点」】每级倾向属性点数 1 → 3（满级 +147）：
+    /// 狂战 +3 力量、法师/牧师 +6 魔攻、游侠 +3% 攻速 +1.5% 暴击；
+    /// 剑盾/重装与法师/游侠的「血 + 防」已按主人「血和防拆开给」独立成 <see cref="HpPerLevel"/> / <see cref="DefensePerLevel"/>，
+    /// 不再挂在体质派生上（体质保持基底 5）。
+    /// 唯一出口 = <see cref="ApplyLevelGrowthToAttr"/> 与 <see cref="JobTendencyGainText"/>，
+    /// 实战回填 / PowerCalc 换装模拟 / 升级弹窗文案三处自动同源，改这里即可。
+    /// </summary>
+    public const int TendencyPointsPerLevel = 3;
+    /// <summary>【2026-12-31 主人「血和防拆开给」】每级独立生命 = 10 × <see cref="TendencyPointsPerLevel"/>，
+    /// 写进 <see cref="AttrSystem.LevelBonusHp"/>，与体质派生脱钩。</summary>
+    public const int HpPerLevel = 10 * TendencyPointsPerLevel;
+    /// <summary>同上，每级独立防御（含魔防）= 1 × <see cref="TendencyPointsPerLevel"/>，写进 <see cref="AttrSystem.LevelBonusDefense"/>。</summary>
+    public const int DefensePerLevel = TendencyPointsPerLevel;
 
     /// <summary>玩家当前等级（存档真源；无存档回落 1）。名牌/抽卡/蓝量等只读消费统一走这里。</summary>
     public static int CurrentLevel
@@ -83,13 +97,13 @@ public static class LevelSystem
     /// 剑盾/重装=体质→每级+10血、游侠=敏捷→每级+1%攻速、法师/牧师=智力→每级+2魔攻、狂战=力量点本身+1。
     /// 2026-11-11 主人「把文案对齐一下」：弹窗原来显示的是倾向点数（+1），被误读成只加 1 点血，改显真实收益。
     /// 【2026-11-13 主人拍板「每级只涨一个职业一个属性 / 就跟以前一样，只不过加了法师和弓手的血量」】
-    /// 这里保持**每级一个职业一个属性**的老口径（剑盾 +10 / 法师 +2 / 游侠 +1%），不把加血并进这一行；
+    /// 这里保持**每级一个职业一个属性**的老口径（剑盾 +10 / 法师 +2 / 游侠 +1% × <see cref="TendencyPointsPerLevel"/>），不把加血并进这一行；
     /// 法师/游侠每级额外 +10 血 +1 防走 ExtraVitalityPerLevel 的体质派生，是等级成长里的隐性项，
     /// 不进弹窗文案。文案改回短格式后，36 号字在 100px 格子里也不折行、不溢出，不需要任何字号适配。
     /// </summary>
     public static string JobTendencyGainText(PlayerJobId job, int delta)
     {
-        int d = Mathf.Max(1, delta);
+        int d = Mathf.Max(1, delta) * TendencyPointsPerLevel;
         switch (job)
         {
             case PlayerJobId.SwordShield:
@@ -115,11 +129,10 @@ public static class LevelSystem
     }
 
     /// <summary>
-    /// 【2026-11-13 主人拍板「让法师和弓手每级也加血量」】
-    /// 等级成长除「本职业倾向 +1/级」外，额外给脆皮远程职业补体质点（唯一出口）：
-    /// 体质每点 = +10 血 +1 防（派生见 AttrSystem.ApplyDerivedAttributes，不在本文件另算一份）。
-    /// 剑盾/重装倾向本来就是体质、已按 +1/级 加血，这里返回 0 防重复；狂战/牧师本次没提，保持原样。
-    /// 想调只改这张表（一行一职业）：返回 1 = 每级 +10 血 +1 防，返回 0 = 关掉。
+    /// 【2026-11-13 加 / 2026-12-31「血和防拆开给」改】脆皮远程职业是否吃等级独立血/防的开关：
+    /// 返回 1 = 每级另给 <see cref="HpPerLevel"/> 血 + <see cref="DefensePerLevel"/> 防（写 AttrSystem.LevelBonusHp/Defense，
+    /// 不再堆体质）；剑盾/重装倾向即体质、已在 ApplyLevelGrowthToAttr 同样吃这份独立血/防，这里返回 0 防重复；
+    /// 狂战/牧师保持原样。想调只改这张表（一行一职业）。
     /// </summary>
     public static int ExtraVitalityPerLevel(PlayerJobId job)
     {
@@ -139,14 +152,23 @@ public static class LevelSystem
     /// </summary>
     public static void ApplyLevelGrowthToAttr(AttrSystem attr, int level)
     {
-        if (attr == null || level <= 1) return;
+        if (attr == null) return;
+        attr.LevelBonusHp = 0;
+        attr.LevelBonusDefense = 0;
+        if (level <= 1) return;
         var job = PlayerJobDefs.GetSelected();
-        int gain = level - 1;
+        int levels = level - 1;
+        int gain = levels * TendencyPointsPerLevel;
         AttrType tendency = JobTendencyAttr(job);
-        SetTendencyPoint(attr, tendency, BaseOf(tendency) + gain);
-        int extraVit = ExtraVitalityPerLevel(job);
-        if (extraVit > 0 && tendency != AttrType.Vitality)
-            attr.Vitality = GameConfig.BASE_VITALITY + gain * extraVit;
+        // 【2026-12-31「血和防拆开给」】体质倾向（剑盾/重装）与法师/游侠额外体质
+        // 一律走独立血/防两项，不再堆体质让一份属性同时派生血+防（体质恒基底 5）。
+        if (tendency == AttrType.Vitality || ExtraVitalityPerLevel(job) > 0)
+        {
+            attr.LevelBonusHp = levels * HpPerLevel;
+            attr.LevelBonusDefense = levels * DefensePerLevel;
+        }
+        if (tendency != AttrType.Vitality)
+            SetTendencyPoint(attr, tendency, BaseOf(tendency) + gain);
     }
 
     /// <summary>

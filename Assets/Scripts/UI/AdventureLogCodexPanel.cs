@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// 详情：Paper1/ActiveCard + ClaimAch
 /// 佣兵按 普通/稀有/传奇 分页；怪物按场景章节分页。
 /// </summary>
-public class AdventureLogCodexPanel
+public partial class AdventureLogCodexPanel
 {
     const int Cols = 4;
     const float CellGapX = 10f;
@@ -102,7 +102,26 @@ public class AdventureLogCodexPanel
             labelBg.anchorMin = new Vector2(0.5f, 1f);
             labelBg.anchorMax = new Vector2(0.5f, 1f);
             labelBg.pivot = new Vector2(0.5f, 1f);
-            labelBg.anchoredPosition = new Vector2(labelBg.anchoredPosition.x, -58f);
+            // 【2026-12-31 主人「标题还是偏下」】原挂顶偏移 -58 偏低，新米色横幅更扁，上挪到 -24 贴顶。
+            labelBg.anchoredPosition = new Vector2(labelBg.anchoredPosition.x, -24f);
+
+            // 【2026-12-31 主人需求】图鉴标题底框（怪物图鉴 / 佣兵图鉴共用 Paper1/bg 这一个节点）
+            // 换成新米色金边横条「界面横幅」（UI/AdventureLog/Frames/界面横幅.png，500×100）。
+            // 只换图不改尺寸/位置/文字；两个标题页共用同一份，切页只改文字，底框同步生效。
+            var bgImg = labelBg.GetComponent<Image>();
+            var titleSp = UiKeyedBackgrounds.LogFrame("界面横幅");
+            if (bgImg != null && titleSp != null)
+            {
+                bgImg.sprite = titleSp;
+                bgImg.type = Image.Type.Sliced;
+                bgImg.preserveAspect = false;
+                bgImg.color = Color.white;
+            }
+            else
+            {
+                Debug.LogError("[AdventureLogCodex] 图鉴标题底框「界面横幅」缺失或节点无 Image："
+                    + "UI/AdventureLog/Frames/界面横幅.png（" + (bgImg == null ? "bg无Image" : "sprite为空") + "）");
+            }
         }
         else
             Debug.LogError("[AdventureLogCodex] 找不到 Paper1/bg，页签贴顶修复跳过");
@@ -140,6 +159,10 @@ public class AdventureLogCodexPanel
             _pageTitle.fontSize = 40;
             _pageTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
             _pageTitle.verticalOverflow = VerticalWrapMode.Overflow;
+            // 【2026-12-31 主人需求】标题底框已换成新米色横幅（浅底），原米黄字色（近白）在浅底上看不见。
+            // 按参考图改成深棕褐色字 + 加粗，保证浅底横幅上的对比度。
+            _pageTitle.color = new Color(0.29f, 0.16f, 0.06f, 1f);
+            _pageTitle.fontStyle = FontStyle.Bold;
         }
 
         EnsurePageButtons(paper1);
@@ -521,22 +544,37 @@ public class AdventureLogCodexPanel
 
         float originX = -rowW * 0.5f;
 
+        // 【2026-12-31 主人需求】小队段在 3 个佣兵格子外面垫一张米色金边大底框「佣兵底框」
+        // （UI/AdventureLog/Frames/佣兵底框.png，369×156，参考图版式：横幅下、整队格子的包裹底）。
+        // 只在「小队」段铺（有羁绊的真队伍）；「其他人物」杂项段不铺（它不是一支队伍）。
+        // 底框先建 = 在格子之下（同 _content 下后建的格子盖住它，天然垫底）。
+        // gridStartY = 格子行顶（对齐到框内部）；tailReserve = 框底留白（段末要扣掉，让框包住格子）。
+        float gridStartY = y;
+        float tailReserve = 0f;
+        if (bondDef != null)
+        {
+            SpawnSquadBacker(y, rowW, contentH, out gridStartY, out tailReserve);
+            // 【2026-12-31 自检修正】格子落位还要再减 BondToGridGap，这里补回 10px 让内容在框内上下真正居中
+            //（否则距框顶 36、距框底 16，整体偏下）。
+            gridStartY += BondToGridGap;
+        }
+
         int col = 0;
-        float rowTop = y;
+        float rowTop = gridStartY;
         for (int i = 0; i < list.Count; i++)
         {
-            if (col == 0) rowTop = y;
+            if (col == 0) rowTop = gridStartY;
             float x = originX + col * (cellW + CellGapX) + cellW * 0.5f;
             SpawnMercCell(list[i], new Vector2(x, rowTop - BondToGridGap - contentTop), cellW, cellH);
             col++;
             if (col >= Cols)
             {
                 col = 0;
-                y -= mercCellH + CellGapY;
+                gridStartY -= mercCellH + CellGapY;
             }
         }
-        if (col != 0) y -= mercCellH + CellGapY;
-        return y - SectionGap + CellGapY;   // 段末不再叠 CellGapY，段间距回到 SectionGap=16
+        if (col != 0) gridStartY -= mercCellH + CellGapY;
+        return gridStartY - tailReserve - SectionGap + CellGapY;   // 段末扣框底留白，段间距回到 SectionGap=16
     }
 
     void GetCellSize(out float w, out float h)

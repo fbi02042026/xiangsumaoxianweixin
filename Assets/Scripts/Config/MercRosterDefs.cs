@@ -445,27 +445,10 @@ public static class MercRosterDefs
     public static string GetMvpLine(string hireId)
         => MercLineTable.Pick(hireId, MercLineTable.Scene.Mvp);
 
-    /// <summary>【2026-11-18 主人拍板】佣兵队列替换上阵 toast：读表「上阵」台词 + 真名前缀。
-    /// 真名只取花名册真名 def.Name（铁律：不用昵称/职业顶替，缺名 LogError 不静默），
-    /// 台词表只存纯台词，两者在此单一出口拼「真名：台词」。</summary>
+    /// <summary>【2026-12-31 主人「佣兵上阵的时候不要前面带个名字」】佣兵队列替换上阵气泡：
+    /// 直接返回台词表「上阵」纯台词，不再拼「真名：台词」前缀（气泡锚点仍按真名找队列格，见 MercDrawPoolUI.Swap）。</summary>
     public static string GetDeployLine(string hireId)
-    {
-        string line = MercLineTable.Pick(hireId, MercLineTable.Scene.Deploy);
-        if (string.IsNullOrEmpty(line)) return null;
-
-        string name = null;
-        if (!string.IsNullOrEmpty(hireId) && TryGetByHireId(hireId, out var def))
-            name = def.Name;
-        if (string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(hireId) && TryGetByAssetId(hireId, out var def2))
-            name = def2.Name;
-        if (string.IsNullOrEmpty(name))
-        {
-            Debug.LogError("[MercRosterDefs] GetDeployLine 缺真名 hireId=" + hireId
-                + "，去 merc_roster.csv 补真名，别拿昵称顶替");
-            return line;   // 表里有台词但花名册缺真名：退回纯台词，不静默吞、不拿昵称冒充
-        }
-        return name + "：" + line;
-    }
+        => MercLineTable.Pick(hireId, MercLineTable.Scene.Deploy);
 
     /// <summary>可出现在酒馆形象池的 AssetId（去重）。</summary>
     public static List<string> GetHireableAssetIds()

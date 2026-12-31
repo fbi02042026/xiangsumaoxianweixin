@@ -26,8 +26,30 @@ public partial class SaveData
     public bool townDrawSkipVideo = false;
     /// <summary>【2026-12-27 主人拍板】史诗史莱姆王是否在场：抽奖收尾很小概率置 true，十连（享加成）后置 false；关窗重开仍在场。</summary>
     public bool townDrawKingActive = false;
-    /// <summary>【2026-12-20 史莱姆农场诱饵经营】农场当前攒着的史莱姆数（点史莱姆抽奖消耗；上限见 FarmBaitDefs.FarmCap）。</summary>
+    /// <summary>【2026-12-31 主人拍板】史莱姆王好货预告剩余抽数：王出现时置 KingGoodWindowPulls，每抽递减；抽到史诗或窗口用完王消失。</summary>
+    public int townDrawKingPullsLeft = 0;
+    /// <summary>【2026-12-31 主人拍板】史莱姆农场每日首次单抽免费日键 yyyyMMdd（本地日，DayKeyUtil.TodayKey 口径；当日用过写今天）。</summary>
+    public string townDrawFreeSingleDay = "";
+    /// <summary>【2026-12-31 主人拍板】史莱姆农场每日看广告单抽日键 yyyyMMdd（当日看完广告写过；之后单抽改钻石抽）。</summary>
+    public string townDrawAdSingleDay = "";
+    /// <summary>【2026-12-31】农场场上普通史莱姆数量（定时刷新增加、点击压扁/抽走减少，上限 TownDrawDefs.FieldSlimeMax）。</summary>
     public int farmSlimeCount = 0;
+    /// <summary>【2026-12-31】农场定时刷新是否已初始化（首次开窗给 4 只初始史莱姆）。</summary>
+    public bool farmFieldInited = false;
+    /// <summary>【2026-12-31】农场下次判定出怪的时间点（Unix 秒；每 10 分钟判定一次，诱饵加速减半）。</summary>
+    public long farmSlimeSpawnUnix = 0;
+    /// <summary>【2026-12-31】诱饵加速到期时间（Unix 秒；0 或已过 = 无加速）。</summary>
+    public long farmBaitBuffUntilUnix = 0;
+    /// <summary>【2026-12-31】诱饵每日阶梯已用次数的日期键 yyyyMMdd（跨天重置阶梯）。</summary>
+    public string farmBaitStageDay = "";
+    /// <summary>【2026-12-31】诱饵当日阶梯已用次数（0=看广告，1=300 金币，2=500 金币，3 起=50 钻石）。</summary>
+    public int farmBaitStageCount = 0;
+    /// <summary>【2026-12-31】压扁幸运值（0~SquashLuckyMax；未出暴击累积，满值下一只必出暴击，出暴击清零）。</summary>
+    public int farmLuckyPoints = 0;
+    /// <summary>【2026-12-31】场上闪光史莱姆的槽位下标（普通史莱姆槽位 0..count-1；压扁/抽走时同步移位）。</summary>
+    public List<int> farmShinySlots = new List<int>();
+    /// <summary>【2026-12-31】闪光判定已覆盖到的槽位数（防关窗重开反复重掷闪光）。</summary>
+    public int farmShinyRolledCount = 0;
     /// <summary>【2026-12-20】下次可放诱饵的时刻（Unix 秒；0 = 随时可放）。冷却真源 = FarmBaitDefs.CooldownMin。</summary>
     public long farmCooldownUnix = 0;
     /// <summary>【2026-12-20】鸡腿冷却升级等级（0~6，最快 1h）。</summary>
@@ -436,6 +458,12 @@ public partial class SaveData
     public bool finaleStoryPlayed = false;
     /// <summary>【2026-11-02 主人拍板】试炼场解锁提示已弹：显示关卡 2-5 通关后第一次进冒险页 toast 一次，记档防重弹。</summary>
     public bool arenaUnlockToastShown = false;
+    /// <summary>【2026-12-31 主人拍板「新功能开启弹窗回城后再弹，先升级窗弹完关闭后再弹」】
+    /// 结算时刚解锁的功能名（如「史莱姆农场·自动战斗」），空串 = 无待弹。
+    /// 唯一写入点 = 通关新解锁关时（BattleResultScreenUI.QueuePendingUnlockText）；
+    /// 唯一消费点 = TownFeatureUnlockDriver（城镇就绪、升级窗全部看完关闭后自动弹出并清空）。
+    /// 老档新字段默认空串，等价「无待弹」，零兼容分支；文案只演一次，弹出即清，防重复弹。</summary>
+    public string pendingUnlockText = "";
     /// <summary>【2026-12-27】功能解锁试用包已发位（位定义见 <see cref="FeatureTrialDefs.Bit*"/>）。
     /// JsonUtility 老档缺省 0 → 载入时按「已解锁但未领」一次性补发，幂等不重复。</summary>
     public int featureTrialMask = 0;

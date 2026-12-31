@@ -662,11 +662,14 @@ public static class EnemyPowerCalc
             plainHpBase = (stdMob != null && stdMob.baseHp > 0.01f ? stdMob.baseHp : e.baseHp) * durabilityRatio;
         }
 
+        // 【2026-12-31 主人拍板·第一章整体降血/降攻】与 Monster.Init 同源（GameConfig.ChapterHpMul / ChapterStatAtkMul）：
+        // 本组方法只服务主线正式关（ComputeBaseEnemyPower），formalMainRun 恒 true。
         float hp = plainHpBase * statScale * waveMul
                    * GameConfig.MONSTER_HP_GLOBAL_MUL
                    * GameConfig.EarlyChapterHpCurveMul(chapter, stageIdx0)
                    * devHp * AdaptiveBaseline * lateHp
-                   * (hasAffix ? GameConfig.AFFIX_ELITE_BOSS_HP_MUL : GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL);
+                   * (hasAffix ? GameConfig.AFFIX_ELITE_BOSS_HP_MUL : GameConfig.NON_TUTORIAL_PLAIN_MOB_HP_MUL)
+                   * GameConfig.ChapterHpMul(chapter, true);
 
         float baseAtk = e.baseAttack;
         if (ranged) baseAtk *= GameConfig.MONSTER_RANGED_ATK_MUL;   // 魔法型同样吃（Monster.Init 在写 attr 前改 baseAtk）
@@ -674,7 +677,8 @@ public static class EnemyPowerCalc
                     * GameConfig.MONSTER_DAMAGE_MULTIPLIER
                     * GameConfig.ChapterAtkMul(chapter, false)
                     * devAtk * AdaptiveBaseline * lateAtk
-                    * (hasAffix ? GameConfig.AFFIX_ELITE_BOSS_ATK_MUL : 1f);
+                    * (hasAffix ? GameConfig.AFFIX_ELITE_BOSS_ATK_MUL : 1f)
+                    * GameConfig.ChapterStatAtkMul(chapter, true);
 
         float atkSpeed = (1f / GameConfig.MONSTER_NORMAL_ATK_INTERVAL) * GameConfig.MONSTER_ATK_SPEED_MUL
                          * Mathf.Max(0.01f, e.baseAttackSpeed);
@@ -720,13 +724,15 @@ public static class EnemyPowerCalc
         float hp = baseHp * ttkMul * waveMul
                    * GameConfig.MONSTER_HP_GLOBAL_MUL
                    * devHp * AdaptiveBaseline
-                   * GameConfig.AFFIX_ELITE_BOSS_HP_MUL * lateHp;
+                   * GameConfig.AFFIX_ELITE_BOSS_HP_MUL * lateHp
+                   * GameConfig.ChapterHpMul(chapter, true);
 
         float atk = baseAtk * statScale * waveMul
                     * GameConfig.MONSTER_DAMAGE_MULTIPLIER
                     * GameConfig.ChapterAtkMul(chapter, true)
                     * devAtk * AdaptiveBaseline
-                    * GameConfig.AFFIX_ELITE_BOSS_ATK_MUL * lateAtk;
+                    * GameConfig.AFFIX_ELITE_BOSS_ATK_MUL * lateAtk
+                    * GameConfig.ChapterStatAtkMul(chapter, true);
 
         float atkSpeed = (1f / GameConfig.MONSTER_ELITE_ATK_INTERVAL) * GameConfig.MONSTER_ATK_SPEED_MUL * 1.5f;
         float critMul = 1f + 0.05f * (GameConfig.DefaultCritMultiplier - 1f);
@@ -769,15 +775,18 @@ public static class EnemyPowerCalc
         float ds = Mathf.Max(0.01f, diffScale);
         float ads = Mathf.Max(0.01f, adaptiveScale);
 
+        // 【2026-12-31 主人拍板·第一章整体降血/降攻】与 Monster.Init 同源；关 10 大 Boss 血量保留压迫感不吃降血，攻击仍吃 0.80。
         float hp = baseHp * (gs * ds * ttkMul) * waveMul
                    * GameConfig.MONSTER_HP_GLOBAL_MUL * GameConfig.BOSS_HP_MUL
                    * devHpSafe(stageIdx0) * ch1FinalBossHpMul * lateHp
-                   * ads * GameConfig.AFFIX_ELITE_BOSS_HP_MUL;
+                   * ads * GameConfig.AFFIX_ELITE_BOSS_HP_MUL
+                   * (finalStage ? 1f : GameConfig.ChapterHpMul(chapter, true));
 
         float atk = baseAtk * (statScale * gs * ds) * waveMul
                     * GameConfig.MONSTER_DAMAGE_MULTIPLIER * GameConfig.BOSS_TTK_ATK_MUL
                     * GameConfig.ChapterAtkMul(chapter, true) * GameConfig.BOSS_ATTACK_MUL
-                    * devAtk * lateAtk * ads * GameConfig.AFFIX_ELITE_BOSS_ATK_MUL;
+                    * devAtk * lateAtk * ads * GameConfig.AFFIX_ELITE_BOSS_ATK_MUL
+                    * GameConfig.ChapterStatAtkMul(chapter, true);
 
         float interval = (chapter == 1) ? GameConfig.CH1_BOSS_ATK_INTERVAL : GameConfig.MONSTER_BOSS_ATK_INTERVAL;
         float atkSpeed = (1f / Mathf.Max(0.2f, interval)) * GameConfig.MONSTER_ATK_SPEED_MUL

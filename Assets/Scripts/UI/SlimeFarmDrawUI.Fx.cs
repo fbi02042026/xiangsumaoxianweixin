@@ -41,6 +41,29 @@ public partial class SlimeFarmDrawUI
         StartCoroutine(CoChestFloat(rt, cg, start));
     }
 
+    /// <summary>点击史莱姆压扁后的奖励飘字（复用上飘淡出动画）。</summary>
+    void SpawnSquashFloat(Vector2 slimePos, string text, Color color, int fontSize = 24)
+    {
+        if (_field == null) return;
+        Vector2 start = slimePos + new Vector2(0f, 52f);
+        var txt = MakeText(_field, "SquashFloat", text, fontSize, TextAnchor.MiddleCenter,
+            start, new Vector2(260f, 40f));
+        txt.color = color;
+        var ol = txt.GetComponent<Outline>();
+        if (ol != null)
+        {
+            ol.effectColor = new Color(0.20f, 0.10f, 0.02f, 0.95f);
+            ol.effectDistance = new Vector2(2f, -2f);
+        }
+        var cg = txt.gameObject.AddComponent<CanvasGroup>();
+        cg.alpha = 1f;
+        cg.blocksRaycasts = false;
+        cg.interactable = false;
+        var rt = txt.rectTransform;
+        _chestFloats.Add(rt);
+        StartCoroutine(CoChestFloat(rt, cg, start));
+    }
+
     IEnumerator CoChestFloat(RectTransform rt, CanvasGroup cg, Vector2 start)
     {
         float t = 0f;

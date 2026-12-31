@@ -464,7 +464,15 @@ public partial class Monster
             if (stdHp > 0.01f && baseHp > 0.01f)
                 durabilityMul = stdHp * durabilityRatio / baseHp;
         }
-        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * durabilityMul * affixEliteBossHpMul * stageAlignScale);
+        // 【2026-12-31 主人拍板·第一章整体降血/降攻】只对主线正式关第 1 章生效（引导/裂隙/副本/支线/竞技场恒 1）；
+        // 关 10 大 Boss 血量保留压迫感不吃降血（devFinalStage && bossUnit），攻击仍吃 0.80。
+        // 真源 = GameConfig.CH1_HP_MUL / CH1_ATK_MUL；EnemyPowerCalc 三处同源调用。
+        // 【2026-12-31 自检修正】引导局 Mode 也是 Normal（IsFormalMainRun 为真），必须显式排除 isTutorialRun，
+        // 否则引导关怪物也吃 ×0.55 血 / ×0.80 攻（与 GameConfig 注释「引导关一律 1f」不符）。
+        bool ch1FormalMain = formalMainRun && !isTutorialRun;
+        float ch1HpMul = (devFinalStage && bossUnit) ? 1f : GameConfig.ChapterHpMul(gChapter, ch1FormalMain);
+        float ch1AtkMul = GameConfig.ChapterStatAtkMul(gChapter, ch1FormalMain);
+        attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * durabilityMul * affixEliteBossHpMul * stageAlignScale * ch1HpMul);
         // 【2026-10-25 主人拍板「断崖调缓 不要让玩家察觉」】按章攻击减免改 8 章缓坡表
         //（0.35/0.36/0.40/0.42/0.45/0.52/0.62/0.75，旧三档阶梯 0.35/0.6/0.8 废除——
         // 原第2→第5章入口跳档是全曲线唯一断崖）。真源 = GameConfig.ChapterAtkMul(chapter)；
@@ -506,14 +514,14 @@ public partial class Monster
             float baseMagDef = (template != null && template.baseMagicDefense > 0f)
                 ? template.baseMagicDefense
                 : baseDef * GameConfig.MONSTER_MAGIC_DEF_RATIO;
-            attr.SetAttr(AttrType.MagicAttack, baseMagAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale);
+            attr.SetAttr(AttrType.MagicAttack, baseMagAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale * ch1AtkMul);
             // 【2026-12-30 主人拍板「敌方难度整体降30%，包括攻击防御」】防御/魔防同吃整体旋钮（与血/攻同幅）
-            attr.SetAttr(AttrType.MagicDefense, baseMagDef * mobScale * devDef * GameConfig.MONSTER_OVERALL_STAT_MUL);
+            attr.SetAttr(AttrType.MagicDefense, baseMagDef * mobScale * devDef * GameConfig.MONSTER_OVERALL_STAT_MUL * ch1AtkMul);
         }
         else
         {
-            attr.SetAttr(AttrType.Attack, baseAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale);
-            attr.SetAttr(AttrType.Defense, baseDef * mobScale * devDef * GameConfig.MONSTER_OVERALL_STAT_MUL);
+            attr.SetAttr(AttrType.Attack, baseAtk * atkScale * waveMul * GameConfig.MONSTER_DAMAGE_MULTIPLIER * atkTtkMul * earlyAtkMul * bossAtkMul * devAtk * lateAtkMul * adaptiveScale * affixEliteBossAtkMul * stageAlignScale * ch1AtkMul);
+            attr.SetAttr(AttrType.Defense, baseDef * mobScale * devDef * GameConfig.MONSTER_OVERALL_STAT_MUL * ch1AtkMul);
             attr.SetAttr(AttrType.MagicAttack, 0f);
             attr.SetAttr(AttrType.MagicDefense, 0f);
         }

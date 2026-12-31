@@ -298,10 +298,9 @@ public partial class BattleManager
 
             SaveSystem.Instance?.Save();
             RunDraftDirector.Instance?.RefreshMercUnit(key);
-            // 【2026-11-28 主人「佣兵升级没有看到升级特效」】播报必须排在头像气泡之前：
-            // PlayMercLevelUpEffect 内部会 MercBattleBanter.SayLevelUpAt 开头顶气泡，
-            // 而 ShowFlythrough 第一道门就是 AnyBubbleShowing → 气泡一开，屏幕飞字当场被吞。
-            GlobalToastUI.ShowFlythrough($"{merc.DisplayName} 升至 Lv{MercLevelSystem.LevelOf(key)}");
+            // 【2026-12-31 主人拍板】佣兵升级不再出飞字通知（黑横条）：
+            // 只保留头像槽升级粒子特效 + 头像升级气泡台词（下方两处）。
+            // GlobalToastUI.ShowFlythrough($"{merc.DisplayName} 升至 Lv{MercLevelSystem.LevelOf(key)}");
             // 升级特效 = 头像槽上美术摆的 effect（MagicDust）。之前「看不到」是两个原因，
             // 已在 BattleUI.TuneLevelUpFx 里修：粒子速度按世界尺度给的（400~1400px/s，0.1s 飞出屏幕）
             // + 渲染 sortingOrder 21 被根画布 950 压住。这里只管调用，参数矫正归 CharacterBar。

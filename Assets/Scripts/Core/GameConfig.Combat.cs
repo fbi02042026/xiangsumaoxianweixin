@@ -159,8 +159,10 @@ public static partial class GameConfig
     /// （覆盖 Hero / Mercenary / Pet；敌方 Monster / Boss / 竞技场敌方一律不吃），
     /// 不动 BATTLE_PACE_MUL 管的全体节奏与怪物移速、出海 stagger、波衔接。
     /// 想回调节奏只改这里；1f = 恢复改前。
+    /// 【2026-12-31 主人拍板「我方速度加快」】0.5 → 0.8：我方全体攻速 +60%（相对 12-28 口径），
+    /// 玩家剑盾实际 ≈1.15 次/秒（间隔 0.87s）、佣兵 ≈0.70×表速；敌方攻速不吃本值，节奏不变。
     /// </summary>
-    public const float ALLY_ATTACK_SPEED_MUL = 0.5f;
+    public const float ALLY_ATTACK_SPEED_MUL = 0.8f;
     /// <summary>
     /// 【2026-12-28】我方弹道速度倍率 0.75：只作用我方弹道（含竞技场佣兵 projectileVfxAsAlly），
     /// 敌方保持原速；与 PROJECTILE_SPEED_GLOBAL_MUL 叠乘。想调只改这里；1f = 恢复改前。
@@ -366,8 +368,34 @@ public static partial class GameConfig
     /// 血（MONSTER_HP_GLOBAL_MUL）、攻/魔攻（MONSTER_DAMAGE_MULTIPLIER）、防/魔防（Monster.Init 防御写入处）
     /// 全部乘本常量，整体 ×0.7。攻速/移速/暴击/闪避/Boss 减伤等节奏与机制属性不动（避免攻速与攻击叠乘超 -30%）。
     /// 将来要整体再调只改这里；基础锚点 monster_stats.baseAttack 不动，装备评分口径不受影响。
+    /// 【2026-12-31 主人拍板「敌方整体血量防御攻击降低」】0.7 → 0.55：血/攻/魔攻/防/魔防再降 21.4%
+    /// （相对 12-30 口径；累计 HP_MUL 0.35×0.55=0.1925、DAMAGE_MUL 1.26×0.55=0.693），
+    /// EnemyPowerCalc 共用同源常量，战力显示/门禁自动同步。攻速/移速/机制不动。
     /// </summary>
-    public const float MONSTER_OVERALL_STAT_MUL = 0.7f;
+    public const float MONSTER_OVERALL_STAT_MUL = 0.55f;
+
+    /// <summary>
+    /// 【2026-12-31 主人拍板「第一章整体降血提爽感」】第一章（森林）主线正式关专属整体旋钮，仅 chapter==1 且主线正式关生效：
+    /// 血量 ×本值（相对现网再降 45%）；引导关 / 裂隙 / 副本 / 支线岛 / 竞技场 / 羁绊 / 终章一律 1f（formalMainRun 门禁）。
+    /// 真源唯一，改回 1f 即完全回滚；与 MONSTER_OVERALL_STAT_MUL 同层级，不插进中间乘区、不改表。
+    /// </summary>
+    public const float CH1_HP_MUL = 0.55f;
+    /// <summary>【2026-12-31 主人拍板】第一章主线正式关攻击/魔攻/防御/魔防再降 20%。</summary>
+    public const float CH1_ATK_MUL = 0.80f;
+
+    /// <summary>
+    /// 第一章血量整体乘子（唯一出口）：仅 chapter==1 且主线正式关（formalMainRun）生效，其余恒 1f。
+    /// 实战 Monster.Init 与战力 EnemyPowerCalc 必须调本函数（同源）；关 10 大 Boss 血量保留压迫感，由调用方排除。
+    /// </summary>
+    public static float ChapterHpMul(int chapter, bool formalMainRun)
+        => chapter == 1 && formalMainRun ? CH1_HP_MUL : 1f;
+
+    /// <summary>
+    /// 第一章攻击/防御整体乘子（唯一出口）：仅 chapter==1 且主线正式关生效，其余恒 1f。
+    /// 注意与 ChapterAtkMul（章级攻减免表，另一套数）区分，不要混用。
+    /// </summary>
+    public static float ChapterStatAtkMul(int chapter, bool formalMainRun)
+        => chapter == 1 && formalMainRun ? CH1_ATK_MUL : 1f;
 
     /// <summary>
     /// 怪物重叠时头顶是否显示 ×N 角标。
@@ -433,8 +461,10 @@ public static partial class GameConfig
     /// 玩家（Hero）攻击速度倍率，0.8 = 出手间隔变慢 20%。
     /// 只作用于 Hero，佣兵与怪物不受影响（在 UnitBase.GetAttackCooldown 的 is Hero 分支里乘）。
     /// 与武器种族系数、连杀加速、被动攻速是乘法叠加。
+    /// 【2026-12-31 主人「攻速有点慢」】0.8 → 1.0：撤掉 Hero 专属 -20% 惩罚，玩家攻速 +25%；
+    /// 佣兵（MERC_ATTACK_SPEED_MUL）/ 宠物 / 怪物一律不受影响。
     /// </summary>
-    public const float PLAYER_ATTACK_SPEED_MUL = 0.8f;
+    public const float PLAYER_ATTACK_SPEED_MUL = 1.0f;
 
     /// <summary>
     /// 佣兵（Mercenary）攻击速度倍率，0.29 = 累计出手间隔变慢 71%。
