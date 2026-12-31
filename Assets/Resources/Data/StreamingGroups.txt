@@ -11,6 +11,7 @@
 #unlock	冒险剧情	0
 #unlock	角色天赋	0
 #unlock	战斗扩展	0
+#unlock	未开放	99
 宠物	tex	UI/Icons/宠物/巨嘴鸟
 宠物	tex	UI/Icons/PetSkill/裂爪
 宠物	tex	UI/Icons/宠物/恶魔狼
@@ -685,3 +686,23 @@
 战斗扩展	tex	UI/Art/对战/蓝金魔法学院少女
 战斗扩展	tex	UI/Art/对战/_0000_底框
 战斗扩展	audio	Audio/BGM/bgm_boss
+未开放	tex	UI/Art/小游戏/跑酷/草岩平台地面
+未开放	tex	UI/Art/小游戏/跑酷/2
+未开放	tex	UI/SLG/主城
+未开放	tex	UI/Art/小游戏/跑酷/anxia
+未开放	tex	UI/SLG/城市
+未开放	tex	UI/SLG/城寨
+未开放	tex	UI/Art/小游戏/跑酷/1
+未开放	tex	UI/Art/小游戏/逐福狂奔
+未开放	tex	UI/SLG/大矿
+未开放	tex	UI/Art/小游戏/竹篓纳福
+未开放	tex	UI/Art/小游戏/弹窗
+未开放	tex	UI/SLG/天空王国城堡地图
+未开放	tex	UI/SLG/玩家
+未开放	tex	UI/Art/小游戏/跑酷/tanqi
+未开放	tex	UI/SLG/营地
+未开放	tex	UI/SLG/野怪
+未开放	tex	UI/Art/小游戏/接东西/2D_pixel_art_game_background___2026-10-27T02-15-59
+未开放	tex	UI/SLG/复古像素风奇幻大陆地图 拷贝
+未开放	tex	UI/SLG/小矿
+未开放	tex	UI/Art/小游戏/接东西/2D_pixel_art_game_background_p_2026-10-27T02-16-15

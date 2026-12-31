@@ -92,9 +92,6 @@ Assets/Resources/Audio/SFX
 Assets/Resources/Audio/Sting
 Assets/Art/Effects
 Assets/Art/2D Minimal-EnemyMonster
-# ---- 隐藏入口（不参与按关卡回城加载，随首包走）----
-Assets/Resources/UI/SLG
-Assets/Resources/UI/Art/小游戏
 
 # ================= 流式功能分组（按解锁关卡，回城 Loading 时按组预下载）=================
 # 语法：[组:组名@N]
@@ -177,3 +174,9 @@ Assets/Resources/Audio/BGM/bgm_boss
 Assets/Art/Cartoon Casual VFX Pack
 Assets/Art/RPG Props and Items 370+
 Assets/Resources/Art
+
+# 隐藏入口（SLG / 小游戏入口 EntryEnabled=false，不开放）：流式但不参与按关卡回城加载，
+# @99 永不满足 → 永不预下载、不进首包；以后开放再改关号或挪组。
+[组:未开放@99]
+Assets/Resources/UI/SLG
+Assets/Resources/UI/Art/小游戏
