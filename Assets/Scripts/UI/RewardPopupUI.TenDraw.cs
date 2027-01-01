@@ -112,17 +112,17 @@ public partial class RewardPopupUI
         // 只改运行时实例 Panel.sizeDelta.x（九宫格边框不变形），下次普通弹窗走 ApplyPanelGeometry/RestoreBase 从 _base 自动还原。
         float basePanelW = _base.Panel.Has ? _base.Panel.SizeDelta.x : FB_PANEL_W;
         float scaledCellW = ctx.cellW * TEN_CELL_SCALE;
-        float desiredW = (perRow > 1 ? (perRow - 1) * TEN_COL_PITCH : 0f) + scaledCellW + TEN_SIDE_MARGIN * 2f;
-        float screenLimitW = GameConfig.DESIGN_WIDTH / Mathf.Max(0.05f, PanelTargetScale().x) - 12f;
-        float panelW = Mathf.Max(basePanelW, Mathf.Min(Mathf.Max(TEN_PANEL_W, desiredW), Mathf.Max(basePanelW, screenLimitW)));
-        var prt = _panel != null ? _panel.transform as RectTransform : null;
-        // 列距仍按内容宽 panelW 算；底框实际宽度做全屏出血（左右边框出屏，与普通排版同一观感）
-        if (prt != null) prt.sizeDelta = new Vector2(BleedPanelWidth(panelW), prt.sizeDelta.y);
-
-        // 列距按放大后底框内宽均匀算：5 列恰好落在底框内、左右各留 TEN_SIDE_MARGIN
+        // 【2027-01-01 主人报「间隔大小不一致」】原逻辑先按 screenLimitW 封顶 panelW、再反算 colPitch，
+        // 瘦屏下 colPitch≈110~115 与格宽 109 几乎相等，缝隙只剩 1~2px，取整后忽宽忽窄。
+        // 改为先按可用宽直接求均匀（取整到逻辑像素）列距，再反推底框宽；格子尺寸与文字一律不动。
+        float availW = Mathf.Max(basePanelW, GameConfig.DESIGN_WIDTH / Mathf.Max(0.05f, PanelTargetScale().x));
         float colPitch = perRow > 1
-            ? Mathf.Max(1f, (panelW - TEN_SIDE_MARGIN * 2f - scaledCellW) / (perRow - 1))
+            ? Mathf.Round(Mathf.Max(scaledCellW + 1f, (availW - TEN_SIDE_MARGIN * 2f - scaledCellW) / (perRow - 1)))
             : 0f;
+        float panelW = Mathf.Max(basePanelW, (perRow - 1) * colPitch + scaledCellW + TEN_SIDE_MARGIN * 2f);
+        var prt = _panel != null ? _panel.transform as RectTransform : null;
+        // 底框实际宽度做全屏出血（左右边框出屏，与普通排版同一观感）
+        if (prt != null) prt.sizeDelta = new Vector2(BleedPanelWidth(panelW), prt.sizeDelta.y);
         int[] itemOfSlot = AssignTenSlots(items);
         var slotRts = new List<RectTransform>(n);
         var wrapWs = new float[n];

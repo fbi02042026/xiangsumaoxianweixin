@@ -1,0 +1,30 @@
+# loot_drop：主线击杀掉落表（金币 / 洗练石 / 强化材料 / 钻石 / 招募卷）2027-01-01 新建
+# 为什么有这张表：2027-01-01 主人拍板「金币也可以掉落 其他道具也可以掉落 只要是最后战斗胜利界面出现的都可以掉落 看的丰富点」。
+#   实际发放与表现（BattleManager.LootDrop.cs）只读本表 —— 改掉落只改这里，改完跑 Tools/sync_table_bytes.py loot_drop。
+# 生效范围：正式主线的击杀（门 = EquipDropDefs.IsKillDropAllowed）；引导 / 竞技场 / 裂隙 / 资源副本 / 支线岛不走本表。
+# 不在本表：天赋石（精英 / Boss 击杀）归 stage_drop_rule.csv 既有行；装备归 EquipDropDefs。
+# 列说明：
+#   chapterMin/chapterMax = 生效章节闭区间（1~8）
+#   monsterTier = Normal 普通怪 / Elite 精英 / Boss 大小 Boss（Boss 优先于精英、精英优先于普通，与 EquipDropDefs.TierOf 同口径）
+#   dropType    = Gold 金币 / EnchantStone 洗练石 / DecomposeMat 强化材料 / Diamond 钻石 /
+#                 ScrollCommon 普通招募卷轴 / ScrollLegendary 高级招募卷轴
+#   rate        = 每次击杀独立掷一次的概率（0~1，1 = 必掉）
+#   countMin/countMax = 触发时数量区间（整数均匀随机，含端点）
+chapterMin,chapterMax,monsterTier,dropType,rate,countMin,countMax,note
+1,8,Normal,Gold,0.65,2,5,普通怪掉金币
+1,8,Elite,Gold,1,8,14,精英必掉金币
+1,8,Boss,Gold,1,20,30,Boss 必掉金币
+1,8,Normal,DecomposeMat,0.06,1,2,普通怪小概率掉强化材料
+1,8,Elite,DecomposeMat,0.35,1,3,精英概率掉强化材料
+1,8,Boss,DecomposeMat,1,2,4,Boss 必掉强化材料
+1,8,Normal,EnchantStone,0.02,1,1,普通怪小概率掉洗练石（需洗炼功能已开放）
+1,8,Elite,EnchantStone,0.08,1,1,精英概率掉洗练石（需洗炼功能已开放）
+1,8,Boss,EnchantStone,0.20,1,1,Boss 概率掉洗练石（需洗炼功能已开放）
+2,8,Normal,Diamond,0.003,1,1,第2章起普通怪极低概率掉钻石
+2,8,Elite,Diamond,0.05,1,1,精英小概率掉钻石
+2,8,Boss,Diamond,0.5,1,2,Boss 概率掉钻石
+2,8,Normal,ScrollCommon,0.01,1,1,第2章起普通怪小概率掉普通招募卷轴
+2,8,Elite,ScrollCommon,0.06,1,1,精英小概率掉普通招募卷轴
+2,8,Boss,ScrollCommon,0.5,1,1,Boss 概率掉普通招募卷轴
+2,8,Elite,ScrollLegendary,0.005,1,1,精英极低概率掉高级招募卷轴
+2,8,Boss,ScrollLegendary,0.08,1,1,Boss 小概率掉高级招募卷轴
