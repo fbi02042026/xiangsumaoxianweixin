@@ -9,10 +9,12 @@ GuardLocalSettings.py —— 提交前「本机设置防误提交」闸门。
 
 本脚本只检查「暂存区（即将提交的内容）」里这些字段是否被改动：
     1. ProjectSettings/ProjectSettings.asset         -> expectedBundleIdentifier
+       （另有 weixinMiniGameTemplate 本机模板路径：钩子只还原暂存区为 HEAD 原值，工作区不动）
     2. ProjectSettings/EditorBuildSettings.asset     -> m_BuildProfiles 整段
     3. Assets/WX-WASM-SDK-V2 与 V3/Editor/MiniGameConfig.asset -> DST / relativeDST
-    4. ProjectSettings/AutoStreamingSettings.asset   -> UOS 凭据 5 字段
-       (uosSecret / uosAppid / bucketUuid / bucketName / badgeName)
+    【2027-01-01 主人拍板】UOS 相关设置改为入库，不再检查：
+    ProjectSettings.asset 的 autoStreaming/autoStreamingId/instantGameAppId、
+    AutoStreamingSettings.asset 的 UOS 凭据 5 字段（换机 pull 不再被还原）。
 
 注：ProjectSettings.asset 的 activeSubplatform 原为本机禁区，2026-12-17 主人拍板改为入库
     （微信端项目固定跑微信小游戏子平台，值=1），故从 PROTECTED 移除，不再拦截。
@@ -24,14 +26,14 @@ GuardLocalSettings.py —— 提交前「本机设置防误提交」闸门。
     e3d73002 修回，12-28 08:23:32 引擎再次保存时又写坏），工具链里没有任何脚本写这个字段。
     正确值固定 = com.PixelAdventure.RiftBlade（与 applicationIdentifier.Android/Standalone 一致）。
     → 平时可跑 `--fix` 还原工作区；pre-commit 钩子（`--hook`）会先自动还原（工作区 + 暂存区 blob）再放行。
-注：autoStreamingId / instantGameAppId 于 2026-12-29 主人拍板「不要动这几个字段」，
-    与 expectedBundleIdentifier 同一套自动还原（入库值 = 两个 id 为空）；
-    开启 AutoStreaming 时编辑器/微信构建工具会把桶地址与 AppId 写进这几个字段（同批还会改 MiniGameConfig 的 CDN）。
-注：autoStreaming 于 2026-12-29 23:52 主人拍板改为「仅暂存区还原为 0」（方案 A）：
-    工作区保留本机开关（UOS 出包依赖 PlayerSettings.autoStreaming=true；工作区被还原成 0 会让
-    config.json 写 usedAutoStreaming:false 且不触发 UploadWeChatDataFile，首包 404），
-    入库值仍固定为 0，本机开关不入库（pre-commit 钩子只改暂存区 blob，不动工作区）。
-注：weixinMiniGameTemplate 同日纳入，但只做「仅暂存区还原为 HEAD 原值」（工作区保留本机模板路径，不坏打包）。
+注：autoStreamingId / instantGameAppId 于 2026-12-29 主人拍板「不要动这几个字段」，与 expectedBundleIdentifier
+    同一套自动还原（入库值 = 两个 id 为空）；
+    【2027-01-01 主人拍板「UOS 相关设置也要提交，不要换机后又被重置」】autoStreaming / autoStreamingId /
+    instantGameAppId 一并改为入库（入库值 = autoStreaming 1 + 桶地址），不再还原；UOS 凭据 5 字段同日放行入库。
+    expectedBundleIdentifier 仍保留自动还原（引擎写坏占位值，正确值固定 com.PixelAdventure.RiftBlade）。
+注：autoStreaming 于 2026-12-29 23:52 曾拍板方案 A（仅暂存区还原 0），已被 2027-01-01 上述口径覆盖。
+注：weixinMiniGameTemplate 于 2026-12-29 纳入，但只做「仅暂存区还原为 HEAD 原值」（工作区保留本机模板路径，
+    不坏打包）——本机绝对路径一机一值，入库另一台机器也用不了，与 UOS 凭据不同，继续拦。
 
 不碰功能代码；非敏感字段（场景列表、AppID、CDN 等）照常可以提交。
 退出码：0 = 通过；1 = 命中本机设置（阻断提交）；2 = 脚本自身出错。
@@ -64,12 +66,6 @@ PROTECTED = [
     ),
     (
         "ProjectSettings/ProjectSettings.asset",
-        "autoStreaming / autoStreamingId / instantGameAppId",
-        "regex",
-        r"^\s*(?:autoStreaming|autoStreamingId|instantGameAppId):.*$",
-    ),
-    (
-        "ProjectSettings/ProjectSettings.asset",
         "weixinMiniGameTemplate（本机模板路径，钩子仅还原暂存区为 HEAD 原值）",
         "regex",
         r"^\s*weixinMiniGameTemplate:.*$",
@@ -92,13 +88,10 @@ PROTECTED = [
         "regex",
         r"^\s*(?:DST|relativeDST):.*$",
     ),
-    (
-        "ProjectSettings/AutoStreamingSettings.asset",
-        "UOS 凭据 5 字段 (uosSecret/uosAppid/bucketUuid/bucketName/badgeName)",
-        "regex",
-        r"^\s*(?:uosSecret|uosAppid|bucketUuid|bucketName|badgeName):.*$",
-    ),
 ]
+# 【2027-01-01 主人拍板】UOS 相关设置改为入库，不再拦截：
+#   · ProjectSettings.asset 的 autoStreaming / autoStreamingId / instantGameAppId
+#   · AutoStreamingSettings.asset 的 UOS 凭据 5 字段 (uosSecret/uosAppid/bucketUuid/bucketName/badgeName)
 
 
 def git(*args):
@@ -127,29 +120,16 @@ def git(*args):
 PS_SETTINGS = "ProjectSettings/ProjectSettings.asset"
 
 # (字段名, 匹配整行的正则（第 1 组捕获原行尾 \r，替换时原样带回，保持文件 CRLF 不被改混）, 入库标准行)
+# 【2027-01-01】autoStreamingId / instantGameAppId 已放行入库，不再在此还原；只剩引擎会写坏的 bundle 占位值。
 PS_RESTORE_LINES = [
     (
         "expectedBundleIdentifier",
         re.compile(r"^  expectedBundleIdentifier:[^\r\n]*(\r?)", re.M),
         "  expectedBundleIdentifier: com.PixelAdventure.RiftBlade",
     ),
-    (
-        "autoStreamingId",
-        re.compile(r"^  autoStreamingId:[^\r\n]*(\r?)", re.M),
-        "  autoStreamingId: ",
-    ),
-    (
-        "instantGameAppId",
-        re.compile(r"^  instantGameAppId:[^\r\n]*(\r?)", re.M),
-        "  instantGameAppId: ",
-    ),
 ]
 
 EXPECTED_BUNDLE_LINE = PS_RESTORE_LINES[0][2]
-
-# autoStreaming：仅暂存区还原为入库值 0（工作区保留本机开关 1，UOS 出包需要）
-AUTOSTREAMING_RE = re.compile(r"^  autoStreaming:[^\r\n]*(\r?)", re.M)
-AUTOSTREAMING_LINE = "  autoStreaming: 0"
 
 
 def fix_ps_settings_text(text):
@@ -205,17 +185,6 @@ def fix_ps_settings_index():
     if not changed:
         return []
     return changed if update_index_blob(PS_SETTINGS, new_text) else []
-
-
-def fix_autostreaming_index():
-    """暂存区 blob 的 autoStreaming 还原成入库值 0；工作区不动（本机开关 1 供 UOS 出包）。"""
-    staged = git("show", ":" + PS_SETTINGS)
-    if staged is None:
-        return False
-    new_text = AUTOSTREAMING_RE.sub(lambda m: AUTOSTREAMING_LINE + m.group(1), staged)
-    if new_text == staged:
-        return False
-    return update_index_blob(PS_SETTINGS, new_text)
 
 
 # ---------------------------------------------------------------------------
@@ -415,8 +384,6 @@ try:
         if fixed:
             print("[GuardLocalSettings] 已自动还原 ProjectSettings.asset 本机字段: " + ", ".join(fixed)
                   + "（团结编辑器/微信构建工具保存时会写回本机值）")
-        if fix_autostreaming_index():
-            print("[GuardLocalSettings] 已把暂存区 autoStreaming 还原为入库值 0（工作区本机开关不动，UOS 出包用）")
         if fix_template_index():
             print("[GuardLocalSettings] 已把暂存区 weixinMiniGameTemplate 还原为 HEAD 原值（工作区本机路径不动）")
     found = check()

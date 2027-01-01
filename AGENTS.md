@@ -136,10 +136,13 @@
    业务字段（`bundleVersion` 等）照常入库，不受此限。
    **提交前先跑 `python Tools/GuardLocalSettings.py`** 体检暂存区（已装 pre-commit 钩子，自动拦
    m_BuildProfiles / MiniGameConfig DST；activeSubplatform 已放行）；被拦下时按行还原，不要图省事整文件跳过功能改动。
-   🔴 **`autoStreaming` 开关（2026-12-29 23:52 主人拍板 A）**：工作区保留本机值 `1`（UOS 出包依赖
-   `PlayerSettings.autoStreaming=true`，工作区被还原成 0 会导致 `config.json` 写 `usedAutoStreaming:false`、
-   不触发 `UploadWeChatDataFile`、首包 404）；`Tools/GuardLocalSettings.py` 只把**暂存区**还原为入库值 0，
-   钩子不动工作区；`autoStreamingId` / `instantGameAppId` 仍工作区+暂存区还原为空。
+   🔴 **UOS 相关设置入库（2027-01-01 主人拍板「UOS 相关设置也要提交，不要换机后又被重置」，覆盖 12-29 方案 A）**：
+   `ProjectSettings.asset` 的 `autoStreaming=1` / `autoStreamingId`（UOS 桶地址）/ `instantGameAppId`、
+   `AutoStreamingSettings.asset` 的 UOS 凭据 5 字段（uosSecret/uosAppid/bucketUuid/bucketName/badgeName）
+   全部随仓库正常提交；换机 `git pull` 后 UOS 出包配置即生效，不再手工重填。
+   `Tools/GuardLocalSettings.py` 已同步放行（不再拦这几项）；`expectedBundleIdentifier` 仍自动还原
+   （引擎会把它写坏成占位值，正确值固定 `com.PixelAdventure.RiftBlade`）；`weixinMiniGameTemplate`
+   仍只还原暂存区（本机绝对路径一机一值，入库另一台机器也用不了）。
 
 ## 4. 工作纪律
 
