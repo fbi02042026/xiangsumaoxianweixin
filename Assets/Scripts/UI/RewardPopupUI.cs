@@ -53,6 +53,8 @@ public partial class RewardPopupUI : MonoBehaviour
         public int drawTier;
         /// <summary>【2026-12-24 十连专属】特殊演出描边/光效颜色；null 时按 drawTier 从 RarityPalette 取。</summary>
         public Color? fxColor;
+        /// <summary>【2027-01-01 执照外观】可选副行（属性绿字，如「攻速 +6%」）；null/空 = 不建副行，老调用零变化。</summary>
+        public string note;
 
         public Entry(Sprite icon, string label)
         {
@@ -65,6 +67,7 @@ public partial class RewardPopupUI : MonoBehaviour
             frameSprite = null;
             drawTier = -1;
             fxColor = null;
+            note = null;
         }
 
         /// <summary>碎片条目：rarity 决定底框，hireId（或 assetId）决定头像。</summary>

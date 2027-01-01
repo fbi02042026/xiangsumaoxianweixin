@@ -53,6 +53,9 @@ public static class NewGameReset
         TalentSystem.TalentDotSeenThisSession = false;
         // 【2026-11-25】角色页宠物/天赋箭头气泡的 3 天额度（存档字段）与本进程标记一起复位
         PetTalentHint.ResetForNewGame();
+        // 【2027-01-01 外观系统】执照宝箱演出窗与外观 static 复位（清档后无翅膀未穿戴）
+        LicenceChestPopupUI.ResetForNewGame();
+        LicenceAppearanceSystem.ResetForNewGame();
 
         UnityEngine.Debug.Log("[NewGameReset] 清档：进程级状态已复位（引导游标/登录弹窗/进镇闸/邮件提示/BGM/升级弹窗队列/天赋红点/竞技场回城旗/裂隙新纪录旗）");
     }

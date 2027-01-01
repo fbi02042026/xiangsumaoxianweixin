@@ -6,8 +6,9 @@ using UnityEngine.UI;
 /// <para>单一职责：实例化 prefab → 绑节点 → 按 LicenceSystem/LicenceDefs 刷新当前档/考官/考点/奖励 →
 /// 接关闭/考核点击。图片装载全在 LicenceUI.Art.cs，横滑列表在 LicenceUI.GradeStrip.cs，
 /// 升级特效在 LicenceUI.Promotion.cs，本文件不碰 Resources.Load。</para>
-/// <para>考核战已接（2026-12-11 批 2）：点「考核」立 PendingLicenceExam → 切战斗场景打考官，
-/// 通关结算升档发奖（见 BattleManager.SettleLicenceExam）；升级特效走 LicenceSystem.Passed 事件。</para>
+/// <para>考核战已接：点「考核」立 PendingLicenceExam → 切战斗场景打考官，通关结算只记档位
+/// （BattleManager.SettleLicenceExam，2027-01-01 起不再当场发奖）；回本弹窗点「领取奖励」才发
+/// （LicenceSystem.ClaimPendingRewards → LicenceRewards）；升级特效走 LicenceSystem.Passed 事件。</para>
 /// <para>不改 prefab 的美术排版：代码只改 Sprite / Text / 材质 / 显隐 / 滑动位置。</para>
 /// </summary>
 public partial class LicenceUI : MonoBehaviour
@@ -191,10 +192,10 @@ public partial class LicenceUI : MonoBehaviour
     {
         int cur = LicenceSystem.Current;
         bool preview = _previewTableIdx >= 0;
-        int cardIdx = preview ? _previewTableIdx : cur;
+        int cardIdx = preview ? _previewTableIdx : (cur >= 0 ? cur : LicenceSystem.NextIndex);
         var card = LicenceDefs.Of(cardIdx);
         if (_gradeName != null) _gradeName.text = LicenceDefs.FullOf(cardIdx);
-        if (_gradeSub != null) _gradeSub.text = preview ? "档位预览" : "当前执照";
+        if (_gradeSub != null) _gradeSub.text = preview ? "档位预览" : (cur < 0 ? "尚未取得执照" : "当前执照");
         if (_bigBadge != null) _bigBadge.sprite = SpriteOf("普通" + card.Id);
 
         if (preview)
@@ -219,10 +220,12 @@ public partial class LicenceUI : MonoBehaviour
                 SetText(_reqValues[0], next.Kind == LicenceDefs.KindMerc ? "佣兵" : "首领");
                 SetText(_reqLabels[1], "考点 · " + next.Point);
                 SetText(_reqValues[1], "");
-                SetText(_reqLabels[2], "难度锚 · 第 " + next.Chapter + " 章");
+                // 【2027-01-01 主人「执照按等级解锁」】第三行从「难度锚」改成解锁等级：玩家一眼看到差多少级
+                SetText(_reqLabels[2], "解锁等级 · " + next.UnlockLevel + " 级");
                 SetText(_reqValues[2], "");
-                // 定稿奖励：数量 = 该档钻石（实物清单见结算发放；RewardExtraOf 备查）
-                SetText(_rewardQty, "×" + LicenceDefs.RewardDiamondOf(nextIdx));
+                // 定稿奖励：数量 = 待领档（有待领时）/ 下一档（否则）的钻石数
+                int rewardIdx = LicenceSystem.HasPendingReward && cur >= 0 ? cur : nextIdx;
+                SetText(_rewardQty, "×" + LicenceDefs.RewardDiamondOf(rewardIdx));
             }
             else
             {
@@ -232,14 +235,37 @@ public partial class LicenceUI : MonoBehaviour
                 SetText(_reqValues[1], "");
                 SetText(_reqLabels[2], "");
                 SetText(_reqValues[2], "");
-                SetText(_rewardQty, "—");
+                int rewardIdx = LicenceSystem.HasPendingReward && cur >= 0 ? cur : LicenceSystem.Current;
+                SetText(_rewardQty, "×" + LicenceDefs.RewardDiamondOf(Mathf.Max(0, rewardIdx)));
             }
         }
 
         SelectGrade(cardIdx);   // 高亮/箭头/滑到卡片对应档（显示下标与表下标在这里统一）
-        bool hasNextExam = LicenceSystem.HasNext;   // 考核按钮始终只报考「当前档的下一档」，与预览无关
-        if (_examBtn != null) _examBtn.interactable = hasNextExam;
-        if (_examLabel != null) _examLabel.text = hasNextExam ? "考 核" : "已满级";
+        RefreshExamButton();
+    }
+
+    /// <summary>
+    /// 【2027-01-01 主人「领取执照奖励一定要在考执照的界面领取，战斗按钮变成领取按钮」】
+    /// 按钮四态：待领奖 → 「领取奖励」；可考 → 「考 核」；等级未到 → 「未解锁」（仍可点，点后 toast 说明差多少级）；满档 → 「已满级」。
+    /// 始终报「当前档的下一档」，与档位预览无关。
+    /// </summary>
+    void RefreshExamButton()
+    {
+        if (_examBtn == null || _examLabel == null) return;
+        if (LicenceSystem.HasPendingReward)
+        {
+            _examBtn.interactable = true;
+            _examLabel.text = "领取奖励";
+            return;
+        }
+        if (!LicenceSystem.HasNext)
+        {
+            _examBtn.interactable = false;
+            _examLabel.text = "已满级";
+            return;
+        }
+        _examBtn.interactable = true;
+        _examLabel.text = LicenceSystem.IsExamAvailable() ? "考 核" : "未解锁";
     }
 
     static void SetText(Text t, string value)
@@ -266,13 +292,21 @@ public partial class LicenceUI : MonoBehaviour
 
     void OnExam()
     {
+        // 【2027-01-01 主人「领取执照奖励一定要在考执照的界面领取，战斗按钮变成领取按钮」】
+        // 有待领奖励时，按钮行为 = 领奖（不发起考核）；领完按钮自动回到「考 核/未解锁」。
+        if (LicenceSystem.HasPendingReward)
+        {
+            // 【2027-01-01 外观系统】领取走宝箱演出（黑遮罩→心跳蓄力→开盖定格等光走完→现成「获得奖励」弹窗→确定自动装备）：
+            // 领取动作在演出开场当场完成（防重复触发），本界面 Refresh 由演出关闭回调驱动。
+            LicenceChestPopupUI.TryOpen(Refresh);
+            return;
+        }
         if (!LicenceSystem.HasNext)
         {
             UIManager.Instance?.ShowToast("已是最高级执照", true);
             return;
         }
-        // 【2026-12-11 主人「战力达到多少 / 通关了哪关 / 进度消耗条件」】报名闸：
-        // 三件套任一未满足即拦截并告知缺什么（数据全在 LicenceDefs 表，闸口 LicenceSystem.IsExamAvailable）。
+        // 【2027-01-01 主人「考执照改成按等级解锁」】报名闸：只看玩家等级（数据在 LicenceDefs.UnlockLevel）。
         if (!LicenceSystem.IsExamAvailable())
         {
             UIManager.Instance?.ShowToast(LicenceSystem.ExamBlockReason() ?? "条件未满足", true);

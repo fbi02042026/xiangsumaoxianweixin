@@ -191,13 +191,29 @@ public static class ChapterRouteTable
         return DefaultNext(chapter);
     }
 
-    /// <summary>该章现在能不能进。</summary>
+    /// <summary>章节锁住的原因文案（等级不足优先；否则给难度锁提示）。
+    /// 【2027-01-01 v2】点击章节条 / 翻章被拦时的 toast 统一走这里。</summary>
+    public static string LockHint(int chapter, int diff, SaveData data)
+    {
+        if (data != null)
+        {
+            string lvHint = ActProgressionDefs.ActLevelLockHint(chapter, data.playerLevel);
+            if (!string.IsNullOrEmpty(lvHint)) return lvHint;
+        }
+        return diff > 0 ? DiffChapterLockHint : "未开放：先通关上一章";
+    }
+
+    /// <summary>该章现在能不能进。【2027-01-01 v2】新增玩家等级门槛（ActProgressionDefs.UnlockLevelOfAct，
+    /// 普通与难度共用一张表；第 1 章门槛 1 级恒过）。准入唯一出口：灰锁展示 / 点击 / 翻章 / 开始冒险都走这里。</summary>
     public static bool CanEnter(int chapter, SaveData data)
     {
         if (chapter < 1 || chapter > 8) return false;
 
-        // 第 1 章永远开放
+        // 第 1 章永远开放（门槛 1 级恒过）
         if (chapter == 1) return true;
+
+        // 【2027-01-01 v2 章节等级门槛】等级硬卡；战力只做入口软提示（不在这里拦）
+        if (data != null && data.playerLevel < ActProgressionDefs.UnlockLevelOfAct(chapter)) return false;
 
         bool cleared(int ch) => data != null && data.HasClearedChapter(ch);
 
@@ -307,6 +323,9 @@ public static class ChapterRouteTable
     {
         if (chapter < 1 || chapter > 8) return false;
         if (diff <= 0) return CanEnter(chapter, data);
+
+        // 【2027-01-01 v2】难度章共用同一张等级门槛表（等级不够 → 普通/困难/噩梦都进不了该章）
+        if (data != null && data.playerLevel < ActProgressionDefs.UnlockLevelOfAct(chapter)) return false;
 
         int clearedCount = data != null ? data.TrulyClearedChapterCount() : 0;
         if (diff == 1 && clearedCount < GameConfig.DIFF_HARD_NEED_CLEARS) return false;

@@ -20,10 +20,10 @@ public static partial class RiftEquipGenerator
     static EquipSlotType _lastSlotType;
     static bool _hasLastSlot;          // enum 默认值是 Head，需要标志位区分「从没抽过」
 
-    /// <summary>武器类别基础概率（历史口径 45%；2026-12-31 用户报「武器掉落几率这么大」，45% → 30%：防具 4 槽而武器仅 1 槽，武器占比需明显低于防具）。</summary>
-    const float BaseWeaponChance = 0.30f;
-    /// <summary>上一次抽到主手后，本次「出武器」的降权概率（2026-11-25 主人拍板）。</summary>
-    const float RepeatWeaponChance = 0.15f;
+    /// <summary>武器类别基础概率（历史口径 45% → 12-31 降 30% → 2027-01-01 再降 10%：武器是提升实力最明显的装备，应是最受限掉落的部位，单防具槽 22.5% 而武器仅 10%，玩家才会更需求它）。</summary>
+    const float BaseWeaponChance = 0.10f;
+    /// <summary>上一次抽到主手后，本次「出武器」的降权概率（2026-11-25 主人拍板；2027-01-01 随基础概率同步降到 5%）。</summary>
+    const float RepeatWeaponChance = 0.05f;
     /// <summary>上一次抽到副手后，本次「副手命中」的降权概率。</summary>
     const float RepeatOffHandChance = 0.05f;
 
@@ -105,7 +105,7 @@ public static partial class RiftEquipGenerator
                 pityUpgraded = true;
             }
         }
-        // forceWeapon 由引导宝箱传入：宝箱只掉武器，避免误给防具；否则走 WeaponChance()（基础 30%，上次主手后降为 15%）。
+        // forceWeapon 由引导宝箱传入：宝箱只掉武器，避免误给防具；否则走 WeaponChance()（基础 10%，上次主手后降为 5%）。
         // 引导确定性化：必为主手武器（引导第一拍定稿就是「一抽(武器)」）。
         bool wantWeapon = forceWeapon || (fixedForTutorial ? true : Random.value < WeaponChance());
         var slot = PickSlot(wantWeapon, job, fixedForTutorial);

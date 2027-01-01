@@ -102,7 +102,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
     }
 
     List<MercenaryData> _offers = new List<MercenaryData>();
-    // 【2026-12-15】第 8 关首通送的「免费三选一」：首屏无羁绊候选 → 强制用 1 次免费刷新 → 必出羁绊候选 → 免费挑一位。
+    // 【2026-12-15】第 7 关首通送的「免费三选一」：首屏无羁绊候选 → 强制用 1 次免费刷新 → 必出羁绊候选 → 免费挑一位。
     bool _freeDraw;
     bool _freeRefreshUsed;
     string _subtitleBeforeFreeDraw;
@@ -112,7 +112,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
 
     public static void Show()
     {
-        // 【2026-12-15】存档里欠一次免费三选一（第 8 关首通发的）→ 本次开窗进强抽模式。
+        // 【2026-12-15】存档里欠一次免费三选一（第 7 关首通发的）→ 本次开窗进强抽模式。
         var data = SaveSystem.Instance?.Data;
         Ensure().Open(data != null && data.pendingFreeMercRecruit);
     }
@@ -234,7 +234,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
 
     void RerollOffers()
     {
-        // 【2026-10-19 主人拍板】普通酒馆三选一仍全部随机；只有第 8 关免费强抽走专用批次。
+        // 【2026-10-19 主人拍板】普通酒馆三选一仍全部随机；只有第 7 关免费强抽走专用批次。
         var data = SaveSystem.Instance?.Data;
         if (_freeDraw)
         {
@@ -413,7 +413,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
 
     void Close()
     {
-        // 【2026-12-15】第 8 关送的免费三选一不能跳过：没挑人之前关窗只给提示。
+        // 【2026-12-15】第 7 关送的免费三选一不能跳过：没挑人之前关窗只给提示。
         if (_freeDraw)
         {
             UIManager.Instance?.ShowToast("先从三张卡里免费挑一位再走", force: true);

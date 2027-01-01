@@ -388,9 +388,18 @@ public partial class SaveData
     /// <summary>当前级已攒经验（攒满升级后扣掉本级门槛、余量结转）</summary>
     public int playerExp = 0;
 
-    /// <summary>【2026-12-11 主人拍板「执照靠考，不靠等级」】冒险执照下标（0=F … 6=S）。
-    /// 唯一写入点 = LicenceSystem.Pass（考核通过）；与 playerLevel 彻底解耦，旧档缺字段自然回落 0=F。</summary>
-    public int playerLicence = 0;
+    /// <summary>冒险执照：已通过的最高档下标（0=F … 6=S，**-1 = 一档都没过**）。
+    /// 【2027-01-01 主人改「执照按等级解锁」】F 档要 15 级才可考，初始不再白送 F（旧档 playerLicence=0 视为已过 F）。
+    /// 唯一写入点 = LicenceSystem.Pass（考核通过）。</summary>
+    public int playerLicence = -1;
+    /// <summary>【2027-01-01 主人「到考执照的界面点领取奖励才发」】已领取奖励的最高档下标。
+    /// 哨兵 -2 = 老档未初始化，首次读取时按 playerLicence 归一（老档过去通过即发奖，不再补领）。</summary>
+    public int licenceRewardClaimed = -2;
+    /// <summary>【2027-01-01 外观系统】执照翅膀拥有位掩码（bit N = 拥有 LicenceAppearanceSystem.Wings[N]）。
+    /// 唯一写入点 = LicenceAppearanceSystem.RollGrantWing（执照宝箱随机掉落）。老档缺字段默认 0（无翅膀）。</summary>
+    public int licenceWingMask = 0;
+    /// <summary>【2027-01-01 外观系统】当前穿戴的翅膀下标（-1 = 未穿）。唯一写入点 = LicenceAppearanceSystem.EquipWing。</summary>
+    public int licenceWingEquipped = -1;
     /// <summary>【2026-12-11】累计消耗钻石（执照考核进度条件统计真源；唯一累加点 = ResourceWallet.TrySpendDiamond）。</summary>
     public int licenceDiamondSpent = 0;
     /// <summary>【2026-12-11】累计观看激励视频成功条数（执照考核进度条件统计真源；唯一累加点 = AdGateway.TryWatch 成功回调）。</summary>
@@ -477,8 +486,8 @@ public partial class SaveData
     /// </summary>
     public string pendingEnlistHireId = "";
     /// <summary>
-    /// 【2026-12-15 主人拍板】通关第 8 关开启酒馆三选一时，欠玩家一次「免费三选一」。
-    /// 唯一写入点 = 通关第 8 关首通（BattleManager.StagePortal）；唯一消费点 = MercenaryRecruitPopupUI
+    /// 【2026-12-15 主人拍板】通关第 7 关开启酒馆三选一时，欠玩家一次「免费三选一」。
+    /// 唯一写入点 = 通关第 7 关首通（BattleManager.StagePortal，门槛读 FeatureUnlock.MERC_RECRUIT_*）；唯一消费点 = MercenaryRecruitPopupUI
     /// 免费抽取成功后清标记。老档新字段默认 false，等价「没有待抽」，零兼容分支。
     /// </summary>
     public bool pendingFreeMercRecruit = false;
@@ -571,8 +580,8 @@ public partial class SaveData
     public bool hardCleared = false;
     /// <summary>
     /// 本周目支线：0 = 未派定。【2026-10-26 曾拍板「第一章可以出现支线」】当时口径为引导完成后随机派定第一条；
-    /// 【2026-10-29 改回】派定门槛改回「通关第 1 章（第一大关）后」（见 ChapterRouteTable.EnsureForkRoll），洗牌袋只掷未通关过的。
-    /// 通关第 8 章后归零，下一周目第 1 章通关后再派。
+    /// 【2026-10-29 改回】派定门槛改回「通关第 1 章（第一大关）后」；【2027-01-01】现门槛 = 通关第 6 关（FeatureUnlock.SideIslandOpen），见 ChapterRouteTable.EnsureForkRoll，洗牌袋只掷未通关过的。
+    /// 通关第 8 章后归零，下一周目解锁后再派。
     /// </summary>
     public int chosenBranch = 0;
     /// <summary>本周目第一次派定的支线岛 id（1..8，0=未派；冒险页支线岛1 显示它）。
@@ -951,6 +960,18 @@ public partial class SaveData
         townBagItems[id] = cur - n;
         return true;
     }
+
+    /// <summary>随身仓库是否还有位置放新道具：已有同类（可继续堆叠）或有空格。
+    /// 【2027-01-01 v2】挂机溢出经验转经验书的「背包满 → 转邮件」判定用；格子总数 = HERO_VAULT_TOTAL_SLOTS。</summary>
+    public bool TownBagHasRoomFor(string id)
+    {
+        if (townBagItems == null) townBagItems = new Dictionary<string, int>();
+        return townBagItems.ContainsKey(id) || townBagItems.Count < GameConfig.HERO_VAULT_TOTAL_SLOTS;
+    }
+
+    /// <summary>【2027-01-01 v2 主人拍板「挂机溢出的变经验书道具」】不足一本经验书的溢出经验零头
+    /// （攒满 LevelSystem.ExpBookExpPerUnit 进整本入背包；防每次溢出丢零头）。旧档缺省 0。</summary>
+    public int expBookFrac = 0;
 
     // === 时间戳 ===
     public long lastSaveTime = 0;

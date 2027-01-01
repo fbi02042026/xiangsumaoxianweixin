@@ -193,6 +193,9 @@ public partial class UnitBase
                 // 命中与否由 BattleManager 内部门禁 + 本关一次旗判定（不每帧轮询，每次受伤查一次）。
                 if (isAlly)
                     bm.TryTriggerRescueOnWounded(this);
+                // 【2027-01-01】低好感佣兵受伤过半时可能临阵逃跑（BattleManager.Favor.cs，内部自含门禁）
+                if (isAlly)
+                    bm.TryRollMercFleeOnWounded(this);
                 if (isAlly)
                 {
                     float maxHp = attr != null ? Mathf.Max(1f, attr.GetAttr(AttrType.MaxHp)) : 1f;

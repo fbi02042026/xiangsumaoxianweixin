@@ -279,7 +279,7 @@ public partial class MercObtainPopupUI : MonoBehaviour
 
 
     /// <summary>
-    /// 【2026-12-15】free=true = 第 8 关赠送的免费三选一：确认钮写「免费」、不挂货币图标、不标买不起红。
+    /// 【2026-12-15】free=true = 第 7 关赠送的免费三选一：确认钮写「免费」、不挂货币图标、不标买不起红。
     /// 默认 false，普通酒馆招募零变化。
     /// </summary>
     public static void ShowForRecruit(MercenaryData offer, System.Func<bool> tryBuy, bool free = false)

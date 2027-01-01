@@ -1,0 +1,13 @@
+﻿# 外观属性表（2027-01-01 新增）：执照外观件（翅膀/光环/战马）的属性加成唯一真源
+# 列语义：item = 外观件 ID（wing_0~2 翅膀 / halo_0~1 光环 / horse 战马）
+#         attr = AttrType 名 / value = 数值 / isPercent = 1 百分比乘算(1+v) 0 绝对值加算(+v)
+# 口径对齐：CritRate / GoldBonus 消费端是加算（绝对值），必须 isPercent=0（见 WeaponAffixSystem 2026-10-21 修复 A）
+# 改表后跑 Tools/sync_table_bytes.py appearance_stats 同步 Resources 字节
+item,attr,value,isPercent,note
+wing_0,MaxHp,0.06,1,白蓝金羽翼：血量+6%
+wing_1,AttackSpeed,0.06,1,纯白大天使：攻速+6%
+wing_2,CritRate,0.05,0,赤金凤凰：暴击+5%
+halo_0,GoldBonus,0.10,0,头后竖环：金币获取+10%
+halo_1,GoldBonus,0.12,0,背后大金环：金币获取+12%
+horse,MoveSpeed,0.08,1,战马：移速+8%
+horse,MaxHp,0.10,1,战马：血量+10%

@@ -163,6 +163,7 @@ public static class DailyLoginSystem
         SaveSystem.Instance.Save();
         msg = GrantedMercHireId != null ? CongratsMsg(GrantedMercHireId)
             : "已领取：" + r.DisplayName.Replace("\n", "、");
+        Analytics.DailyLoginClaim("accum", LoginDays);   // 留存钩子观测：每日登录领取
         return true;
     }
 
@@ -263,6 +264,7 @@ public static class DailyLoginSystem
         msg = GrantedMercHireId != null
             ? CongratsMsg(GrantedMercHireId)
             : "已领取：" + r.DisplayName.Replace("\n", "、") + (dbl ? "（X2 双倍日，数量已翻倍）" : "");
+        Analytics.DailyLoginClaim("starter", day);   // 留存钩子观测：每日登录领取
         return true;
     }
 
@@ -282,6 +284,7 @@ public static class DailyLoginSystem
         SaveSystem.Instance.Save();
         msg = GrantedMercHireId != null ? CongratsMsg(GrantedMercHireId)
             : "已领取：" + r.DisplayName.Replace("\n", "、");
+        Analytics.DailyLoginClaim("cycle", idx + 1);   // 留存钩子观测：每日登录领取
         return true;
     }
 
@@ -302,6 +305,7 @@ public static class DailyLoginSystem
         SaveSystem.Instance.Save();
         msg = GrantedMercHireId != null ? CongratsMsg(GrantedMercHireId)
             : "已领取：" + r.DisplayName.Replace("\n", "、");
+        Analytics.DailyLoginClaim("streak", days);   // 留存钩子观测：每日登录领取
         return true;
     }
 

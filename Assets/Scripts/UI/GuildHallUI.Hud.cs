@@ -182,6 +182,12 @@ public partial class GuildHallUI
             Debug.LogError("[GuildHall] 「执照」节点缺 Image 组件，执照徽章不显示（不兜底）");
             return;
         }
+        // 【2027-01-01】F 档改为 15 级考，新档一档都没有 → 无执照时徽章不显示
+        if (!LicenceSystem.HasAny)
+        {
+            badge.gameObject.SetActive(false);
+            return;
+        }
         Sprite sp = LicenceUI.SpriteOf("普通" + LicenceDefs.Of(LicenceSystem.Current).Id);
         if (sp == null)
         {

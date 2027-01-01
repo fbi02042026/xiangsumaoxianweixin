@@ -72,6 +72,9 @@ public static class RedDot
     /// <summary>2026-10-31：看广告送佣兵活动入口红点（艾拉）—— 有可领里程碑时亮起；
     /// 各礼盒的红点键见 AdMercEventSystem.MilestoneRedDotKey(i)（admerc.m0..m3）。</summary>
     public const string AdMercEvent = "admerc";
+    /// <summary>【2027-01-01】执照入口红点 —— 考核已通过但奖励还没在执照界面点「领取奖励」时亮（LicenceSystem.HasPendingReward）。
+    /// 通过 / 领取时由 LicenceSystem 直接 Set，登录回城由 RefreshCommon 兜底刷一次。</summary>
+    public const string Licence = "licence";
 
     // ==================== 商店三分区红点（2026-11-29 主人拍板）====================
     // 主人原话：「里程商店可购买的亮红点，金币和钻石只有看广告的亮红点」
@@ -222,6 +225,8 @@ public static class RedDot
         var data = SaveSystem.Instance?.Data;
         TalentSystem.RefreshTalentEntryRedDot(data);
         Set(DailyLogin, DailyLoginSystem.HasClaimable());
+        // 【2027-01-01】执照「待领取」红点：判定唯一出口 = LicenceSystem.HasPendingReward。
+        Set(Licence, LicenceSystem.FeatureOpen && LicenceSystem.HasPendingReward);
         // 2026-11-08：酒馆入口红点 = 有佣兵能升星（底部导航「酒馆」+ 酒馆页「佣兵队列」入口共用 Tavern 键）。
         // 判定/刷新收口在 MercStarRedDot，别在这里抄第二份 CanStarUp 遍历。
         MercStarRedDot.Refresh();

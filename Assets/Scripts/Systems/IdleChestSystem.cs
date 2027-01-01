@@ -56,9 +56,22 @@ public static partial class IdleChestSystem
         }
     }
 
+    /// <summary>【2027-01-01 主人「史莱姆农场往后开启」】挂机宝箱随史莱姆农场开放：**通关第 1 章第 5 关**才开
+    /// （判定唯一出口 = <see cref="FeatureUnlock.SlimeFarmOpen"/>，与史莱姆农场 / 自动战斗同门槛）。
+    /// 未解锁前不累积、不读旧档进度、不可领 —— 否则 D1 玩满 30 分钟领一箱（第 1 章 216 经验）就从 5 级 99/109 冲到 8 级，
+    /// D1「差一点」钩子作废；解锁瞬间从 0 开始攒，正好接「明天登录领挂机补满升 6 级」。</summary>
+    public static bool Unlocked
+    {
+        get
+        {
+            var data = SaveSystem.Instance?.Data;
+            return data != null && FeatureUnlock.SlimeFarmOpen(data);
+        }
+    }
+
     /// <summary>【2026-12-25 主人拍板】只要有攒满的奖励就可以领（不限次数、不收钻石、无独立冷却）；
-    /// 领取后 Progress 归零，需重新攒满 30 分钟才有下一份奖励。</summary>
-    public static bool HasReward => Progress >= IdleConfig.ChestProgressMax;
+    /// 领取后 Progress 归零，需重新攒满 30 分钟才有下一份奖励。未解锁（未通关第 5 关）恒 false。</summary>
+    public static bool HasReward => Unlocked && Progress >= IdleConfig.ChestProgressMax;
 
     /// <summary>上次累积时间（Unix 秒），离线补算用。</summary>
     public static long LastTickUtc { get; private set; }
@@ -121,6 +134,11 @@ public static partial class IdleChestSystem
     /// </summary>
     public static void TickOnline()
     {
+        if (!Unlocked)   // 【2027-01-01】未通关第 5 关不累积；推进时间戳，解锁瞬间不从旧时间戳补算
+        {
+            LastTickUtc = NowUtc;
+            return;
+        }
         if (IsMaxIdleReached)
         {
             LastTickUtc = NowUtc;
@@ -137,6 +155,11 @@ public static partial class IdleChestSystem
     /// </summary>
     public static void CatchUpOffline(long offlineSeconds)
     {
+        if (!Unlocked)   // 【2027-01-01】未通关第 5 关不补算离线挂机（解锁时从 0 起攒）
+        {
+            LastTickUtc = NowUtc;
+            return;
+        }
         if (offlineSeconds <= 0) return;
         long room = System.Math.Max(0L, IdleConfig.OfflineCapSeconds - AccumulatedSeconds);
         long capped = System.Math.Min(offlineSeconds, room);

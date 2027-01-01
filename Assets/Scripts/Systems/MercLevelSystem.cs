@@ -22,10 +22,11 @@ using UnityEngine;
 public static class MercLevelSystem
 {
     /// <summary>
-    /// 等级上限（唯一常量）。【2026-11-28 主人拍板】30 → 60。
+    /// 等级上限（唯一常量，战斗内硬顶）。【2026-11-28 主人拍板】30 → 60；
+    /// 【2027-01-01 v3】150 → 120：玩家上限缩 120 后同步（局外再按稀有度取较低值，见 MercGrowDefs.MaxLevel）。
     /// 想改上限只改这一个数，表与 UI 都按它走。
     /// </summary>
-    public const int MaxLevel = 60;
+    public const int MaxLevel = 120;
 
     /// <summary>
     /// 【2026-12-31 主人「经验加多点，佣兵也是，前期一关升一级」】升到下一级所需经验 = 30 + 18×当前等级：

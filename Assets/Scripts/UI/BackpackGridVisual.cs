@@ -88,6 +88,9 @@ public static partial class BackpackGridVisual
         public int displayCount;
         /// <summary>展示位图标（由收集方加载好塞进来）；null 时走名字兜底。</summary>
         public Sprite displayIcon;
+        /// <summary>【2027-01-01 v2】展示位的「使用」回调（经验书等可消耗展示道具用）：
+        /// 非空 = 告知框按钮变「使 用」、点击执行回调；null = 纯展示，按钮「知道了」。</summary>
+        public System.Action displayUseAction;
         /// <summary>
         /// 2026-10-24 主人拍板：展示位是「佣兵本命碎片」时填 hireId（item_frag_ 前缀反解），
         /// 铺格时直接实例化主人的碎片预制体（yongbingsuipian：稀有度框体 + Mask 裁剪佣兵头像），
@@ -380,8 +383,11 @@ public static partial class BackpackGridVisual
                     btn.onClick.RemoveAllListeners();
                     string dispTitle = p.displayName, dispInfo = p.displayInfo;
                     // 【2026-12-27 主人拍板】所有道具图标点开的告知窗统一走道具专用排版（标题上提/按钮下压）
+                    // 【2027-01-01 v2】带 displayUseAction 的展示道具（经验书）按钮变「使 用」，点击执行使用逻辑
+                    var useAction = p.displayUseAction;
                     btn.onClick.AddListener(() =>
-                        StaminaConfirmPopup.ShowItemNotice(dispTitle, dispInfo, "知道了", null));
+                        StaminaConfirmPopup.ShowItemNotice(dispTitle, dispInfo,
+                            useAction != null ? "使 用" : "知道了", useAction));
                 }
                 else
                 {

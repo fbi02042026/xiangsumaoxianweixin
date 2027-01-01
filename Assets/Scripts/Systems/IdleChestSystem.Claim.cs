@@ -224,6 +224,7 @@ public static partial class IdleChestSystem
         {
             Debug.LogError("[IdleChest] 领取经验发放异常：" + ex.Message + "\n" + ex.StackTrace);
         }
+        Analytics.IdleChestClaim(result.expEach, LevelSystem.CurrentLevel, result.doubled);   // 留存钩子观测：领箱
         return result;
     }
 
@@ -236,6 +237,7 @@ public static partial class IdleChestSystem
     /// </summary>
     public static void AccumulateEquip()
     {
+        if (!Unlocked) return;   // 【2027-01-01】未通关第 5 关不攒装备（挂机宝箱随史莱姆农场开放）
         if (LastEquipTick != 0 && NowUtc - LastEquipTick < (long)IdleConfig.EquipSpacingSec) return;
         if (Random.value >= IdleConfig.EquipDropChance) return;
 

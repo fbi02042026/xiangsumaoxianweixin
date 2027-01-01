@@ -215,6 +215,8 @@ public static class HeroVaultSystem
         public string name, info, fragHireId;
         public Sprite icon;
         public int count;
+        /// <summary>【2027-01-01 v2】可消耗展示道具（经验书）的「使用」回调；null = 纯展示。</summary>
+        public System.Action useAction;
     }
 
     /// <summary>
@@ -250,6 +252,10 @@ public static class HeroVaultSystem
                 // 旧存档里已持有的诱饵也不上架（数据保留在 townBagItems，农场一开自动显示），
                 // 与 FarmBaitDrop.RollAndGrant / SlimeFarmEntryUI 同源 FeatureUnlock.SlimeFarmOpen。
                 if (ItemNoticeText.IsFarmBait(kv.Key) && !FeatureUnlock.SlimeFarmOpen(data)) continue;
+                // 【2027-01-01 v2 主人拍板】经验书 = 可消耗展示道具：点开告知框带「使 用」按钮
+                //（走 LevelSystem.UseExpBook 单一出口，用完刷新角色页与格子数量）。
+                bool isExpBook = kv.Key == LevelSystem.ExpBookItemId;
+                System.Action useAction = isExpBook ? UseExpBookFromVault : (System.Action)null;
                 // 2026-10-27 统一模板：说明 + 数量行（ItemNoticeText 唯一出口）
                 // 【2026-12-27 主人拍板】诱饵写明「用于史莱姆农场放诱饵」，其余沿用道具表 desc
                 string info = ItemNoticeText.Build(ItemNoticeText.DescForItem(kv.Key, def.desc), "持有", kv.Value);
@@ -261,7 +267,8 @@ public static class HeroVaultSystem
                     info = info,
                     icon = ItemDefs.LoadIcon(kv.Key),
                     count = kv.Value,
-                    fragHireId = isFrag ? MercStarDefs.HireIdOfFragmentItem(kv.Key) : null
+                    fragHireId = isFrag ? MercStarDefs.HireIdOfFragmentItem(kv.Key) : null,
+                    useAction = useAction
                 });
             }
         }
@@ -409,7 +416,7 @@ public static class HeroVaultSystem
         foreach (var e in entries)
         {
             var kind = (BackpackGridVisual.DisplayIconKind)(e.category + 1);
-            TryAddDisplay(result, occupied, e.name, e.info, e.icon, e.count, e.fragHireId, kind);
+            TryAddDisplay(result, occupied, e.name, e.info, e.icon, e.count, e.fragHireId, kind, e.useAction);
         }
     }
 
@@ -436,7 +443,8 @@ public static class HeroVaultSystem
     /// </summary>
     static bool TryAddDisplay(List<BackpackGridVisual.ItemPlacement> result, bool[,] occupied,
         string name, string info, Sprite icon, int count, string fragHireId = null,
-        BackpackGridVisual.DisplayIconKind iconKind = BackpackGridVisual.DisplayIconKind.None)
+        BackpackGridVisual.DisplayIconKind iconKind = BackpackGridVisual.DisplayIconKind.None,
+        System.Action useAction = null)
     {
         const int PerCellCap = 99;
         int remaining = Mathf.Max(1, count);
@@ -466,7 +474,8 @@ public static class HeroVaultSystem
                     x = rx + c, y = ry, w = 1, h = 1,
                     displayName = name, displayInfo = info, displayIcon = icon, displayCount = chunk,
                     displayFragHireId = fragHireId,
-                    displayIconKind = iconKind
+                    displayIconKind = iconKind,
+                    displayUseAction = useAction
                 });
             }
             return true;
@@ -489,10 +498,27 @@ public static class HeroVaultSystem
                 x = px, y = py, w = 1, h = 1,
                 displayName = name, displayInfo = info, displayIcon = icon, displayCount = chunk,
                 displayFragHireId = fragHireId,
-                displayIconKind = iconKind
+                displayIconKind = iconKind,
+                displayUseAction = useAction
             });
         }
         return true;
+    }
+
+    /// <summary>【2027-01-01 v2】角色页经验书「使 用」按钮：扣 1 本 → 直接加冒险经验（升级弹窗当场弹）。
+    /// 成功后刷新角色页（格子数量角标/条目即时更新）+ toast；失败（没有书）toast 提示。</summary>
+    static void UseExpBookFromVault()
+    {
+        bool ok = LevelSystem.UseExpBook();
+        if (ok)
+        {
+            UIManager.Instance?.ShowToast("使用了经验书 +" + LevelSystem.ExpBookExpPerUnit + " 经验");
+            CharacterUI.Instance?.RefreshAll();
+        }
+        else
+        {
+            UIManager.Instance?.ShowToast("没有可用的经验书", true);
+        }
     }
 
     /// <summary>

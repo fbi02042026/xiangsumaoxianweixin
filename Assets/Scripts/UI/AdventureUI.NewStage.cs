@@ -273,7 +273,12 @@ public partial class AdventureUI
             : ChapterRouteTable.CanEnter(chapter, data);
         if (!ok)
         {
-            Toast(_selectedDiff > 0 ? ChapterRouteTable.DiffChapterLockHint : "未开放：先通关上一章");
+            // 【2027-01-01 v2 章节等级门槛】锁住原因统一走 LockHint（等级不足给「需 N 级」，否则按难度/通关提示）
+            Toast(ChapterRouteTable.LockHint(chapter, _selectedDiff, data));
+            // 留存钩子观测：章门槛被等级拦下（章门槛是当前体系真正卡节奏的闸）
+            int needLv = ActProgressionDefs.UnlockLevelOfAct(chapter);
+            if (data != null && data.playerLevel < needLv)
+                Analytics.ChapterGateBlocked(chapter, data.playerLevel, needLv);
             return;
         }
         if (_selectedChapter == chapter) return;

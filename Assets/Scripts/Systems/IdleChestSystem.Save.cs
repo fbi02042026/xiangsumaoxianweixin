@@ -44,6 +44,23 @@ public static partial class IdleChestSystem
             AccumulatedSeconds = 0;
             return;
         }
+        // 【2027-01-01 主人「史莱姆农场往后开启」】未通关第 5 关（挂机宝箱未解锁）：不读旧档挂机进度，状态清零，
+        // 解锁瞬间从 0 起攒（防「解锁就领一大箱」把第 5 关后的节奏冲掉）。
+        if (!Unlocked)
+        {
+            Progress = 0f;
+            PendingExp = 0;
+            PendingDiamond = 0;
+            PendingEquips.Clear();
+            PendingBadges.Clear();
+            LastTickUtc = NowUtc;
+            LastEquipTick = 0;
+            ClaimCount = 0;
+            LastClaimTimeUtc = 0;
+            AccumulatedSeconds = 0;
+            _expCarry = 0f;
+            return;
+        }
         Progress = data.idleChestProgress;
         PendingExp = data.idleChestExp;
         PendingDiamond = data.idleChestPendingDiamond;

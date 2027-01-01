@@ -525,6 +525,10 @@ public partial class RewardPopupUI
             if (lg != null) lg.raycastTarget = false;
         }
 
+        // 【2027-01-01 执照外观】可选属性副行：只在 Entry.note 非空时建（绿字），其它调用方零变化
+        if (!string.IsNullOrEmpty(e.note) && lblT != null)
+            BuildNoteLine(cell, lblT as RectTransform, e.note, labelWrapWidth);
+
         if (e.isFragment)
         {
             // B5：碎片走主人碎片预制体 —— 只关 Icon 自身的 Image（enabled=false，别留白框），
@@ -569,6 +573,41 @@ public partial class RewardPopupUI
         // 碎片分支原先直接 return，拆出的 ×N 到不了这里，截图上就只剩名字没有数量；
         // 现在碎片/非碎片两路共用这一处出口，单一出口不重复建角标。
         if (!string.IsNullOrEmpty(countPart)) EnsureCountBadge(cell.transform, countPart);
+    }
+
+    /// <summary>
+    /// 【2027-01-01 执照外观】在 Label 正下方补一行属性说明（绿字 + 深色描边）。
+    /// 几何全部相对 Label 推算（不写死面板坐标）；只有 Entry.note 非空才调用 → 老条目完全不受影响。
+    /// </summary>
+    void BuildNoteLine(Transform cell, RectTransform lblRt, string note, float labelWrapWidth)
+    {
+        const float NoteGap = 22f;
+        var go = new GameObject("Note", typeof(RectTransform), typeof(Text), typeof(Outline));
+        go.transform.SetParent(cell, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = lblRt != null ? lblRt.anchorMin : new Vector2(0.5f, 0.5f);
+        rt.anchorMax = lblRt != null ? lblRt.anchorMax : new Vector2(0.5f, 0.5f);
+        rt.pivot = lblRt != null ? lblRt.pivot : new Vector2(0.5f, 0.5f);
+        float w = labelWrapWidth > 0f ? labelWrapWidth : (lblRt != null ? lblRt.sizeDelta.x : 130f);
+        rt.sizeDelta = new Vector2(w, 24f);
+        rt.anchoredPosition = (lblRt != null ? lblRt.anchoredPosition : Vector2.zero) + new Vector2(0f, -NoteGap);
+
+        var t = go.GetComponent<Text>();
+        t.font = GameFonts.GetChinese();
+        var lblText = lblRt != null ? lblRt.GetComponent<Text>() : null;
+        int baseSize = lblText != null && lblText.fontSize > 0 ? lblText.fontSize : 16;
+        t.fontSize = Mathf.Max(12, Mathf.RoundToInt(baseSize * 0.82f));
+        t.color = new Color(0.62f, 1f, 0.66f, 1f);
+        t.alignment = TextAnchor.UpperCenter;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.lineSpacing = GameFonts.MinLineSpacing;
+        t.text = note;
+        t.raycastTarget = false;
+
+        var ol = go.GetComponent<Outline>();
+        ol.effectColor = RarityPalette.Outline;
+        ol.effectDistance = new Vector2(1.5f, -1.5f);
     }
 
     /// <summary>

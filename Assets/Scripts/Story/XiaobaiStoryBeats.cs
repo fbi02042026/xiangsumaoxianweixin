@@ -7,7 +7,7 @@ using UnityEngine;
 /// 触发：正式主线第 1 章第 5 关（sub0=4）**战前**、普通难度、剧情未看过。
 /// 小白 = 牧师 H011（MercRosterDefs.AliasToHireId 里 "xiaobai" → H011），
 /// 原先是「默认两白」之一，本口径下改为剧情发放：播完当场写永久解锁 + 进抽奖池 + 进本局队伍。
-/// 与宠物营救（第 3 关）、每日登录塔克（第 4 关）、酒馆免费三选一（第 8 关）串成前期佣兵链。
+/// 与宠物营救（第 3 关）、每日登录塔克（第 4 关）、酒馆免费三选一（第 7 关）串成前期佣兵链。
 /// 🔴 只此一处写 SeenKey；跳过也算看过（StoryDirector.Finish 会调 onDone），不会卡关。
 /// </summary>
 public static class XiaobaiStoryBeats

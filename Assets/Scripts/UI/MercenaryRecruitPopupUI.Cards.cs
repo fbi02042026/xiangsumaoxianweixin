@@ -122,7 +122,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
             FillCurrencyButton(c.goldButton.GetComponent<Image>(), c.goldIcon, c.goldLabel,
                 c.goldIconDefault, isCommon, isLegendary, gold, affordable);
         }
-        // 【2026-12-15】第 8 关免费强抽：卡上不显示价格/卷轴数，统一写「免费」，
+        // 【2026-12-15】第 7 关免费强抽：卡上不显示价格/卷轴数，统一写「免费」，
         // 免得玩家以为要花钱（实际 TryHireOffer 在 _freeDraw 下完全不扣费）。
         if (_freeDraw)
         {

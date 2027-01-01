@@ -183,9 +183,11 @@ public class SaveSystem : Singleton<SaveSystem>
             if (_data == null)
                 throw new Exception("反序列化返回null");
             FinalizeLoadedData(_data);
+            // 【2027-01-01】佣兵好感：老档已拥有但还没有好感记录的佣兵补基础好感 10%（6 分），幂等。
+            bool favorBasePatched = MercFavorSystem.EnsureRecruitBaseFavor(_data) > 0;
             // 【2026-12-27】功能解锁「一次体验」试用包：老档（改版前已解锁相关功能）载入时一次性补发，
             // 幂等（featureTrialMask 位）；新档未解锁任何功能 → 这里 0 条不触发写盘。
-            if (FeatureTrialDefs.TryGrantAll() > 0) Save();
+            if (FeatureTrialDefs.TryGrantAll() > 0 || favorBasePatched) Save();
             Debug.Log($"[SaveSystem] 存档加载成功，金币：{_data.totalGold}，天赋数：{_data.talents.Count}");
         }
         catch (Exception e)
@@ -443,6 +445,9 @@ public class SaveSystem : Singleton<SaveSystem>
                     return;
                 }
                 loaded.SyncRuntimeFromLists();
+                // 【2027-01-01】云存档恢复同正常读档口径：老档已拥有但无好感记录的佣兵补基础好感 10%，
+                // 否则本会话内这些佣兵好感读 0，会被当低好感（上阵可逃跑）并漏掉招募基础好感。
+                MercFavorSystem.EnsureRecruitBaseFavor(loaded);
                 _data = loaded;
                 MercSkillMigrate.AlignSave(_data);
                 Save();

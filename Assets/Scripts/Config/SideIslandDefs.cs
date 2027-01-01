@@ -6,7 +6,7 @@ using UnityEngine;
 ///
 /// 【2026-10-23 合并方案（主人拍板「岛壳用那边 + 内容用我的」）】
 /// · **岛槽是壳（2 个）**：冒险页主线窗口旁摆 2 个岛槽（UI 见 AdventureUI.BranchIslands），
-///   通关第 1 章（第一大关）后随机派第一个岛（branchRoll1 记岛 id；2026-10-29 改回此口径，覆盖 2026-10-26「引导完成即派」）、
+///   通关第 6 关（FeatureUnlock.SideIslandOpen，2027-01-01 定稿）后随机派第一个岛（branchRoll1 记岛 id；2026-10-29 改回此口径，覆盖 2026-10-26「引导完成即派」）、
 ///   通关该岛后自动派第二个（branchRoll2）；
 ///   派定真源 = ChapterRouteTable.EnsureForkRoll（洗牌袋只掷没通关过的岛）。
 /// · **岛内容是池（8 种）**：每岛 = **单 Boss 关**，**一次性**（打完锁，跨周目持久）；

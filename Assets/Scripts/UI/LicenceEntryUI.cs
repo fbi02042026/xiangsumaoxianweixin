@@ -69,6 +69,7 @@ public static class LicenceEntryUI
             ApplyIcon(exist, touchPreserveAspect: false);
             ApplyLabel(exist, touchOverflow: false);
             Wire(exist.GetComponent<Button>());
+            BindRedDot(exist);
             return;
         }
 
@@ -89,6 +90,15 @@ public static class LicenceEntryUI
         ApplyIcon(go.transform);
         ApplyLabel(go.transform);
         Wire(go.GetComponent<Button>());
+        BindRedDot(go.transform);
+    }
+
+    /// <summary>【2027-01-01】「通过未领」红点：挂在入口图标右上角（键 = RedDot.Licence，判定在 LicenceSystem.HasPendingReward）。</summary>
+    static void BindRedDot(Transform root)
+    {
+        if (root == null) return;
+        var icon = root.Find("Icon");
+        RedDot.Bind(icon != null ? icon : root, RedDot.Licence);
     }
 
     /// <summary>

@@ -74,7 +74,7 @@ public partial class SaveData
 
     /// <summary>
     /// 【2026-12-15 主人拍板】新档不再默认送任何佣兵（「默认两白」整体取消）：
-    /// 第一位来自第 5 关小白剧情（H011），第二位来自第 8 关酒馆三选一，另可第 4 关每日登录领塔克。
+    /// 第一位来自第 5 关小白剧情（H011），第二位来自第 7 关酒馆三选一，另可第 4 关每日登录领塔克。
     /// 本方法保留为空名单的幂等播种口（老档已有解锁的不受影响），别再往里塞默认 H 编号。
     /// </summary>
     void SeedDefaultUnlockedMercs()
@@ -199,7 +199,7 @@ public partial class SaveData
     /// <summary>
     /// 【2026-12-15 主人拍板「把默认的两白去掉」】新档**不默认解锁任何佣兵**。
     /// H011 小白改由第 5 关剧情入队并记为已获得；H003 塔克走第 4 关每日登录 D1；
-    /// 第 8 关开放酒馆三选一时免费抽一位。老档已解锁的不回收。
+    /// 第 7 关开放酒馆三选一时免费抽一位。老档已解锁的不回收。
     /// 保留空数组而非删字段，避免外部引用断链；任何恢复默认名单的写法都是口径回退。
     /// </summary>
     public static readonly string[] DefaultUnlockedMercIds = new string[0];
@@ -248,6 +248,8 @@ public partial class SaveData
         if (unlockedMercIds == null) unlockedMercIds = new HashSet<string>();
         if (!unlockedMercIds.Add(hireId)) return false;
         unlockedMercEntries = FromIdSet(unlockedMercIds);
+        // 【2027-01-01】招募即得基础好感 10%（6 分）：只在「新解锁」这一处给，不覆盖已有记录
+        MercFavorSystem.EnsureRecruitBaseFavor(this, hireId);
         // 【2026-10-20 主人拍板】记获得顺序（只追加不删，下标即获得先后），供队列/列表双重排序
         RecordMercUnlockOrder(hireId);
         // 【2026-10-29】每日任务「招贤纳士」计数：任何来源的新解锁都算（酒馆/抽卡/登录/邮件）
@@ -277,6 +279,25 @@ public partial class SaveData
         if (string.IsNullOrEmpty(hireId)) return 0;
         mercTrust ??= new Dictionary<string, int>();
         return mercTrust.TryGetValue(hireId, out int v) ? v : 0;
+    }
+
+    /// <summary>该佣兵是否已有好感记录（无记录 = 从未参与好感系统，GetMercTrust 读 0）。</summary>
+    public bool HasMercTrustRecord(string hireId)
+    {
+        if (string.IsNullOrEmpty(hireId)) return false;
+        mercTrust ??= new Dictionary<string, int>();
+        return mercTrust.ContainsKey(hireId);
+    }
+
+    /// <summary>直接写入好感（仅补基础好感时用；日常加减一律走 AddMercTrust）。</summary>
+    public int SetMercTrust(string hireId, int value)
+    {
+        if (string.IsNullOrEmpty(hireId)) return 0;
+        mercTrust ??= new Dictionary<string, int>();
+        int next = Math.Max(0, value);
+        mercTrust[hireId] = next;
+        SyncMercTrustEntries();
+        return next;
     }
 
     /// <summary>加信任并同步 entries；返回加完后的值（delta 可为负，但不会低于 0）。</summary>

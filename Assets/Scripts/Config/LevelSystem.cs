@@ -23,10 +23,192 @@ public static class LevelSystem
     /// 二次项不变（49→50 仍 2,820），累计到 50 级 33,932，主线全通即可满级。</summary>
     public static int GetExpForLevel(int level) => 30 + level * 10 + level * level / 2;
 
-    public const int MaxLevel = 50;                 // 【2026-11-23 主人拍板「玩家满级50」】80→50：左列 150 节点 / 3 格一行 = 50 行，升一级开一行；
-                                                    // 经验曲线 30+10lv+lv²/2（12-31 前期提速）→ 满级总需 33,932；
-                                                    // 主线普通 60,310 可满 50（见 GameConfig.Progression）。
-    public const int ExpOverflowGoldPerExp = 5;      // 满级后每点溢出经验转金币数（可调）
+    /// <summary>【2027-01-01 v3 主人拍板「等级适量缩短」】上限 150 → 120：
+    /// 对齐执照 7 档（15/25/40/60/80/100/120）全部可达；16 级起需求改陡增段（见 GetPlayerExpForLevel），
+    /// 满级累计约 51.4 万 → 全勤约 26 天 / 中度 38 天 / 休闲约 56 天满级（Docs/《留存钩子体系》设计稿 §15.12）。
+    /// 天赋左列 150 节点 = 50 行按 [1,120] 线性铺开；佣兵等级上限同批改 120（MercLevelSystem）。</summary>
+    public const int MaxLevel = 120;
+    // 【2027-01-01 主人「其他的都修改了」】原 ExpOverflowGoldPerExp=5「满级溢出转金币」已撤：
+    // 第 8 章满级后 2,678 经验/h × 8h × 5 金 = 10.7 万金/8h（是挂机金币本身的 7 倍、当初被否决那版的 3.3 倍），
+    // 满级溢出改走经验书（与到上限同一出口），不再开金币口子。
+
+    // ============================================================
+    // 【2027-01-01 留存钩子】前期门槛 + 等级上限闸门
+    // 依据：Docs/《留存钩子体系》设计稿_2027-01-01.md（§4 D1→D2 节奏、§7 上限/挂机经验）
+    // 口径：D1 打完前 4 关每关升 1 级、第 5 关后停在 5 级约 90.8%（差约 10 点），
+    //       次日领挂机经验补满 → 冲 15 级上限 → 解锁 F 级执照（后续批）。
+    // ============================================================
+
+    /// <summary>前期（1~5 级）玩家升级门槛系数 +18%（仅玩家冒险等级账用，战斗内 Hero 曲线不动）。</summary>
+    public const float EarlyLevelNeedMul = 1.18f;
+    /// <summary>前期系数只作用于 1~5 级（6 级起沿用原曲线，不动后段节奏）。</summary>
+    public const int EarlyLevelNeedMax = 5;
+
+    /// <summary>关卡进度等级上限：初始 15 级；每累计通关 5 个普通小关 +10 级；封顶 <see cref="MaxLevel"/>。
+    /// 【2027-01-01 v3 参数】旧 10/+5 是 50 级语境；120 级语境下改 15/+10（通 53 关即满上限），
+    /// 制造「上午打通本章 → 下午挂机升级 → 明天进下一章」的日循环；与章节等级门槛一纵一横无死锁。</summary>
+    public const int LevelCapBase = 15;
+    public const int LevelCapStageStep = 5;
+    public const int LevelCapLevelStep = 10;
+
+    /// <summary>【2027-01-01 v3 陡增段】16 级起等差步长（need = SteepBase + (lv−16)×SteepStep）：
+    /// L30 1,920 / L50 3,520 / L80 5,920 / L100 7,520 / L119 9,040；满级累计 51.4 万。
+    /// 想整体调快调慢只动这一个数（80 → 全勤 26 天/休闲 56 天；60/100 各偏慢/偏快一档）。</summary>
+    public const int SteepLevelBase = 800;
+    public const int SteepLevelStep = 80;
+
+    /// <summary>玩家冒险等级（存档账）升到 level 级所需经验 = 三段曲线：
+    /// 1~5 级原曲线 ×1.18（D1 钩子：五关停 5 级 99/109 = 90.8%）；6~15 级原曲线（D2 领挂机冲 16~17 级、F 档达成）；
+    /// 16~120 级陡增段 800+(lv−16)×80。战斗内 Hero 曲线 <see cref="GetExpForLevel"/> 不动。</summary>
+    public static int GetPlayerExpForLevel(int level)
+    {
+        if (level > EarlyLevelNeedMax)
+        {
+            if (level <= 15) return GetExpForLevel(level);
+            return SteepLevelBase + (level - 16) * SteepLevelStep;
+        }
+        int need = GetExpForLevel(level);
+        return Mathf.RoundToInt(need * EarlyLevelNeedMul);
+    }
+
+    /// <summary>等级上限纯函数：已累计通关普通小关数 → 上限（初始 15；每 5 关 +10；封顶 150）。</summary>
+    public static int LevelCapAt(int clearedStageCount)
+    {
+        int n = Mathf.Max(0, clearedStageCount);
+        return Mathf.Min(MaxLevel, LevelCapBase + LevelCapLevelStep * (n / LevelCapStageStep));
+    }
+
+    /// <summary>已累计通关普通关卡数（真源 = SaveData.clearedStages，只算普通难度）。</summary>
+    public static int ClearedStageCount
+    {
+        get
+        {
+            var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+            return data != null && data.clearedStages != null ? data.clearedStages.Count : 0;
+        }
+    }
+
+    /// <summary>当前等级上限（关卡进度闸门）。</summary>
+    public static int LevelCap => LevelCapAt(ClearedStageCount);
+
+    /// <summary>解锁下一档上限所需的累计通关关数（已封顶返回 0）。</summary>
+    public static int NextCapStageCount
+    {
+        get
+        {
+            int cleared = ClearedStageCount;
+            if (LevelCapAt(cleared) >= MaxLevel) return 0;
+            return (cleared / LevelCapStageStep + 1) * LevelCapStageStep;
+        }
+    }
+
+    /// <summary>到上限后的提示（卡在哪、怎么解）；未到上限返回空串。</summary>
+    public static string LevelCapHint()
+    {
+        var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+        if (data == null) return "";
+        int cap = LevelCap;
+        if (data.playerLevel < cap) return "";
+        if (cap >= MaxLevel) return "已满级 " + MaxLevel + " 级";
+        int next = NextCapStageCount;
+        return "已到 " + cap + " 级上限 · 通关第 " + next + " 关解锁 " + LevelCapAt(next) + " 级上限";
+    }
+
+    /// <summary>「差一点升级」提示（结算/进页钩子用）：当前级经验进度 ≥ percent% 且未满级/未到上限时返回非空文案。</summary>
+    public static string NearLevelUpHint(int percent = 85)
+    {
+        var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+        if (data == null) return "";
+        int lv = Mathf.Max(1, data.playerLevel);
+        if (lv >= MaxLevel || lv >= LevelCap) return "";
+        int need = GetPlayerExpForLevel(lv);
+        if (need <= 0 || data.playerExp <= 0 || data.playerExp * 100 < need * percent) return "";
+        int gap = need - data.playerExp;
+        if (gap <= 0) return "";
+        // 【2027-01-01】挂机宝箱随史莱姆农场（通关第 5 关）开放：未解锁前不能叫玩家「领挂机宝箱补满」
+        string how = IdleChestSystem.Unlocked ? "领挂机宝箱即可补满" : "再通关一关即可升级";
+        return "还差 " + gap + " 经验升 " + (lv + 1) + " 级 · " + how;
+    }
+
+    /// <summary>到等级上限后经验不越线：停在「本级需求 - 1」（界面条满 99%，保持"差一点"）。
+    /// 【2027-01-01 v2 主人拍板「挂机溢出的变经验书道具放背包，背包满放邮件」】超出部分不再丢弃：
+    /// 攒入 SaveData.expBookFrac，每满 <see cref="ExpBookExpPerUnit"/> 发一本经验书
+    ///（背包有位走 <see cref="ItemGrantSystem.GrantItem"/>，没位自动转邮件）；
+    /// 满级（MaxLevel）溢出走 <see cref="OverflowAtMaxLevel"/> → 同样转经验书（2027-01-01 撤金币出口）。</summary>
+    public const string ExpBookItemId = "item_exp_book";
+    public const int ExpBookExpPerUnit = 100;
+
+    static void ClampExpAtLevelCap(SaveData data)
+    {
+        if (data == null) return;
+        if (data.playerLevel >= MaxLevel) return;   // 满级走 OverflowAtMaxLevel（经验书，不转金币）
+        if (data.playerLevel < LevelCap) return;
+        int need = GetPlayerExpForLevel(data.playerLevel);
+        if (need <= 1) return;
+        int overflow = data.playerExp - (need - 1);
+        if (overflow <= 0) return;
+        data.playerExp = need - 1;
+        GrantExpBooksFromOverflow(data, overflow);
+    }
+
+    /// <summary>溢出经验 → 经验书：零头攒 expBookFrac，满一本发一本（1 本 = ExpBookExpPerUnit 经验）。
+    /// 玩家解锁上限后可以用书补一波，也可以攒着等新章 —— 挂机经验永不白挂。</summary>
+    static void GrantExpBooksFromOverflow(SaveData data, int overflowExp)
+    {
+        data.expBookFrac += overflowExp;
+        int books = data.expBookFrac / ExpBookExpPerUnit;
+        if (books <= 0) return;
+        data.expBookFrac -= books * ExpBookExpPerUnit;
+        bool ok = ItemGrantSystem.GrantItemOrMail(
+            ExpBookItemId, books,
+            "经验书到账",
+            $"挂机攒下的经验已转成经验书 ×{books}（每本 +{ExpBookExpPerUnit} 经验），在角色页背包点开使用。");
+        if (!ok) Debug.LogError("[LevelSystem] 经验书发放失败（既没入包也没发邮件）：" + books);
+        else UIManager.Instance?.ShowToast($"溢出经验转成经验书 ×{books}（角色页背包查看）");
+        Analytics.LevelCapOverflow(data.playerLevel, LevelCap, books);   // 留存钩子观测：卡等级上限
+    }
+
+    /// <summary>满级后溢出经验 → 经验书（2027-01-01 撤掉「溢出转金币」出口：满级后经验 ×5 金会通胀）。
+    /// 与到等级上限同一出口 <see cref="GrantExpBooksFromOverflow"/>，书没有上限（主人 01-01「经验书没有上限」）。</summary>
+    static void OverflowAtMaxLevel(SaveData data)
+    {
+        if (data == null || data.playerLevel < MaxLevel || data.playerExp <= 0) return;
+        int overflow = data.playerExp;
+        data.playerExp = 0;
+        GrantExpBooksFromOverflow(data, overflow);
+        SaveSystem.Instance?.Save();
+    }
+
+    /// <summary>D1「差一点」钩子（2027-01-01 主人「其他的都修改了」）：通关第 1 章第 5 关（普通主线）后，
+    /// 若玩家还没靠别的经验冲到 6 级，把经验补到「本级需求 − 10」（5 级 = 99/109 ≈ 90.8%），
+    /// 保证「明天领挂机补满升 6 级」不因当关经验/额外来源而落空；已 6 级以上不动、不降级。
+    /// 原 90.8% 靠加法凑（375 = 5×75），任何一点额外经验（挂机宝箱/日常/支线）就破，改橡皮筋。</summary>
+    static void ApplyD1Stage5Hook(SaveData data)
+    {
+        if (data == null || data.playerLevel != 5) return;
+        int target = GetPlayerExpForLevel(5) - 10;
+        if (target > 0 && data.playerExp < target) data.playerExp = target;
+    }
+
+    /// <summary>本次通关是不是「第 1 章第 5 关 · 普通主线」（D1 钩子落点）。</summary>
+    static bool IsD1HookStage(int chapter, int diff)
+    {
+        if (chapter != 1 || diff > 0) return false;
+        var bm = BattleManager.Instance;
+        if (bm == null || bm.Mode == null || bm.Mode.Id != BattleModeId.Normal) return false;
+        return bm.currentStage != null && bm.currentStage.stageIndex == 4;
+    }
+
+    /// <summary>角色页背包点经验书「使用」：扣 1 本 → 直接给玩家冒险经验（走 AddDirectExp，
+    /// 若还在等级上限附近会再次走溢出转书，闭环）。返回是否成功。</summary>
+    public static bool UseExpBook()
+    {
+        var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+        if (data == null) return false;
+        if (!data.TownBagTryConsume(ExpBookItemId, 1)) return false;
+        AddDirectExp(ExpBookExpPerUnit, 0, showLevelUpNow: true);
+        return true;
+    }
 
     /// <summary>
     /// 【2026-12-31 主人「每次玩家升级加的属性多点」】每级倾向属性点数 1 → 3（满级 +147）：
@@ -101,9 +283,11 @@ public static class LevelSystem
     /// 法师/游侠每级额外 +10 血 +1 防走 ExtraVitalityPerLevel 的体质派生，是等级成长里的隐性项，
     /// 不进弹窗文案。文案改回短格式后，36 号字在 100px 格子里也不折行、不溢出，不需要任何字号适配。
     /// </summary>
-    public static string JobTendencyGainText(PlayerJobId job, int delta)
+    /// <summary>升级弹窗文案：传入**本次升级实际获得的倾向点增量**（= TendencyTotalAt(after) − TotalAt(before)，
+    /// 2027-01-01 v2 改语义：旧参是级差×3，31 级起按平滑衰减可能 +2/+1，弹窗要显真实收益）。</summary>
+    public static string JobTendencyGainText(PlayerJobId job, int tendencyPoints)
     {
-        int d = Mathf.Max(1, delta) * TendencyPointsPerLevel;
+        int d = Mathf.Max(1, tendencyPoints);
         switch (job)
         {
             case PlayerJobId.SwordShield:
@@ -144,12 +328,61 @@ public static class LevelSystem
         }
     }
 
+    /// <summary>【2027-01-01 v2 属性平滑过渡】等级增益系数：1~50 级恒 1.0；
+    /// 31~120 级从 1.0 线性降到 0.5（每级只降约 0.006，相邻级增量差 ≤1 点，玩家看不出断崖）。
+    /// 【2027-01-01 v3 主人拍板「从30级开始过渡」】：1~30 级全额（+3 点/+30 血/+3 防），
+    /// 31 级起缓坡滑向一半，120 级到 0.5 —— 等级缩短后过渡段同步提前，满级属性不失控。
+    /// 主人 2027-01-01 口径「每级属性不要一下减半，有个缓冲，从前面几级慢慢过渡」。
+    /// 唯一消费出口 = 下面三个 Total 累计函数（差分即每级实际增量），改衰减速度只动这里。</summary>
+    public const float GrowthFadeStartLevel = 30f;
+    public const float GrowthFadeEndLevel = 120f;
+    public const float GrowthFadeEndMul = 0.5f;
+
+    public static float GrowthMulAt(int level)
+    {
+        if (level <= GrowthFadeStartLevel) return 1f;
+        float t = Mathf.Clamp01((level - GrowthFadeStartLevel) / (GrowthFadeEndLevel - GrowthFadeStartLevel));
+        return Mathf.Lerp(1f, GrowthFadeEndMul, t);
+    }
+
+    /// <summary>累计到 level 级的倾向点总数（1 级 = 0；31 级起按 GrowthMulAt 衰减累计）。
+    /// 每级实际增量 = TotalAt(lv) − TotalAt(lv−1)：前 30 级恒 +3，之后 +3/+2 交替逐步滑向 +1/+2，平滑无断崖。</summary>
+    public static int TendencyTotalAt(int level)
+    {
+        int full = Mathf.Min(Mathf.Max(0, level), (int)GrowthFadeStartLevel) * TendencyPointsPerLevel;
+        float sum = 0f;
+        for (int lv = (int)GrowthFadeStartLevel + 1; lv <= level; lv++)
+            sum += TendencyPointsPerLevel * GrowthMulAt(lv);
+        return full + (int)sum;
+    }
+
+    /// <summary>累计到 level 级的独立生命（口径同 TendencyTotalAt：前 30 级全额、之后线性衰减到一半）。</summary>
+    public static int LevelHpTotalAt(int level)
+    {
+        int full = Mathf.Min(Mathf.Max(0, level), (int)GrowthFadeStartLevel) * HpPerLevel;
+        float sum = 0f;
+        for (int lv = (int)GrowthFadeStartLevel + 1; lv <= level; lv++)
+            sum += HpPerLevel * GrowthMulAt(lv);
+        return full + (int)sum;
+    }
+
+    /// <summary>累计到 level 级的独立防御（口径同上）。</summary>
+    public static int LevelDefenseTotalAt(int level)
+    {
+        int full = Mathf.Min(Mathf.Max(0, level), (int)GrowthFadeStartLevel) * DefensePerLevel;
+        float sum = 0f;
+        for (int lv = (int)GrowthFadeStartLevel + 1; lv <= level; lv++)
+            sum += DefensePerLevel * GrowthMulAt(lv);
+        return full + (int)sum;
+    }
+
     /// <summary>
-    /// 等级成长整体写入 AttrSystem：倾向属性 = 基底 + (level-1)，并按职业补额外体质。
+    /// 等级成长整体写入 AttrSystem：倾向属性 = 基底 + 累计倾向点，并按职业补额外体质。
     /// 战斗内回填（RestoreHeroLevel）与换装模拟副本（ApplyTendencyToAttr）共用本出口，
     /// 不许在两个调用点各写一份，否则模拟侧血量会跟实战对不上。
     /// level=1 时为 no-op。写完由调用方自行 RecalcAllAttr / RecalcAttr。
-    /// </summary>
+    /// 【2027-01-01 v2】血/防/倾向全部改走累计总额（见 TendencyTotalAt 等），31 级起平滑衰减；
+    /// 1~50 级与旧公式完全一致，老档数值无损。</summary>
     public static void ApplyLevelGrowthToAttr(AttrSystem attr, int level)
     {
         if (attr == null) return;
@@ -157,15 +390,14 @@ public static class LevelSystem
         attr.LevelBonusDefense = 0;
         if (level <= 1) return;
         var job = PlayerJobDefs.GetSelected();
-        int levels = level - 1;
-        int gain = levels * TendencyPointsPerLevel;
+        int gain = TendencyTotalAt(level);          // 累计倾向点（差分即每级增量，平滑过渡）
         AttrType tendency = JobTendencyAttr(job);
         // 【2026-12-31「血和防拆开给」】体质倾向（剑盾/重装）与法师/游侠额外体质
         // 一律走独立血/防两项，不再堆体质让一份属性同时派生血+防（体质恒基底 5）。
         if (tendency == AttrType.Vitality || ExtraVitalityPerLevel(job) > 0)
         {
-            attr.LevelBonusHp = levels * HpPerLevel;
-            attr.LevelBonusDefense = levels * DefensePerLevel;
+            attr.LevelBonusHp = LevelHpTotalAt(level);
+            attr.LevelBonusDefense = LevelDefenseTotalAt(level);
         }
         if (tendency != AttrType.Vitality)
             SetTendencyPoint(attr, tendency, BaseOf(tendency) + gain);
@@ -274,26 +506,24 @@ public static class LevelSystem
         int guard = 0;
         // 【2026-11-12 主人拍板】前期每关最多升 1 级；超出门槛的经验留 playerExp 结转下一关，不吞不折金币；
         // 后期升级门槛仍高于单笔关卡经验（压缩后最高 113，噩梦第 8 章），此封顶自然不触发。
-        while (data.playerLevel < MaxLevel && data.playerLevel < before + 1 && data.playerExp >= GetExpForLevel(data.playerLevel) && guard++ < 64)
+        // 【2027-01-01 钩子】再加两道闸：前期门槛走 GetPlayerExpForLevel（1~5 级 +18%）、等级上限走关卡进度闸门 LevelCap。
+        while (data.playerLevel < MaxLevel && data.playerLevel < LevelCap && data.playerLevel < before + 1 && data.playerExp >= GetPlayerExpForLevel(data.playerLevel) && guard++ < 64)
         {
-            data.playerExp -= GetExpForLevel(data.playerLevel);   // 本级门槛扣掉，余量结转下一级
+            data.playerExp -= GetPlayerExpForLevel(data.playerLevel);   // 本级门槛扣掉，余量结转下一级
             data.playerLevel++;
             leveled = true;
         }
 
-        // 满级后溢出经验 → 金币（2026-10-30 主人拍板：满级后经验转金币，避免属性溢出）
-        if (data.playerLevel >= MaxLevel && data.playerExp > 0)
-        {
-            int overflowGold = data.playerExp * ExpOverflowGoldPerExp;
-            data.playerExp = 0;
-            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, overflowGold, save: false, notify: true);
-            SaveSystem.Instance?.Save();   // 溢出金币要落盘（即便未升级）
-        }
+        // 满级后溢出经验 → 经验书（2027-01-01 撤金币出口，见 OverflowAtMaxLevel）
+        OverflowAtMaxLevel(data);
+        ClampExpAtLevelCap(data);   // 【2027-01-01 钩子】到上限后经验停在「本级需求-1」，条满 99%
+        if (IsD1HookStage(chapter, diff)) ApplyD1Stage5Hook(data);   // D1 第 5 关「差一点」橡皮筋
 
         if (!leveled) return exp;
 
         // 立刻落盘：升级是关键进度，不靠下一笔存档兜
         SaveSystem.Instance?.Save();
+        Analytics.LevelUp(before, data.playerLevel);   // 留存钩子观测：升级
 
         // 【2026-11-05 主人拍板】升级联动天赋：右列门槛（=人物等级）刚跨过 → toast + 红点 + 天赋页开通演出
         TalentSystem.NotifyLevelUp(before, Mathf.Max(1, data.playerLevel));
@@ -340,21 +570,16 @@ public static class LevelSystem
         data.playerExp += exp;
         bool leveled = false;
         int guard = 0;
-        while (data.playerLevel < MaxLevel && (capLevel <= 0 || data.playerLevel < capLevel) && data.playerExp >= GetExpForLevel(data.playerLevel) && guard++ < 64)
+        while (data.playerLevel < MaxLevel && data.playerLevel < LevelCap && (capLevel <= 0 || data.playerLevel < capLevel) && data.playerExp >= GetPlayerExpForLevel(data.playerLevel) && guard++ < 64)
         {
-            data.playerExp -= GetExpForLevel(data.playerLevel);   // 本级门槛扣掉，余量结转下一级
+            data.playerExp -= GetPlayerExpForLevel(data.playerLevel);   // 本级门槛扣掉，余量结转下一级
             data.playerLevel++;
             leveled = true;
         }
 
-        // 满级后溢出经验 → 金币（2026-10-30 主人拍板：满级后经验转金币，避免属性溢出）
-        if (data.playerLevel >= MaxLevel && data.playerExp > 0)
-        {
-            int overflowGold = data.playerExp * ExpOverflowGoldPerExp;
-            data.playerExp = 0;
-            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, overflowGold, save: false, notify: true);
-            SaveSystem.Instance?.Save();   // 溢出金币要落盘（即便未升级）
-        }
+        // 满级后溢出经验 → 经验书（2027-01-01 撤金币出口，见 OverflowAtMaxLevel）
+        OverflowAtMaxLevel(data);
+        ClampExpAtLevelCap(data);   // 【2027-01-01 钩子】到上限后经验停在「本级需求-1」，条满 99%
 
         if (!leveled)
         {
@@ -364,6 +589,7 @@ public static class LevelSystem
 
         // 立刻落盘：升级是关键进度，不靠下一笔存档兜
         SaveSystem.Instance?.Save();
+        Analytics.LevelUp(before, data.playerLevel);   // 留存钩子观测：升级
 
         // 【2026-11-05 主人拍板】升级联动天赋：右列门槛（=人物等级）刚跨过 → toast + 红点 + 天赋页开通演出
         TalentSystem.NotifyLevelUp(before, Mathf.Max(1, data.playerLevel));
@@ -404,22 +630,18 @@ public static class LevelSystem
         data.playerExp += exp;
         bool leveled = false;
         int guard = 0;
-        while (data.playerLevel < MaxLevel && data.playerExp >= GetExpForLevel(data.playerLevel) && guard++ < 64)
+        while (data.playerLevel < MaxLevel && data.playerLevel < LevelCap && data.playerExp >= GetPlayerExpForLevel(data.playerLevel) && guard++ < 64)
         {
-            data.playerExp -= GetExpForLevel(data.playerLevel);
+            data.playerExp -= GetPlayerExpForLevel(data.playerLevel);
             data.playerLevel++;
             leveled = true;
         }
-        if (data.playerLevel >= MaxLevel && data.playerExp > 0)
-        {
-            int overflowGold = data.playerExp * ExpOverflowGoldPerExp;
-            data.playerExp = 0;
-            ResourceWallet.Add(ResourceWallet.ResourceType.Gold, overflowGold, save: false, notify: true);
-            SaveSystem.Instance?.Save();
-        }
+        OverflowAtMaxLevel(data);   // 满级后溢出经验 → 经验书（2027-01-01 撤金币出口）
+        ClampExpAtLevelCap(data);   // 【2027-01-01 钩子】到上限后经验停在「本级需求-1」
         SaveSystem.Instance?.Save();
         if (leveled)
         {
+            Analytics.LevelUp(before, data.playerLevel);   // 留存钩子观测：升级
             // 【2026-11-12 主人拍板】同样只记账不弹（见 AddDirectExp 注释）
             LevelUpPopup.DeferUntilBattle(before, Mathf.Max(1, data.playerLevel));
             // 【2026-11-05 主人拍板】升级联动天赋：右列门槛（=人物等级）刚跨过 → toast + 红点 + 天赋页开通演出
@@ -448,7 +670,7 @@ public static class LevelSystem
 
         hero.level = level;
         hero.currentExp = exp;
-        hero.expToNextLevel = GetExpForLevel(level);
+        hero.expToNextLevel = GetPlayerExpForLevel(level);
         if (level <= 1) return;
 
         // 11-13：倾向属性 + 脆皮职业额外体质统一走 ApplyLevelGrowthToAttr（与换装模拟同口径）

@@ -9,7 +9,7 @@ using UnityEngine;
 /// </summary>
 public static class EnchantStoneSource
 {
-    /// <summary>【2026-12-29 主人拍板「按功能开放才会掉落」】洗炼功能（通关第 10 关，<see cref="FeatureUnlock.RefineOpen"/>）
+    /// <summary>【2026-12-29 主人拍板「按功能开放才会掉落」】洗炼功能（通关第 9 关，<see cref="FeatureUnlock.RefineOpen"/>）
     /// 未开放前，主线通关 / 拆解都不掉洗练石；存档缺失按未开放（fail-closed）。</summary>
     static bool RefineUnlocked()
     {

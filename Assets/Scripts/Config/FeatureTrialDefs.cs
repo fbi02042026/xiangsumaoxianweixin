@@ -11,8 +11,8 @@ using System.Collections.Generic;
 ///
 /// 只给**有消耗口**的功能配试用包（没消耗的功能本来就能免费点，发了也没用）：
 /// ├ 史莱姆农场（第 5 关）→ 钻石 ×50（= 单抽价，体验一次单抽；2026-12-31 抽奖改按钻石）
-/// ├ 佣兵招募（第 8 关）→ 金币 ×1000（= 普通佣兵第 1 次招募价；首通另有免费三选一，这是让玩家自己再招一次）
-/// └ 装备洗炼（第 10 关）→ 洗练石 ×3 + 金币 ×100（= 稀有品质单件第 1 次洗炼的量）
+/// ├ 佣兵招募（第 7 关）→ 金币 ×1000（= 普通佣兵第 1 次招募价；首通另有免费三选一，这是让玩家自己再招一次）
+/// └ 装备洗炼（第 9 关）→ 洗练石 ×3 + 金币 ×100（= 稀有品质单件第 1 次洗炼的量）
 ///
 /// 幂等与补发：
 /// · 是否已发记在 <c>SaveData.featureTrialMask</c> 的位上（<see cref="Bit*"/>）；
@@ -42,7 +42,7 @@ public static class FeatureTrialDefs
     /// <summary>洗炼试用包的金币量 = 单件第 1 次洗炼的金币消耗（现为 100 金）。</summary>
     public static int TrialRefineGold => EquipReforgeDefs.GoldCost(0);
     /// <summary>招募试用包：金币 = 普通佣兵第 1 次招募价（现为 1000 金；<see cref="MercHireSession.CommonRecruitBaseGold"/>，不写死数字）。
-    /// 第 8 关首通已送一次免费三选一；这里让玩家自己再招一次，体验「招募」消耗。</summary>
+    /// 首通已送一次免费三选一；这里让玩家自己再招一次，体验「招募」消耗。</summary>
     public static int TrialRecruitGold => MercHireSession.CommonRecruitBaseGold;
 
     /// <summary>该位是否已发过。</summary>

@@ -26,6 +26,56 @@ public static class MercFavorSystem
     /// <summary>羁绊地图是否已通关（一次性）。</summary>
     public static bool IsBondCleared(SaveData d, string hireId) => d != null && d.IsMercBondCleared(hireId);
 
+    // —— 招募基础好感（2027-01-01）——
+
+    /// <summary>
+    /// 招募即得基础好感（10% = 6 分，数值见 MercFavorDefs.RecruitBaseFavor）：只在该佣兵还没有好感记录时写入一次。
+    /// 新解锁走 SaveData.UnlockMerc，老档已拥有的在 SaveSystem.Load 补发（幂等）。
+    /// </summary>
+    public static bool EnsureRecruitBaseFavor(SaveData d, string hireId)
+    {
+        if (d == null || string.IsNullOrEmpty(hireId)) return false;
+        if (d.HasMercTrustRecord(hireId)) return false;
+        d.SetMercTrust(hireId, MercFavorDefs.RecruitBaseFavor);
+        return true;
+    }
+
+    /// <summary>老档补发：已拥有但没有好感记录的佣兵逐个补基础好感。返回补发个数（幂等，第二次 = 0）。</summary>
+    public static int EnsureRecruitBaseFavor(SaveData d)
+    {
+        if (d == null || d.unlockedMercIds == null || d.unlockedMercIds.Count == 0) return 0;
+        int n = 0;
+        foreach (var hid in d.unlockedMercIds)
+            if (EnsureRecruitBaseFavor(d, hid)) n++;
+        return n;
+    }
+
+    // —— 战场阵亡扣好感 / 低好感逃跑（2027-01-01）——
+
+    /// <summary>
+    /// 战场阵亡扣好感（唯一出口）：死亡一次 -MercFavorDefs.DeathFavorLoss，最低 0。
+    /// 返回本次实际扣掉的分数（0 = 没扣：无 hireId / 好感已是 0）。
+    /// 调用方负责存档 + 头像栏飘「桃心 -X」。
+    /// </summary>
+    public static int OnMercFallenInBattle(SaveData d, string hireId)
+    {
+        if (d == null || string.IsNullOrEmpty(hireId)) return 0;
+        int before = d.GetMercTrust(hireId);
+        if (before <= 0) return 0;
+        int after = d.AddMercTrust(hireId, -MercFavorDefs.DeathFavorLoss);
+        return before - after;
+    }
+
+    /// <summary>低好感逃跑掷骰（唯一出口）：概率由 MercFavorDefs.FleeChance 算，好感 ≥ 阈值恒不跑。
+    /// 触发时机（战斗中受伤过半 / 进 Boss 关前）由 BattleManager.Favor.cs 决定，本方法只管概率。</summary>
+    public static bool RollFlee(SaveData d, string hireId)
+    {
+        if (d == null || string.IsNullOrEmpty(hireId)) return false;
+        float chance = MercFavorDefs.FleeChance(d.GetMercTrust(hireId));
+        if (chance <= 0f) return false;
+        return UnityEngine.Random.value < chance;
+    }
+
     // —— 每日对话 ——
 
     /// <summary>跨天清零已聊记录（UI 打开/刷新前调用一次；照 TavernGossipLeft 的懒检查口径）。</summary>

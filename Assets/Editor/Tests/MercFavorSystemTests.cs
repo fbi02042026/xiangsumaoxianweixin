@@ -197,6 +197,70 @@ public class MercFavorSystemTests
         Assert.AreEqual(0, d.GetMercTrust(H001));
     }
 
+    // ---------- 招募基础好感 / 阵亡扣好感 / 低好感逃跑（2027-01-01）----------
+
+    [Test]
+    public void RecruitBaseFavor_IsTenPercentOfMax()
+    {
+        Assert.AreEqual(60, MercFavorDefs.FavorMax);
+        Assert.AreEqual(10, MercFavorDefs.RecruitBaseFavorPct);
+        Assert.AreEqual(6, MercFavorDefs.RecruitBaseFavor, "基础好感 = 满值 60 的 10%");
+    }
+
+    [Test]
+    public void UnlockMerc_GrantsBaseFavor_Once()
+    {
+        var d = NewSave();
+        Assert.IsTrue(d.UnlockMerc(H001));
+        Assert.AreEqual(MercFavorDefs.RecruitBaseFavor, d.GetMercTrust(H001), "新招募即有基础好感");
+        d.AddMercTrust(H001, 10);
+        Assert.IsFalse(d.UnlockMerc(H001), "重复解锁返回 false");
+        Assert.AreEqual(16, d.GetMercTrust(H001), "重复解锁不覆盖已有好感");
+    }
+
+    [Test]
+    public void EnsureRecruitBaseFavor_PatchesLegacySave_Idempotent()
+    {
+        var d = NewSave();
+        d.unlockedMercIds.Add(H001);
+        Assert.AreEqual(1, MercFavorSystem.EnsureRecruitBaseFavor(d), "老档无记录 → 补 1 个");
+        Assert.AreEqual(6, d.GetMercTrust(H001));
+        Assert.AreEqual(0, MercFavorSystem.EnsureRecruitBaseFavor(d), "幂等：第二次补 0");
+    }
+
+    [Test]
+    public void OnMercFallenInBattle_DeductsAndClampsZero()
+    {
+        var d = NewSave();
+        d.AddMercTrust(H001, 6);
+        Assert.AreEqual(2, MercFavorSystem.OnMercFallenInBattle(d, H001), "阵亡一次扣 2（2027-01-01 主人拍板 5→2）");
+        Assert.AreEqual(4, d.GetMercTrust(H001));
+        Assert.AreEqual(2, MercFavorSystem.OnMercFallenInBattle(d, H001));
+        Assert.AreEqual(2, d.GetMercTrust(H001));
+        Assert.AreEqual(2, MercFavorSystem.OnMercFallenInBattle(d, H001), "只剩 2 分时扣 2");
+        Assert.AreEqual(0, d.GetMercTrust(H001));
+        Assert.AreEqual(0, MercFavorSystem.OnMercFallenInBattle(d, H001), "0 分不再扣");
+    }
+
+    [Test]
+    public void FleeRules_WoundedThresholdAndLines()
+    {
+        Assert.AreEqual(2, MercFavorDefs.DeathFavorLoss, "战死一次扣 2（唯一数值）");
+        Assert.AreEqual(0.5f, MercFavorDefs.WoundedFleeHpRatio, 0.0001f, "受伤一半（50% 血）触发逃跑骰");
+        Assert.GreaterOrEqual(MercFavorDefs.FleeLineCount, 3, "通用逃跑台词至少几句");
+        Assert.IsFalse(string.IsNullOrEmpty(MercFavorDefs.PickFleeLine()), "随机取逃跑台词不为空");
+    }
+
+    [Test]
+    public void FleeChance_LowFavorOnly()
+    {
+        Assert.AreEqual(0f, MercFavorDefs.FleeChance(MercFavorDefs.FleeFavorThreshold), "基础好感（10%）不逃");
+        Assert.AreEqual(0f, MercFavorDefs.FleeChance(60), "好感高不逃");
+        Assert.AreEqual(MercFavorDefs.FleeChanceAtZero, MercFavorDefs.FleeChance(0), 0.0001f, "0 分概率最高");
+        Assert.AreEqual(MercFavorDefs.FleeChanceAtZero * 0.5f, MercFavorDefs.FleeChance(3), 0.0001f, "线性衰减");
+        Assert.Greater(MercFavorDefs.FleeChance(2), MercFavorDefs.FleeChance(4), "好感越低越危险");
+    }
+
     // ---------- 羁绊首通钻石 ----------
 
     [Test]

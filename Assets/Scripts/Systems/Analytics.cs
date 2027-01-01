@@ -162,6 +162,36 @@ public static class Analytics
     public static void QuestComplete(string questId)
         => Track("quest_complete", ("quest_id", questId));
 
+    // —— 【2027-01-01 留存钩子观测】Docs/《留存钩子体系》设计稿 §12 的四个数：
+    // 领箱点击率 / F 级通过率与领奖点击率 / 卡等级上限 / 章门槛被拦 / 升级 / 每日登录领取 ——
+    /// <summary>挂机宝箱领取成功（领箱点击率分母 = session_start）。player_exp = 玩家实得经验，doubled = 是否双倍领取。</summary>
+    public static void IdleChestClaim(int playerExp, int level, bool doubled)
+        => Track("idle_chest_claim", ("player_exp", playerExp), ("level", level), ("doubled", doubled));
+
+    /// <summary>执照考核通过（奖励进入「待领取」，尚未点领取）。idx = 档位下标 0=F…6=S。</summary>
+    public static void LicencePass(int idx, int level)
+        => Track("licence_pass", ("licence_index", idx), ("level", level));
+
+    /// <summary>执照界面点「领取奖励」并发放成功（与 licence_pass 的差 = 漏领率）。</summary>
+    public static void LicenceRewardClaim(int from, int to)
+        => Track("licence_reward_claim", ("from_index", from), ("to_index", to));
+
+    /// <summary>玩家冒险等级提升（一次可连升多级，记 from → to）。</summary>
+    public static void LevelUp(int from, int to)
+        => Track("level_up", ("from_level", from), ("to_level", to));
+
+    /// <summary>挂机/任务经验撞到等级上限、溢出转成经验书（卡点是否真的被触发）。</summary>
+    public static void LevelCapOverflow(int level, int cap, int books)
+        => Track("level_cap_overflow", ("level", level), ("cap", cap), ("books", books));
+
+    /// <summary>玩家点章节入口被等级门槛拦下（need_level = 该章进入等级）。</summary>
+    public static void ChapterGateBlocked(int chapter, int level, int needLevel)
+        => Track("chapter_gate_blocked", ("chapter", chapter), ("level", level), ("need_level", needLevel));
+
+    /// <summary>每日登录奖励领取（kind = starter / cycle / streak / accum）。</summary>
+    public static void DailyLoginClaim(string kind, int day)
+        => Track("daily_login_claim", ("kind", kind), ("day", day));
+
     // ============================================================
     // 批处理 / 节流
     // ============================================================

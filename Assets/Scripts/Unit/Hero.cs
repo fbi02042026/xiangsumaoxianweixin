@@ -101,6 +101,10 @@ public class Hero : UnitBase
         if (GetComponent<PoisonDotRunner>() == null)
             gameObject.AddComponent<PoisonDotRunner>();
 
+        // 【2027-01-01 外观系统】执照外观（翅膀/光环）战斗内渲染：穿戴/解锁状态见 LicenceAppearanceSystem
+        if (GetComponent<HeroAppearanceFx>() == null)
+            gameObject.AddComponent<HeroAppearanceFx>();
+
         // 【2026-12-15 修「走路滑步，攻击瞬间尤其明显」】脚步频率跟实际位移联动，
         // 落点见 TickMoveAnimSpeed（由 Update 每帧驱动，不放协程：死亡回收 SetActive(false) 会停协程，
         // 而 Hero 复活是原地复用同一实例、不会重新 Awake，协程一断复活后就再也不联动）。
@@ -293,6 +297,9 @@ public class Hero : UnitBase
         List<AttrBonusData> allBonus = EquipStatRollup.BuildBonusList(bag);
         if (BattleManager.Instance != null && BattleManager.Instance.tempBuffs != null)
             allBonus.AddRange(BattleManager.Instance.tempBuffs);
+        // 【2027-01-01 外观系统】执照外观（翅膀/光环/战马）属性加成并入（数值走 appearance_stats.csv）
+        var appearanceBonus = LicenceAppearanceSystem.BuildBonusList();
+        if (appearanceBonus.Count > 0) allBonus.AddRange(appearanceBonus);
         attr.RecalcAllAttr(allBonus);
 
         // 【2026-12-27 主人拍板「攻击距离按职业的来定」】玩家射程只读职业档（attack_range 表 job_*），

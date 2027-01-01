@@ -13,7 +13,7 @@ using UnityEngine.UI;
 /// 不含换/不换按钮、不含战力行、不含「新」角标（单件纯展示）。</para>
 ///
 /// <para>【2026-12-27 主人拍板】装备栏点装备弹出的信息框就是洗炼入口：底部加「洗炼」「取消」两个按钮；
-/// 点「洗炼」先校验 <see cref="FeatureUnlock.RefineOpen"/>（通关第 10 关前只提示、不弹洗炼窗），
+/// 点「洗炼」先校验 <see cref="FeatureUnlock.RefineOpen"/>（通关第 9 关前只提示、不弹洗炼窗），
 /// 通过后按装备在 legacyEquipPool 的下标打开 <see cref="EquipRefinePopup"/>（点哪件洗哪件）。</para>
 ///
 /// <para>Canvas 走 <see cref="UICanvasSetup.ApplyPopup"/>（摄像机模式 + 模态），层级高于角色页装备栏
@@ -161,7 +161,7 @@ public class EquipDetailPopupUI : MonoBehaviour
         return btn;
     }
 
-    /// <summary>点「洗炼」：未解锁（通关第 10 关前）只提示不打开；否则关信息框 → 按该装备在仓库的下标打开洗炼弹窗。</summary>
+    /// <summary>点「洗炼」：未解锁（通关第 9 关前）只提示不打开；否则关信息框 → 按该装备在仓库的下标打开洗炼弹窗。</summary>
     void OnRefineClicked()
     {
         if (_currentEq == null) return;

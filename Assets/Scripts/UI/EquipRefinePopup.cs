@@ -334,7 +334,7 @@ public static class EquipRefinePopup
         UpdateCost(binder);
         // 2026-12-27 主人拍板：取消每日 3 次上限（改按单件装备累加），每件装备最多洗 5 次 →
         // 【12-27 晚】达上限隐藏「洗炼」按钮、「取消」按钮居中（SetRefineMaxed 一并处理）；
-        // 洗炼功能未解锁（通关第 10 关前）同口径不可点，Reforge 内也有同口径拒绝兜底，不会白扣。
+        // 洗炼功能未解锁（通关第 9 关前）同口径不可点，Reforge 内也有同口径拒绝兜底，不会白扣。
         bool maxed = EquipReforgeSystem.IsReforgeMaxed(_target);
         binder.SetRefineMaxed(maxed);
         binder.SetRefineEnabled(!maxed && FeatureUnlock.RefineOpen(SaveSystem.Instance != null ? SaveSystem.Instance.Data : null));

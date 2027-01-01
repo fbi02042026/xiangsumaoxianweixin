@@ -539,7 +539,7 @@ public static class MainQuestSystem
             case "daily_merc_talk": return FeatureUnlock.MercBondOpen(d);
             case "daily_activity_clear": return FeatureUnlock.AnyDungeonOpen(d);
             case "daily_rift_clear": return FeatureUnlock.RiftOpen(d);
-            case "daily_arena_battle": return FeatureUnlock.ArenaOpen(d);   // 2026-11-25 加回；2026-12-27 门槛重排（试炼场第 12 关，FeatureUnlock 唯一出口）
+            case "daily_arena_battle": return FeatureUnlock.ArenaOpen(d);   // 2026-11-25 加回；2027-01-01 定稿试炼场第 11 关（FeatureUnlock 唯一出口）
             default: return true;
         }
     }

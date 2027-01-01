@@ -160,7 +160,9 @@ public static class LevelUpPopup
             SetText(row2, "属性", LevelSystem.JobTendencyLabel(job));   // 生命/攻速/魔攻/力量（10-25 玩家口径）
             // 2026-11-11 主人「文案对齐」：这里原来显倾向点数（+1），改显每级实际收益（剑盾 +10 血、法师 +2 魔攻、游侠 +1% 攻速）
             // 2026-11-13 主人拍板：每级/每窗只显示一个属性；法师/游侠每级额外加的血是隐性项，不并进这一行。
-            SetText(row2, "升级后", LevelSystem.JobTendencyGainText(job, afterLevel - beforeLevel));
+            // 【2027-01-01 v2】传实际倾向点增量（51 级起平滑衰减 +3/+2 交替），文案按点数换算真实收益。
+            SetText(row2, "升级后", LevelSystem.JobTendencyGainText(job,
+                LevelSystem.TendencyTotalAt(afterLevel) - LevelSystem.TendencyTotalAt(beforeLevel)));
         }
 
         var dim = FindDeep(_host.transform, "Dim");

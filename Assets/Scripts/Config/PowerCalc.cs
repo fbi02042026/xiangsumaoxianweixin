@@ -396,6 +396,9 @@ public static class PowerCalc
         var attr = new AttrSystem(AttrOwnerKind.Player);
         LevelSystem.ApplyTendencyToAttr(attr, LevelSystem.CurrentLevel);
         var bonuses = EquipStatRollup.BuildBonusListForSet(set);
+        // 【2027-01-01 外观系统】执照外观（翅膀/光环/战马）属性并入城镇口径，与战斗内 RecalcAttr 同源
+        var appearanceBonus = LicenceAppearanceSystem.BuildBonusList();
+        if (appearanceBonus.Count > 0) bonuses.AddRange(appearanceBonus);
         attr.RecalcAllAttr(bonuses);
         ApplyWeaponAttackSpeedMul(attr, set);
         return attr;

@@ -259,19 +259,23 @@ public partial class BattleManager
                 && guideCm.CurrentSubIndex0 == 2)
                 PetFeatureGuide.MarkDogRescueCleared();
         }
-        // 【2026-12-15 主人拍板】第 8 关首通开启酒馆三选一 → 欠玩家一次免费抽取（不可跳过）。
+        // 【2026-12-15 主人拍板】首通开启酒馆三选一 → 欠玩家一次免费抽取（不可跳过）。
+        // 【2027-01-01】招募门槛挪到第 7 关，关号与 FeatureUnlock.MERC_RECRUIT_* 同源，不许再写死数字。
         // 必须在 OnStageComplete() 之前判首通：之后 clearedStages 已写入，判据会失效。
         if (IsFormalMainRun && NormalOnlyContentAllowed(BattleDifficulty)
             && Mode != null && Mode.Id == BattleModeId.Normal)
         {
             var recruitCm = ChapterManager.Instance;
             var recruitData = SaveSystem.Instance?.Data;
-            if (recruitCm != null && recruitData != null && recruitCm.currentChapter == 1
-                && recruitCm.CurrentSubIndex0 == 7 && !recruitData.HasStageCleared(1, 7))
+            if (recruitCm != null && recruitData != null
+                && recruitCm.currentChapter == FeatureUnlock.MERC_RECRUIT_CHAPTER
+                && recruitCm.CurrentSubIndex0 == FeatureUnlock.MERC_RECRUIT_SUB0
+                && !recruitData.HasStageCleared(FeatureUnlock.MERC_RECRUIT_CHAPTER, FeatureUnlock.MERC_RECRUIT_SUB0))
             {
                 recruitData.pendingFreeMercRecruit = true;
                 SaveSystem.Instance.Save();
-                Debug.Log("[BattleManager] 第 8 关首通：欠一次免费酒馆三选一");
+                Debug.Log("[BattleManager] 第 " + FeatureUnlock.GlobalStageOf(FeatureUnlock.MERC_RECRUIT_CHAPTER, FeatureUnlock.MERC_RECRUIT_SUB0)
+                    + " 关首通：欠一次免费酒馆三选一");
             }
         }
         // 【2026-11-22 动态难度】过关推进橡皮筋：清本关失败数 + 判定缓坡/陡坡（真源 AdaptiveDifficulty）。

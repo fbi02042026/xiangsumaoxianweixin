@@ -81,3 +81,6 @@ bait_c7_t1,硫磺味的烤串,UI/史莱姆农场/诱饵/bait_c7_t1,Material,99,0
 bait_c8_t1,冻邦邦的猛犸肉,UI/史莱姆农场/诱饵/bait_c8_t1,Material,99,0,0,,Self,用于史莱姆农场放诱饵；主线战斗掉落。,1
 bait_c2_t2,蒜味的僵尸宴,UI/史莱姆农场/诱饵/bait_c2_t2,Material,99,0,0,,Self,用于史莱姆农场放诱饵；主线战斗掉落。,2
 bait_c5_t2,熔岩冰淇淋,UI/史莱姆农场/诱饵/bait_c5_t2,Material,99,0,0,,Self,用于史莱姆农场放诱饵；主线战斗掉落。,2
+# 2027-01-01 v2 主人拍板「挂机溢出经验转经验书道具」：useEffect 留空（不走战斗背包使用）——
+# 角色页随身仓库点开弹窗带「使用」按钮（HeroVaultSystem 特判，见 LevelSystem.UseExpBook）。
+item_exp_book,经验书,UI/Icons/Common/icon_hire_scroll,Material,99,0,0,,Self,挂机攒下的溢出经验自动转成经验书（每本 +100 冒险经验）。在角色页背包点开即可使用；攒着等解锁上限后一波吃掉也行。,1

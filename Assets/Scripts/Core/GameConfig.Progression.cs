@@ -67,8 +67,10 @@ public static partial class GameConfig
     /// <summary>供给总账（发放点 = BeginRewardSequence 每小关一次；每章小关数 50/80/100，三难度各 730 个）：
     /// 【2026-12-31 主人「前期一关让玩家升一次级」】普通 75×730+2×2,780=60,310；困难 90×730+3×2,780=73,740；
     /// 噩梦 105×730+4×2,780=87,170；曲线 GetExpForLevel=30+10lv+lv²/2 → cum(50)=33,932。
-    /// 前期节奏：1→2 要 40，普通单关 75 → 前期每关稳升 1 级（AddStageClearExp 每关封顶 1 级）；
-    /// 主线全通即可满 50，溢出经验转金币。</summary>
+    /// 前期节奏：1→2 要 47（原 40），普通单关 75 → 前期每关稳升 1 级（AddStageClearExp 每关封顶 1 级）；
+    /// 【2027-01-01 留存钩子】1~5 级门槛 ×1.18（47/61/76/92/109）：D1 五关 375 经验停在 5 级 99/109（90.8%），
+    /// 次日领挂机经验补满（玩家份额约 2,073）→ 冲到 15 级上限（关卡进度闸门：初始 10，每 5 关 +5），
+    /// 溢出经验停在「本级需求-1」不越线（等级上限逻辑见 LevelSystem.LevelCap / GetPlayerExpForLevel）。</summary>
     /// <summary>【2026-12-31 主人「前期一关让玩家升一次级」】普通难度通关一小关的基础经验 57→75
     ///（按章 +PLAYER_EXP_STAGE_CLEAR_PER_CHAPTER 递增）。支线岛同率（可重复刷，属额外加速）。</summary>
     public const int PLAYER_EXP_STAGE_CLEAR = 75;
@@ -95,21 +97,25 @@ public static partial class GameConfig
     /// 本常量保留供旧弹窗入口向后兼容，新机制价格见 HERO_VAULT_UNLOCK_* 系列。</summary>
     public const int BACKPACK_CELL_UNLOCK_DIAMOND = 5;
 
-    // === 角色页随身仓库「3 页逐格解锁」新机制（2026-12-24 主人拍板，唯一出处）===
-    /// <summary>角色页仓库页数：3 页。</summary>
-    public const int HERO_VAULT_PAGE_COUNT = 3;
+    // === 角色页随身仓库「逐格解锁」新机制（2026-12-24 主人拍板，唯一出处）===
+    /// <summary>【2027-01-01 v2 主人拍板「背包改成 5 页，第一页全部给玩家开启」】仓库页数：3 → 5 页。</summary>
+    public const int HERO_VAULT_PAGE_COUNT = 5;
     /// <summary>每页格数：7 列 × 3 行 = 21 格（与预制体一屏摆法一致）。</summary>
     public const int HERO_VAULT_SLOTS_PER_PAGE = 21;
-    /// <summary>新档默认免费解锁格数：前 14 格（第 1 页上 2 行）。</summary>
-    public const int HERO_VAULT_FREE_SLOTS = 14;
-    /// <summary>全局总格数 = 3 × 21 = 63。</summary>
+    /// <summary>【2027-01-01 v2】新档默认免费解锁格数：第 1 页整页 21 格全开（旧 14 格）。</summary>
+    public const int HERO_VAULT_FREE_SLOTS = HERO_VAULT_SLOTS_PER_PAGE;
+    /// <summary>全局总格数 = 5 × 21 = 105。</summary>
     public const int HERO_VAULT_TOTAL_SLOTS = HERO_VAULT_PAGE_COUNT * HERO_VAULT_SLOTS_PER_PAGE;
-    /// <summary>第 1 页付费格（全局序号 14..20）每格金币价。</summary>
+    /// <summary>旧第 1 页付费格金币价（v2 第 1 页全开，此常量只留兼容，不再被价格表命中）。</summary>
     public const int HERO_VAULT_UNLOCK_PAGE0_GOLD = 300;
     /// <summary>第 2 页（全局序号 21..41）每格金币价。</summary>
     public const int HERO_VAULT_UNLOCK_PAGE1_GOLD = 500;
     /// <summary>第 3 页（全局序号 42..62）每格钻石价。</summary>
     public const int HERO_VAULT_UNLOCK_PAGE2_DIAMOND = 10;
+    /// <summary>【2027-01-01 v2】第 4 页（全局序号 63..83）每格钻石价（沿钻石梯度递增）。</summary>
+    public const int HERO_VAULT_UNLOCK_PAGE3_DIAMOND = 15;
+    /// <summary>【2027-01-01 v2】第 5 页（全局序号 84..104）每格钻石价。</summary>
+    public const int HERO_VAULT_UNLOCK_PAGE4_DIAMOND = 20;
     /// <summary>【2026-10-25 主人拍板】每日首次分享奖励钻石数（走局外账，ResourceWallet.Add 唯一出口）。</summary>
     public const int SHARE_REWARD_DIAMOND = 100;
     /// <summary>【待主人提供】TapTap 商店详情页链接（好评引导跳转用，唯一出处）。

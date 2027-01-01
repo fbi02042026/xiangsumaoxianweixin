@@ -301,6 +301,7 @@ public partial class BattleManager
             if (Rules.DirectorOwnsWaves)
                 Planner.PrepareTutorialWaves();
             PlacePartyAt(startX, z);
+            TryRollMercFleeBeforeBoss();   // 【2027-01-01】Boss 关开场：低好感佣兵看到 Boss 前可能先跑（受伤过半也跑，见 Favor.cs）
             UnitsCanAct = false;
             _battleIntroFinished = false;
             _battleStartTime = Time.unscaledTime;
@@ -412,6 +413,7 @@ public partial class BattleManager
         _intruderStoryShownThisStage = false;   // 修点①（T8 关卡级口径）：换关允许下一关的首波乱入剧情再播
         _rescueShownThisStage = false;          // 批次4 T8（关卡级）：换关允许下一关再触发友军救场
         _rescueWaveEndHandled = false;          // 批次4 T8（关卡级）：波末成败/撤场闸随换关复位
+        ResetMercFleeStage();                   // 【2027-01-01】换关：清低好感逃跑骰标记 + 作废上一关残留的逃跑协程
         _petRescueStageActive = false;          // 【2026-11-23】换关允许关 3 未通关时再演狗剧情
         ResetBattleCutscene();                  // 【2026-11-23 统一编排器】停演出协程 + 清占用标志，防串台
         // 【2026-11-30】关卡流转看门狗计时随换关清零，防上一关的静止秒数带进新一关

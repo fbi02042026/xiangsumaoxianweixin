@@ -143,6 +143,27 @@ public static class ActProgressionDefs
     public static int BossKindOfStage(int stageIdx0)
         => stageIdx0 == 9 ? 2 : (stageIdx0 == 4 ? 1 : 0);
 
+    // ===== 章节等级门槛（2027-01-01 v2 主人拍板「关卡按玩家等级卡」，等级硬卡 / 战力只做软提示）=====
+    /// <summary>第 1~8 章进入所需玩家等级：1/8/15/25/40/60/80/100。
+    /// 与执照 7 档咬合：章3=F、章4=E、章5=D、章6=C、章7=B、章8=A；打完章 8 冲满级 120=S。
+    /// 卡住时玩家只能挂机/支线岛/日常攒经验 → 「不要总打主线」+ 次日回访钩子
+    /// （Docs/《留存钩子体系》设计稿 §15.3；v3 上限缩 120 同步：110→100）。</summary>
+    static readonly int[] ActUnlockLevels = { 1, 8, 15, 25, 40, 60, 80, 100 };
+
+    /// <summary>某章进入所需玩家等级（唯一出口；越界章按最后一章）。</summary>
+    public static int UnlockLevelOfAct(int act)
+    {
+        int a = Mathf.Clamp(act, 1, ActCount);
+        return ActUnlockLevels[a - 1];
+    }
+
+    /// <summary>章被等级锁住时的提示文案（等级够返回空串）。</summary>
+    public static string ActLevelLockHint(int act, int playerLevel)
+    {
+        int need = UnlockLevelOfAct(act);
+        return playerLevel < need ? $"需 {need} 级解锁本章（当前 {playerLevel} 级，挂机攒经验后再来）" : "";
+    }
+
     /// <summary>
     /// 章表自检（改完本文件任何数字都跑一次）：打印每章关卡数 / 每关节数 / 节总数 / 关卡全局区间，
     /// 并与 <see cref="GRANDS_PER_ACT"/> 对账。铁律 14 口径：不对就 LogError 报出来，不静默。

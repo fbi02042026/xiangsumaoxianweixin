@@ -31,6 +31,66 @@ public static class MercFavorDefs
     /// <summary>好感总满值（羁绊地图解锁线）。</summary>
     public const int FavorMax = HeartCount * FavorPerHeart;
 
+    // —— 招募基础好感 / 战场阵亡扣好感 / 低好感逃跑（2027-01-01，数值只此一处）——
+
+    /// <summary>佣兵一招募到就有的基础好感（占满值的百分比，10%）。</summary>
+    public const int RecruitBaseFavorPct = 10;
+
+    /// <summary>基础好感分值（满分 60 × 10% = 6）：所有佣兵新招募/老档补发后至少有这么一段。</summary>
+    public const int RecruitBaseFavor = FavorMax * RecruitBaseFavorPct / 100;
+
+    /// <summary>战场阵亡一次扣掉的好感（唯一数值）。【2027-01-01 主人拍板】5 → 2（「死一次掉 2 吧 5 有点多」）。</summary>
+    public const int DeathFavorLoss = 2;
+
+    /// <summary>低好感线：好感低于基础好感（10%）才可能上阵逃跑；≧ 此值恒安全。</summary>
+    public const int FleeFavorThreshold = RecruitBaseFavor;
+
+    /// <summary>好感跌到 0 时的上阵逃跑概率（按好感线性下降，到阈值处归零）。</summary>
+    public const float FleeChanceAtZero = 0.30f;
+
+    /// <summary>「打的时候受伤一半」逃跑线：佣兵当前血量 ≤ 上限 × 此比例时掷逃跑骰。
+    /// 【2027-01-01 主人拍板「可以打的时候受伤一半或者看到 boss 之前逃跑了」】</summary>
+    public const float WoundedFleeHpRatio = 0.5f;
+
+    /// <summary>上阵逃跑概率唯一出口：好感 ≥ 阈值 → 0；0..阈值 线性，0 分时 = FleeChanceAtZero。
+    /// （触发时机由 BattleManager.Favor.cs 决定：受伤过半 / 进 Boss 关前；本方法只管概率。）</summary>
+    public static float FleeChance(int favor)
+    {
+        if (favor >= FleeFavorThreshold) return 0f;
+        int f = Mathf.Max(0, favor);
+        return FleeChanceAtZero * (1f - (float)f / FleeFavorThreshold);
+    }
+
+    /// <summary>
+    /// 低好感佣兵逃跑前说的通用台词（不按佣兵定制，所有佣兵换着说）。
+    /// 【2027-01-01 主人拍板「逃跑之前可以说句话 设计几句通用的」】文案占位，主人终审；改词只改这里。
+    /// </summary>
+    static readonly string[] FleeLines =
+    {
+        "这单……犯不着搭上命！",
+        "这点交情，还不够我卖命。",
+        "命要紧，先走一步！",
+        "抱歉了，这仗我不打了。",
+        "打不过，先溜为敬！",
+        "对不住，我可不想交代在这。",
+        "这活儿太险，恕不奉陪！",
+        "下次再说吧，我先撤了。",
+    };
+    static int _lastFleeLine = -1;
+    /// <summary>通用逃跑台词条数（自检/测试用）。</summary>
+    public static int FleeLineCount => FleeLines.Length;
+
+    /// <summary>随机取一句通用逃跑台词（唯一出口；相邻两次不重复同一句）。</summary>
+    public static string PickFleeLine()
+    {
+        if (FleeLines.Length == 0) return string.Empty;
+        int idx = UnityEngine.Random.Range(0, FleeLines.Length);
+        if (FleeLines.Length > 1 && idx == _lastFleeLine)
+            idx = (idx + 1) % FleeLines.Length;   // 「换着说」：相邻两次不重复
+        _lastFleeLine = idx;
+        return FleeLines[idx];
+    }
+
     /// <summary>每名佣兵每天对话轮数（2026-11-09 口径：一天一轮、一轮一问、一次只选一个答案）。</summary>
     public const int TalksPerDay = 1;
 

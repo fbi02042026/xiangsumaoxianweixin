@@ -11,7 +11,7 @@
 
 ## 仓库与打包
 - 主仓库＝微信端 `xiangsumaoxianweixin.git`（origin）；不主动提交推送，「提交」＝提交+推送；**绝不主动打包/重出包**。
-- 入库：`activeSubplatform=1`；不入库：`weixinMiniGameTemplate`、`m_BuildProfiles`、Gvh/McpUnity 本机配置、MiniGameConfig 本地凭据、`Docs/Monstersmoban_运行尺寸.txt`、`minigame/`、`TextToolDatas/`。
+- 入库：`activeSubplatform=1`；🔴 UOS 设置入库（2027-01-01 主人拍板「不要换机后又被重置」，覆盖 12-29 方案 A）：`autoStreaming=1`、`autoStreamingId`（桶地址）、`instantGameAppId`、`AutoStreamingSettings.asset` 凭据 5 字段（uosSecret/uosAppid/bucketUuid/bucketName/badgeName）随仓库提交，`GuardLocalSettings.py` 已放行；不入库：`weixinMiniGameTemplate`（本机模板路径）、`expectedBundleIdentifier` 坏值（钩子自动修回 RiftBlade）、`m_BuildProfiles`、Gvh/McpUnity 本机配置、MiniGameConfig DST/本地凭据、`Docs/Monstersmoban_运行尺寸.txt`、`minigame/`、`TextToolDatas/`。
 - 打新包提醒清单见 `Docs/UOS_CDN上传操作_待办任务清单_2026-12-23.md`（CDN/CUS/subVersion、keep_first_pack、首包 data + .abas/UOS、4 段抽奖 mp4、域名白名单、清 5 凭据）。
 - 道具告知窗统一模板：`StaminaConfirmPopup.ShowItemNotice` + `ItemNoticeText.Build` + `UI/Art/Common/道具信息框` + `RarityPalette.Parchment*`（AGENTS §4.7）。
 

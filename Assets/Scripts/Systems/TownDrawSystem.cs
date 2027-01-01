@@ -496,17 +496,18 @@ public static class TownDrawSystem
     }
 
     /// <summary>
-    /// 消耗道具池（普通池 / 免费池共用）：分解材料 3~6（55）/ 遗忘药水 1（20）/ 洗练石 1~2（25）。
+    /// 消耗道具池（普通池 / 免费池共用）：分解材料 3~6（55）/ 洗练石 1~2（25）。
     /// 【2026-12-27 主人拍板「史莱姆农场抽奖有几率掉」】洗练石走 PrizeKind.EnchantStone（钱包资源，不进随身仓库）；
     /// 权重常量在 TownDrawDefs，改权重两边同步。
+    /// 【2027-01-01 主人拍板「遗忘药水去掉」】遗忘药水（洗点退场成废道具）从道具池移除，只剩分解材料 / 洗练石两项。
     /// </summary>
     static TownDrawPrize RollFreeItemPrize()
     {
-        // 【2026-12-29 主人拍板「按功能开放才会掉落」】洗炼未开放（通关第 10 关前）时道具池不出洗练石，权重并入其余道具
+        // 【2026-12-29 主人拍板「按功能开放才会掉落」】洗炼未开放（通关第 9 关前）时道具池不出洗练石，权重并入其余道具
         var saveSys = SaveSystem.Instance;
         int enchantWeight = saveSys != null && FeatureUnlock.RefineOpen(saveSys.Data)
             ? TownDrawDefs.FreeItemEnchantStoneWeight : 0;
-        int total = TownDrawDefs.FreeItemDecomposeWeight + TownDrawDefs.FreeItemForgetWeight + enchantWeight;
+        int total = TownDrawDefs.FreeItemDecomposeWeight + enchantWeight;
         int r = Random.Range(0, total);
         if (r < enchantWeight)
         {
@@ -521,10 +522,7 @@ public static class TownDrawSystem
                 Note = "已存入钱包",
             };
         }
-        r -= enchantWeight;
-        string id = r < TownDrawDefs.FreeItemDecomposeWeight ? "item_mat_decompose" : "item_forget_potion";
-        int minAmount = id == "item_mat_decompose" ? 3 : 1;
-        int maxAmount = id == "item_mat_decompose" ? 6 : 1;
+        const string id = "item_mat_decompose";
         var def = ItemDefs.Get(id);
         if (def == null)
         {
@@ -536,7 +534,7 @@ public static class TownDrawSystem
             Kind = TownDrawDefs.PrizeKind.Item,
             ItemId = id,
             ItemName = def.name,
-            Amount = Random.Range(minAmount, maxAmount + 1),
+            Amount = Random.Range(3, 7),
             Tier = 0,
             RarityLabel = "普通",
             Detail = def.desc,

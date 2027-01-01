@@ -6,9 +6,8 @@ using NUnit.Framework;
 /// 锚定拍板口径：
 ///   - 每日次数三本各自独立计数，都是 2 次（2026-10-24 拍板）
 ///   - 体力：金币/徽记/礼物 10、卷轴 15（2026-10-24 拍板；礼物 10-26 未单独给价按同价）
-///   - 关卡门槛（以 FeatureUnlock.cs 现行常量为准；2026-12-27 门槛重排，第 10 关让位给装备洗炼）：
-///     按**全局关号 1~80** 分三档——徽记 = 通关第 14 关（随进阶升星同批）；金币 = 通关第 18 关；卷轴 / 礼物 = 通关第 20 关。
-///     FeatureUnlock 唯一出口。
+///   - 关卡门槛（2027-01-01 22:40 定稿，隔一关一解锁，FeatureUnlock 唯一出口）：
+///     徽记 = 通关第 13 关（随进阶升星同批）；金币 = 第 17 关；卷轴 = 第 19 关；礼物 = 第 21 关（卷轴/礼物拆开）。
 ///   - 战斗场景章：金=1 森林 / 徽=2 亡灵 / 卷=6 洞穴 / 礼=6 暂同洞穴（2026-10-24 拍板；与解锁门槛无关）
 ///   - TEST_OPEN_ALL=false（2026-11-07 主人拍板：正式包恢复开放日 + 难度逐级解锁）
 ///     → 回测试期翻 true 时，下面两条正式口径用例要按测试口径改回期望值，不许删测试绕过。
@@ -100,11 +99,11 @@ public class ActivityDungeonRulesTests
     public void GateChapter_DelegatesToFeatureUnlock_Pinned()
     {
         // 兼容旧调用：GateChapter 恒返回第 1 章（FeatureUnlock.DungeonGateChapter 唯一出口），
-        // 真正的区分在 FeatureUnlock.DungeonOpen（徽记第 14 关 / 金币第 18 关 / 卷轴·礼物第 20 关三档）。
-        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Gold), "金币=兼容值第1章（实际第18关解锁）");
-        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Badge), "徽记=兼容值第1章（实际第14关解锁）");
-        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Scroll), "卷轴=兼容值第1章（实际第20关解锁）");
-        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Gift), "礼物=兼容值第1章（实际第20关解锁）");
+        // 真正的区分在 FeatureUnlock.DungeonOpen（徽记第 13 关 / 金币第 17 关 / 卷轴第 19 关 / 礼物第 21 关）。
+        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Gold), "金币=兼容值第1章（实际第17关解锁）");
+        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Badge), "徽记=兼容值第1章（实际第13关解锁）");
+        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Scroll), "卷轴=兼容值第1章（实际第19关解锁）");
+        Assert.AreEqual(1, ActivityDungeonRules.GateChapter(ActivityDungeonKind.Gift), "礼物=兼容值第1章（实际第21关解锁）");
     }
 
     /// <summary>造一个「全局已通到第 n 关（1 基，8 章 × 每章 10 关）」的存档：逐关清 "章_关0基"。</summary>
@@ -125,45 +124,36 @@ public class ActivityDungeonRulesTests
         Assert.IsFalse(FeatureUnlock.DungeonOpen(none, ActivityDungeonKind.Scroll), "一关没通 → 卷轴本关");
         Assert.IsFalse(FeatureUnlock.DungeonOpen(none, ActivityDungeonKind.Gift), "一关没通 → 礼物本关");
 
-        var s7 = ClearedUpTo(7);
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s7, ActivityDungeonKind.Gold), "只到第7关 → 金币本仍关（差第18关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s7, ActivityDungeonKind.Badge), "只到第7关 → 徽记本仍关（差第14关）");
-
-        var s9 = ClearedUpTo(9);
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s9, ActivityDungeonKind.Badge), "只到第9关 → 徽记本仍关（差第14关）");
-
-        var s10 = ClearedUpTo(10);
-        Assert.IsTrue(FeatureUnlock.RefineOpen(s10), "通第10关 → 装备洗炼开（第 10 关让位给洗炼）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s10, ActivityDungeonKind.Badge), "第10关开的是洗炼 → 徽记本仍关（差第14关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s10, ActivityDungeonKind.Gold), "第10关 → 金币本仍关（差第18关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s10, ActivityDungeonKind.Scroll), "第10关 → 卷轴本仍关（差第20关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s10, ActivityDungeonKind.Gift), "第10关 → 礼物本仍关（差第20关）");
+        var s11 = ClearedUpTo(11);
+        Assert.IsTrue(FeatureUnlock.ArenaOpen(s11), "通第 11 关 → 试炼场开");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s11, ActivityDungeonKind.Badge), "通第 11 关 → 徽记本仍关（差第 13 关）");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s11, ActivityDungeonKind.Gold), "通第 11 关 → 金币本仍关");
 
         var s12 = ClearedUpTo(12);
-        Assert.IsTrue(FeatureUnlock.ArenaOpen(s12), "通第12关 → 试炼场开");
-        Assert.IsFalse(FeatureUnlock.RiftOpen(s12), "通第12关 → 无限裂隙仍关（差第16关）");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s12, ActivityDungeonKind.Badge), "只到第 12 关 → 徽记本仍关（差第 13 关）");
 
         var s13 = ClearedUpTo(13);
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s13, ActivityDungeonKind.Badge), "只到第13关（2_2）→ 徽记本仍关（差第14关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s13, ActivityDungeonKind.Gold), "只到第13关（2_2）→ 金币本仍关（差第18关）");
+        Assert.IsTrue(FeatureUnlock.MercAscendOpen(s13), "通第 13 关 → 进阶升星开");
+        Assert.IsTrue(FeatureUnlock.DungeonOpen(s13, ActivityDungeonKind.Badge), "通第 13 关 → 徽记本开（随升阶同批）");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s13, ActivityDungeonKind.Gold), "通第 13 关 → 金币本仍关（差第 17 关）");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s13, ActivityDungeonKind.Scroll), "通第 13 关 → 卷轴本仍关（差第 19 关）");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s13, ActivityDungeonKind.Gift), "通第 13 关 → 礼物本仍关（差第 21 关）");
 
-        var s14 = ClearedUpTo(14);
-        Assert.IsTrue(FeatureUnlock.DungeonOpen(s14, ActivityDungeonKind.Badge), "通第14关（2_3）→ 徽记本开（随升阶同批）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s14, ActivityDungeonKind.Gold), "通第14关（2_3）只开徽记 → 金币本仍关（差第18关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s14, ActivityDungeonKind.Scroll), "通第14关 → 卷轴本仍关（差第20关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s14, ActivityDungeonKind.Gift), "通第14关 → 礼物本仍关（差第20关）");
+        var s15 = ClearedUpTo(15);
+        Assert.IsTrue(FeatureUnlock.RiftOpen(s15), "通第 15 关 → 无限裂隙开");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s15, ActivityDungeonKind.Gold), "通第 15 关 → 金币本仍关（差第 17 关）");
 
-        var s16 = ClearedUpTo(16);
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s16, ActivityDungeonKind.Gold), "通第16关（2_5 裂隙同批）→ 金币本仍关（差第18关）");
+        var s17 = ClearedUpTo(17);
+        Assert.IsTrue(FeatureUnlock.DungeonOpen(s17, ActivityDungeonKind.Gold), "通第 17 关 → 金币本开");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s17, ActivityDungeonKind.Scroll), "通第 17 关 → 卷轴本仍关（差第 19 关）");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s17, ActivityDungeonKind.Gift), "通第 17 关 → 礼物本仍关（差第 21 关）");
 
-        var s18 = ClearedUpTo(18);
-        Assert.IsTrue(FeatureUnlock.DungeonOpen(s18, ActivityDungeonKind.Gold), "通第18关（2_7）→ 金币本开");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s18, ActivityDungeonKind.Scroll), "通第18关 → 卷轴本仍关（差第20关）");
-        Assert.IsFalse(FeatureUnlock.DungeonOpen(s18, ActivityDungeonKind.Gift), "通第18关 → 礼物本仍关（差第20关）");
+        var s19 = ClearedUpTo(19);
+        Assert.IsTrue(FeatureUnlock.DungeonOpen(s19, ActivityDungeonKind.Scroll), "通第 19 关 → 卷轴本开");
+        Assert.IsFalse(FeatureUnlock.DungeonOpen(s19, ActivityDungeonKind.Gift), "通第 19 关 → 礼物本仍关（差第 21 关）");
 
-        var s20 = ClearedUpTo(20);
-        Assert.IsTrue(FeatureUnlock.DungeonOpen(s20, ActivityDungeonKind.Scroll), "通第20关（2_9）→ 卷轴本开");
-        Assert.IsTrue(FeatureUnlock.DungeonOpen(s20, ActivityDungeonKind.Gift), "通第20关（2_9）→ 礼物本开");
+        var s21 = ClearedUpTo(21);
+        Assert.IsTrue(FeatureUnlock.DungeonOpen(s21, ActivityDungeonKind.Gift), "通第 21 关 → 礼物本开");
 
         Assert.IsFalse(FeatureUnlock.DungeonOpen(null, ActivityDungeonKind.Gold), "null 存档不炸且判未解锁（fail-closed）");
         Assert.IsFalse(FeatureUnlock.AnyDungeonOpen(null));
@@ -174,10 +164,10 @@ public class ActivityDungeonRulesTests
     {
         var data = new SaveData();
         Assert.IsFalse(FeatureUnlock.AnyDungeonOpen(data), "一关没通 → 标签页不可切");
+        data = ClearedUpTo(12);
+        Assert.IsFalse(FeatureUnlock.AnyDungeonOpen(data), "只到第 12 关 → 徽记/活动本都没开，标签页不可切");
         data = ClearedUpTo(13);
-        Assert.IsFalse(FeatureUnlock.AnyDungeonOpen(data), "只到第13关 → 徽记/活动本都没开，标签页不可切");
-        data = ClearedUpTo(14);
-        Assert.IsTrue(FeatureUnlock.AnyDungeonOpen(data), "通第14关（徽记本开）→ 标签页可切");
+        Assert.IsTrue(FeatureUnlock.AnyDungeonOpen(data), "通第 13 关（徽记本开）→ 标签页可切");
     }
 
     // ---------- 每日次数（三本独立计数 + 日刷新） ----------

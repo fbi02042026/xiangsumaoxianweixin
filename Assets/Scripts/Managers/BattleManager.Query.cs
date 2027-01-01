@@ -18,7 +18,10 @@ public partial class BattleManager
             Debug.LogWarning($"[BattleManager] 佣兵阵亡：{merc.name}");
         // 2026-10-06 主人拍板：阵亡不再零成本 —— 记进本局构筑，下一关按 20% 血复活（每过一关养回 30%）。
         if (merc is Mercenary m)
+        {
             RunLoadout.MarkMercFallen(!string.IsNullOrEmpty(m.hireId) ? m.hireId : m.mercId);
+            ApplyMercFallenFavorPenalty(m);   // 【2027-01-01】战场阵亡扣好感 + 头像栏飘「桃心 -X」
+        }
         TryPlayMercDeathLine(merc);
     }
 

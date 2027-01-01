@@ -24,14 +24,16 @@ public static class MercGrowDefs
 {
     // ============================ 等级上限 ============================
 
-    /// <summary>等级上限按稀有度（2026-10-23 主人拍板：普通 25 / 稀有 35 / 传奇 50）。</summary>
+    /// <summary>等级上限按稀有度【2027-01-01 v3 玩家上限缩 120 后同步：60/100/150 → 50/80/120】。
+    /// 与玩家 MaxLevel=120 对齐（传奇佣兵可与玩家同级）；战斗内 MercLevelSystem.MaxLevel=120 是统一硬顶，
+    /// 局外按稀有度取较低值。升阶节点 {10,20,...,50} 与技能档推导不受影响（阈值照旧）。</summary>
     public static int MaxLevel(MercRosterDefs.MercRarity rarity)
     {
         switch (rarity)
         {
-            case MercRosterDefs.MercRarity.Legendary: return 50;
-            case MercRosterDefs.MercRarity.Rare: return 35;
-            default: return 25;
+            case MercRosterDefs.MercRarity.Legendary: return 120;
+            case MercRosterDefs.MercRarity.Rare: return 80;
+            default: return 50;
         }
     }
 

@@ -28,6 +28,12 @@ public partial class AdventureUI
     /// </summary>
     public void WireIdleChest()
     {
+        // 【2027-01-01 主人「史莱姆农场往后开启」】挂机宝箱随史莱姆农场开放：未通关第 5 关整颗隐藏
+        //（只切节点显隐，不动预制体位置/尺寸；解锁后回冒险页 ShowPage 自动恢复可见）。
+        Transform gateRoot = transform.Find(IdleRootNode);
+        if (gateRoot != null && gateRoot.gameObject.activeSelf != IdleChestSystem.Unlocked)
+            gateRoot.gameObject.SetActive(IdleChestSystem.Unlocked);
+
         // 【2026-12-27】先拉起挂机驱动再判接线幂等：原先把 EnsureStarted 放在 _idleBoxWired 早退之后，
         // HidePage→ShowPage 回来（驱动已被 Shutdown）再进页不会重启 tick，要等点一次宝箱才跑。
         // EnsureStarted 本身幂等（同屏仅一个驱动），放这里每次 ShowPage 都会补齐。
@@ -88,9 +94,53 @@ public partial class AdventureUI
     /// </summary>
     void OnClickIdleBox()
     {
+        if (!IdleChestSystem.Unlocked) return;   // 【2027-01-01】未解锁（未通关第 5 关）不响应
         IdleDriver.EnsureStarted(transform);
 
         if (IdleRewardPopup.Create(transform) == null)
             Debug.LogError("[AdventureUI] 挂机奖励弹窗创建失败（prefab 或节点缺失，见 IdleRewardPopup 报错）");
+    }
+
+    // ============================================================
+    // 【2027-01-01 留存钩子 P0-2】次登首屏提示（每会话一次，不刷屏）
+    // 依据：Docs/《留存钩子体系》设计稿_2027-01-01.md §3「次登首屏」、§12 优先级 P0-2
+    // ============================================================
+    static bool _idleReadyHookShown;      // 挂机宝箱已攒满提示（每会话一次）
+    static string _lastCapHookKey = "";   // 等级上限提示（上限档变了才再弹）
+    static int _lastNearHookLevel = -1;   // 差一点升级提示（等级变了才再弹）
+
+    /// <summary>
+    /// 进冒险页首屏钩子（仅在玩家真正进页时调，进镇预热那一遍不走）：
+    /// ① 挂机宝箱已攒满 → 「可领取」；否则 ② 到等级上限 → 卡在哪、怎么解；否则
+    /// ③ 经验条差一点升级（≥85%，含 D1 第 5 关后 90.8%）→ 「还差 X 经验 · 领挂机宝箱即可补满」。
+    /// 三个分支互斥、各自按状态去重；只报文本，不动预制体任何节点。
+    /// </summary>
+    void TryShowIdleHookToast()
+    {
+        if (UIManager.Instance == null) return;
+
+        if (IdleChestSystem.HasReward)
+        {
+            if (_idleReadyHookShown) return;
+            _idleReadyHookShown = true;
+            UIManager.Instance.ShowToast("挂机宝箱已攒满，点宝箱领取");
+            return;
+        }
+
+        string capHint = LevelSystem.LevelCapHint();
+        if (!string.IsNullOrEmpty(capHint))
+        {
+            if (_lastCapHookKey == capHint) return;
+            _lastCapHookKey = capHint;
+            UIManager.Instance.ShowToast(capHint);
+            return;
+        }
+
+        string nearHint = LevelSystem.NearLevelUpHint();
+        if (!string.IsNullOrEmpty(nearHint) && _lastNearHookLevel != LevelSystem.CurrentLevel)
+        {
+            _lastNearHookLevel = LevelSystem.CurrentLevel;
+            UIManager.Instance.ShowToast(nearHint);
+        }
     }
 }

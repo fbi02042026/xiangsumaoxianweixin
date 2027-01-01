@@ -529,9 +529,12 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
 
         if (!warmupOnly)
         {
-            // 【2026-11-02 立；2026-12-27 门槛重排】试炼场解锁提示：通关第 12 关后第一次进冒险页弹一次（入口显隐走 FeatureUnlock.ArenaOpen，同源）。
+            // 【2026-11-02 立；2027-01-01 22:40 定稿】试炼场解锁提示：通关第 11 关后第一次进冒险页弹一次（入口显隐走 FeatureUnlock.ArenaOpen，同源）。
             // 放 warmupOnly 块内：进镇预热点亮那遍不触发、不写标记（同 SideIslandGuide 口径）。
             TryShowArenaUnlockToast();
+
+            // 【2027-01-01 留存钩子 P0-2】进页首屏钩子：挂机宝箱可领 / 到等级上限 / 差一点升级（每会话一次，见 AdventureUI.IdleChest.cs）。
+            TryShowIdleHookToast();
 
             // 【2026-11-12 主人拍板「不要续局这个功能，中途退出一律按失败」】中断局询问弹窗下线：
             // 不再弹「继续上一局 / 重新开始」，中断档由城镇启动时 BattleStateSaver.SettleInterruptedRun
@@ -570,7 +573,7 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     }
 
     /// <summary>
-    /// 试炼场解锁提示（2026-11-02 主人拍板）：显示关卡 2-5 通关后第一次进冒险页弹一次，记档防重弹。
+    /// 试炼场解锁提示（2026-11-02 主人拍板）：通关第 11 关（FeatureUnlock.ArenaOpen）后第一次进冒险页弹一次，记档防重弹。
     /// 【2026-12-15 主人拍板「所有的功能开启都是单独的这个界面加文字 不要以前那个toast的底框」】
     /// 不再走 GlobalToastUI，改用独立弹窗 FeatureUnlockPopupUI（新图 + 功能名），3 秒自动收。
     /// 标记已写就再也不弹了；Loading 期间由 LoadingUI 盖在上面，不影响记档。

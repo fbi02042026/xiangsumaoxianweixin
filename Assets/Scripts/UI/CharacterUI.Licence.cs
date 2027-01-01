@@ -27,6 +27,7 @@ public partial class CharacterUI
         if (parent == null || parent.Find("LicenceButton") != null)
         {
             licenceButton = parent != null ? parent.Find("LicenceButton")?.GetComponent<Button>() : null;
+            if (licenceButton != null) RedDot.Bind(licenceButton.transform, RedDot.Licence);   // 已建过也要补红点（幂等）
             return;
         }
 
@@ -39,6 +40,7 @@ public partial class CharacterUI
         }
         licenceButton.onClick.RemoveAllListeners();
         licenceButton.onClick.AddListener(OpenLicence);
+        RedDot.Bind(licenceButton.transform, RedDot.Licence);   // 【2027-01-01】通过未领红点（与主界面入口同键）
     }
 
     void OpenLicence()

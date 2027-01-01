@@ -53,7 +53,7 @@ public partial class RunDraftDirector
     /// <summary>
     /// 【2026-12-15 主人拍板「默认两白去掉」】开局只带玩家在酒馆已配置的战队（SaveData.mercDrawPool）。
     /// 🔴 不再有硬编码 fallback：新档空队列就是空队伍，第一位佣兵由第 5 关小白剧情给、
-    /// 第二位由第 8 关酒馆三选一免费抽，塔克走第 4 关每日登录 D1（且要玩家手动上阵）。
+    /// 第二位由第 7 关酒馆三选一免费抽，塔克走第 4 关每日登录 D1（且要玩家手动上阵）。
     /// 老档已配好的队列照旧生效。
     /// </summary>
     void SeedDefaultRunMercs()

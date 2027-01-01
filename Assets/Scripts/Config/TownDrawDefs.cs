@@ -137,8 +137,9 @@ public static class TownDrawDefs
 
     // ── 道具池内权重（合计 100；普通池 / 免费池共用 RollFreeItemPrize，与公示同源）──
     // 【2026-12-27 主人拍板「史莱姆农场抽奖有几率掉」】道具池新增洗练石（钱包资源，1~2 颗）。
+    // 【2027-01-01 主人拍板「遗忘药水去掉」】洗点链路已退场（无入口），遗忘药水从抽奖三档道具池移除，不再产出；
+    //   普通池剩分解材料 55 / 洗练石 25（未解锁洗练时权重并入分解材料 → 100% 分解材料）。
     public const int FreeItemDecomposeWeight = 55;   // 分解材料 3~6
-    public const int FreeItemForgetWeight = 20;      // 遗忘药水 1
     public const int FreeItemEnchantStoneWeight = 25; // 洗练石 1~2
     public const int FreeItemEnchantStoneMin = 1;
     public const int FreeItemEnchantStoneMax = 2;
@@ -176,19 +177,17 @@ public static class TownDrawDefs
         }
     }
 
-    /// <summary>稀有史莱姆（紫）道具池：天赋石 / 遗忘药水（普通史莱姆不出道具）。</summary>
+    /// <summary>稀有史莱姆（紫）道具池：天赋石（2027-01-01 起移除遗忘药水，仅剩天赋石 3~6）。</summary>
     public static readonly ItemDrop[] RareItemDrops =
     {
         new ItemDrop("item_talent_stone", 3, 6),
-        new ItemDrop("item_forget_potion", 1, 1),
     };
 
-    /// <summary>史诗史莱姆（金）道具池：高级招募卷 / 天赋石 / 遗忘药水。</summary>
+    /// <summary>史诗史莱姆（金）道具池：高级招募卷 / 天赋石（2027-01-01 起移除遗忘药水，两项等权各 50%）。</summary>
     public static readonly ItemDrop[] LegendItemDrops =
     {
         new ItemDrop("item_scroll_merc_legendary", 1, 1),
         new ItemDrop("item_talent_stone", 12, 20),
-        new ItemDrop("item_forget_potion", 3, 3),
     };
 
     // ── 序列帧播放帧率（序列帧张数不写死：按目录内连续编号探测）──
@@ -336,7 +335,7 @@ public static class TownDrawDefs
             + (TenExtraLegendChance * 100f).ToString("F0") + "% 史诗），最终奖励恒 " + TenRewardCount + " 件；"
             + "普通池 装备" + WeightEquip + "/道具" + WeightItem + "/金币" + WeightGold + "/钻石" + WeightDiamond
             + "（合计" + (WeightEquip + WeightItem + WeightGold + WeightDiamond) + "，无技能），"
-            + "道具池 分解材料" + FreeItemDecomposeWeight + "/遗忘药水" + FreeItemForgetWeight + "/洗练石" + FreeItemEnchantStoneWeight + "，"
+            + "道具池 分解材料" + FreeItemDecomposeWeight + "/洗练石" + FreeItemEnchantStoneWeight + "，"
             + "装备档 普通" + EquipCommonWeight + "/优秀" + EquipUncommonWeight + "/稀有" + EquipRareWeight + "/传说" + EquipLegendWeight + "；"
             + "金币回血期望≈" + goldEV.ToString("F1") + "/件；"
             + "保底 每" + PityLegendPulls + "抽必出史诗（单抽+1/十连+10/免费抽+1，出史诗清零）；"

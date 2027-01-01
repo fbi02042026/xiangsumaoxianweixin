@@ -390,7 +390,8 @@ public static partial class GameConfig
 
     /// <summary>
     /// 解锁「下一个格」（globalSlot 必须正好等于当前已解锁前缀 N）的价格与货币唯一出口。
-    /// 第 1 页付费格 300 金币 / 第 2 页 500 金币 / 第 3 页 10 钻；返回 false 表示不合法槽位。
+    /// 【2027-01-01 v2 5 页】第 1 页全免费（FREE_SLOTS=21）→ 第 2 页 500 金币 / 第 3 页 10 钻 /
+    /// 第 4 页 15 钻 / 第 5 页 20 钻；返回 false 表示不合法槽位。
     /// </summary>
     public static bool TryGetHeroVaultUnlockPrice(int globalSlot, out long amount, out bool isDiamond)
     {
@@ -398,9 +399,10 @@ public static partial class GameConfig
         isDiamond = false;
         if (globalSlot < HERO_VAULT_FREE_SLOTS || globalSlot >= HERO_VAULT_TOTAL_SLOTS) return false;
         int page = globalSlot / HERO_VAULT_SLOTS_PER_PAGE;
-        if (page == 0) { amount = HERO_VAULT_UNLOCK_PAGE0_GOLD; isDiamond = false; return true; }
         if (page == 1) { amount = HERO_VAULT_UNLOCK_PAGE1_GOLD; isDiamond = false; return true; }
         if (page == 2) { amount = HERO_VAULT_UNLOCK_PAGE2_DIAMOND; isDiamond = true; return true; }
+        if (page == 3) { amount = HERO_VAULT_UNLOCK_PAGE3_DIAMOND; isDiamond = true; return true; }
+        if (page == 4) { amount = HERO_VAULT_UNLOCK_PAGE4_DIAMOND; isDiamond = true; return true; }
         return false;
     }
 

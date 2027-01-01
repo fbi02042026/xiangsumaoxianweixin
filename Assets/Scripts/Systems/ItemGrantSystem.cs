@@ -91,6 +91,37 @@ public static class ItemGrantSystem
     }
 
     /// <summary>
+    /// 【2027-01-01 v2 主人拍板「背包满了放到邮件里」】发道具：背包有位 → 入随身仓库；
+    /// 没位 → 自动转系统邮件（item 附件，玩家在邮箱领取）。返回 true = 已入包或已发邮件（都不丢）。
+    /// 满判定 = SaveData.TownBagHasRoomFor（已有同类可堆叠 / 格子数未满）。
+    /// </summary>
+    public static bool GrantItemOrMail(string defId, int amount, string mailTitle, string mailBody)
+    {
+        if (string.IsNullOrEmpty(defId) || amount <= 0) return false;
+        var data = SaveSystem.Instance?.Data;
+        if (data == null) return false;
+        if (data.TownBagHasRoomFor(defId)) return GrantItem(defId, amount);
+
+        var mail = new MailEntry
+        {
+            id = System.Guid.NewGuid().ToString("N"),
+            title = mailTitle,
+            body = mailBody,
+            createTime = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            sender = "系统",
+            type = MailType.Reward,
+            attachments = new System.Collections.Generic.List<MailAttachment>
+            {
+                new MailAttachment { type = "item", defId = defId, amount = amount }
+            }
+        };
+        MailSystem.Enqueue(mail, notifyToast: true);
+        SaveSystem.Instance.Save();
+        Debug.Log($"[ItemGrant] 背包已满，{defId} ×{amount} 转入邮件「{mailTitle}」");
+        return true;
+    }
+
+    /// <summary>
     /// 发一件<b>已构造好的完整装备实例</b>入随身仓库（legacyEquipPool，全字段含 attrBonus）。
     /// 【2026-11-29 D8 传奇剑 · A 方案】用于「属性写死在配表、造好实例再发」的场景：
     /// 与上面的 GrantEquip（只写 equipId/rarity/star、会丢属性）不同，本方法走

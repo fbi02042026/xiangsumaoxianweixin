@@ -232,7 +232,7 @@ public partial class AdventureUI
         EnsureBranchIslands();
         if (_branchIslandRoot == null) return;
         // 2026-10-23 主人「右边那几个岛在前期不会出现支线」：还没派定的岛不出现（不再摆「？？？」空岛），
-        // 两个岛槽全未派定（第 1 章未通关的前期）整组隐藏。
+        // 两个岛槽全未派定（未通关第 6 关的前期，FeatureUnlock.SideIslandOpen 未开）整组隐藏。
         var data = SaveSystem.Instance?.Data;
         bool anyAssignedEarly = false;
         for (int i = 0; i < BranchIslandCount; i++)
@@ -318,7 +318,11 @@ public partial class AdventureUI
         var data = SaveSystem.Instance?.Data;
         if (islandId <= 0)
         {
-            Toast(idx == 0 ? "通关第一章后开启支线岛" : "先打通前面的支线岛，这里才会开启");
+            // 【2027-01-01】支线岛门槛 = 通关第 6 关（FeatureUnlock.SideIslandOpen，关号走 GlobalStageOf 不写死）；
+            // 旧文案「通关第一章后开启支线岛」已不准。
+            Toast(!FeatureUnlock.SideIslandOpen(data)
+                ? "通关第 " + FeatureUnlock.GlobalStageOf(1, FeatureUnlock.EARLY_GATE_SUB0) + " 关后开启支线岛"
+                : "先打通前面的支线岛，这里才会开启");
             return;
         }
         var isl = SideIslandDefs.Get(islandId);

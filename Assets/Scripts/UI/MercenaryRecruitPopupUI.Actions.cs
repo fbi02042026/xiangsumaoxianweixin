@@ -67,7 +67,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         var offer = _offers[index];
         var rarity = MercHireSession.OfferRarity(offer);
         bool isCommon = rarity == MercRosterDefs.MercRarity.Common;
-        // 【2026-12-15】免费强抽不查金币/卷轴：本次三选一由第 8 关首通赠送。
+        // 【2026-12-15】免费强抽不查金币/卷轴：本次三选一由第 7 关首通赠送。
         if (!_freeDraw)
         {
             if (isCommon)
@@ -255,7 +255,7 @@ public partial class MercenaryRecruitPopupUI : MonoBehaviour
         // （首次购买与重复购买同一本账，落在 SaveSystem 存档里，跨天/跨局不清零）。
         MercHireSession.NoteRecruit(offer);
         SaveSystem.Instance.Save();
-        // 【2026-12-15】免费强抽完成：清掉第 8 关欠账、恢复普通招募态（此后可正常关窗）。
+        // 【2026-12-15】免费强抽完成：清掉第 7 关欠账、恢复普通招募态（此后可正常关窗）。
         ExitFreeDraw();
 
         // 【2026-10-20 主人拍板】酒馆三选一购买完成 = 已拥有 → 弹「获得佣兵」全屏演出（同战斗三选一口径）。
