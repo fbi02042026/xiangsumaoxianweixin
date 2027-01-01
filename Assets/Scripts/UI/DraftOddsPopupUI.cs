@@ -76,14 +76,14 @@ public class DraftOddsPopupUI : MonoBehaviour
     /// 酒馆招募公示用来说明「已拥有的佣兵将转换成碎片」这类规则）。
     /// </summary>
     public static void ToggleWith(List<DraftPool.OddsRow> rows, string note = null,
-                                  int sortOrder = GameConfig.UiSort.DraftOddsPopup)
+                                  int sortOrder = GameConfig.UiSort.DraftOddsPopup, bool centerNote = false)
     {
         if (rows == null || rows.Count == 0) return;
         var ui = Ensure();
         if (ui == null) return;
         ui._sortOrder = sortOrder;
         if (ui._root != null && ui._root.activeSelf) ui.Close();
-        ui.OpenWith(rows, note);
+        ui.OpenWith(rows, note, centerNote);
     }
 
     public static void Hide()
@@ -187,14 +187,14 @@ public class DraftOddsPopupUI : MonoBehaviour
     }
 
     /// <summary>外部口径打开（酒馆招募公示 / 史莱姆农场公示）：同一预制体，行数据由调用方传入；note 追加尾注行。</summary>
-    void OpenWith(List<DraftPool.OddsRow> rows, string note = null)
+    void OpenWith(List<DraftPool.OddsRow> rows, string note = null, bool centerNote = false)
     {
         ClearSpawned();
         BindRefs();
         Wire();
         if (_root == null) return;
 
-        FitPanelHeight(FillRows(rows, note));
+        FitPanelHeight(FillRows(rows, note, centerNote));
 
         _root.SetActive(true);
         // 【2026-10-24 主人拍板】同 Open()：DDOL 弹窗每次打开重绑相机 + 重套缩放。
@@ -205,7 +205,7 @@ public class DraftOddsPopupUI : MonoBehaviour
     /// <summary>克隆模板行并填概率数字（Open / OpenWith 共用；段标题文案写死「抽到什么/什么品质」两段）。
     /// note 非空时在行尾追加一行说明（复用行模板，只填 Name、Pct 留空）。
     /// 返回克隆出来的内容总高，供 <see cref="FitPanelHeight"/> 收面板高度用。</summary>
-    float FillRows(List<DraftPool.OddsRow> rows, string note = null)
+    float FillRows(List<DraftPool.OddsRow> rows, string note = null, bool centerNote = false)
     {
         if (rows == null) return 0f;
         if (_listRoot != null && (_rowTemplate == null || _headTemplate == null))
@@ -251,11 +251,21 @@ public class DraftOddsPopupUI : MonoBehaviour
             var noteRow = Clone(_rowTemplate, y);
             if (noteRow != null)
             {
-                var nt = FindDeep(noteRow, "Name")?.GetComponent<Text>();
+                var nameRt = FindDeep(noteRow, "Name")?.GetComponent<RectTransform>();
+                var nt = nameRt != null ? nameRt.GetComponent<Text>() : null;
+                if (centerNote && nameRt != null)
+                {
+                    // 尾注要居中时：Name 撑满整行宽 + 文本居中（模板里 Name 只占左 55%）
+                    nameRt.anchorMin = new Vector2(0f, 0f);
+                    nameRt.anchorMax = new Vector2(1f, 1f);
+                    nameRt.anchoredPosition = Vector2.zero;
+                    nameRt.sizeDelta = Vector2.zero;
+                }
                 if (nt != null)
                 {
                     nt.text = note;
                     nt.color = new Color(1f, 0.86f, 0.42f, 1f);
+                    if (centerNote) nt.alignment = TextAnchor.MiddleCenter;
                 }
                 var pt = FindDeep(noteRow, "Pct")?.GetComponent<Text>();
                 if (pt != null) pt.text = "";

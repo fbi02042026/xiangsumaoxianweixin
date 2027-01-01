@@ -24,6 +24,13 @@ public partial class BattleManager
     /// </summary>
     const float PICKUP_RADIUS = 2.0f;
     /// <summary>
+    /// 纵向（车道）对齐容差（世界单位）：装备现在贴地落在它的车道上，主角得走到同一排才算「碰到」。
+    /// 2027-01-01 主人报「玩家走进或者上下移动的时候装备像在天上 碰了没反应」：原来只比横向 X，
+    /// 装备又架空悬着，观感和碰撞对不上；现在装备贴地 + 横向 / 纵向都对上才拾取（上下走位·对齐车道才碰到）。
+    /// 取 0.8（约 2.5 个最小车道间距），同排即中、差一整排不误触。
+    /// </summary>
+    const float PICKUP_LANE_TOLERANCE = 0.8f;
+    /// <summary>
     /// 落地停稳后「玩家一直没走过去」的兜底秒数：到点自动吸附（装备飞进身上 + 必弹 toast）。
     /// 走近仍立即拾取；未走近则自动结束等待，走既有生效出口 → 装备飞入身上 → 弹出获得 toast。
     /// 引导局不走此值（见 <see cref="TUTORIAL_PICKUP_WAIT"/>）。
@@ -35,13 +42,15 @@ public partial class BattleManager
     /// <summary>引导局落地后固定等待秒数：引导关玩家常站桩输出，不走走近碰撞，2 秒后直接弹替换窗。</summary>
     const float TUTORIAL_PICKUP_WAIT = 2f;
 
-    /// <summary>待处理的掉落卡（串行泵用：同一时刻只跑一件，避免 Boss 掉 2 件时替换确认窗并发冲突）。</summary>
+    /// <summary>待处理的掉落卡（队列只串行「拾取 → 替换确认 → 生效吸收」；地面出场在入队那一刻就发生）。</summary>
     struct PendingDrop
     {
         public DraftCard Card;
         public bool ShowCard;
         /// <summary>击杀瞬间的怪身起点快照；脚本补掉时取最近一次击杀的快照。</summary>
         public EquipDropOrigin Origin;
+        /// <summary>入队时立即出场的掉落演出实例（2027-01-01：同波多件一起出现，替换仍按队列一件一件来）。</summary>
+        public EquipGroundDropFx Fx;
     }
 
     /// <summary>最近一次击杀的怪身快照（脚本掉落拍用，避免补掉时又走天降）。</summary>
@@ -71,6 +80,12 @@ public partial class BattleManager
         // 局代号 +1：上一局若还有残留的 CoDropPump / CoWaitDropsThenStageClear 协程，看到代号变了就自行退场，
         // 其 finally 也按代号判断，不覆盖新局的队列与标志。
         _dropGen++;
+        // 上一局还躺在地上 / 挂在队列里的掉落物先收掉（防换局后残留演出）；再清队列
+        for (int i = 0; i < _pendingDrops.Count; i++)
+        {
+            var fx = _pendingDrops[i].Fx;
+            if (fx != null) fx.Dismiss();
+        }
         _pendingDrops.Clear();
         _dropPumpRunning = false;
         _stageClearWaitingDrops = false;
@@ -206,18 +221,19 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 主角是否走到了地面掉落装备旁边（横向距离 &lt; <see cref="PICKUP_RADIUS"/>）。
+    /// 主角是否走到了地面掉落装备旁边（横向距离 &lt; <see cref="PICKUP_RADIUS"/>，且车道上下对齐在
+    /// <see cref="PICKUP_LANE_TOLERANCE"/> 内）。
     /// 演出 fx 根节点就钉在落点上（<see cref="EquipGroundDropFx.Apply"/> 里 transform.SetPositionAndRotation(_land)），
-    /// 直接读它的世界 x 即可；取不到 fx 时视为"已碰到"（走兜底放行，别把流程卡死）。
+    /// 横向直接读它的世界 x；纵向读它贴地的那条地面线 <see cref="EquipGroundDropFx.GroundY"/> 与主角脚底比。
+    /// 取不到 fx 时视为"已碰到"（走兜底放行，别把流程卡死）。
     /// </summary>
     static bool IsHeroTouchingDrop(EquipGroundDropFx fx)
     {
         var hero = Hero.Instance;
         if (hero == null) return true;
         if (fx == null) return true;
-        float heroX = UnitBase.GetCombatX(hero);
-        float dropX = fx.transform.position.x;
-        return Mathf.Abs(heroX - dropX) < PICKUP_RADIUS;
+        if (Mathf.Abs(UnitBase.GetCombatX(hero) - fx.transform.position.x) >= PICKUP_RADIUS) return false;
+        return Mathf.Abs(hero.FootY - fx.GroundY) < PICKUP_LANE_TOLERANCE;
     }
 
     /// <summary>把掉落装备包成 <see cref="DraftCard"/>（复用 CoApplyEquipCard / 开奖卡的装备卡口径）。</summary>
@@ -244,11 +260,18 @@ public partial class BattleManager
     void EnqueueDrop(DraftCard card, bool showCard, EquipDropOrigin origin = default)
     {
         if (!card.IsValid) return;
-        _pendingDrops.Add(new PendingDrop { Card = card, ShowCard = showCard, Origin = origin });
+        // 【2027-01-01 主人报「瞬间清完一波怪 装备一件一件掉落 替换了一件才出下一件 很怪」】
+        // 入队那一刻就出场（同一帧多杀 → 多件同时落地，EquipGroundDropFx 自动横向错开）；
+        // 队列只决定「拾取 → 替换确认 → 吸收」一件一件来，不再挡着下一件出场。
+        var p = new PendingDrop { Card = card, ShowCard = showCard, Origin = origin };
+        if (card.Equip != null)
+            p.Fx = EquipGroundDropFx.SpawnForDraftReward(card.Equip, ResolveEquipSlotWorld(card.Equip.slotType),
+                gateBeforeAbsorb: true, burstFrom: origin);
+        _pendingDrops.Add(p);
         if (!_dropPumpRunning) StartCoroutine(CoDropPump());
     }
 
-    /// <summary>串行处理队列：同一时刻只跑一件掉落，避免 Boss 掉 2 件时替换确认窗并发打架。</summary>
+    /// <summary>串行处理队列：只串行「拾取 → 替换确认 → 吸收」，防止替换确认窗并发打架；出场早已在 EnqueueDrop 完成。</summary>
     IEnumerator CoDropPump()
     {
         int gen = _dropGen;
@@ -259,7 +282,7 @@ public partial class BattleManager
             {
                 var p = _pendingDrops[0];
                 _pendingDrops.RemoveAt(0);
-                yield return CoDropAndApplyEquip(p.Card, p.ShowCard, p.Origin);
+                yield return CoResolveDrop(p);
             }
         }
         finally
@@ -268,6 +291,12 @@ public partial class BattleManager
             if (gen == _dropGen)
             {
                 _dropPumpRunning = false;
+                // 局收尾 / 异常提前退出：已出场在地面上的剩余掉落物一并收掉，别留在结算画面上
+                for (int i = 0; i < _pendingDrops.Count; i++)
+                {
+                    var fx = _pendingDrops[i].Fx;
+                    if (fx != null) fx.Dismiss();
+                }
                 _pendingDrops.Clear();
             }
         }
@@ -306,7 +335,7 @@ public partial class BattleManager
     /// <summary>
     /// 单件掉落外壳：蹦出 → 落地停稳 → 走近拾取（或超时自动吸附）→ 替换确认 → 生效吸收。
     /// 【2026-12-20 主人报「打怪掉武器后玩家不动、替换窗不弹」】定身范围收窄到「替换确认 → 生效吸收」一段
-    /// （计数式定身，在 <see cref="CoDropAndApplyEquipCore"/> 里 Push、finally 里 Pop）。
+    /// （计数式定身，在 <see cref="CoResolveDrop"/> 里 Push、finally 里 Pop）。
     /// 【2026-12-30 主人报「装备就在眼前却不弹界面、绕几圈捡不起来，非得等时间到了才自动获取」】
     /// 去掉「落地停稳」那一段定身：12-29 改成「主角走过去碰到才弹」后，落地演出（约 2.2s）期间必须让玩家
     /// 立刻能走位 —— 否则玩家看着装备掉在眼前、推着摇杆却走不过去，兜底一到就被自动吸附。
@@ -314,24 +343,37 @@ public partial class BattleManager
     /// </summary>
     IEnumerator CoDropAndApplyEquip(DraftCard card, bool showCard, EquipDropOrigin origin = default)
     {
-        yield return CoDropAndApplyEquipCore(card, showCard, origin);
+        var eq = card.Equip;
+        if (eq == null || _runClosed) yield break;
+        // 直接调用方（引导脚本掉落拍）没有经过 EnqueueDrop 的提前出场，这里补出场再走同一条生效链。
+        var fx = EquipGroundDropFx.SpawnForDraftReward(eq, ResolveEquipSlotWorld(eq.slotType),
+            gateBeforeAbsorb: true, burstFrom: origin);
+        yield return CoResolveDrop(new PendingDrop { Card = card, ShowCard = showCard, Origin = origin, Fx = fx });
     }
 
     /// <summary>
-    /// 单件掉落流程（由 <see cref="CoDropAndApplyEquip"/> 调用）：怪身蹦出演出（停稳后挂起）→ 走近拾取 / 超时自动吸附
+    /// 单件掉落生效流程（由 <see cref="CoDropPump"/> / <see cref="CoDropAndApplyEquip"/> 调用）：
+    /// 演出早已由 <see cref="EnqueueDrop"/> 出场（<see cref="PendingDrop.Fx"/>）→ 等落地停稳 → 走近拾取 / 超时自动吸附
     /// → 生效（空槽自动穿 / 有旧件弹替换确认）→ 放行飞进槽位或原地收回 → 战力反馈（数字滚动 + 飘字 + 属性 toast）。
     /// 与 <c>CoInstantPick</c> 的装备分支同一套节拍；定身只在「替换确认 → 生效吸收」这一段（见下方 Push/finally Pop）。
     /// </summary>
-    IEnumerator CoDropAndApplyEquipCore(DraftCard card, bool showCard, EquipDropOrigin origin)
+    IEnumerator CoResolveDrop(PendingDrop pending)
     {
+        var card = pending.Card;
         var eq = card.Equip;
-        if (eq == null || _runClosed) yield break;
+        var fx = pending.Fx;
+        if (eq == null || _runClosed)
+        {
+            if (fx != null) fx.Dismiss();
+            yield break;
+        }
         var hero = Hero.Instance;
 
         var dir = RunDraftDirector.Instance ?? RunDraftDirector.Ensure(this);
         if (dir == null)
         {
             Debug.LogError("[BattleManager.EquipDrop] RunDraftDirector 缺失，掉落装备无法生效");
+            if (fx != null) fx.Dismiss();
             yield break;
         }
 
@@ -339,19 +381,7 @@ public partial class BattleManager
         // 【2026-12-17 主人拍板】换装前快照主角关键属性，换装后算净增并入战力飘字第二行。
         float[] attrBefore = SnapshotHeroAttrs(Hero.Instance);
         Vector3? slotTarget = ResolveEquipSlotWorld(eq.slotType);
-        var fx = EquipGroundDropFx.SpawnForDraftReward(eq, slotTarget, gateBeforeAbsorb: true, burstFrom: origin);
-        Debug.Log($"[BattleManager.EquipDrop诊断] 掉落装备={eq.templateId} fx={(fx != null ? "有" : "null")} originValid={origin.IsValid}");
-        if (fx != null)
-        {
-            // 等落地停稳再开始计「走近拾取」窗口（与抽奖掉落同一口径，主人口径「掉了 1-2 秒后再出现替换弹窗」）；
-            // 这 2.2 秒里主角不再定身（见 CoDropAndApplyEquip 注释），玩家看到掉落就能立刻走过去。
-            float waitGuard = 0f;
-            while (!fx.Rested && waitGuard < 5f && !_runClosed)
-            {
-                waitGuard += Time.unscaledDeltaTime;
-                yield return null;
-            }
-        }
+        Debug.Log($"[BattleManager.EquipDrop诊断] 处理掉落装备={eq.templateId} fx={(fx != null ? "有" : "null")} originValid={pending.Origin.IsValid}");
         // 局在演出途中收尾（死亡 / 撤离 / 换关）：当场收掉残影退场，绝不再弹替换窗（防盖在结算 / 带回城）。
         if (_runClosed)
         {
@@ -360,9 +390,11 @@ public partial class BattleManager
         }
 
         // 【2026-12-29 主人拍板「掉落装备到弹出替换界面的间隔太长 → 改成主角走过去碰撞后弹出」】
-        // 落地停稳后装备挂在地上呼吸，主角走动碰到（横向距离 < PICKUP_RADIUS）就弹替换窗；
-        // 兜底 1s 玩家一直不碰也自动吸附（【2026-12-30 主人拍板】由 3s 改为 1s）。
-        // 这期间玩家自由走位打怪（外壳已不再整链定身，落地演出期间就能走向掉落）。
+        // 【2027-01-01 主人拍板「只要出现就可以碰撞 不要等停稳」】碰撞判定从出场第一帧就生效——
+        // 不再等落地 / 弹跳 / 停稳（原先前 1~2 秒里主角走过去碰到装备毫无反应，被当成「碰了没反应」）。
+        // 兜底 1s（【2026-12-30 主人拍板】）仍从「落地停稳（Settled）」起算：没碰到时装备在地上躺 1s 再自动吸附，
+        // 不把落地演出（蹦出 + 弹跳）吃掉。
+        // 这期间玩家自由走位打怪（外壳没有整链定身）。
         // 【2026-12-29 P1】引导局不走走近碰撞：引导关玩家常站桩输出，固定 2 秒后直接弹替换窗；
         // 普通局维持「走近碰撞才弹 + 1 秒自动吸附」。
         // 【2026-12-30 修「就在眼前却不弹界面、绕几圈捡不起来、非得等时间到」】
@@ -372,24 +404,34 @@ public partial class BattleManager
             bool tutorial = IsTutorialRun;
             float pickupGuard = 0f;
             float pickupLimit = tutorial ? TUTORIAL_PICKUP_WAIT : PICKUP_POP_TIMEOUT;
+            bool landed = fx == null;
             while (!_runClosed && !_stageCleared)
             {
-                if (!tutorial && IsHeroTouchingDrop(fx))
-                {
-                    pickupReason = "走近拾取";
-                    break;
-                }
-                // 玩家此刻不能操作（剧情/弹窗冻场）：整窗停表，等能动了再继续算，别把装备提前吸走
+                // 【2027-01-01 D1 修】先判「玩家能不能操作」，再判「碰没碰到」：
+                // 原顺序是碰撞在前 → 主角阵亡（复活选择窗 UnitsCanAct=false）或剧情/弹窗冻场时，
+                // 只要尸体还压在掉落物上就会跳出拾取、把换装弹窗盖到失败结算界面上去（问题②冻结入口）。
+                // 不能操作 = 整个拾取窗口冻结（含碰撞与兜底计时），等能动了再接着算。
                 if (!UnitsCanAct)
                 {
                     yield return null;
                     continue;
                 }
-                pickupGuard += Time.deltaTime;
-                if (pickupGuard >= pickupLimit)
+                // 出现即可碰（不等停稳）
+                if (!tutorial && IsHeroTouchingDrop(fx))
                 {
-                    pickupReason = tutorial ? "引导固定等待" : "超时自动吸附";
+                    pickupReason = "走近拾取";
                     break;
+                }
+                if (!landed && fx.Settled) landed = true;
+                // 兜底计时：装备落地停稳后才开始算（碰撞本身从出场第一帧就生效）
+                if (landed)
+                {
+                    pickupGuard += Time.deltaTime;
+                    if (pickupGuard >= pickupLimit)
+                    {
+                        pickupReason = tutorial ? "引导固定等待" : "超时自动吸附";
+                        break;
+                    }
                 }
                 yield return null;
             }

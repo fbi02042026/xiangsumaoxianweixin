@@ -250,6 +250,10 @@ public partial class TutorialHintUI : MonoBehaviour
         /// 只作用于 keepTextIn 分支，用来让气泡整体相对目标偏一点（尖角会跟着偏）。
         /// 只作用于带此值的一条 Show，Hide 随 layout 清空，其余引导零影响。</summary>
         public float BubbleOffsetX;
+        /// <summary>【2026-12-31】一次性气泡垂直偏移（正上负下，逻辑像素，默认 0 = 原样）：
+        /// 只作用于气泡模式（带自定义底框、非侧放）的定位，与 anchoredPosition.y 同向。
+        /// 只作用于带此值的一条 Show，Hide 随 layout 清空，其余引导零影响。</summary>
+        public float BubbleOffsetY;
     }
 
     HintLayout? _activeLayout;
@@ -293,6 +297,8 @@ public partial class TutorialHintUI : MonoBehaviour
     /// </summary>
     public bool IsHardGuideActive => _hard;
     public string CurrentHint => _label != null ? _label.text : "";
+    /// <summary>【2026-12-31】当前这条软引导是否带「不秒收」粘性（通关第 5 关自动气泡）：头顶台词等旁路收引导时让位。</summary>
+    public bool IsStickySoftHint => _noTapToHideOnButtonOnce;
 
     /// <summary>
     /// 按「当前是否气泡」应用字样式（【2026-11-09 主人拍板】4 处气泡统一口径的唯一判据）。

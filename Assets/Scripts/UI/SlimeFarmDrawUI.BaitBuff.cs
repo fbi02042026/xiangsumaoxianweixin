@@ -10,7 +10,9 @@ using UnityEngine.UI;
 public partial class SlimeFarmDrawUI
 {
     Button _btnBaitBuff;
-    Text _baitBuffLabel;
+    /// <summary>【2027-01-01】标题正下方醒目倒计时（仅诱饵加速生效时显示）。</summary>
+    Text _baitBuffTimerText;
+    GameObject _baitBuffTimerBg;
     long _lastBaitLabelBucket = long.MinValue;
 
     void BuildBaitBuffButton()
@@ -22,16 +24,43 @@ public partial class SlimeFarmDrawUI
         baitOl.effectColor = new Color(0f, 0f, 0f, 1f);
         baitOl.effectDistance = new Vector2(5f, -5f);
         baitOl.useGraphicAlpha = true;
-        // 字号 18 → 28 + 加粗，截图里太小看不清
-        _baitBuffLabel = MakeText(_panel, "BaitBuffLabel", "诱饵", 28, TextAnchor.MiddleCenter,
+        // 图标下只留「诱饵」字样，倒计时挪到标题正下方
+        var baitLabel = MakeText(_panel, "BaitBuffLabel", "诱饵", 28, TextAnchor.MiddleCenter,
             new Vector2(-258f, 372f), new Vector2(230f, 40f));
-        _baitBuffLabel.color = new Color(1f, 0.94f, 0.72f, 1f);
-        _baitBuffLabel.fontStyle = FontStyle.Bold;
-        var labelOl = _baitBuffLabel.GetComponent<Outline>();
+        baitLabel.color = new Color(1f, 0.94f, 0.72f, 1f);
+        baitLabel.fontStyle = FontStyle.Bold;
+        var labelOl = baitLabel.GetComponent<Outline>();
         if (labelOl != null)
         {
             labelOl.effectColor = new Color(0f, 0f, 0f, 0.95f);
             labelOl.effectDistance = new Vector2(2f, -2f);
+        }
+        BuildBaitBuffTimer();
+    }
+
+    /// <summary>诱饵时间放到标题（y=462）正下方居中：深色衬底 + 大号亮绿加粗倒计时。</summary>
+    void BuildBaitBuffTimer()
+    {
+        var bgGo = new GameObject("BaitTimerBg", typeof(RectTransform), typeof(Image));
+        bgGo.transform.SetParent(_panel, false);
+        var bgRt = (RectTransform)bgGo.transform;
+        bgRt.anchorMin = bgRt.anchorMax = new Vector2(0.5f, 0.5f);
+        bgRt.pivot = new Vector2(0.5f, 0.5f);
+        bgRt.anchoredPosition = new Vector2(0f, 388f);
+        bgRt.sizeDelta = new Vector2(340f, 54f);
+        var bgImg = bgGo.GetComponent<Image>();
+        bgImg.color = new Color(0.06f, 0.04f, 0.10f, 0.82f);
+        bgImg.raycastTarget = false;
+        _baitBuffTimerBg = bgGo;
+
+        _baitBuffTimerText = MakeText(_panel, "BaitBuffTimer", "", 32, TextAnchor.MiddleCenter,
+            new Vector2(0f, 388f), new Vector2(330f, 48f));
+        _baitBuffTimerText.fontStyle = FontStyle.Bold;
+        var ol = _baitBuffTimerText.GetComponent<Outline>();
+        if (ol != null)
+        {
+            ol.effectColor = new Color(0f, 0f, 0f, 1f);
+            ol.effectDistance = new Vector2(3f, -3f);
         }
         RefreshBaitBuffLabel();
     }
@@ -51,20 +80,20 @@ public partial class SlimeFarmDrawUI
         if (data == null) return;
 
         int stage = BaitStageToday(data);
-        const string effect = "效果：持续30分钟提升史莱姆出现几率（出现间隔缩短一半，10分钟→5分钟判定一次）";
+        const string effect = "30分钟内提升史莱姆出现几率";
         if (stage == 0)
         {
             if (AdGateway.Ready)
             {
                 // 广告已接入：展示广告选项 + 广告图标
-                string body = "是否使用诱饵增加史莱姆出现几率？\n\n" + effect + "\n费用：观看 1 次广告（今日第1次）";
+                string body = effect + "\n费用：观看 1 次广告（今日第1次）";
                 StaminaConfirmPopup.ShowChoice("使用诱饵", body, "使用", "取消", OnBaitStageAdConfirm, null,
                     icon: AdIconUI.Sprite);
             }
             else
             {
                 // 广告未接入：直接展示金币价，不提广告
-                string body = "是否使用诱饵增加史莱姆出现几率？\n\n" + effect
+                string body = effect
                     + "\n费用：" + TownDrawDefs.BaitFallbackGold + " 金币（今日第1次）";
                 StaminaConfirmPopup.Show("使用诱饵", body, "使用",
                     () => TryPayBaitGold(TownDrawDefs.BaitFallbackGold, 0), GameConfig.UiSort.TownConfirm);
@@ -72,14 +101,14 @@ public partial class SlimeFarmDrawUI
         }
         else if (stage == 1)
         {
-            string body = "是否使用诱饵增加史莱姆出现几率？\n\n" + effect
+            string body = effect
                 + "\n费用：" + TownDrawDefs.BaitGoldCost2 + " 金币（今日第2次）";
             StaminaConfirmPopup.Show("使用诱饵", body, "使用",
                 () => TryPayBaitGold(TownDrawDefs.BaitGoldCost2, 1), GameConfig.UiSort.TownConfirm);
         }
         else if (stage == 2)
         {
-            string body = "是否使用诱饵增加史莱姆出现几率？\n\n" + effect
+            string body = effect
                 + "\n费用：" + TownDrawDefs.BaitGoldCost3 + " 金币（今日第3次）";
             StaminaConfirmPopup.Show("使用诱饵", body, "使用",
                 () => TryPayBaitGold(TownDrawDefs.BaitGoldCost3, 2), GameConfig.UiSort.TownConfirm);
@@ -169,19 +198,19 @@ public partial class SlimeFarmDrawUI
 
     void RefreshBaitBuffLabel()
     {
-        if (_baitBuffLabel == null) return;
         long until = SaveSystem.Instance?.Data?.farmBaitBuffUntilUnix ?? 0;
         long now = NowUnix();
         long remain = until > now ? until - now : 0;
-        if (remain > 0)
+        bool active = remain > 0;
+        if (_baitBuffTimerText != null)
         {
-            _baitBuffLabel.text = "加速 " + (remain / 60).ToString("00") + ":" + (remain % 60).ToString("00");
-            _baitBuffLabel.color = new Color(0.55f, 1f, 0.55f, 1f);
+            _baitBuffTimerText.gameObject.SetActive(active);
+            if (active)
+            {
+                _baitBuffTimerText.text = "诱饵加速 " + (remain / 60).ToString("00") + ":" + (remain % 60).ToString("00");
+                _baitBuffTimerText.color = new Color(0.60f, 1f, 0.55f, 1f);
+            }
         }
-        else
-        {
-            _baitBuffLabel.text = "诱饵";
-            _baitBuffLabel.color = new Color(1f, 0.94f, 0.72f, 1f);
-        }
+        if (_baitBuffTimerBg != null) _baitBuffTimerBg.gameObject.SetActive(active);
     }
 }

@@ -23,6 +23,32 @@ using UnityEngine;
 public static class TownFeatureUnlockDriver
 {
     static bool _waiting;
+    static bool _adventureDeferred;
+
+    /// <summary>
+    /// 是否有「新功能开启」还欠着待弹（轮询等待中，或存档里 pendingUnlockText 非空尚未消费）。
+    /// 【2026-12-31】新功能窗优先级最高：欠弹/在屏期间，每日登录等自动弹窗与回城自动开冒险页都给它让位。
+    /// </summary>
+    public static bool HasPending
+    {
+        get
+        {
+            if (_waiting) return true;
+            var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
+            return data != null && !string.IsNullOrEmpty(data.pendingUnlockText);
+        }
+    }
+
+    /// <summary>回城自动开冒险页被欠弹的新功能窗挡下时调用：记住，等新功能窗关掉再补开。</summary>
+    public static void DeferAdventureOpen() => _adventureDeferred = true;
+
+    /// <summary>新功能窗真正关闭（Hide 成功）后回调：若之前让位过冒险页，这时补开。</summary>
+    public static void OnPopupClosed()
+    {
+        if (!_adventureDeferred) return;
+        _adventureDeferred = false;
+        TownHubController.ConsumePendingAdventure();   // 此时 HasPending 已清 → 正常打开冒险页
+    }
 
     /// <summary>结算页调用：把本关刚解锁的功能名落盘为待弹文案（幂等覆盖，只留最新一条）。</summary>
     public static void QueuePending(string unlockText)
@@ -35,7 +61,8 @@ public static class TownFeatureUnlockDriver
 
     /// <summary>
     /// 城镇就绪后调用（TownSceneBootstrap 在 LevelUpPopup.FlushPending 之后）：
-    /// 若有挂起文案 → 启动等待驱动；无挂起 → 直接 no-op。
+    /// 若有挂起文案 → 立刻尝试弹一次（无遮挡则当场弹，不等一轮轮询）；弹不了再挂轮询等待。
+    /// 【2026-12-31 主人「回到主界面 在没有其他界面的情况下 优先弹这个界面 不要到了冒险界面才弹」】
     /// </summary>
     public static void TownReady()
     {
@@ -45,6 +72,7 @@ public static class TownFeatureUnlockDriver
         // 【2026-12-31 自检修正】不再因「已有功能窗在显示」直接 return（会把挂起文案漏到下次回城）；
         // 统一交给 Tick：当前有功能窗显示时算 blocker，等它关掉再弹。
         _waiting = true;
+        if (Tick()) return;     // 无遮挡（升级窗/奖励窗/Loading 都不在屏）→ 回城当刻就弹，不等冒险界面
         HookPoller();
     }
 
@@ -67,15 +95,19 @@ public static class TownFeatureUnlockDriver
         if (data == null || string.IsNullOrEmpty(data.pendingUnlockText))
         {
             _waiting = false;
+            _adventureDeferred = false;   // 文案已不在 → 之前让位的冒险页旗也作废，避免下次关窗误开
             return true;   // 文案已被消费/存档丢失 → 收队
         }
 
-        // 等升级窗 + 奖励窗 + 已有功能窗全部关闭（都在功能窗层级之上，必须先让玩家看完）。
+        // 等升级窗 + 奖励窗 + 已有功能窗 + 回城 Loading 全收掉（都在功能窗之上，必须先让玩家看完）。
         // 【2026-12-31 自检修正】去掉 12 秒超时强弹：玩家在升级窗停留超过 12 秒时强弹会让功能窗
         // 又排到升级窗底下（动效被压住播完，正是本次要修的旧问题）；一直等到 blocker 关掉再弹。
+        // 【2026-12-31】补 BattleLoadingOverlay：Loading(10000) 盖着回城第一屏，不等它收起就弹，
+        // 展开动效会在 Loading 底下播完、露出时只剩静止图（主人「没有弹出效果」）。
         bool blockersClosed = !LevelUpPopup.IsShowing && !RewardPopupUI.IsShowing
-                              && !FeatureUnlockPopupUI.IsShowing;
-        if (!blockersClosed) return false;   // 还在等玩家点升级窗，继续轮询
+                              && !FeatureUnlockPopupUI.IsShowing
+                              && !BattleLoadingOverlay.IsShowing;
+        if (!blockersClosed) return false;   // 还在等玩家点升级窗 / Loading 收起，继续轮询
 
         // blocker 全关 → 弹出并清文案
         string text = data.pendingUnlockText;

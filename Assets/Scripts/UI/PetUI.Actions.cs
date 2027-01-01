@@ -82,8 +82,7 @@ public partial class PetUI
                         GlobalToastUI.Show($"金币不足（持有 {haveGold} / 需要 {def.unlockValue}）", true);
                         return;
                     }
-                    string goldBody = "解锁「" + def.name + "」\n\n花费金币 ×" + def.unlockValue
-                        + $"\n（持有 {haveGold} → 剩余 {haveGold - def.unlockValue}）";
+                    string goldBody = "解锁「" + def.name + "」\n\n花费金币 ×" + def.unlockValue;
                     StaminaConfirmPopup.Show("解锁宠物", goldBody, "解锁", () =>
                     {
                         var d = SaveSystem.Instance?.Data;
@@ -405,7 +404,7 @@ public partial class PetUI
         if (haveDiamond < skin.unlockValue) StartSkinSlotShake();
 
         // 2026-11-25 主人「只说购买皮肤XXX，下一行消耗钻石就行」：正文只给名字，
-        // 「花费钻石 ×N（持有 X → 剩余 Y）」由 DiamondSpendGate 自动追加，不在这里重复。
+        // 「花费钻石 ×N」由 DiamondSpendGate 自动追加，不在这里重复。
         DiamondSpendGate.Request("购买皮肤", skin.name, skin.unlockValue,
             () =>
             {

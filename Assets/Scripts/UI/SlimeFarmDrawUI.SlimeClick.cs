@@ -88,7 +88,8 @@ public partial class SlimeFarmDrawUI
     void GrantGold(Vector2 pos, int amount)
     {
         ResourceWallet.Add(ResourceWallet.ResourceType.Gold, amount, true, false);
-        SpawnSquashFloat(pos, "金币 +" + amount, new Color(1f, 0.90f, 0.35f, 1f), 24);
+        // 【2027-01-01 主人反馈「金币飘字颜色不明显」】淡金与黄绿草地对比度仅 1.2，改朱红偏橙（约 2.35）
+        SpawnSquashFloat(pos, "金币 +" + amount, new Color(1f, 0.28f, 0.14f, 1f), 24);
     }
 
     /// <summary>暴击 / 闪光大奖：85% 金币 188，15% 钻石 5。</summary>

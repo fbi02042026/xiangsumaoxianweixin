@@ -173,7 +173,7 @@ public partial class AdventureUI
 
     /// <summary>
     /// 【2026-12-27 按关显示 + 全模式覆盖】关卡入口「推荐战力」（冒险下面的 DetailPanel，位于「冒险入口」标签右侧）：
-    /// 推荐值 = <see cref="EnemyPowerCalc.RecommendedPower"/>（当前玩法敌方战力 / 0.75，随怪物表与难度实时换算）；
+    /// 推荐值 = <see cref="EnemyPowerCalc.RecommendedPower"/>（当前玩法敌方战力 × 上浮系数 1.05 持平稍高，随怪物表与难度实时换算）；
     /// 对比口径 = <see cref="PowerCalc.TownTeamPower"/>（城镇出战总战力：主角含装备 + 上阵技能 + 队伍佣兵）；
     /// 【2026-12-26 主人拍板】只有红色本身表示战力不足，数值后不再加「· 战力不足」字样；
     /// 不足判据 = <see cref="EnemyPowerCalc.IsPowerInsufficient"/>（我方 &lt; 敌方临界线，或 Boss 单发 ≥ 50% 有效血）；

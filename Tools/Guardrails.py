@@ -658,10 +658,53 @@ def check_g12_activity_drop_rule():
                 err(name, "%s（应改 activity_drop.csv）：%s:%d  %s" % (msg, rel, i, line.strip()[:96]))
 
 
+def check_g13_table_bytes_consistency():
+    """所有数据表：源表 CSV 与运行时 bytes 的「数据行」必须一致（2027-01-01 新增，D7 防复发）。
+
+    背景：`stage_event` 源表 CSV 里 E02 是启用行，而 `stage_event.bytes` 里 E02 被注释停用 ——
+    运行时按 bytes 走，但只要有人重跑表同步就会把 E02 重新激活（行为级不一致）。
+    口径：注释行（# 开头）与空行不参与比对（历史注释漂移不算）；数据行集合/内容有任何差异即 ERROR，
+    提示跑 `python Tools/sync_table_bytes.py <表名>`。
+    """
+    name = "G13 数据表 CSV↔bytes 一致性"
+    src_dir = os.path.join(ROOT, "Assets", "Data", "Source", "Tables")
+    dst_dir = os.path.join(ROOT, "Assets", "Resources", "Data", "Tables")
+    if not os.path.isdir(src_dir) or not os.path.isdir(dst_dir):
+        return
+
+    def data_lines(raw):
+        txt = raw.decode("utf-8", "ignore")
+        if txt.startswith("\ufeff"):
+            txt = txt[1:]
+        out = []
+        for l in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+            s = l.strip()
+            if not s or s.startswith("#"):
+                continue
+            out.append(s)
+        return out
+
+    for fn in sorted(os.listdir(src_dir)):
+        if not fn.lower().endswith(".csv"):
+            continue
+        table = os.path.splitext(fn)[0]
+        bp = os.path.join(dst_dir, table + ".bytes")
+        if not os.path.exists(bp):
+            continue   # 没 bytes 的表（如 player_jobs 仅编辑器用）不在本闸门范围
+        with open(os.path.join(src_dir, fn), "rb") as f:
+            cl = data_lines(f.read())
+        with open(bp, "rb") as f:
+            bl = data_lines(f.read())
+        if cl != bl:
+            err(name, "数据表 %s：csv 与 bytes 数据行不一致（改表后请跑 python Tools/sync_table_bytes.py %s）"
+                % (table, table))
+
+
 CHECKS = [check_g1_job_icon, check_g2_singleton, check_g3_prefab,
           check_g4_fallback_inventory, check_g5_new_singleton, check_g6_new_playerprefs,
           check_g7_ui_fit_location, check_g8_ui_single_writer, check_g9_wallet_single_writer,
-          check_g10_ui_match_single_source, check_g11_stage_drop_rule, check_g12_activity_drop_rule]
+          check_g10_ui_match_single_source, check_g11_stage_drop_rule, check_g12_activity_drop_rule,
+          check_g13_table_bytes_consistency]
 
 
 def main():

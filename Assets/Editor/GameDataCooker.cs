@@ -57,6 +57,7 @@ public class GameDataCooker : IPreprocessBuildWithReport
         CookStageDrop();
         CookStageDropRule();
         CookActivityDrop();
+        CookLootDrop();
         CookTutorialBattle();
         CookBattleQuest();
         CookStageRollerWeights();
@@ -209,6 +210,12 @@ public class GameDataCooker : IPreprocessBuildWithReport
     static void CookActivityDrop()
     {
         CookTableFromSource(ContentPaths.Source.Tables + "/activity_drop.csv", null, "activity_drop");
+    }
+
+    /// <summary>主线击杀掉落表（2027-01-01 新增）：loot_drop.csv → .bytes，加载器 LootDropTable.cs。</summary>
+    static void CookLootDrop()
+    {
+        CookTableFromSource(ContentPaths.Source.Tables + "/loot_drop.csv", null, "loot_drop");
     }
 
     static void CookTutorialBattle()

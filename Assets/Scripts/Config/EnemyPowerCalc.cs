@@ -10,7 +10,7 @@ using UnityEngine;
 ///       （普通怪对齐 MonsterSquadAI 的 2 近 + 2 远攻击令牌；精英 / Boss 不吃令牌全额计入）
 ///       C_stage = √(H_stage × D_peak)
 /// EnemyPower = POWER_BASE + ALPHA × C_stage × 难度倍率   （临界线：我方战力低于它即大概率打不过）
-/// 推荐战力   = EnemyPower / 0.75                         （沿用 70% 胜率口径）
+/// 推荐战力   = EnemyPower × REC_OVER_ENEMY(1.05)        （2027-01-01 主人拍板「和敌人战力持平稍微高点」）
 /// </code>
 /// </para>
 /// <para><b>取数</b>：不手写死数值，全部读现行表 / <see cref="GameConfig"/> 唯一出口函数：
@@ -43,6 +43,15 @@ public static class EnemyPowerCalc
 {
     /// <summary>决斗容量 → 战力刻度系数（2026-12-27 建议值 1.00：宁可多红一次，不可说够却打不过）。</summary>
     public const float ALPHA = 1.00f;
+
+    /// <summary>
+    /// 推荐战力相对敌方战力的上浮系数（2027-01-01 主人拍板「和敌人战力持平稍微高点」，取代旧口径 enemy/0.75）。
+    /// 真源 = combat_tuning 的 POWER_REC_OVER_ENEMY；本常量是缺表回退值（与表内值同源）。
+    /// 只影响「推荐战力」显示数（冒险页 / 确认框 / 核对表），不动红字门禁 —— 门禁仍是我方战力 &lt; 敌方临界线
+    /// （<see cref="EnemyPower"/> / <see cref="IsPowerInsufficient"/>），因此推荐值必须 ≥ 敌方临界线：
+    /// <see cref="RoundNice"/> 向下取整跌破敌方战力时按敌方战力兜底，保证显示自洽。
+    /// </summary>
+    public const float REC_OVER_ENEMY = 1.05f;
 
     /// <summary>
     /// 【2026-12-27 主人「不要只是改数 把关卡按这个数的难度对齐」】是否启用关卡难度对齐：
@@ -209,14 +218,21 @@ public static class EnemyPowerCalc
         return PowerCalc.POWER_BASE + capacity * ContextDifficultyScale(ctx);
     }
 
-    /// <summary>任意玩法上下文的推荐战力 = 敌方战力 / 0.75。</summary>
+    /// <summary>
+    /// 任意玩法上下文的推荐战力 = 敌方战力 × 上浮系数（<see cref="RecommendedOverEnemy"/>，默认 1.05 持平稍高；
+    /// 2027-01-01 主人拍板，取代旧口径 enemy/0.75）。取整后跌破敌方战力时按敌方战力兜底。
+    /// </summary>
     public static int RecommendedPower(EnemyPowerContext ctx)
     {
         int enemy = EnemyPower(ctx);
         if (enemy <= 0) return 0;
-        float warnRatio = Mathf.Clamp(PowerCalc.RecommendedPowerWarnRatio(), 0.05f, 0.95f);
-        return RoundNice(Mathf.RoundToInt(enemy / warnRatio));
+        int rec = RoundNice(Mathf.RoundToInt(enemy * RecommendedOverEnemy()));
+        return Mathf.Max(rec, enemy);
     }
+
+    /// <summary>推荐战力上浮系数（combat_tuning 的 POWER_REC_OVER_ENEMY，缺表回退 <see cref="REC_OVER_ENEMY"/>）。</summary>
+    public static float RecommendedOverEnemy()
+        => CombatTuningTable.Get("POWER_REC_OVER_ENEMY", REC_OVER_ENEMY);
 
     /// <summary>
     /// 【2026-12-27 主人「不要有小数 都按整数 尽量是整的大数 比如200 450 1400 这种的」】
@@ -384,15 +400,15 @@ public static class EnemyPowerCalc
     }
 
     /// <summary>
-    /// 第 chapter 章第 stageIdx0 关的<b>推荐战力</b> = 敌方战力 / 0.75（与 <see cref="PowerCalc.RecommendedPowerWarnRatio"/>
-    /// 同源；红字阈值 = 我方战力 &lt; <see cref="StageEnemyPower"/>）。
+    /// 第 chapter 章第 stageIdx0 关的<b>推荐战力</b> = 敌方战力 × 上浮系数（默认 1.05，持平稍高；
+    /// 2027-01-01 主人拍板，取代旧口径 /0.75）。红字阈值不变 = 我方战力 &lt; <see cref="StageEnemyPower"/>。
     /// </summary>
     public static int StageRecommendedPower(int chapter, int stageIdx0, int difficulty = 0)
     {
         int enemy = StageEnemyPower(chapter, stageIdx0, difficulty);
         if (enemy <= 0) return 0;
-        float warnRatio = Mathf.Clamp(PowerCalc.RecommendedPowerWarnRatio(), 0.05f, 0.95f);
-        return RoundNice(Mathf.RoundToInt(enemy / warnRatio));
+        int rec = RoundNice(Mathf.RoundToInt(enemy * RecommendedOverEnemy()));
+        return Mathf.Max(rec, enemy);
     }
 
     /// <summary>
@@ -775,12 +791,12 @@ public static class EnemyPowerCalc
         float ds = Mathf.Max(0.01f, diffScale);
         float ads = Mathf.Max(0.01f, adaptiveScale);
 
-        // 【2026-12-31 主人拍板·第一章整体降血/降攻】与 Monster.Init 同源；关 10 大 Boss 血量保留压迫感不吃降血，攻击仍吃 0.80。
+        // 【2026-12-31 主人拍板·第一章整体降血/降攻】与 Monster.Init 同源；攻击仍吃 0.80；血量 2027-01-01 改 1.4，大 Boss 不再排除。
         float hp = baseHp * (gs * ds * ttkMul) * waveMul
                    * GameConfig.MONSTER_HP_GLOBAL_MUL * GameConfig.BOSS_HP_MUL
                    * devHpSafe(stageIdx0) * ch1FinalBossHpMul * lateHp
                    * ads * GameConfig.AFFIX_ELITE_BOSS_HP_MUL
-                   * (finalStage ? 1f : GameConfig.ChapterHpMul(chapter, true));
+                   * GameConfig.ChapterHpMul(chapter, true);
 
         float atk = baseAtk * (statScale * gs * ds) * waveMul
                     * GameConfig.MONSTER_DAMAGE_MULTIPLIER * GameConfig.BOSS_TTK_ATK_MUL

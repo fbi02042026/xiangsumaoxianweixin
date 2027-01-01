@@ -176,12 +176,13 @@ public static partial class GameConfig
     public const float PLAYER_SKILL_GCD = 1f;
 
     /// <summary>
-    /// 开局错峰：第 1 槽固定秒数（让它最快登场）。
-    /// 0.5 秒实测等于「一进战斗就放技能」，改成 3 秒，先让普攻打几下。
+    /// 【2027-01-01 主人拍板「开局每个技能都走一遍公共CD」】开局统一初始冷却（秒）：
+    /// 所有玩家技能（含槽 0 职业技能）进战先走这同一个 3 秒，之后释放再进各自的完整冷却。
+    /// 原 PLAYER_SKILL_SLOT0_OPENING_CD（3f，仅槽 0 用）与 PLAYER_SKILL_OPENING_CD_MUL 错峰倍率作废。
     /// </summary>
-    public const float PLAYER_SKILL_SLOT0_OPENING_CD = 3f;
+    public const float PLAYER_SKILL_OPENING_COMMON_CD = 3f;
 
-    /// <summary>开局错峰系数（下标 = 槽位）：0 槽用上面的固定值，1~3 槽 = 自身 CD × 系数。</summary>
+    /// <summary>⚠ 2026-09-27 起停用、2027-01-01 起彻底作废：开局错峰倍率（下标=槽位）已无任何消费方，常量保留仅供回退。</summary>
     public static readonly float[] PLAYER_SKILL_OPENING_CD_MUL = { 0f, 0.33f, 0.66f, 1f };
 
     // ============================================================
@@ -364,7 +365,9 @@ public static partial class GameConfig
         switch (gameChapter)
         {
             // 【2026-11-26 还原】1-1 ×3 / 1-2 ×2 / 1-3 起 ×1，恢复 11-24 手感；第二章起维持 11-25 高难度
-            case 1: return stageIndex0Based == 0 ? 3.0f : (stageIndex0Based == 1 ? 2.0f : 1.0f);
+            // 【2027-01-01 主人报「打了几关怪都太简单」】1-3 起 ×1 → ×1.8：原口径 1-2 ×2 到 1-3 ×1 断崖腰斩，
+            // 普通怪血掉到 1~2、被法球清屏；1-1/1-2 保持 3/2 不动，只把 1-3 以后接回 ≈1-2 的水平。
+            case 1: return stageIndex0Based == 0 ? 3.0f : (stageIndex0Based == 1 ? 2.0f : 1.8f);
             case 2: return 5.0f;
             case 3: return 5.3f;
             case 4: return 3.4f;
@@ -458,9 +461,11 @@ public static partial class GameConfig
     /// 第一章关 10 大 Boss（forest_110 石灵）<b>专属血量系数</b>，只乘血量、不乘攻击。
     /// 【1.55 → 0.85 回退】战斗时长回到 ≈7 秒；本次加难全部走攻击 / 出招频率 / 预警，
     ///   不再用「堆血换试错次数」的做法。
+    /// 【2027-01-01 主人报「Boss 扛不了几下」】0.85 → 1.30：CH1_HP_MUL 改为 1.4 并解除大 Boss 排除后，
+    ///   0.85 会让关 10 大 Boss 薄于 1-5 小 Boss（763 vs 1188）；1.30 后大 Boss ≈1167，恢复「关 10 比关 5 肉」。
     /// 副本 / 裂隙 / 支线 / 竞技场零影响（条件含 IsFormalMainRun + BossKindOfStage==2）。
     /// </summary>
-    public const float CH1_FINAL_BOSS_HP_MUL = 0.85f;
+    public const float CH1_FINAL_BOSS_HP_MUL = 1.30f;
 
     public static float GetGrandWallBonus(int gameChapter, int grandIndex1Based, int stageIndex0Based)
     {

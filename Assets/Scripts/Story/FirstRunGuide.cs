@@ -160,6 +160,16 @@ public partial class FirstRunGuide : MonoBehaviour
     /// 换了目标就说明上一次点击是对旧目标的，不能继续压住新目标的气泡。</summary>
     RectTransform _holeHitTarget;
 
+    /// <summary>
+    /// 【2027-01-01 修问题④（回滚态引导点击层错位→全界面软锁）】点击被吞自愈：
+    /// 遮罩在屏、高亮洞目标有效、玩家却连点都不触发洞点击时（点击被别的隐形层/错位洞吃掉），
+    /// 累计到上限就强制收掉遮罩放开全界面，并停一小会儿再重弹（否则下一帧立刻弹回又锁死）。
+    /// </summary>
+    int _swallowTaps;
+    float _suppressReshowUntil;
+    const int SwallowTapLimit = 3;
+    const float SwallowReshowDelay = 5f;
+
     /// <summary>剧情/对话此刻是否占着屏幕（遮罩必须让位，否则会吞掉对话的推进点击）。</summary>
     static bool StoryBusy() =>
         (StoryDirector.Instance != null && StoryDirector.Instance.IsPlaying)

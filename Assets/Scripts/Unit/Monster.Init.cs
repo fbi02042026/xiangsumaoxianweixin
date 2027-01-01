@@ -465,12 +465,13 @@ public partial class Monster
                 durabilityMul = stdHp * durabilityRatio / baseHp;
         }
         // 【2026-12-31 主人拍板·第一章整体降血/降攻】只对主线正式关第 1 章生效（引导/裂隙/副本/支线/竞技场恒 1）；
-        // 关 10 大 Boss 血量保留压迫感不吃降血（devFinalStage && bossUnit），攻击仍吃 0.80。
+        // 攻击仍吃 0.80；血量 2027-01-01 由 0.55 改 1.4（主人报怪太简单），大 Boss 不再排除（见 GameConfig 注释）。
         // 真源 = GameConfig.CH1_HP_MUL / CH1_ATK_MUL；EnemyPowerCalc 三处同源调用。
         // 【2026-12-31 自检修正】引导局 Mode 也是 Normal（IsFormalMainRun 为真），必须显式排除 isTutorialRun，
         // 否则引导关怪物也吃 ×0.55 血 / ×0.80 攻（与 GameConfig 注释「引导关一律 1f」不符）。
+        // 【2027-01-01】取消「关 10 大 Boss 排除」：CH1_HP_MUL 由降血改抬血后，大 Boss 吃同倍率才不会比小 Boss 薄。
         bool ch1FormalMain = formalMainRun && !isTutorialRun;
-        float ch1HpMul = (devFinalStage && bossUnit) ? 1f : GameConfig.ChapterHpMul(gChapter, ch1FormalMain);
+        float ch1HpMul = GameConfig.ChapterHpMul(gChapter, ch1FormalMain);
         float ch1AtkMul = GameConfig.ChapterStatAtkMul(gChapter, ch1FormalMain);
         attr.SetAttr(AttrType.MaxHp, baseHp * hpScale * waveMul * hpGlobalMul * bossHpMul * devHp * endlessEliteHpMul * ch1FinalBossHpMul * lateHpMul * stage3EliteHpMul * adaptiveScale * plainMobHpMul * durabilityMul * affixEliteBossHpMul * stageAlignScale * ch1HpMul);
         // 【2026-10-25 主人拍板「断崖调缓 不要让玩家察觉」】按章攻击减免改 8 章缓坡表
@@ -707,6 +708,16 @@ public partial class Monster
     {
         if (_eliteRing == null) _eliteRing = transform.Find("JY");
         if (_eliteRing == null) return;
+        if (on)
+        {
+            // 【2026-12-31 主人报「战斗 boss 旁边出现大色块」】Monstersmoban 预制体 JY 节点的 sprite guid 在
+            // 10-22 meta 批量重写后已失效（资产不存在）→ SpriteRenderer 拿到空/缺失 sprite 被画成默认方块，
+            // 而 JY 只在精英/Boss 亮，所以看起来就是「boss 旁边一块大色」。
+            // 兜底按路径补真图（唯一出口），只补 sprite，不动预制体的缩放/位置/颜色（铁律 2）。
+            var ringSr = _eliteRing.GetComponent<SpriteRenderer>();
+            if (ringSr != null && (ringSr.sprite == null || ringSr.sprite.texture == null))
+                ringSr.sprite = Resources.Load<Sprite>("UI/Art/battle/精英光环");
+        }
         if (_eliteRing.gameObject.activeSelf != on)
             _eliteRing.gameObject.SetActive(on);
     }

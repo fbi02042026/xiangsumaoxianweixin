@@ -154,8 +154,8 @@ public partial class SlimeFarmDrawUI
     void RequestDiamondSingle()
     {
         if (_busy || _session != null) return;
-        DiamondSpendGate.Request("单抽", "史莱姆农场单抽 1 次",
-            TownDrawDefs.SingleCostDiamond, () => StartSingleDraw(false), "确认", GameConfig.UiSort.TownConfirm);
+        DiamondSpendGate.Request("单抽", "抽取 1 次",
+            TownDrawDefs.SingleCostDiamond, () => StartSingleDraw(false), "抽取", GameConfig.UiSort.TownConfirm);
     }
 
     /// <summary>单抽：先在场上一批普通展示只里随机选 1 只（王留在场上只做预告，不抽走）→ 扣费 / 免单预掷 → 抽走选中的那只 → 视频 / 回退结算。</summary>

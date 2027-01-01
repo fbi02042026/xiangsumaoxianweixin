@@ -7,7 +7,7 @@ using UnityEngine.UI;
 /// </summary>
 public class SlimeShinySparkles : MonoBehaviour
 {
-    const int SparkleCount = 8;
+    const int SparkleCount = 12;
     const string SparkleSpritePath = "UI/Art/Common/满星";
     const float HaloPulseSpeed = 2.6f;
     const float HaloAlphaPulseSpeed = 3.1f;
@@ -30,14 +30,19 @@ public class SlimeShinySparkles : MonoBehaviour
     RectTransform _halo;
     Image _haloImg;
     float _haloBaseAlpha = 0.9f;
+    /// <summary>金边层（纯色轮廓副本）与身体层：金边每帧跟身体当前序列帧同步。</summary>
+    Image _rimImg;
+    Image _bodyImg;
     Sparkle[] _sparkles;
     float _clock;
     float _halfW;
     float _halfH;
 
-    public void Init(RectTransform halo)
+    public void Init(RectTransform halo, Image bodyImg = null, Image rimImg = null)
     {
         _halo = halo;
+        _bodyImg = bodyImg;
+        _rimImg = rimImg;
         if (_halo != null)
         {
             _haloImg = _halo.GetComponent<Image>();
@@ -66,7 +71,8 @@ public class SlimeShinySparkles : MonoBehaviour
             img.sprite = sp;
             img.raycastTarget = false;
             img.preserveAspect = true;
-            img.color = new Color(1f, 0.88f, 0.42f, 0f);
+            // 【2026-12-31 主人反馈「粒子不闪」】提亮到接近白金色，闪烁才有对比
+            img.color = new Color(1f, 0.96f, 0.62f, 0f);
             var s = new Sparkle { Rt = rt, Img = img };
             Respawn(s);
             s.Delay = Random.Range(0f, s.Life);   // 错峰起步，一开场就有光点在散
@@ -77,12 +83,12 @@ public class SlimeShinySparkles : MonoBehaviour
     void Respawn(Sparkle s)
     {
         s.Angle = Random.Range(0f, Mathf.PI * 2f);
-        s.StartRadius = Random.Range(0.55f, 0.85f);
-        s.Drift = Random.Range(0.25f, 0.55f);
-        s.Life = Random.Range(0.85f, 1.5f);
+        s.StartRadius = Random.Range(0.58f, 0.92f);
+        s.Drift = Random.Range(0.22f, 0.52f);
+        s.Life = Random.Range(0.8f, 1.4f);
         s.Time = 0f;
         s.Delay = 0f;
-        s.Size = Random.Range(10f, 17f);
+        s.Size = Random.Range(14f, 24f);
         s.Phase = Random.Range(0f, Mathf.PI * 2f);
     }
 
@@ -91,6 +97,14 @@ public class SlimeShinySparkles : MonoBehaviour
         float dt = Time.unscaledDeltaTime;
         if (dt > 0.1f) dt = 0.1f;
         _clock += dt;
+
+        // 金边跟身体当前帧（序列帧会整帧换 sprite；无图走色块兜底时隐藏金边，避免画出纯色方块）
+        if (_rimImg != null && _bodyImg != null)
+        {
+            bool show = _bodyImg.enabled && _bodyImg.sprite != null;
+            if (_rimImg.enabled != show) _rimImg.enabled = show;
+            if (show && _rimImg.sprite != _bodyImg.sprite) _rimImg.sprite = _bodyImg.sprite;
+        }
 
         // 光环缓慢呼吸（大小 + 亮度）
         if (_halo != null && _haloImg != null)
@@ -128,9 +142,11 @@ public class SlimeShinySparkles : MonoBehaviour
             float y = Mathf.Sin(s.Angle) * radius * (_halfH / _halfW) * 0.9f;
             s.Rt.anchoredPosition = new Vector2(x, y);
             float env = Mathf.Sin(Mathf.PI * k);     // 淡入淡出包络
-            float twinkle = 0.65f + 0.35f * Mathf.Sin(_clock * 11f + s.Phase);
-            SetAlpha(s, Mathf.Clamp01(env * twinkle));
-            float scale = s.Size / SparkleBaseSize * (0.55f + 0.45f * env);
+            // 【2026-12-31 主人反馈「粒子不闪」】改成尖峰闪：大部分时间暗、一瞬间亮到满，同时大小跟着弹一下
+            float wave = 0.5f + 0.5f * Mathf.Sin(_clock * 13f + s.Phase);
+            float flash = wave * wave * wave;
+            SetAlpha(s, Mathf.Clamp01(env * (0.16f + 0.84f * flash)));
+            float scale = s.Size / SparkleBaseSize * env * (0.55f + 0.75f * flash);
             s.Rt.localScale = new Vector3(scale, scale, 1f);
             s.Rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(_clock * 4f + s.Phase) * 18f);
         }

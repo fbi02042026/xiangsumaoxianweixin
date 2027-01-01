@@ -5,4 +5,4 @@
 # 改完跑：python Tools/sync_table_bytes.py mob_durability
 spriteIndex,className,hpRatio,note
 1,脆皮,0.65,一下死（主力杂兵，数量最多）
-2,耐打,2.20,2~3刀（约每6只普通怪出1只）
+2,耐打,3.30,4~5刀（约每6只普通怪出1只；2027-01-01 主人报一法球清屏，厚血怪抬厚）

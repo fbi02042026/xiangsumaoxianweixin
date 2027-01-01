@@ -248,8 +248,11 @@ public partial class DailyLoginUI
     /// 修「领取任务奖励 + 升级弹窗关掉后又弹每日登录，几个界面叠在一起」——
     /// 登录窗层级 900 低于奖励窗 905 / 升级窗 996，硬弹只会垫在它们下面一起显示。
     /// 只判模态弹窗，**不判**冒险日志这类常开页面（判了玩家在页内就永远等不到登录弹窗）。
+    /// 【2026-12-31 主人「回到主界面 没有其他界面时优先弹新功能开启」】新功能开启窗(367)低于本窗(900)，
+    /// 若同时弹会被本窗压住、动效在底下播完 → 新功能欠弹/正在显示期间每日登录让位，等它关掉再弹。
     /// </summary>
-    static bool OtherPopupBusy() => LevelUpPopup.IsShowing || RewardPopupUI.IsShowing;
+    static bool OtherPopupBusy() => LevelUpPopup.IsShowing || RewardPopupUI.IsShowing
+                                    || FeatureUnlockPopupUI.IsShowing || TownFeatureUnlockDriver.HasPending;
 
     // ============================================================
     // 弹窗内新手指路（2026-10-20 主人拍板）：

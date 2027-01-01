@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -59,54 +58,18 @@ public class Hero : UnitBase
             source, suppressDamageText, knockbackDistanceOverride);
         // 闪避无敌帧 / 友方或关卡机制伤害（source=null）不触发反击；
         // 护盾全额吸收也算「被攻击」，照样锁定攻击者反击。
-        // 【2026-12-31 主人拍板】「攻击一个单位时，除非玩家操作位置，否则不要中途来回切换目标」
-        // 挨打不再抢走当前锁定（12-28 反击锁降级为：仅在玩家未锁定目标时才生效）。
-        // 玩家推摇杆由 SetManualMove 清锁重新索敌；目标死亡/失活由下方 IsTargetValid 清锁。
         if (!wasInvincible && !isDead && source != null && !source.isAlly
-            && !source.isDead && source.gameObject.activeInHierarchy
-            && !IsTargetValid(target))
+            && !source.isDead && source.gameObject.activeInHierarchy)
         {
             _retaliateTarget = source;
             _retaliateUntil = Time.time + RETALIATE_WINDOW;
         }
     }
 
-    void ClearRetaliate()
+    public void ClearRetaliate()
     {
         _retaliateTarget = null;
         _retaliateUntil = 0f;
-    }
-
-    /// <summary>【2026-12-31】当前锁定目标是否仍可继续打：仅死亡 / 销毁 / 失活 / 阵营变更 / 出屏（超一屏宽）才算失效。</summary>
-    bool IsTargetValid(UnitBase t)
-    {
-        if (t == null || t.isDead || t.isAlly != isAlly) return false;
-        if (t.gameObject == null || !t.gameObject.activeInHierarchy) return false;
-        // 与 FindNearestEnemyOnField 的屏宽闸同口径：目标被甩出 >1 屏宽即失效，避免主角无限追出屏
-        return GetCombatDist(this, t) <= GameConfig.GetCombatScreenWidth();
-    }
-
-    /// <summary>
-    /// 【2026-12-31 主人拍板】主角攻击锁：锁定后只打这一个，直到目标失效或玩家主动操作位置。
-    /// 非自动/手动/松手宽限/自动各分支统一走本口，避免第三只怪更近或挨打时来回切目标。
-    /// 嘲讽（TauntForcer）只在重新索敌时生效（本口走 acquire 时由 UnitBase 索敌口返回嘲讽怪），
-    /// 不会在已有有效锁时抢锁。
-    /// </summary>
-    UnitBase ResolveHeroTarget(Func<UnitBase> acquire, bool allowRetaliate = false, bool repickIfOutOfRange = false)
-    {
-        if (allowRetaliate && _retaliateTarget != null)
-        {
-            if (IsTargetValid(_retaliateTarget) && Time.time <= _retaliateUntil)
-                return _retaliateTarget;
-            ClearRetaliate();
-        }
-        // 站桩分支：旧目标在射程内保持锁定；已出射程则允许改打射程内更近的怪
-        if (IsTargetValid(target) && (!repickIfOutOfRange || IsInBasicAttackRange(target)))
-            return target;
-        var next = acquire();
-        if (IsTargetValid(next))
-            return next;
-        return IsTargetValid(target) ? target : null;   // 没有更好候选仍留旧锁，等怪走近
     }
 
     [Header("SPUM换装")]
@@ -202,9 +165,6 @@ public class Hero : UnitBase
 
         // 重置死亡状态和动画
         ResetForReuse();
-        _acquireLock = null;
-        ClearRetaliate();
-        _manualReleaseUntil = 0f;
 
         EnsureDodgeButton();
 
@@ -353,6 +313,10 @@ public class Hero : UnitBase
         if (costumeManager == null)
             costumeManager = GetComponent<HeroCostumeManager>();
         costumeManager?.RefreshCostume();
+        // 【2027-01-01 诊断问题②】冻结锚点链⓪：RecalcAttr 全链（含 RefreshCostume）完成。
+        // 上一次 E2E 日志止于 RefreshCostume 的「换装刷新完成」而本条未出现 → 卡点在 RecalcAttr 与
+        // OnBackpackChanged 之间或 OnBackpackChanged 订阅者内（见 EquipItem 内三条界碑）。
+        Debug.Log("[Hero] RecalcAttr 完成");
     }
 
     /// <summary>
@@ -395,35 +359,33 @@ public class Hero : UnitBase
     /// </summary>
     const float MOVE_ANIM_SPEED_MIN = 0.6f;
     const float MOVE_ANIM_SPEED_MAX = 3f;
-    // 【2026-12-30】手动走位本帧实测速度（世界单位/秒）：AIUpdate 手动分支里按真实位移算，TickMoveAnimSpeed 读取。
-    // 每帧 Update 开头先清零，AIUpdate 早退（定身/读条/死亡）时自然回到 0，不会拿上一帧的残留值继续播跑步。
+    // 【2027-01-01】手动走位本帧实测速度（AIUpdate 手动分支按真实位移算，TickMoveAnimSpeed 读取）。
     float _manualActualVx, _manualActualVy;
     void TickMoveAnimSpeed()
     {
         if (isDead || unitAnim == null) return;
-        // 受击锁期间不覆盖：由 UnitAnimation 用 DAMAGED 专用速率接管
+        // 受击锁交给 DAMAGED 专用速率；手动走位时攻击锁不再跳过（走位优先，见手动分支 ForceWalkAnim）
         if (unitAnim.InDamagedRecovery()) return;
+        if (!_manualMove && unitAnim.InAttackLock) return;
 
         float speed;
+        float refSpeed = Mathf.Max(0.01f, GameConfig.BASE_MOVE_SPEED);
         if (CareerSkillExecutor.IsCharging)
         {
-            // 【2026-12-30】破阵冲锋：位移由冲锋协程直接写 transform、rb.velocity 恒为 0，且速度 = 移速 × 2.72；
-            // 旧逻辑读 rb.velocity 得 0 → 倍率停基准，冲锋全程脚频只有身体的 1/2~1/3（滑步）。按冲锋真实速度算。
             float walk = attr != null ? attr.GetAttr(AttrType.MoveSpeed) : GameConfig.BASE_MOVE_SPEED;
             speed = walk * GameConfig.CAREER_CHARGE_SPEED_MUL;
         }
         else if (_manualMove)
         {
-            // 摇杆手动位移不走 rb.velocity（SetWorldPosition 每帧清零），改读手动分支实测的「本帧实际位移 / moveDt」：
-            // 顶到屏边 / 车道边界被钳住时实际位移为 0 → 不再原地高速踏步（滑步）；顿帧期间位移走 unscaled dt，
-            // 实测值也与真实位移一致（旧公式按指令方向算，钳住或顿帧时会偏大）。
+            // 【2027-01-01 主人「边打边走还是滑步、时快时慢」】按本帧实际位移算脚频，并把基准放到
+            // 「基础移速 × 摇杆倍率」口径：脚频随实际位移平滑联动但稳定在基准附近（不会 1.8 倍爆快，也不会时快时慢）。
             speed = Mathf.Sqrt(_manualActualVx * _manualActualVx + _manualActualVy * _manualActualVy);
+            refSpeed *= GameConfig.HERO_MANUAL_MOVE_X_MUL;
         }
         else
         {
             speed = rb != null ? Mathf.Abs(rb.velocity.x) : 0f;
         }
-        float refSpeed = Mathf.Max(0.01f, GameConfig.BASE_MOVE_SPEED);
         bool moving = speed >= refSpeed * 0.05f;
         float ratio = Mathf.Clamp(speed / refSpeed, MOVE_ANIM_SPEED_MIN, MOVE_ANIM_SPEED_MAX);
         // 移动中按比例联动；静止/近静止回基准倍率，避免站立态倍率漂移（改回移动时突变）。
@@ -519,6 +481,7 @@ public class Hero : UnitBase
     bool _manualHeld;
     Vector2 _manualDir;
     UnitBase _acquireLock;
+    float _acquireUntil;
     float _manualReleaseUntil;
 
     // 2026-10-09 主人拍板：单帧最大步长钳制。抽奖励阶段 timeScale=0（战斗冻结），
@@ -541,6 +504,7 @@ public class Hero : UnitBase
         _manualMove = true;
         _manualDir = dir;
         _acquireLock = null;
+        _acquireUntil = 0f;
         _manualReleaseUntil = 0f;
         // 玩家主动接管走位时交还行动权：松手后不突然冲回旧攻击者
         ClearRetaliate();
@@ -563,6 +527,7 @@ public class Hero : UnitBase
         _manualDir = Vector2.zero;
         _manualReleaseUntil = Time.time + GameConfig.HERO_MANUAL_RELEASE_HOLD;
         _acquireLock = FindNearestEnemyOnField();
+        _acquireUntil = Time.time + GameConfig.COMBO_WINDOW;
         ClearRetaliate();
     }
 
@@ -592,7 +557,7 @@ public class Hero : UnitBase
         {
             if (rb != null) rb.velocity = Vector2.zero;
             if (unitAnim != null) unitAnim.SetMove(false, facingDir);
-            var nearHold = ResolveHeroTarget(FindNearestEnemyInDetectRange, repickIfOutOfRange: true);
+            var nearHold = FindNearestEnemyInDetectRange();
             if (nearHold != null && IsInBasicAttackRange(nearHold)
                 && attackCd <= 0f && (unitAnim == null || !unitAnim.InAttackLock))
             {
@@ -644,6 +609,7 @@ public class Hero : UnitBase
                     _manualHeld = false;
                     _manualDir = Vector2.zero;
                     _acquireLock = null;
+                    _acquireUntil = 0f;
                     _manualReleaseUntil = 0f;
                 }
             }
@@ -683,7 +649,6 @@ public class Hero : UnitBase
                 }
             }
             GameConfig.SetWorldPosition(transform, p);
-            // 【2026-12-30】实测本帧位移速度（供 TickMoveAnimSpeed 联动脚频）：被屏边/车道钳住时位移≈0，脚频随之停下
             if (moveDt > 0.0001f)
             {
                 Vector3 posAfter = transform.position;
@@ -741,7 +706,7 @@ public class Hero : UnitBase
         if (autoWalk && Time.time < _manualReleaseUntil)
         {
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
-            var nearGrace = ResolveHeroTarget(FindNearestEnemyInDetectRange, repickIfOutOfRange: true);
+            var nearGrace = FindNearestEnemyInDetectRange();
             target = nearGrace;
             if (nearGrace != null && IsInBasicAttackRange(nearGrace)
                 && attackCd <= 0f
@@ -800,7 +765,7 @@ public class Hero : UnitBase
             // 【2026-12-25 主人拍板】玩家没操作就原地等、让怪自己走过来：
             // 不再自动走向屏幕内的怪、也不自动并道；只保留「原地站定 + 射程内自动普攻」。
             if (rb != null) rb.velocity = new Vector2(0f, rb.velocity.y);
-            var nearHold = ResolveHeroTarget(FindNearestEnemyInDetectRange, allowRetaliate: true, repickIfOutOfRange: true);
+            var nearHold = FindNearestEnemyInDetectRange();
             // 无合法候选时也要清掉旧目标；有怪且已在普攻射程内才转身出手
             target = nearHold;
             // 【2026-12-26 主人「移动才会攻击、不移动打一下就停」】原地等时补一次并道：
@@ -824,21 +789,25 @@ public class Hero : UnitBase
             return;
         }
 
-        // 【2026-12-31】锁定后只打这一个，直到目标失效或玩家操作位置（SetManualMove 清 _acquireLock）。
-        // 不再每帧重算最近怪，也不被 COMBO_WINDOW 到期打断 —— 避免出现「打着打着来回切」。
-        if (!IsTargetValid(_acquireLock))
-            _acquireLock = null;
-
-        bool alliesEngaged = HasAliveEnemyOnField();
+        // 松手索敌窗口：每帧重新比较最近目标，窗口只保留连击语义，不能把首次目标锁死
         if (_acquireLock != null)
         {
-            target = _acquireLock;
+            if (Time.time > _acquireUntil)
+                _acquireLock = null;
+            else
+            {
+                // 场上索敌统一执行 0.45 粘滞：明显更近立即换，差距小时才保留当前目标
+                _acquireLock = FindNearestEnemyOnField();
+                target = _acquireLock;
+            }
         }
-        else if (!IsTargetValid(target))
+
+        bool alliesEngaged = HasAliveEnemyOnField();
+        if (_acquireLock == null)
         {
-            target = ResolveHeroTarget(
-                () => alliesEngaged ? FindNearestEnemyOnField() : FindNearestEnemyInDetectRange());
-            _acquireLock = target;
+            target = alliesEngaged
+                ? FindNearestEnemyOnField()
+                : FindNearestEnemyInDetectRange();
         }
         if (target != null && target.isAlly == isAlly)
             target = null;

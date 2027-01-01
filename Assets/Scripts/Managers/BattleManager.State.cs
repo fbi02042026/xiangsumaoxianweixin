@@ -64,6 +64,12 @@ public partial class BattleManager
     /// <summary>开战过场结束后才允许单位行动</summary>
     public bool UnitsCanAct { get; set; } = true;
     /// <summary>
+    /// 【2027-01-01 D1 修】复活选择窗是否正开着（阵亡待抉择：isInBattle=false、UnitsCanAct=false，
+    /// 但 _runClosed 仍是 false）。换装确认弹窗据此判定「主角已死」→ 本次抽奖作废，
+    /// 不在阵亡态往死亡角色身上换装（问题②失败结算点「换上新」冻结的入口）。
+    /// </summary>
+    public bool IsReviveChoiceOpen => _reviveChoiceOpen;
+    /// <summary>
     /// 剧情仍冻结战斗（UnitsCanAct=false），但允许怪物继续走进场。
     /// 仅埋伏过场等短窗口使用；对白期间必须关掉。
     /// </summary>

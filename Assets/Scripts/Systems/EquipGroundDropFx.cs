@@ -30,7 +30,7 @@ public struct EquipDropOrigin
 ///   ② 落地挤压 + 光柱从上方砸到地面 + 地面光池展开 + <b>整组白光爆闪一下</b> + 开始上飘光点；
 ///      <b>外发光也是这一刻才出现</b>（下落全程不亮，涨满时长与光柱砸下来一致 —— 主人口径「和光柱一起出现」）；
 ///   ③ 递减弹跳 3 次（光柱 / 光池留着不动，装备在里面跳）；
-///   ④ 停稳（光柱与光池呼吸闪烁、图标轻浮）；
+///   ④ 贴地停稳（光柱与光池呼吸闪烁；图标<b>底边贴地</b>、不再架空或上下轻浮 —— 2027-01-01 主人报「在天上飘着」）；
 ///   ⑤ 飞进英雄胸口（<b>起飞瞬间整组地面光一起收掉</b>，只留图标 + 贴身外发光，装备缩小淡出）→ 归还对象池。
 ///
 /// ⑤ 的口径（2026-12-12 追加）：<b>吸的时候不要光柱</b>——地面上那套光柱 / 光池只属于「停在地上」那段，
@@ -81,11 +81,10 @@ public partial class EquipGroundDropFx : MonoBehaviour
     static readonly float[] BOUNCE_HEIGHTS = { 0.50f, 0.19f, 0.06f };
     const float BOUNCE_SEC = 0.26f;
     const float BOUNCE_DECAY = 0.82f;
-    /// <summary>停稳停留时长（「停一会儿」再吸走）。</summary>
+    /// <summary>贴地停留时长（「停一会儿」再吸走）。</summary>
     const float REST_SEC = 1.0f;
-    /// <summary>停稳时的上下轻浮振幅 / 频率。</summary>
-    const float REST_BOB_AMP = 0.035f;
-    const float REST_BOB_HZ = 1.1f;
+    // 【2027-01-01 主人报「装备是在天上飘着的」】原来停稳时图标还上下轻浮（REST_BOB_AMP），
+    // 叠加架空的落点高度更像漂在半空。现在落地贴地后不再轻浮，停稳阶段只留品质光呼吸。
     /// <summary>吸进英雄的时长 / 上抛弧高 / 落点相对地面的高度 / 终点缩放。</summary>
     const float ABSORB_SEC = 0.42f;
     const float ABSORB_ARC = 0.55f;
@@ -211,8 +210,13 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     /// <summary>落点相对英雄的前方距离（沿朝向）。</summary>
     const float LAND_AHEAD = 1.6f;
-    /// <summary>落点中心离地面多高（装备悬在光池上方一点点，像参考图那样「浮在光里」）。</summary>
-    const float LAND_LIFT = 0.50f;
+    /// <summary>
+    /// 落地后图标<b>底边</b>与地面线之间只留这一丝间隙（世界单位）；中心高度按图标真实半高算（见 Apply）。
+    /// 【2027-01-01 主人报「感觉装备是在天上飘着的 … 装备像在天上」】原来写死把装备中心抬到地面上方 0.50，
+    /// 图标本身半高约 0.35，结果整件悬在主角胸口高度、和脚下阴影脱节，看着就是飘在天上。
+    /// 现在改为「底边贴地」，与地面光环 / 贴地阴影落在同一条地面线上。
+    /// </summary>
+    const float DROP_GROUND_GAP = 0.02f;
     #endregion
 
     // ============================================================
@@ -221,6 +225,8 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     Vector3 _land;          // 落点（装备中心贴地位置）
     Vector3 _groundPoint;   // 真正的地面点（光柱 / 光环的根）
+    /// <summary>落点处真正的地面高度；外部（拾取判定）读它做纵向对齐。</summary>
+    public float GroundY => _groundPoint.y;
     /// <summary>true = 杀怪掉落：从怪身体中心蹦出（不走天降光柱）；false = 抽奖天降。</summary>
     bool _burstFromMonster;
     Vector3 _burstCenter;   // 怪身体中心（世界坐标，击杀当场快照）
@@ -238,6 +244,13 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// 所以 `CoInstantPick` 靠这个标志决定何时去弹窗（而不是脆弱地写死等几秒）。
     /// </summary>
     public bool Rested { get; private set; }
+
+    /// <summary>
+    /// <b>落地弹跳结束、开始贴地停留</b>（④开始，比 <see cref="Rested"/> 早一个 <see cref="REST_SEC"/>）—— 外部可轮询。
+    /// 【2027-01-01 主人拍板「只要出现就可以碰撞 不要等停稳」】杀怪掉落的<b>碰撞从出场第一帧就生效</b>，
+    /// 这个标记只用来起算「没碰到时 1s 兜底自动吸附」的计时：不把落地演出时间烧进兜底。
+    /// </summary>
+    public bool Settled { get; private set; }
 
     /// <summary>
     /// 整场演出结束（飞进装备栏 / 原地收回都算）—— 外部可轮询的信号。
@@ -290,13 +303,40 @@ public partial class EquipGroundDropFx : MonoBehaviour
             return null;
         }
 
+        return SpawnCore(iconSprite, eq.equipName, eq.rarity, absorbTarget, gateBeforeAbsorb, burstFrom,
+            "EquipGroundDrop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId));
+    }
+
+    /// <summary>
+    /// 非装备道具掉落（金币 / 洗练石 / 强化材料 / 钻石 / 招募卷轴；2027-01-01 主人拍板「金币也可以掉落 其他道具也可以掉落」）。
+    /// 走与装备掉落完全相同的一套演出（怪身蹦出 / 落地光 / 名字 / 自动飞向英雄），只是没有「替换确认」——
+    /// 停稳后自动吸入英雄（<c>gateBeforeAbsorb = false</c>），不需要外部放行。
+    /// </summary>
+    public static EquipGroundDropFx SpawnForLootItem(
+        Sprite iconSprite, string label, Rarity rarity, EquipDropOrigin? burstFrom = null)
+    {
+        if (iconSprite == null)
+        {
+            Debug.LogError($"[EquipGroundDrop] 道具掉落缺图标（label={label}），掉落演出跳过（不兜底造图）");
+            return null;
+        }
+        return SpawnCore(iconSprite, label, rarity, null, false, burstFrom,
+            "LootDrop_" + (string.IsNullOrEmpty(label) ? "item" : label));
+    }
+
+    /// <summary>装备 / 道具共用的创建入口：取池实例 → 填参数 → Apply → 登记存活 → 开演。</summary>
+    static EquipGroundDropFx SpawnCore(
+        Sprite iconSprite, string displayName, Rarity rarity,
+        Vector3? absorbTarget, bool gateBeforeAbsorb, EquipDropOrigin? burstFrom, string goName)
+    {
         var fx = Rent();
-        fx.gameObject.name = "EquipGroundDrop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId);
+        fx.gameObject.name = goName;
         fx._burstFromMonster = burstFrom.HasValue && burstFrom.Value.IsValid;
         fx._burstCenter = fx._burstFromMonster ? burstFrom.Value.Center : Vector3.zero;
         fx._burstFootY = fx._burstFromMonster ? burstFrom.Value.FootY : 0f;
-        fx.Apply(eq, iconSprite);
+        fx.Apply(iconSprite, displayName, rarity);
         fx.Rested = false;
+        fx.Settled = false;
         fx.Finished = false;
         fx._absorbTargetOverride = absorbTarget;
         fx._gateBeforeAbsorb = gateBeforeAbsorb;
@@ -331,23 +371,30 @@ public partial class EquipGroundDropFx : MonoBehaviour
     // 构建（只填内容 + 开关；节点结构由 EquipGroundDropFx.Pool.cs 的骨架一次性建满）
     // ============================================================
 
-    void Apply(EquipInstance eq, Sprite iconSprite)
+    void Apply(Sprite iconSprite, string displayName, Rarity rarity)
     {
+        // 图标在世界里的宽度：无框时放大（框内只占 0.74，单放会显小显空）；外发光的扩散半径也按它算
+        float iconWorldWidth = FRAME_WORLD_WIDTH * (SHOW_EQUIP_FRAME ? ICON_WIDTH_RATIO : ICON_WIDTH_RATIO_NOFRAME);
+        // 落地抬多高：按<b>这张图标自己的半高</b>算，底边贴地（不再固定架空 0.5，见 DROP_GROUND_GAP 注释）
+        float landLift = IconWorldHalfHeight(iconSprite, iconWorldWidth) + DROP_GROUND_GAP;
+
         if (_burstFromMonster)
         {
             // 杀怪掉落：落点就是怪脚下（不是英雄前方）；起点用击杀瞬间的身体中心。
-            _land = new Vector3(_burstCenter.x, _burstFootY + LAND_LIFT, 0f);
+            _land = new Vector3(_burstCenter.x, _burstFootY + landLift, 0f);
             _groundPoint = new Vector3(_land.x, _burstFootY, 0f);
             var hero = Hero.Instance;
             _burstDir = hero != null && UnitBase.GetCombatX(hero) < _land.x ? 1f : -1f;
         }
         else
         {
-            _land = ResolveLandPoint();
+            _land = ResolveLandPoint(landLift);
             _groundPoint = new Vector3(_land.x, UnitBase.GROUND_Y + (Hero.Instance != null ? Hero.Instance.LaneY : 0f), 0f);
         }
-        _rarityColor = RarityPalette.Get(eq.rarity);
-        _lit = HasQualityGlow(eq.rarity);
+        // 同一波清场时多件掉落同帧落地：横向依次错开，避免全部叠在同一个点上（只错掉落点，蹦出起点不动）
+        ApplyStackAvoidOffset();
+        _rarityColor = RarityPalette.Get(rarity);
+        _lit = HasQualityGlow(rarity);
 
         // 根节点钉在落点上不动（光柱 / 光池挂在它下面）：物品自己的下落、弹跳、吸入都只动 Item 子节点，
         // 否则光柱会跟着一起飞、一起抖。
@@ -370,8 +417,6 @@ public partial class EquipGroundDropFx : MonoBehaviour
         _entries.Clear();
 
         var glowSprite = ResolveGlowSprite();
-        // 图标在世界里的宽度：无框时放大（框内只占 0.74，单放会显小显空）；外发光的扩散半径也按它算
-        float iconWorldWidth = FRAME_WORLD_WIDTH * (SHOW_EQUIP_FRAME ? ICON_WIDTH_RATIO : ICON_WIDTH_RATIO_NOFRAME);
 
         // ① 图标外发光：所有品质都有一圈（2026-12-12 主人追加「图标加一个外发光」）。
         //    形状默认<b>跟随装备图标自己的外形</b>；必须走加色混合 —— 普通混合只会糊一层灰，不会「发光」。
@@ -400,7 +445,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         //    框本身没删（EquipRarityFrame 仍是唯一真源），改回 true 即恢复。
         if (SHOW_EQUIP_FRAME)
         {
-            Config(_frame, EquipRarityFrame.SpriteOf(eq.rarity), Color.white, 1f, AlphaGroup.None);
+            Config(_frame, EquipRarityFrame.SpriteOf(rarity), Color.white, 1f, AlphaGroup.None);
             FitWidth(_frame, FRAME_WORLD_WIDTH);
         }
         else
@@ -413,7 +458,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         FitWidth(_icon, iconWorldWidth);
 
         // ⑤ 装备名（品质色 + 描边）：落地后淡入，吸走时先退干净
-        ApplyNameLabel(eq.equipName);
+        ApplyNameLabel(displayName);
 
         ApplyAlpha();
     }
@@ -556,8 +601,8 @@ public partial class EquipGroundDropFx : MonoBehaviour
         //（白 / 绿没有这一组，_hasGroundLight 为 false）
         if (_hasGroundLight)
         {
-            // 怪身蹦出不走天降：光柱 / 光环从零缩放起，本来就不可见，这里不启动砸落演出。
-            if (!_burstFromMonster) StartCoroutine(CoBeamAppear());
+            // 怪身蹦出不走天降砸落：光柱 / 光环原地从零弹开（括号里传 false 不给上落下砸），但竖光照样要出。
+            StartCoroutine(CoBeamAppear(fromSky: !_burstFromMonster));
             StartCoroutine(CoFlipbook());
         }
         yield return CoSquash();
@@ -570,13 +615,13 @@ public partial class EquipGroundDropFx : MonoBehaviour
             yield return CoHop(BOUNCE_HEIGHTS[i], dur);
         }
 
-        // ④ 停稳：全体品质光呼吸 + 图标轻浮
+        // ④ 贴地停留：不再上下轻浮（主人 2027-01-01「在天上飘着」），只留品质光呼吸
+        //    Settled 在此置位：外部（杀怪掉落的走近拾取）从这一刻起就认「已经落在地上、能捡了」
+        Settled = true;
         float t = 0f;
         while (t < REST_SEC)
         {
             t += Time.unscaledDeltaTime;
-            float bob = Mathf.Sin(Time.unscaledTime * Mathf.PI * 2f * REST_BOB_HZ) * REST_BOB_AMP;
-            SetItemOffset(Vector3.up * bob);
             if (_lit)
             {
                 float k = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * Mathf.PI * 2f * BREATH_HZ);
@@ -682,7 +727,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// 光柱出现：从 <see cref="BEAM_DROP_FROM"/> 高处砸到地面，同时整体弹开；落定后接一次白光爆闪。
     /// 地面光环同步张开（和柱共用同一条曲线，看起来像同一下砸出来的）。
     /// </summary>
-    IEnumerator CoBeamAppear()
+    IEnumerator CoBeamAppear(bool fromSky = true)
     {
         if (_beam == null) yield break;
 
@@ -694,7 +739,9 @@ public partial class EquipGroundDropFx : MonoBehaviour
             t += Time.unscaledDeltaTime;
             float u = Mathf.Clamp01(t / BEAM_DROP_SEC);
 
-            _beam.transform.localPosition = beamHome + Vector3.up * Mathf.Lerp(BEAM_DROP_FROM, 0f, u * u);
+            _beam.transform.localPosition = fromSky
+                ? beamHome + Vector3.up * Mathf.Lerp(BEAM_DROP_FROM, 0f, u * u)
+                : beamHome;
             _beam.transform.localScale = _beamTargetScale * BeamPop(u);
             if (_ring != null) _ring.transform.localScale = _ringTargetScale * BeamPop(u);
 
@@ -882,12 +929,65 @@ public partial class EquipGroundDropFx : MonoBehaviour
     // 小工具
     // ============================================================
 
+    /// <summary>
+    /// 落点横向错开的最小间距（世界单位）与候选偏移序列。
+    /// 2027-01-01 主人报「瞬间清完一波怪 装备一件一件掉落很怪 要一起出现」：多件掉落同帧落地后，
+    /// 如果都钉在同一个怪脚下会完全叠住看不出有几件，这里按「已有存活掉落物」的落点依次错开。
+    /// </summary>
+    const float DROP_MIN_SPACING_X = 0.88f;
+    static readonly float[] DROP_STACK_OFFSETS = { 0f, 0.9f, -0.9f, 1.8f, -1.8f, 2.7f, -2.7f, 3.6f, -3.6f };
+
+    /// <summary>
+    /// 把本场落点挪到离同层其它存活掉落物最远的空位（只改落点 / 地面点，不改蹦出起点 _burstCenter）。
+    /// 全部候选都被占时用最后一个候选；结果钳在战斗可视范围内（避免错开后被推出屏幕）。
+    /// </summary>
+    void ApplyStackAvoidOffset()
+    {
+        float baseX = _land.x;
+        float groundY = _groundPoint.y;
+        float chosen = baseX;
+        for (int k = 0; k < DROP_STACK_OFFSETS.Length; k++)
+        {
+            float x = baseX + DROP_STACK_OFFSETS[k];
+            chosen = x;
+            if (IsDropSlotFree(x, groundY)) break;
+        }
+        BattleManager.GetBattleVisibleX(out float minX, out float maxX, 0.45f);
+        if (maxX > minX) chosen = Mathf.Clamp(chosen, minX, maxX);
+        float dx = chosen - baseX;
+        if (Mathf.Abs(dx) < 0.0001f) return;
+        _land.x += dx;
+        _groundPoint.x += dx;
+    }
+
+    /// <summary>该横坐标是否还没被其它存活掉落物占着（同层 ±1.5 高度范围内比横向间距）。</summary>
+    static bool IsDropSlotFree(float x, float groundY)
+    {
+        for (int i = 0; i < _alive.Count; i++)
+        {
+            var other = _alive[i];
+            if (other == null) continue;
+            if (Mathf.Abs(other._groundPoint.y - groundY) > 1.5f) continue;
+            if (Mathf.Abs(other.transform.position.x - x) < DROP_MIN_SPACING_X) return false;
+        }
+        return true;
+    }
+
     /// <summary>有品质光的档位：稀有 / 史诗 / 传奇。普通（白）与优秀（绿）没有 —— 主人拍板。</summary>
     static bool HasQualityGlow(Rarity r)
         => r == Rarity.Rare || r == Rarity.Epic || r == Rarity.Legendary;
 
-    /// <summary>落点：英雄前方（按朝向），钳在战斗可视范围内，中心略高于地面（框底像插在地上）。</summary>
-    static Vector3 ResolveLandPoint()
+    /// <summary>图标按目标世界宽度缩放后的半高（世界单位）：落点中心高度按它抬，保证底边贴地。</summary>
+    static float IconWorldHalfHeight(Sprite sp, float worldWidth)
+    {
+        if (sp == null) return 0f;
+        var b = sp.bounds.size;
+        if (b.x <= 0.0001f) return 0f;
+        return worldWidth * (b.y / b.x) * 0.5f;
+    }
+
+    /// <summary>落点：英雄前方（按朝向），钳在战斗可视范围内；中心按 <paramref name="landLift"/>（图标半高）落地，底边贴地。</summary>
+    static Vector3 ResolveLandPoint(float landLift)
     {
         var hero = Hero.Instance;
         float hx = hero != null ? UnitBase.GetCombatX(hero) : 0f;
@@ -895,7 +995,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         BattleManager.GetBattleVisibleX(out float minX, out float maxX, 0.95f);
         float x = Mathf.Clamp(hx + dir * LAND_AHEAD, minX, maxX);
         float groundY = UnitBase.GROUND_Y + (hero != null ? hero.LaneY : 0f);
-        return new Vector3(x, groundY + LAND_LIFT, 0f);
+        return new Vector3(x, groundY + landLift, 0f);
     }
 
     /// <summary>

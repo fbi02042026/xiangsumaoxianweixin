@@ -6,7 +6,7 @@ using UnityEngine;
 /// 所有 UI 入口在扣钻石之前必须先调 <see cref="Request"/>：
 /// 余额不足 → 直接 Toast「钻石不足」，不弹窗（点了也买不成，少一次空点击）；
 /// 充足 → 走通用双按钮确认弹窗 StaminaConfirmPopup（硬规则：确认框一律走它，不新建弹窗皮），
-/// 正文自动追加「花费钻石 ×N（持有 X → 剩余 Y）」；玩家点确认后才执行 onConfirmed（回调里再扣钻）。
+/// 正文自动追加「花费钻石 ×N」（余额在主界面可见，不再重复显示持有/剩余）；玩家点确认后才执行 onConfirmed（回调里再扣钻）。
 /// 底层配套：ResourceWallet.TrySpendDiamond 是钻石扣费唯一出口，TrySpend(Diamond) 已 fail closed
 /// （直接调会 LogError 并拒绝扣费），两头一起堵，以后新代码绕不过确认。
 /// </summary>
@@ -45,7 +45,7 @@ public static class DiamondSpendGate
             return;
         }
 
-        string fullBody = body + $"\n\n花费钻石 ×{cost}\n（持有 {have} → 剩余 {have - cost}）";
+        string fullBody = body + $"\n\n花费钻石 ×{cost}";
         StaminaConfirmPopup.Show(title, fullBody, okLabel, onConfirmed, sortingOrder);
     }
 }

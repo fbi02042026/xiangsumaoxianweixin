@@ -187,9 +187,7 @@ public static class PlayerJobBaseStats
         // 改 /50 后玩家 0.77~1.15，与佣兵同区间；职业之间的快慢差异（重武慢 / 游侠快）仍留在配表里。
         // ⚠ 要再调快慢只改这个除数（或改配表那列）—— 别在 UnitBase 里偷偷乘系数
         //   （2026-09-28 那条 Hero ×1.1 已按主人这次拍板删掉）。
-        // 【2026-12-31 主人「玩家移动速度有点快」】50 → 60：玩家基础移速 -16.7%（0.77~1.15 → 0.64~0.96）；
-        // 我方佣兵基础移速跟随 Hero.attr.MoveSpeed，同步降速不掉队；手动摇杆 ×1.8 同比例生效。
-        const float MoveSpeedDivisor = 60f;
+        const float MoveSpeedDivisor = 50f;
         float ms = GameConfig.BASE_MOVE_SPEED * (row.BaseMoveSpeed / MoveSpeedDivisor);
         W(AttrType.MoveSpeed, ms);
         W(AttrType.CritRate, row.CritRate);

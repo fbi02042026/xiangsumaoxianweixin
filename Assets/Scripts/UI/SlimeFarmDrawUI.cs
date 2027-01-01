@@ -277,7 +277,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
         }
 
         // 【2026-12-31】十连改按钻石 450 抽：钻石扣费先经 DiamondSpendGate 二次确认，确认后才扣钻开抽
-        DiamondSpendGate.Request("十连抽", "花费 " + TownDrawDefs.TenCostDiamond + " 钻石十连抽 10 次？",
+        DiamondSpendGate.Request("十连抽", "抽取 10 次",
             TownDrawDefs.TenCostDiamond, () =>
             {
                 if (_busy || _session != null) return;
@@ -312,7 +312,7 @@ public partial class SlimeFarmDrawUI : MonoBehaviour
                 // 无视频回退：等抽走动画播完 → 「抽奖完成」横幅 → 获得弹窗
                 if (_flowCo == null) _flowCo = StartCoroutine(CoResolveAndPopup(TakeAwayWait));
                 UpdateHint();
-            }, "确认", GameConfig.UiSort.TownConfirm);
+            }, "抽取", GameConfig.UiSort.TownConfirm);
     }
 
     /// <summary>全屏视频播完：同步发放（与关窗结算互斥，防重复/空发）→ 弹获得弹窗 → 恢复农场。</summary>

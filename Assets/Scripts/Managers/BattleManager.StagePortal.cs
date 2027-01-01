@@ -241,6 +241,8 @@ public partial class BattleManager
             RunStats.TalentGained = Mathf.Max(0, victorySaveData.talentPoints - _talentAtRunStart);
             // 【2026-12-27】洗练石同口径：胜利界面 / 获得奖励弹窗读 EnchantStoneGained
             RunStats.EnchantStoneGained = Mathf.Max(0, victorySaveData.enchantStones - _enchantAtRunStart);
+            // 【2027-01-01】强化材料同口径：击杀掉落的强化材料（loot_drop）要在胜利界面「强化材料」格显示
+            RunStats.DecomposeMatDelta = Mathf.Max(0, victorySaveData.decomposeMats - _matsAtRunStart);
         }
         // 冒险页「获得奖励」弹窗：主线小关首次通关记一条本关实际掉落。
         // 必须夹在 PersistBattleGold（关卡金先进 GoldEarned）与 OnStageComplete（写 clearedStages）之间，

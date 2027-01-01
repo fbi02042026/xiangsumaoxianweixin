@@ -92,7 +92,8 @@ public partial class BattleManager
 
     // ============================================================
     // 玩家技能：纯冷却制调度（2026-09-15）
-    // 开局按槽位错峰给初始 CD；放完一个后全局间隔 PLAYER_SKILL_GCD 才能放下一个。
+    // 开局所有技能统一走一遍公共初始 CD（PLAYER_SKILL_OPENING_COMMON_CD，2027-01-01 口径）；
+    // 放完一个后全局间隔 PLAYER_SKILL_GCD 才能放下一个。
     // 用实例字段而非静态字段：随 BattleManager 生命周期自然重置，不会跨局残留。
     // ============================================================
 
@@ -109,8 +110,9 @@ public partial class BattleManager
     public void ResetPlayerSkillGcd() => NextPlayerSkillCastAt = Time.time;
 
     /// <summary>
-    /// 开局错峰：按槽位给每个玩家技能挂一段初始冷却，避免 4 个技能同时就绪一起炸出来。
-    /// 第 1 槽固定 0.5 秒（最快登场），2~4 槽 = 自身 CD × 0.33 / 0.66 / 1.0。
+    /// 开局初始冷却：【2027-01-01 主人拍板「开局每个技能都走一遍公共CD」】
+    /// 所有玩家技能（含槽 0 职业技能）统一注册 PLAYER_SKILL_OPENING_COMMON_CD（3 秒），
+    /// 不再各走自己的完整冷却（2026-09-27「进战走完整自身CD」旧口径作废）。
     /// 只在这关刚开始时调用一次（LoadStage / StartNewRun），不要在升星或拖拽排序时调用
     /// ——那会把战斗中已经跑掉的冷却重置。
     /// </summary>
@@ -121,19 +123,13 @@ public partial class BattleManager
         var skills = sys.GetPlayerSkills();
         if (skills == null) return;
 
-        for (int i = 0; i < skills.Count && i < GameConfig.PLAYER_SKILL_OPENING_CD_MUL.Length; i++)
+        for (int i = 0; i < skills.Count; i++)
         {
             var s = skills[i];
             if (s == null || string.IsNullOrEmpty(s.skillId)) continue;
             if (sys.IsOnCooldown(s.skillId)) continue;   // 已有更长冷却的不覆盖
 
-            // 2026-09-27 主人拍板：**每个技能进战都要先走一遍自己的完整冷却**，不许一上来就放。
-            // 原实现：第 1 槽固定 0.5s、2~4 槽只跑自身 CD 的 0.33/0.66/1.0 倍 —— 等于刚进战就能放，
-            // 主人反馈「玩家的技能不要一上来就释放」。现在统一 = 技能自身 CD；
-            // 各技能 CD 本来就不一样，天然错峰，不再需要 PLAYER_SKILL_OPENING_CD_MUL 那套倍率
-            // （常量保留不删，但本函数已不使用，别再拿它改回错峰）。
-            float cd = s.cooldown;
-            if (cd > 0.01f) sys.RegisterCooldown(s.skillId, cd);
+            sys.RegisterCooldown(s.skillId, GameConfig.PLAYER_SKILL_OPENING_COMMON_CD);
         }
     }
 

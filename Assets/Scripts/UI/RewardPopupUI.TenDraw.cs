@@ -34,9 +34,11 @@ public partial class RewardPopupUI
     const float EPIC_BEAM_TIME = 0.70f;       // 瞬间光柱淡出时长
     const int TEN_COLS = 5;                   // 十连每行 5 个（2 行 × 5 列方形格 + 序列帧流光框描边）
     const float TEN_CELL_SCALE = 1.0f;        // 格子保持主人原尺寸（主人拍板：1 个物品这么大，10 个把底框放大，不缩物品）
+    const float TEN_ICON_SCALE = 0.82f;       // 2026-12-31 用户「图标可以适当缩小」：十连格内图标缩到 82%，只缩图标不动格框/文字
     const float TEN_PANEL_W = 712f;           // 十连目标面板底框宽度（原宽 500 → 10 个物品放大底框容纳 5 列原尺寸格；下次普通弹窗自动还原 500）
-    const float TEN_COL_PITCH = 136f;         // 理想列距：格宽 109 + 27 间隙（Label 原宽 130 单行不折行、不压邻格）
-    const float TEN_SIDE_MARGIN = 26f;        // 十连最外列距放大后底框内沿的安全边距
+    const float TEN_COL_PITCH = 146f;         // 理想列距：格宽 109 + 37 间隙（2026-12-31 用户报排版挤，136 → 146 放大列间隙）
+    const float TEN_SIDE_MARGIN = 10f;        // 十连最外列距放大后底框内沿的安全边距（2026-12-31 26 → 10：把屏幕可用宽让给 5 列间距，受 screenLimitW 封顶）
+    const float TEN_ROW_EXTRA = 18f;          // 2026-12-31 两行额外行距：长名折两行不再贴下一行边框
     const string FlameFrameSheetTex = "VFX/UITenDraw/FlameFrameSheet";  // 主人提供参考序列帧（火焰流光方框 10 帧图集，白 RGB 保留 alpha）
     const int SHEET_COLS = 5, SHEET_ROWS = 2, SHEET_FRAMES = 10;        // 序列帧图集排布：5 列 × 2 行共 10 帧
     const float SHEET_FPS = 14f;              // 流光框序列帧播放帧率
@@ -102,7 +104,7 @@ public partial class RewardPopupUI
         int n = items.Count;
         int perRow = Mathf.Min(TEN_COLS, n);
         int rows = Mathf.Max(1, Mathf.CeilToInt((float)n / perRow));
-        var ctx = BuildLayoutContext(n, TEN_COLS);
+        var ctx = BuildLayoutContext(n, TEN_COLS, TEN_ROW_EXTRA);
         ApplyPanelGeometry(ctx);
         ApplyPanelScale();
 
@@ -254,6 +256,9 @@ public partial class RewardPopupUI
         }
 
         FillCell(cell.transform, item, wrapW);
+        // 2026-12-31 用户「图标可以适当缩小」：只缩十连格内 Icon（普通弹窗仍走 IconScale=1.0 不变）
+        var tenIconRt = FindChild(cell.transform, "Icon") as RectTransform;
+        if (tenIconRt != null) tenIconRt.localScale = Vector3.one * TEN_ICON_SCALE;
         GameFonts.ApplyToHierarchy(cell.transform);   // Label 字号保持主人预制体原值（FillCell 已设）
         // Label 反向抵消格子缩放：视觉字号仍为预制体 22 号、折行宽=wrapW（避免字被缩成 0.72 倍太小）
         var lblRt = FindChild(cell.transform, "Label") as RectTransform;

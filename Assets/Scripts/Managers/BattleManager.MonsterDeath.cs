@@ -31,7 +31,7 @@ public partial class BattleManager
             if (mc.isAlly) return;   // 友方：什么都不发，直接 return（缓存清理已在开头做过）
             RunStats.KillCount++;
             SaveSystem.Instance?.Data?.CountKill(false);   // 机器人非 Boss，照下方 :29 Monster 分支口径传 false
-            GrantIntruderScrollReward();
+            GrantIntruderScrollReward(mc);
             // 【2026-11-30 修·阿刃死后不结算】敌方佣兵（敌对乱入/竞技场）也占 wave.aliveCount 与 monsters 列表，
             // 最后一杀若是它，旧代码在这里直接 return，跳过下方「本波清完 → 推下一波 / 进通关链」的唯一判定
             // → 场上已无活怪却既不刷下一波也不结算，英雄无目标只能继续推图。与 Monster 分支同一个出口。
@@ -110,7 +110,11 @@ public partial class BattleManager
                              : islandTalentRule != null ? ActivityDropTable.RollCount(islandTalentRule)
                              : 0;
             if (talentAmount > 0)
+            {
                 ResourceWallet.Add(ResourceWallet.ResourceType.TalentPoint, talentAmount, save: false, notify: true);
+                // 【2027-01-01】胜利界面出现的天赋石也给地面掉落演出（发奖口径不变，只补掉落表现）
+                SpawnLootDropFx(LootDropTable.DropKind.TalentStone, talentAmount, EquipDropOrigin.From(m));
+            }
         }
         // 【2026-10-21 主人拍板】击杀发局内抽奖币：普通 10 / 精英 25 / Boss 50（Boss 优先、不与精英叠加，
         // 与上面佣兵币同款判定结构）。发放唯一出口 = AddRunGold(countsAsEarned:false) → 局内抽奖币池
@@ -144,6 +148,9 @@ public partial class BattleManager
         // 小怪只落地不弹窗；精英 / Boss 当场演出 + 开奖卡。引导局不走随机掉落：
         // 在 TryDropEquipOnKill 里转 TryDropTutorialOnKill，只打第 2 个怪必掉 1 件（其余击杀不掉）。
         TryDropEquipOnKill(m);
+        // 【2027-01-01 主人拍板「金币也可以掉落 其他道具也可以掉落 只要是最后战斗胜利界面出现的都可以掉落」】
+        // 主线击杀按 loot_drop.csv 额外掉金币 / 洗练石 / 强化材料 / 钻石 / 招募卷（引导 / 竞技场 / 裂隙 / 资源副本不走）。
+        TryDropLootOnKill(m);
         // 【2026-11-09 主人拍板「金币按文案设定来发」】金币本金币改按文案总额逐怪分摊
         //（普通 500 / 困难 800 / 噩梦 1200，= 冒险页详情文案同一真源 GetGoldDungeonClearGold）：
         // 权重 普通1/精英2/Boss5（真源 ActivityDungeonDefs），按累计权重占比发放、末只补齐零头
@@ -322,7 +329,7 @@ public partial class BattleManager
     /// mercScrollRare 已折算废弃，mercScrollLegendary 是高级档不适用「同类型」口径）。
     /// 提示照现有掉落 toast 风格（Boss 掉卷 Settlement.cs:260 / 精英击破 MonsterDeath.cs:23）简短一行。
     /// </summary>
-    void GrantIntruderScrollReward()
+    void GrantIntruderScrollReward(Mercenary victim)
     {
         var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
         if (data == null)
@@ -342,6 +349,10 @@ public partial class BattleManager
         int count = IntruderScrollCount[diff];
         data.mercScrollCommon += count;
         GlobalToastUI.ShowFlythrough($"敌对乱入掉落 普通招募卷×{count}");
+        // 【2027-01-01】胜利界面 / 地面掉落表现：卷轴进结算奖励格 + 在死者身上出掉落演出（发奖口径不变）
+        RunStats?.AddActivityReward("普通招募卷轴", count,
+            CommonIconSprites.Load(LootDropTable.IconKey(LootDropTable.DropKind.ScrollCommon)));
+        SpawnLootDropFx(LootDropTable.DropKind.ScrollCommon, count, EquipDropOrigin.From(victim));
     }
 
     IEnumerator CoCheckWaveClearNextFrame()

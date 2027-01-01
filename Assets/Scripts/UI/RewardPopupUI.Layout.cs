@@ -212,7 +212,7 @@ public partial class RewardPopupUI
         public Vector2 cellAnchor, cellPivot, cellSize;
     }
 
-    LayoutCtx BuildLayoutContext(int n, int perRowOverride = 0)
+    LayoutCtx BuildLayoutContext(int n, int perRowOverride = 0, float rowExtra = 0f)
     {
         int perRow = perRowOverride > 0 ? Mathf.Min(perRowOverride, n) : Mathf.Min(PER_ROW_MAX, n);
         int rows = Mathf.Max(1, Mathf.CeilToInt((float)n / (float)perRow));
@@ -235,6 +235,7 @@ public partial class RewardPopupUI
             float neededStep = cellH * 0.5f + labelOverhang + WRAPPED_LINE_EXTRA + iconTop + ROW_CLEARANCE;
             rowStep = Mathf.Max(rowStep, neededStep);
         }
+        rowStep += rowExtra;   // 十连专用额外行距（默认 0，普通排版零变化）
         // 【2026-10-31 结算双倍】多一颗广告按钮时，面板上下各让出 extra，
         // 于是「确定」下移 extra、广告钮正好落在原「确定」的位置，几何完全自洽。
         float btnH = _base.Confirm.Has ? _base.Confirm.SizeDelta.y : 0f;

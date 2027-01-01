@@ -419,6 +419,8 @@ public partial class BattleUI : MonoBehaviour
     {
         if (!IsAutoCastUnlocked()) return;   // 未解锁关卡：按钮置灰，这里再挡一层
         PlayerSkillCastMode.SetManual(!PlayerSkillCastMode.IsManual);
+        // 切回手动时立即清掉当次战斗的反击追击锁，否则主角仍会追着刚才攻击者跑（重进战斗才恢复的原因）
+        if (PlayerSkillCastMode.IsManual) Hero.Instance?.ClearRetaliate();
         if (skillSlotRoot != null)
         {
             var autoNode = FindDeepChildIgnoreCase(skillSlotRoot, "\u81EA\u52A8");
@@ -546,7 +548,8 @@ public partial class BattleUI : MonoBehaviour
         BubbleWidth = 300f,   // 【2026-11-25 主人「框可以宽点」】240→280；2026-12-13 文案加长再放宽到 300
         BubbleHeight = 160f,
         BubbleAllowOffscreenKeepTextIn = true,
-        BubbleOffsetX = -30f, // 【2026-11-25 主人「往左移一点」】气泡整体左移 30px，文字仍由补偿留屏内
+        BubbleOffsetX = 10f,  // 2026-12-31 主人「偏右点往下点」：水平 -30 → +10（右移 40px），文字仍由补偿留屏内
+        BubbleOffsetY = -24f, // 2026-12-31 主人「偏右点往下点」：原贴目标上沿 24px → 0，气泡整体下移 24px
     };
 
     /// <summary>

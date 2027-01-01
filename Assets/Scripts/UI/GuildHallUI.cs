@@ -581,10 +581,10 @@ public partial class GuildHallUI : MonoBehaviour
         // 【2026-12-20 起停用】黑底固定 122×130 + z 旋转 90（RestoreRightBarBg 写死），
         // 拉长逻辑由 EnableRightBarBgStretch=false 关掉；此调用保留在原位，开关改 true 即恢复。
         FitRightBarBgToButtons();
-        // 【2026-12-28 主人拍板「把位置按以前的位置恢复 功能可以按关卡开放」】
-        // 每日登录入口与右列其它按钮保持原位（不隐藏、不上移补位），左列随右列回到原对齐；
-        // 功能解锁仍按关卡：未解锁点击走 DailyLoginUI.Show → DailyLoginSystem.IsUnlocked 拦截提示。
-        // 调用与函数体保留，由 EnableDailyLoginHideWhenLocked 开关控制（停用不删除）。
+        // 【2027-01-01 主人「没有开通每日登录就先隐藏 功能开放前两关可以有预告」】
+        // 未开通（未通关第 3 关）时隐藏每日登录入口，右列其余入口随后由 ArrangeColumnsAsList 自动上移补位；
+        // 开放前两关的解锁预告仍走结算界面 FeatureUnlock.NextUnlockedPreviewText，不受影响。
+        // （2026-12-28 曾为常显 + 点击拦截提示，现由 EnableDailyLoginHideWhenLocked 开关切回隐藏。）
         ApplyDailyLoginVisibility();
         // 【2026-12-28 主人「左右两侧入口位置提前布好在预制体里，功能开放只显示图标」】
         // 左列入口槽位已写进 GuildHallUI.prefab（MileageShopButton / SlimeFarmButton 固定位置），

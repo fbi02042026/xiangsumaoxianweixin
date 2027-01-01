@@ -291,7 +291,8 @@ public class BattleHeadTalkUI : MonoBehaviour
         _pendingShowFrames = 0;
         if (_group != null) _group.alpha = 1f;
         GlobalToastUI.PushBubble();
-        TutorialHintUI.Instance?.Hide();
+        var guideHint = TutorialHintUI.Instance;
+        if (guideHint != null && !guideHint.IsStickySoftHint) guideHint.Hide();
         string display = SpeechBubbleFit.Apply(_root, _text, raw, BaseBubbleSize,
             maxScale: 2f, minScale: BubbleMinScale, growHeightOnly: true);
         if (_text != null) _text.text = "";

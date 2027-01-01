@@ -60,17 +60,17 @@ public static class CareerSkillExecutor
     }
 
     /// <summary>
-    /// 【2026-11-20 三职业天赋分表】自带技「精通」形态判定 —— 全技能唯一入口。
-    /// 真源 = 右列「技能精通」节点 R_DUAL 的等级 &gt; 0；换职业清右列（复用洗点退 80%）后自动归零，
-    /// 新职业需重新点精通才拿到完整形态，与「退 80% 重新解锁」口径一致。
-    /// 后续若把精通挪到职业专属第一槽节点，只改这里一处常量即可，三个演出协程感知不到。
-    /// 无存档（存档未初始化）时回退 false = 未精通形态。
+    /// 【2026-11-20 三职业天赋分表】自带技「精通」判定 —— 全技能唯一入口。
+    /// 真源 = 右列「技能精通」节点 R_DUAL 的等级。
+    /// 【2026-12-31 主人「精通改成伤害增多」】精通不再改形态（三个自带技恒用完整形态），
+    /// 改为按 R_DUAL 等级给自带技伤害增幅（1/2/3 级 → +10%/+20%/+35%，读 GameConfig.CareerMasteryDamageBonus）。
+    /// 无存档（存档未初始化）时按 0 级 = 不增伤。
     /// </summary>
     const string CareerMasteryNodeId = "R_DUAL";
-    static bool IsCareerMastered()
+    static int CareerMasteryLevel()
     {
         var data = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
-        return data != null && TalentDefs.GetRightNodeLevel(data.talents, CareerMasteryNodeId) > 0;
+        return data != null ? TalentDefs.GetRightNodeLevel(data.talents, CareerMasteryNodeId) : 0;
     }
 
     public static bool Cast(MonoBehaviour runner, PlayerJobId job, string skillId)
@@ -95,20 +95,27 @@ public static class CareerSkillExecutor
 
         SkillCastNotifyController.PushPlayerSkill(skillId, skill.skillName);
 
-        // 【2026-11-20 精通形态】施放瞬间算一次精通状态（整段演出内不变），传给三个协程。
-        bool mastered = IsCareerMastered();
+        // 【2026-12-31 精通改成伤害增多 + 升级后技能变大】施放瞬间算一次精通档位（整段演出内不变），传给三个协程。
+        int masteryLv = CareerMasteryLevel();
+        float masteryDmgMul = 1f + GameConfig.CareerMasteryDamageBonus(masteryLv);
+        float masterySizeMul = 1f + GameConfig.CareerMasterySizeBonus(masteryLv);
+        // 【2026-12-31 主人「现在初级的法球有点大了 小一半」】初级（R_DUAL 0 级）法球与爆炸半径再减半，
+        // 1/2/3 级仍用完整倍率 × masterySizeMul；只影响法球，盾与散射箭不变。
+        float orbSizeMul = masteryLv <= 0
+            ? masterySizeMul * GameConfig.CAREER_ORB_LEVEL0_SIZE_MUL
+            : masterySizeMul;
         // 演出类型读职业真源，不按职业枚举硬编码分叉。
         switch (PlayerJobDefs.Get(job).CareerSkillKind)
         {
             case CareerSkillKind.Charge:
                 _chargeCancelled = false;   // 每次新冲锋重置，上一次被剧情打断不影响这一次的冷却
-                runner.StartCoroutine(CoCharge(hero, skill, target, mastered));
+                runner.StartCoroutine(CoCharge(hero, skill, target, masteryDmgMul, masterySizeMul));
                 break;
             case CareerSkillKind.Scatter:
-                runner.StartCoroutine(CoScatter(hero, skill, target, mastered));
+                runner.StartCoroutine(CoScatter(hero, skill, target, masteryDmgMul, masterySizeMul));
                 break;
             case CareerSkillKind.Orb:
-                runner.StartCoroutine(CoOrb(hero, skill, target, mastered));
+                runner.StartCoroutine(CoOrb(hero, skill, target, masteryDmgMul, orbSizeMul));
                 break;
             default:
                 Debug.LogError($"[CareerSkill] 职业 {job} 未登记自带技能演出，拒绝释放: {skillId}");
@@ -135,8 +142,9 @@ public static class CareerSkillExecutor
         return best;
     }
 
-    // —— 剑盾：分段破阵冲锋 —— 撞到一簇怪就顿一下、撞开，再继续往前 ——
-    static IEnumerator CoCharge(Hero hero, SkillSystem.ActiveSkill skill, UnitBase target, bool mastered)
+    // —— 剑盾：分段破阵冲锋 ——【2027-01-01 主人拍板「去掉顿帧，一路冲过去」】
+    // 撞到怪不再原地停顿（旧 HITSTOP 0.10s 已删），只在每簇怪的接触点沿途结算伤害+弹开，全程连续滑行。
+    static IEnumerator CoCharge(Hero hero, SkillSystem.ActiveSkill skill, UnitBase target, float masteryDmgMul, float masterySizeMul)
     {
         Vector3 start = hero.transform.position;
         // 【2026-11-14 曾拍板「只往一个方向冲、恒 +X」；2026-11-15 主人推翻：要往玩家冲的方向】
@@ -181,8 +189,9 @@ public static class CareerSkillExecutor
         // 半盾（pixelfx impacts/shield-block）= 独立世界对象，坐标每帧同步英雄受击点（CoChargeSlide 的 follow 参数）；
         // 基础尺寸写在预制体上（localScale 与角色关系见该预制体），本类只叠 2026-11-15 的调整倍率，不写第二份尺寸数值。
         // 收尾在 CoCharge 末尾统一销毁，绝不留到冲锋之后。
-        // 【2026-11-20 精通形态】精通=现尺寸；未精通=现尺寸×0.5（盾小一半）。撞击判定框在下方按盾的实例世界尺寸推导，自动跟随缩小。
-        GameObject chargeShield = SpawnChargeShield(hero, faceDir, mastered);
+        // 【2026-12-31 精通改成伤害增多 + 升级后技能变大】盾恒用完整尺寸，精通等级再叠 masterySizeMul 放大；
+        // 撞击判定框在下方按盾的实例世界尺寸推导，视觉与范围一起变大。
+        GameObject chargeShield = SpawnChargeShield(hero, faceDir, masterySizeMul);
         // 【2026-11-14 主人「底部要跟玩家脚底持平」+「护盾只是跟着玩家往前走不要上下移动」】
         // spawn 那一刻 go 正摆在受击点上，量一次「锚点 → sprite 最低点」的世界距离（已含预制体缩放），
         // 再按「脚底 + 这段距离 − 帧底透明边」定一个固定 Y，整个冲锋过程只跟 X、Y 一律不重算
@@ -210,18 +219,17 @@ public static class CareerSkillExecutor
         float dustXOffset = -faceDir * GameConfig.CAREER_CHARGE_DUST_BACK;
 
         var victims = CollectChargeVictims(hero, start, end, hitHalfH);
-        float baseDamage = BuildDamage(hero, skill) * GameConfig.CAREER_CHARGE_DAMAGE_MUL;
+        float baseDamage = BuildDamage(hero, skill, masteryDmgMul) * GameConfig.CAREER_CHARGE_DAMAGE_MUL;
         var alreadyHit = new HashSet<UnitBase>();
 
-        Debug.Log($"[CareerSkill] 破阵冲锋 演出开始 dist={dist:0.00} 路线怪={victims.Count} 顿帧上限={GameConfig.CAREER_CHARGE_HITSTOP_MAX}");
+        Debug.Log($"[CareerSkill] 破阵冲锋 演出开始 dist={dist:0.00} 路线怪={victims.Count}（2027-01-01 起无顿帧一路冲）");
 
         // 【2026-11-16 主人「玩家能推着精英往后退一段距离，但退 Boss 推不动，玩家也只是在 Boss 跟前，保持推的状态一段时间」】
         // 逐簇推进分三种收场：
-        //  · 小怪      → 老口径：顿一下 + 范围内弹开（击飞，距离读 CAREER_CHARGE_KNOCKBACK）；
+        //  · 小怪      → 接触点沿途结算伤害 + 范围内弹开（击飞，距离读 CAREER_CHARGE_KNOCKBACK），不停顿；
         //  · 精英      → 不弹飞：先占住顶推锁再结算伤害，随后一路被英雄顶着后退（pushed 名单）；
         //  · 真 Boss   → 推不动：推到它身前 CONTACT_GAP 就停住，保持顶住 CAREER_CHARGE_BOSS_PIN 秒后收招，绝不穿过它。
         Vector3 cursor = start;
-        int stops = 0;
         bool pinnedByBoss = false;
         var pushed = new List<UnitBase>();   // 正被顶着的精英：后续每一段滑行都带着它们同量后退
         for (int i = 0; i < victims.Count; i++)
@@ -229,7 +237,6 @@ public static class CareerSkillExecutor
             if (ShouldCancelCharge()) break;   // 剧情/对白开播：立刻收招，不撞下一簇
             var m = victims[i];
             if (m == null || m.isDead || alreadyHit.Contains(m)) continue;
-            if (stops >= GameConfig.CAREER_CHARGE_HITSTOP_MAX) break;   // 定额用完：剩下的一路冲过去
             float seg = (m.transform.position.x - cursor.x) * dir;
             if (seg <= 0.05f) continue;                                  // 已在身后，不回头
             Vector3 contact = cursor + Vector3.right * dir
@@ -237,15 +244,6 @@ public static class CareerSkillExecutor
             yield return CoChargeSlide(hero, cursor, contact, chargeSpeed, chargeShield, shieldY, chargeDust, dustXOffset, pushed, chargeScaleSign);
             if (ShouldCancelCharge()) break;   // 滑行途中遇剧情/对白：不再续冲
             cursor = contact;
-
-            // 顿帧 / 顶住期间也保持「冲锋中」标记（防 0.6s 心跳过期）
-            MarkCharging();
-            // 顿帧期间也钉朝向：WaitForSeconds 这一小段里可能触发别的回调翻朝向
-            if (flipRoot != null)
-            {
-                Vector3 sc2 = flipRoot.localScale;
-                flipRoot.localScale = new Vector3(Mathf.Abs(sc2.x) * chargeScaleSign, sc2.y, sc2.z);
-            }
 
             // —— 真 Boss：推不动，停在跟前「原地冲锋」直到这段冲程本应走完，盾/尘土全程不消失 ——
             if (IsTrueBoss(m))
@@ -286,29 +284,27 @@ public static class CareerSkillExecutor
                 pushed.Add(m);
             }
 
-            // 顿一下：只暂停自己的位移，全场时间照走（10-20 砍掉的全场慢放不再复活）
-            // 【2026-11-26】改成可取消的逐帧等待：剧情把 timeScale 置 0 时 WaitForSeconds 永不返回，
-            // 冲锋会卡死在顿帧里收不了招；每帧查一次取消标志，被打断立即退。
-            float stopped = 0f;
-            while (stopped < GameConfig.CAREER_CHARGE_HITSTOP)
-            {
-                if (ShouldCancelCharge()) break;
-                stopped += Time.deltaTime;
-                MarkCharging();
-                yield return null;
-            }
-            if (ShouldCancelCharge()) break;
-
-            // 撞开这一簇：范围内每只怪各自朝背离撞击点的方向弹开 = 「往四周撞」
+            // 【2027-01-01 主人拍板「去掉顿帧，一路冲过去」】撞到怪不再原地停顿，接触点直接结算：
+            // 范围内每只怪各自朝背离撞击点的方向弹开 = 「往四周撞」
             // 【2026-11-14 主人拍板「冲撞的时候不要出现刀光的特效」】这里原本补一发 PlaySlash，已删；
             // 冲锋的观感只由半盾承担，不要再往撞击点补任何刀光。
             BurstChargeHit(hero, skill, cursor, baseDamage, alreadyHit, hitHalfW, hitHalfH);
-            stops++;
         }
 
         if (!pinnedByBoss && !ShouldCancelCharge())
         {
-            // 冲完剩余距离（顿帧用完 / 后面没怪的部分一路冲到位），顶着的精英一路跟着后退
+            // 【2026-12-31 主人「范围内的都受伤害」】进循环前已落在身后而没被结算的走廊内怪，
+            // 在收招前按各自位置补一次撞击结算，冲锋走廊（技能范围）内的怪不漏伤。
+            for (int i = 0; i < victims.Count; i++)
+            {
+                var m = victims[i];
+                if (m == null || m.isDead || alreadyHit.Contains(m)) continue;
+                Vector3 hitCenter = new Vector3(
+                    m.transform.position.x - dir * GameConfig.CAREER_CHARGE_CONTACT_GAP,
+                    m.transform.position.y, m.transform.position.z);
+                BurstChargeHit(hero, skill, hitCenter, baseDamage, alreadyHit, hitHalfW, hitHalfH);
+            }
+            // 冲完剩余距离（后面没怪的部分一路冲到位），顶着的精英一路跟着后退
             float rest = (end.x - cursor.x) * dir;
             if (rest > 0.02f)
                 yield return CoChargeSlide(hero, cursor, end, chargeSpeed, chargeShield, shieldY, chargeDust, dustXOffset, pushed, chargeScaleSign);
@@ -346,7 +342,7 @@ public static class CareerSkillExecutor
     /// 不走池：本特效的存活期等于一次冲锋协程（0.5~3s 不定），提前回收会和池的定时释放互抢，
     /// 因此与 SkillRegistry.PlaySkillVfx 无 BattleVFXSystem 分支同口径，直接 Instantiate + 结束时 Destroy。
     /// </summary>
-    static GameObject SpawnChargeShield(Hero hero, int faceDir, bool mastered)
+    static GameObject SpawnChargeShield(Hero hero, int faceDir, float masterySizeMul)
     {
         if (hero == null || hero.isDead) return null;
         var prefab = SkillRegistry.Instance != null
@@ -362,9 +358,9 @@ public static class CareerSkillExecutor
         // 朝向用世界 scale.x 正负定（Sprite 镜像），不依赖任何父级
         Vector3 baseScale = prefab.transform.localScale;
         // 【2026-11-15 主人「盾再小 10%」】只叠倍率，不碰 prefab；贴脚的两处测量读实例缩放，自动跟随。
-        // 【2026-11-20 精通形态】精通=现倍率(0.9)；未精通再×0.5 = 盾小一半（主人「没精通前盾小，精通后就是现在的大小」）。
-        float s = GameConfig.CAREER_CHARGE_SHIELD_SCALE_MUL
-            * (mastered ? 1f : GameConfig.CAREER_CHARGE_UNMASTERED_SHIELD_MUL);
+        // 【2026-11-20 精通形态】原未精通再×0.5；【2026-12-31 主人「精通改成伤害增多 + 升级后技能变大」】
+        // 形态统一恒用本倍率，精通等级再叠 masterySizeMul（1/2/3 级 = 1.0/1.10/1.20）。
+        float s = GameConfig.CAREER_CHARGE_SHIELD_SCALE_MUL * masterySizeMul;
         go.transform.localScale = new Vector3(
             Mathf.Abs(baseScale.x) * s * (faceDir < 0 ? -1f : 1f), baseScale.y * s, baseScale.z * s);
         // 【2026-11-14 主人报「冲撞的特效没出来」】不挂到英雄节点下：SPUM 玩家预制体的 UnitRoot 上带
@@ -590,7 +586,7 @@ public static class CareerSkillExecutor
     /// 纵向（lane）容差 = 撞击判定框的半高（与 BurstChargeHit 同一份口径），不写第二份数值。
     /// 【2026-11-16 主人报「只剩 Boss 一个时冲过去血没减」】删掉旧版按配表 aoeMaxTargets 的截断：
     /// 那会把走廊里第 4 只起的怪（Boss 固定占本波最后名额、永远站最远）整体丢掉，
-    /// 导致 Boss 既不被当撞击点、落点也补不到。分段次数本身已由 HITSTOP_MAX 限制，不会拖沓。
+    /// 导致 Boss 既不被当撞击点、落点也补不到。
     /// </summary>
     static List<UnitBase> CollectChargeVictims(Hero hero, Vector3 from, Vector3 to, float laneTol)
     {
@@ -642,7 +638,7 @@ public static class CareerSkillExecutor
     }
 
     // —— 游侠：一次齐射多条独立箭道（结构照 Monster.CoFanVolley），每条飞到自己的终点再结算 ——
-    static IEnumerator CoScatter(Hero hero, SkillSystem.ActiveSkill skill, UnitBase target, bool mastered)
+    static IEnumerator CoScatter(Hero hero, SkillSystem.ActiveSkill skill, UnitBase target, float masteryDmgMul, float masterySizeMul)
     {
         float delay = GameConfig.RANGED_FIRE_RELEASE_DELAY_RANGER;
         if (delay > 0.001f) yield return new WaitForSeconds(delay);
@@ -658,14 +654,12 @@ public static class CareerSkillExecutor
         float baseAngle = Mathf.Atan2(baseDir.y, baseDir.x) * Mathf.Rad2Deg;
         float flyDist = Mathf.Min(baseDir.magnitude, GameConfig.CAREER_SCATTER_RANGE);
 
-        // 【2026-11-20 精通形态】精通=配表箭数(5)；未精通=3 条（主人「一开始射3个箭，精通后6个」——以现配表为精通基准，未精通弱化）。
-        // 角度步长 GameConfig.CAREER_SCATTER_ANGLE_STEP 不变，箭少则扇面窄、箭多则扇面宽，天然区分。
-        int count = mastered
-            ? Mathf.Max(1, skill.projectileCount)
-            : Mathf.Max(1, GameConfig.CAREER_SCATTER_UNMASTERED_ARROWS);
-        Debug.Log($"[CareerSkill] 散射箭 演出开始 {count} 条箭道 mastered={mastered}");
+        // 【2026-11-20 精通形态】原未精通只射 3 箭；【2026-12-31 主人「精通改成伤害增多」】箭数统一读配表（5 条），不再分档。
+        int count = Mathf.Max(1, skill.projectileCount);
+        float arrowHitRadius = GameConfig.CAREER_SCATTER_HIT_RADIUS * masterySizeMul;
+        Debug.Log($"[CareerSkill] 散射箭 演出开始 {count} 条箭道 masteryMul={masteryDmgMul:0.00} sizeMul={masterySizeMul:0.00}");
         var hitCount = new Dictionary<UnitBase, int>();
-        float baseDamage = BuildDamage(hero, skill);
+        float baseDamage = BuildDamage(hero, skill, masteryDmgMul);
 
         for (int i = 0; i < count; i++)
         {
@@ -675,8 +669,8 @@ public static class CareerSkillExecutor
             Vector3 lockedEnd = end;
             BattleVFXSystem.Instance.PlaySkillProjectile(
                 VfxFaction.Ally, fire, end, facing, null, AttackVfxKit.Bow, null,
-                1f, 1f,
-                () => DealArrowHit(hero, fire, lockedEnd, baseDamage, hitCount),
+                masterySizeMul, 1f,
+                () => DealArrowHit(hero, fire, lockedEnd, baseDamage, hitCount, arrowHitRadius),
                 caster: hero);
         }
     }
@@ -686,32 +680,37 @@ public static class CareerSkillExecutor
     /// 命中判定由「只看飞行终点 end」改为「沿 fire→end 整条箭道扫掠」，并取怪的躯干中心
     /// GetHitPosition() 而非脚底 transform.position（旧版纵向差约 0.8，箭道却对着躯干飞，
     /// 加上散射角偏移/飞行途中怪位移，导致箭穿身而过却不结算）。半径读 CAREER_SCATTER_HIT_RADIUS，
-    /// 每条箭仍只取扫掠距离最近的一只怪，单怪命中上限 CAREER_SCATTER_MAX_HITS_PER_ENEMY 不变。
+    /// 单怪命中上限 CAREER_SCATTER_MAX_HITS_PER_ENEMY 不变。
+    /// 【2026-12-31 主人「范围内的都受伤害」】旧版每条箭只结算扫掠最近的 1 只，现改为
+    /// 箭道扫掠半径内的怪全部结算（仍取躯干中心 GetHitPosition()）。
+    /// 【2026-12-31 主人「升级后技能变大」】命中半径按精通等级放大（CAREER_SCATTER_HIT_RADIUS × masterySizeMul），
+    /// 与箭体视觉缩放同一倍率。
     /// </summary>
-    static void DealArrowHit(Hero hero, Vector3 from, Vector3 end, float baseDamage, Dictionary<UnitBase, int> hitCount)
+    static void DealArrowHit(Hero hero, Vector3 from, Vector3 end, float baseDamage, Dictionary<UnitBase, int> hitCount, float hitRadius)
     {
         var bm = BattleManager.Instance;
         if (bm == null || bm.monsters == null || hero == null) return;
         Vector2 segA = from;
         Vector2 segB = end;
-        UnitBase best = null;
-        float bestD = float.MaxValue;
+        var victims = new List<UnitBase>();
         for (int i = 0; i < bm.monsters.Count; i++)
         {
             var m = bm.monsters[i];
             if (m == null || m.isDead) continue;
             if (!GameConfig.IsInCombatViewport(m)) continue;
             Vector2 center = m.GetHitPosition();
-            float d = DistanceToSegment(center, segA, segB);
-            if (d > GameConfig.CAREER_SCATTER_HIT_RADIUS || d >= bestD) continue;
+            if (DistanceToSegment(center, segA, segB) > hitRadius) continue;
             if (hitCount.TryGetValue(m, out int n) && n >= GameConfig.CAREER_SCATTER_MAX_HITS_PER_ENEMY) continue;
-            bestD = d;
-            best = m;
+            victims.Add(m);
         }
-        if (best == null) return;
-        hitCount.TryGetValue(best, out int prev);
-        hitCount[best] = prev + 1;
-        HitOne(hero, best, baseDamage, end, GameConfig.CAREER_SKILL_KNOCKBACK);
+        for (int i = 0; i < victims.Count; i++)
+        {
+            var m = victims[i];
+            if (m == null || m.isDead) continue;
+            hitCount.TryGetValue(m, out int prev);
+            hitCount[m] = prev + 1;
+            HitOne(hero, m, baseDamage, end, GameConfig.CAREER_SKILL_KNOCKBACK);
+        }
     }
 
     /// <summary>点 p 到线段 a→b 的二维最短距离（箭道扫掠判定用）。</summary>
@@ -725,7 +724,7 @@ public static class CareerSkillExecutor
     }
 
     // —— 法师：巨型法球沿朝向飞一段距离后自爆，范围伤害 + 强击退 ——
-    static IEnumerator CoOrb(Hero hero, SkillSystem.ActiveSkill skill, UnitBase target, bool mastered)
+    static IEnumerator CoOrb(Hero hero, SkillSystem.ActiveSkill skill, UnitBase target, float masteryDmgMul, float masterySizeMul)
     {
         Vector3 fire = hero.GetFirePosition();
         int facing = hero.GetVfxFacingDir();
@@ -800,39 +799,36 @@ public static class CareerSkillExecutor
         // 前移量不超过净飞行距离，避免起点被推过爆点让法球往回飞。
         float roomAhead = Mathf.Max(0f, (end.x - fire.x) * facing);
         fire += Vector3.right * facing * Mathf.Min(GameConfig.CAREER_ORB_FIRE_FORWARD, roomAhead);
-        // 【2026-11-20 精通形态】精通=现大小(倍率2)、命中配表数(4)；未精通=小法球(倍率1)、命中 3
-        //（主人「一开始小法球打3个，精通后大的打5个」——以现配表为精通基准，未精通弱化；命中数随 scale 一起降）。
-        float scale = mastered
-            ? GameConfig.CAREER_ORB_SCALE_MUL
-            : GameConfig.CAREER_ORB_UNMASTERED_SCALE_MUL;
-        int maxTargets = mastered
-            ? skill.aoeMaxTargets
-            : GameConfig.CAREER_ORB_UNMASTERED_MAX_TARGETS;
-        Debug.Log($"[CareerSkill] 大法球 演出开始 scale={scale:0.0} maxTargets={maxTargets} mastered={mastered} fireX={fire.x:0.00}");
+        // 【2026-11-20 精通形态】原未精通小法球倍率1；【2026-12-31 主人「精通改成伤害增多 + 升级后技能变大」】
+        // 形态统一恒用完整倍率2，精通等级再叠 masterySizeMul 放大法球与爆炸半径；
+        // masterySizeMul 实参为法球专用倍率 orbSizeMul（初级 0 级已含 ×0.5 减半）。
+        float scale = GameConfig.CAREER_ORB_SCALE_MUL * masterySizeMul;
+        Debug.Log($"[CareerSkill] 大法球 演出开始 scale={scale:0.0} masteryMul={masteryDmgMul:0.00} sizeMul={masterySizeMul:0.00} fireX={fire.x:0.00}");
         BattleVFXSystem.Instance.PlaySkillProjectile(
             VfxFaction.Ally, fire, end, facing, target != null ? target.transform : null,
             AttackVfxKit.Orb, null, scale, GameConfig.CAREER_ORB_SPEED_MUL,
-            () => DealArea(hero, skill, lockedEnd, GameConfig.CAREER_SKILL_KNOCKBACK, maxTargets),
+            () => DealArea(hero, skill, lockedEnd, GameConfig.CAREER_SKILL_KNOCKBACK, masteryDmgMul, masterySizeMul),
             // 只给本发职业技能传技能 id（player_skills.csv 的 career_orb）选 3 号专属套；
             // 普攻法球不传，仍走旧名 Base。
             caster: hero, impactScaleMul: scale * GameConfig.CAREER_ORB_IMPACT_SCALE_MUL, skillId: "career_orb");
         yield break;
     }
 
-    static float BuildDamage(Hero hero, SkillSystem.ActiveSkill skill)
+    static float BuildDamage(Hero hero, SkillSystem.ActiveSkill skill, float masteryDmgMul)
     {
         return DamageFormula.BuildSkillBase(skill.baseDamage, skill.damageMultiplier,
-            hero.attr, hero.IsMagicDamageDealer());
+            hero.attr, hero.IsMagicDamageDealer()) * masteryDmgMul;
     }
 
-    /// <summary>maxTargetsOverride：精通形态传进来的命中数（未精通 3 / 精通读配表）；&lt;=0 时回退配表值。</summary>
-    static void DealArea(Hero hero, SkillSystem.ActiveSkill skill, Vector3 center, float knockDist, int maxTargetsOverride)
+    /// <summary>【2026-12-31 主人「范围内的都受伤害」】爆点半径内的怪全部结算，不再按 aoeMaxTargets 截断目标数。
+    /// 【2026-12-31 升级后技能变大】爆炸半径再乘精通尺寸倍率 masterySizeMul。</summary>
+    static void DealArea(Hero hero, SkillSystem.ActiveSkill skill, Vector3 center, float knockDist, float masteryDmgMul, float masterySizeMul)
     {
         var bm = BattleManager.Instance;
         if (bm == null || bm.monsters == null || hero == null) return;
         // 【2026-11-20 法师「溅射」天赋】英雄的 AoeRadius 加成（右列天赋写入，0.1 = +10%）放大法球爆炸半径。
         // 只作用于本方法（法师大法球专属）；其它 AOE 技能（星落/天雷/重斩）走各自演出，不吃这个加成。
-        float radius = skill.aoeRadius;
+        float radius = skill.aoeRadius * masterySizeMul;
         if (hero.attr != null)
         {
             float aoeBonus = hero.attr.GetAttr(AttrType.AoeRadius);
@@ -847,14 +843,7 @@ public static class CareerSkillExecutor
             if (Vector2.Distance(center, m.transform.position) > radius) continue;
             list.Add(m);
         }
-        int maxTargets = maxTargetsOverride > 0 ? maxTargetsOverride : skill.aoeMaxTargets;
-        if (maxTargets > 0 && list.Count > maxTargets)
-        {
-            list.Sort((a, b) => Vector2.Distance(center, a.transform.position)
-                .CompareTo(Vector2.Distance(center, b.transform.position)));
-            list.RemoveRange(maxTargets, list.Count - maxTargets);
-        }
-        float baseDamage = BuildDamage(hero, skill);
+        float baseDamage = BuildDamage(hero, skill, masteryDmgMul);
         for (int i = 0; i < list.Count; i++)
             HitOne(hero, list[i], baseDamage, center, knockDist);
     }

@@ -239,10 +239,18 @@ public class TownHubController : MonoBehaviour
         return ui;
     }
 
-    /// <summary>回城后打开冒险页（撤离等场景用）。可在 Bootstrap 完成后再调一次。</summary>
+    /// <summary>回城后打开冒险页（撤离等场景用）。可在 Bootstrap 完成后再调一次。
+    /// 【2026-12-31 主人「回到主界面 若开启新功能 在没有其他界面的情况下优先弹这个界面 不要到了冒险界面才弹」】
+    /// 欠弹新功能开启窗时先不让位：记下旗位、保留 PendingOpenAdventure，等新功能窗关掉后由
+    /// <see cref="TownFeatureUnlockDriver.OnPopupClosed"/> 回调本方法补开冒险页。</summary>
     public static void ConsumePendingAdventure()
     {
         if (!PendingOpenAdventure) return;
+        if (TownFeatureUnlockDriver.HasPending)
+        {
+            TownFeatureUnlockDriver.DeferAdventureOpen();
+            return;
+        }
         PendingOpenAdventure = false;
         if (Instance == null) return;
         Instance.OpenAdventure(suppressGuide: true);

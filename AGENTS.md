@@ -264,6 +264,7 @@
    - 判断依据：`status`/`push` 第一行会打印「AB 构建检查」——自上次 AB 构建以来 `Assets/` 有改动就醒目提醒（`.png/.prefab/.bytes/...` 计数）；
      有提醒 = 还没构建，先构建再 `push --with-ab`，别拿旧 AB 冒充上传。
    - 未构建就 `push` 结果会是「差异 0 / 只传 CUS」——那不代表上传了你的改动，只代表本机 AB 还是云端那一套旧包。
+   - 🔴 **转换后必跑 W2.5 转换后守卫（2027-01-01 加，必做）**：`13_构建并上传首包` / `生成并转换` 重写 `Builds/minigame` 的 `game.js` 与 `wx-game-kit/` 后，**立即**跑 `python Tools/PatchMiniGameGuard.py`（给 wx-game-kit 加 `WXGameKit` 存在性守卫，防 iOS<16 空指针黑屏，并关闭「最佳实践检测」建议弹窗，幂等）。**Wasm 分包 2027-01-01 定死不分包（整包 wasm）**：转换出的产物默认就是整包，不要跑 `WasmSplit.py init/split` / `wasmsplit-v2-ci`；`Builds/minigame/.plugincache/codesplitv2` 已清空。以后真要做分包，须走 `Docs/Wasm代码分包V2_待办任务清单_2026-12-28.md` 全流程（真机收集首包占比≥33%、新增函数清零 + 生成 Release）并得到主人明确批准（2026-12-31 教训：0 收集分包使包体涨到 17.2MB、注入耗时 +80ms）。
 2. **触发口径**：主人说「上传 UOS / 传 CDN / 改完传上去」= AI **按上面顺序直接自动执行**（先判断要不要构建；需要构建就跑/提示构建），
    不必再问在哪台机、不必再点编辑器上传按钮。本机与公司机同一套流程，`Library/AutoStreamingCache` 和 `CustomCloudAssets/` 由脚本自己拉齐。
 3. **为什么废弃编辑器按钮**：该按钮是**双向同步**（云端有、本地没有的条目会被删）。任一台机子的
@@ -291,4 +292,6 @@
 | `Tools/Guid56Guard.py` | 只查「已引用 hex32 被改写成 56」的蜕变（不看新增 56） |
 | `Tools/SetWeChatCDN.py` | 微信小游戏 CDN 地址配置 / 体检 |
 | `Tools/UOS_Sync.py` | UOS CDN 先拉后传同步（`status` / `pull` / `push`），上传 UOS 一律走它（见 §4.8） |
+| `Tools/PatchMiniGameGuard.py` | 转换后必跑（W2.5）：给 `wx-game-kit` 加 `WXGameKit` 存在性守卫防 iOS<16 黑屏；幂等，同时打 `Builds/minigame` 与 SDK 模板 |
+| `Tools/WasmSplit.py` | wasm 代码分包 V2 CLI 封装（`status` / `check` / `init` / `split` / `disable`）；管控开/关与回写校验 |
 

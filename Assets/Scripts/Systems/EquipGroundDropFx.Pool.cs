@@ -24,10 +24,13 @@ using UnityEngine;
 public partial class EquipGroundDropFx
 {
     // ── 池 ──
-    /// <summary>池上限：超出的直接销毁（正常一局同时最多 1~2 个，留 6 个是防手滑连抽）。</summary>
-    const int POOL_MAX = 6;
-    /// <summary>开战预热数量：覆盖「上一下还没吸完、下一下又掉下来」的连抽。</summary>
-    const int PREWARM_COUNT = 2;
+    /// <summary>
+    /// 池上限：超出的直接销毁。正常一局同屏最多十几件（一波清场：多件装备 + 金币/道具同帧落地，
+    /// 2027-01-01 起同波掉落一起出现），留到 24 个避免同屏掉落超过上限时反复销毁重建。
+    /// </summary>
+    const int POOL_MAX = 24;
+    /// <summary>开战预热数量：覆盖「一波怪同时掉多件装备 + 道具」的同屏峰值。</summary>
+    const int PREWARM_COUNT = 6;
 
     static readonly List<EquipGroundDropFx> _alive = new List<EquipGroundDropFx>();
     static readonly Stack<EquipGroundDropFx> _pool = new Stack<EquipGroundDropFx>();
@@ -156,6 +159,7 @@ public partial class EquipGroundDropFx
 
         // 【2026-12-13】挂起 / 外部终点状态也一律复位：否则下次复用会「一落地就被上次的放行标志直接飞走」
         Rested = false;
+        Settled = false;
         _gateBeforeAbsorb = false;
         _absorbReleased = false;
         _dismissed = false;

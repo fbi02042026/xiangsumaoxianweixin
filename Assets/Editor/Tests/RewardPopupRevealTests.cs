@@ -9,7 +9,7 @@ using UnityEngine;
 ///   - 第 1 个在正中；2 个偏左右；3 个左中右；以此类推（按当前可见数居中对称）
 ///   - 每次只加不减，顺序不乱、格距 ≥ 格宽不重叠、多行各自成行
 ///   - 逐个出现全部结束后的最终位置 == 旧一次性布局公式（终态零变化）
-///   - 节奏参数：间隔 0.5s、让位过渡时长 &lt; 间隔
+///   - 节奏参数：间隔 0.30s（2026-12-27 由 0.5s 调低）、让位过渡时长 &lt; 间隔
 /// </summary>
 public class RewardPopupRevealTests
 {
@@ -64,7 +64,7 @@ public class RewardPopupRevealTests
         float interval = (float)Const("REVEAL_INTERVAL");
         float moveT = (float)Const("REVEAL_MOVE_TIME");
         float popFrom = (float)Const("REVEAL_POP_FROM");
-        Assert.AreEqual(0.5f, interval, 0.0001f, "间隔应为 0.5s");
+        Assert.AreEqual(0.30f, interval, 0.0001f, "间隔应为 0.30s（2026-12-27 调低）");
         Assert.Less(moveT, interval, "让位过渡时长必须小于间隔，否则动画叠加");
         Assert.Greater(popFrom, 0f);
         Assert.Less(popFrom, 1f);

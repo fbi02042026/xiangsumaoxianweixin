@@ -298,6 +298,9 @@ public static class LevelSystem
         // 【2026-11-05 主人拍板】升级联动天赋：右列门槛（=人物等级）刚跨过 → toast + 红点 + 天赋页开通演出
         TalentSystem.NotifyLevelUp(before, Mathf.Max(1, data.playerLevel));
 
+        // 【2027-01-01 修 N2】升级后同步主界面名牌等级（领委托/日常等城镇内升级不再要等重开主界面才刷新）
+        GuildHallUI.RefreshAllHudStatic();
+
         // 反馈：英雄脚下 Level Up 特效（结算时刻英雄还在场）。恭喜升级弹窗不在这里弹——
         // 【2026-10-25 主人拍板「战斗结束回到冒险界面才触发」】只挂起，Town 就绪后由
         // TownSceneBootstrap 调 LevelUpPopup.FlushPending 弹出（见 LevelUpPopup.QueueForTown）。
@@ -364,6 +367,8 @@ public static class LevelSystem
 
         // 【2026-11-05 主人拍板】升级联动天赋：右列门槛（=人物等级）刚跨过 → toast + 红点 + 天赋页开通演出
         TalentSystem.NotifyLevelUp(before, Mathf.Max(1, data.playerLevel));
+        // 【2027-01-01 修 N2】领委托/任务奖励升级后立刻刷主界面名牌等级（原只等下次打开主界面才变）
+        GuildHallUI.RefreshAllHudStatic();
         // 【2026-11-12 主人拍板】只记账不弹：日常任务经验是登录/城镇瞬间结算的，
         // 入待弹队列会被进镇那次 FlushPending 弹成「一登录就升级」；
         // 攒到打完一关（AddStageClearExp → FlushDeferredIntoQueue）再弹。
@@ -419,6 +424,8 @@ public static class LevelSystem
             LevelUpPopup.DeferUntilBattle(before, Mathf.Max(1, data.playerLevel));
             // 【2026-11-05 主人拍板】升级联动天赋：右列门槛（=人物等级）刚跨过 → toast + 红点 + 天赋页开通演出
             TalentSystem.NotifyLevelUp(before, Mathf.Max(1, data.playerLevel));
+            // 【2027-01-01 修 N2】同上：升级即刷名牌等级
+            GuildHallUI.RefreshAllHudStatic();
         }
         return;
     }

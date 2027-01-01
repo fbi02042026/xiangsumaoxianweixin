@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// 背包锁格钻石解锁确认弹窗（2026-10-23 主人拍板）。
-/// 角色页点击未解锁（带锁图标）的格子 → 确认「是否花费 5 钻石解锁当前格子？」→
+/// 角色页点击未解锁（带锁图标）的格子 → 确认花费钻石解锁当前格子 →
 /// 确认：扣 5 钻石（唯一出口 ResourceWallet.TrySpend；不足时其内部已 toast「钻石不足」，
 /// 此处直接中止，格子保持锁定、任何数据都不动，fail closed）→
 /// 记入 SaveData.backpackUnlockedCells → 存档 → toast「解锁成功」→ 回调刷新网格。
@@ -23,8 +23,8 @@ public static class BackpackCellUnlockPopup
         // 【2026-12-20 主人拍板】解锁格子先统一改成钻石，去掉「看广告免费解锁」分支。
         // 只保留钻石确认框（硬规则：复用同一个确认弹窗皮，不新建弹窗）。
         // 广告通道 WatchAdThenUnlock 保留但暂时无调用方，恢复时把下面这段换回 AdGateway.Ready 分支即可。
-        string body = $"是否花费 {GameConfig.BACKPACK_CELL_UNLOCK_DIAMOND} 钻石解锁当前格子？";
-        StaminaConfirmPopup.Show("解锁背包格子", body, "确认解锁",
+        string body = $"{GameConfig.BACKPACK_CELL_UNLOCK_DIAMOND} 钻石解锁当前格子？";
+        StaminaConfirmPopup.Show("解锁背包格子", body, "解锁",
             () => ConfirmUnlock(gridX, gridY, logicalColumns, onUnlocked));
     }
 
@@ -53,8 +53,8 @@ public static class BackpackCellUnlockPopup
             return;
 
         string unit = isDiamond ? "钻石" : "金币";
-        string body = $"是否花费 {price} {unit} 解锁下一个背包格子？";
-        StaminaConfirmPopup.Show("解锁背包格子", body, "确认解锁",
+        string body = $"{price} {unit} 解锁 1 格？";
+        StaminaConfirmPopup.Show("解锁背包格子", body, "解锁",
             () => ConfirmHeroVaultSlot(globalSlot, price, isDiamond, onUnlocked));
     }
 

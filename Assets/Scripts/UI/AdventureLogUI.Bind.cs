@@ -395,7 +395,11 @@ public partial class AdventureLogUI
         // 【2026-12-30 主人报「滑动列表下面有空隙，下限再往下一点」】
         // Paper/Scroll 预制体锚点下限 0.08 留白偏多，下移到 0.02；
         // 各页签共用这一个 Scroll，故一次设置对所有页生效（成就页只改上限，不冲突）。
-        const float ScrollBottomAnchor = 0.02f;
+        // 【2026-12-31 主人报「滑动列表的下限跑出边框了」】0.02 过头：
+        // Scroll 高 = Paper 高×0.055 区间 − sizeDelta.y 45（pivot 0.5 → 底边再下探 22.5），
+        // 0.02 时底边 = 0.02×972.8 − 22.5 ≈ −3px，压到 Paper 底边之外；回调到 0.055
+        // （底边 ≈ 31px，与底部「领取」按钮下沿齐平，整条列表留在纸面边框内）。
+        const float ScrollBottomAnchor = 0.055f;
         var scrollRt = _paper != null ? _paper.transform.Find("Scroll") as RectTransform : null;
         if (scrollRt != null && scrollRt.anchorMin.y > ScrollBottomAnchor)
             scrollRt.anchorMin = new Vector2(scrollRt.anchorMin.x, ScrollBottomAnchor);

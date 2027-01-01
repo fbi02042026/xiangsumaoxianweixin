@@ -13,9 +13,11 @@ public partial class BattleResultScreenUI
     // 【2026-12-28 主人「解锁这个字可以再打一点点」】字号 34→38，其余排版不动。
     // 【2026-12-29 主人「怎么还是没有往下并放大一点」】幅度太小看不出变化：空隙 52→110、行高 52→66、
     // 字号 38→48（BestFit 下限 24→32），字整体再下移约 47、明显更大。
+    // 【2027-01-01 主人「下一关解锁放到第一行 功能放到第二行 和新功能一致」】预告一律改两行版式（同新功能字）：
+    // 第一行 = 解锁前缀（不带冒号）、第二行 = 功能名；行高常量随之恒取两行值。
     const float NextUnlockPreviewW = 600f;
     const float NextUnlockPreviewH = 66f;
-    const float NextUnlockPreviewTwoLineH = 132f; // 【2026-12-30「像这么长的就改成两行」】双功能长文案的高度
+    const float NextUnlockPreviewTwoLineH = 132f; // 两行版式的高度（2027-01-01 起预告一律两行）
     const float NextUnlockPreviewGapY = 110f;     // 文字顶边离按钮行底边的空隙
     const int NextUnlockPreviewFontSize = 48;
     const int NextUnlockPreviewFontMin = 32;
@@ -41,10 +43,10 @@ public partial class BattleResultScreenUI
 
         var go = new GameObject("下一关解锁预告", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
         go.transform.SetParent(rewardPanel, false);
-        // 【2026-12-30 主人「像这么长的就改成两行」】含「·」的双功能文案按「：」折成两行，
-        // 单行 600 宽放不下会溢出屏幕；两行只加高矩形，中心保持不变（不挤动单行排版）
-        bool twoLine = _nextUnlockText.Contains("·");
-        float h = twoLine ? NextUnlockPreviewTwoLineH : NextUnlockPreviewH;
+        // 【2027-01-01 主人「下一关解锁放到第一行 功能放到第二行 和新功能一致」】
+        // 不再按「·」判长短：一律两行、版式照抄 BuildUnlockSubtitle（宽 600、两行高 132+28、
+        // 行距 1.3、加粗、前缀「下一关解锁/第 N 关解锁」上亮青蓝、功能名留暖金），中心落点不变。
+        float h = NextUnlockPreviewTwoLineH + 28f;
         float centerOffset = NextUnlockPreviewGapY + NextUnlockPreviewH * 0.5f;
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -55,18 +57,21 @@ public partial class BattleResultScreenUI
         var t = go.GetComponent<Text>();
         t.font = GameFonts.GetChinese();
         t.fontSize = NextUnlockPreviewFontSize;
-        t.fontStyle = FontStyle.Normal;
+        t.fontStyle = FontStyle.Bold;   // 与「新功能」两行字同款加粗
         t.alignment = TextAnchor.MiddleCenter;
-        t.color = PowerTitleColor;   // 与「提升战力」标题同款暖金，暗幕上对比清晰
+        t.color = PowerTitleColor;   // 功能名留暖金（与「新功能」两行字同一配色分工）
         t.raycastTarget = false;
-        t.horizontalOverflow = twoLine ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.resizeTextForBestFit = true;
         t.resizeTextMinSize = NextUnlockPreviewFontMin;
         t.resizeTextMaxSize = NextUnlockPreviewFontSize;
-        int colon = twoLine ? _nextUnlockText.IndexOf('：') : -1;
+        t.lineSpacing = 1.3f;
+        t.supportRichText = true;   // 前缀「下一关解锁」单独上色（口径同 BuildUnlockSubtitle）
+        int colon = _nextUnlockText.IndexOf('：');
         t.text = colon >= 0
-            ? _nextUnlockText.Substring(0, colon + 1) + "\n" + _nextUnlockText.Substring(colon + 1)
+            ? "<color=#" + ColorUtility.ToHtmlStringRGB(UnlockPrefixColor) + ">"
+                + _nextUnlockText.Substring(0, colon) + "</color>\n" + _nextUnlockText.Substring(colon + 1)
             : _nextUnlockText;
         PurchasePriceStyle.Apply(t);   // 压在大图/暗幕上，统一描边保证可读（同复活余额提示口径）
     }
@@ -112,7 +117,7 @@ public partial class BattleResultScreenUI
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(NextUnlockPreviewW, NextUnlockPreviewTwoLineH);
+        rt.sizeDelta = new Vector2(NextUnlockPreviewW, NextUnlockPreviewTwoLineH + 28f);   // 行距 1.3 后加高，避免 BestFit 缩字
         // 中心保持单行时的落点，两行向上下各扩半高（同 BuildNextUnlockPreview 的两行口径）
         rt.anchoredPosition = new Vector2(0f, btnBottomY - NextUnlockPreviewGapY - NextUnlockPreviewH * 0.5f);
 
@@ -128,7 +133,9 @@ public partial class BattleResultScreenUI
         t.resizeTextForBestFit = true;
         t.resizeTextMinSize = NextUnlockPreviewFontMin;
         t.resizeTextMaxSize = NextUnlockPreviewFontSize;
-        t.text = "新功能\n" + _unlockText;
+        t.lineSpacing = 1.3f;   // 2026-12-31「新功能和功能上下要有间隔」：两行之间拉开行距
+        t.supportRichText = true;   // 前缀「新功能」单独上色（2026-12-31）
+        t.text = "<color=#" + ColorUtility.ToHtmlStringRGB(UnlockPrefixColor) + ">新功能</color>\n" + _unlockText;
         PurchasePriceStyle.Apply(t);
     }
 
@@ -428,6 +435,8 @@ public partial class BattleResultScreenUI
     const string PowerBannerBtnText = "去提升";
     /// <summary>标题色：比正文更亮一档，拉开层级。</summary>
     static readonly Color PowerTitleColor = new Color(1f, 0.95f, 0.72f, 1f);
+    /// <summary>「新功能」前缀色（2026-12-31）：亮青蓝，与下方暖金功能名区分。</summary>
+    static readonly Color UnlockPrefixColor = new Color(0.55f, 0.88f, 1f, 1f);
     /// <summary>标题描边色（2026-12-28）：深紫褐，衬暖金白字；口径同 FeatureUnlockPopupUI。</summary>
     static readonly Color PowerTitleOutlineColor = new Color(0.22f, 0.10f, 0.30f, 1f);
     const float PowerTitleOutlineDistance = 2f;

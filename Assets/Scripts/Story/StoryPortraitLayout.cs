@@ -355,6 +355,15 @@ public static class StoryPortraitLayout
         { "guildmaster_sitting", new PortraitContentFit { charHeightFrac = 1f, belowFrac = 0f } },   // 579×522 坐姿整图（引导期）
         { "receptionist_sitting", new PortraitContentFit { charHeightFrac = 1f, belowFrac = 0f } },  // 496×456 坐姿整图（引导期）
         { "H003", new PortraitContentFit { charHeightFrac = 1131f / 1345f, belowFrac = 47f / 1345f } },   // 2026-11-16 Tuck H003: normalized from MercStand 1131/47; was skipped -> +17% size
+        // 【2026-12-31】第 5 关小白（H011）此前漏在表外，掉进旧全路径（不放大、位置偏低、裁切线不随对话框顶），
+        // 与玩家等表内角色不是一套构图。实测 MercStand/H011.png 1172×1348 的 alpha 包围盒 y[193..1289]：
+        // 角色高 1096、脚下留白 59，补进表内统一走半身构图分支。
+        { StoryPortraits.Xiaobai, new PortraitContentFit { charHeightFrac = 1096f / 1348f, belowFrac = 59f / 1348f } },
+        // 【2026-12-31】乱入事件反派三人组（MercStand 实测 alpha 包围盒）。此前不在表内、掉进旧全路径，
+        // 与玩家等表内站立立绘不是同一套构图；现补入走统一半身构图分支。
+        { StoryPortraits.BanditBoss, new PortraitContentFit { charHeightFrac = 1292f / 1348f, belowFrac = 34f / 1348f } },   // y[22..1314]
+        { StoryPortraits.BanditWitch, new PortraitContentFit { charHeightFrac = 1176f / 1348f, belowFrac = 34f / 1348f } }, // y[138..1314]
+        { StoryPortraits.BanditBlade, new PortraitContentFit { charHeightFrac = 939f / 1348f, belowFrac = 60f / 1348f } },  // y[349..1288]
     };
 
     /// <summary>

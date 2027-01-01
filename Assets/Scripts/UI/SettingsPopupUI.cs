@@ -371,6 +371,9 @@ public class SettingsPopupUI : MonoBehaviour
 
     void OnEvacuate()
     {
+        // 【引导局】禁手动撤离（收尾由 TriggerTutorialEvacuateWithSettlement 自动走）。
+        // 关卡图右上角暂停按钮等其它入口最终都汇到这一处，统一在这里拦。
+        if (BattleManager.Instance != null && BattleManager.Instance.IsTutorialRun) return;
         // 2026-11-08 主人拍板：撤离先二次确认，取消回设置弹窗继续战斗。
         if (root != null) root.SetActive(false);
         EvacuateConfirmPopupUI.Show(ConfirmEvacuate, OnEvacuateCancelled);

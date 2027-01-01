@@ -273,13 +273,17 @@ public partial class RunDraftDirector
             // <c>NotifyCostumeChanged()</c>（内含 <c>HeroCostumeManager.RefreshCostume</c> 刷 SPUM 时装），
             // 顺带把顶下来的旧件 <c>ScrapEquip</c> 折成抽奖币（2026-10-18 拆分改币，不再发材料）——
             // 正好就是主人定的「低级的变成钱」。裂隙里 GrantScrapGold 返回 0，只移除旧件不发币。
+            // 【2027-01-01 诊断问题②】冻结锚点链③：替换卡穿装前后各一个界碑
+            Debug.Log($"[RunDraft] 替换卡：TryEquipDirect 前（新={eq?.equipName} 旧={(old != null ? old.equipName : "无")}）");
             if (!bag.TryEquipDirect(eq))
             {
                 done?.Invoke(false, $"{NameOf(card, eq)} 穿戴失败");
                 yield break;
             }
+            Debug.Log("[RunDraft] 替换卡：TryEquipDirect 完成，开始 RecalcAttr");
             var hero = Hero.Instance;
             if (hero != null) hero.RecalcAttr();
+            Debug.Log("[RunDraft] 替换卡：RecalcAttr 完成");
             // 【2026-10-06 主人拍板】换上的新装备打「新」标记，点「继续」才消失。
             NewLootMarks.Mark(NewLootMarks.KindEquip, eq.templateId);
             // 2026-10-10 主人拍板：装备到账文案统一「恭喜获得 XXX」（原「获得装备：XXX」）

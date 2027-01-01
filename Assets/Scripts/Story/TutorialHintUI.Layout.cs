@@ -367,6 +367,9 @@ public partial class TutorialHintUI
                 if (y + half > top - 12f)
                     y = target.Value.y - 24f - half;
             }
+            // 【2026-12-31】气泡一次性垂直偏移（正上负下）：只作用于带自定义底框的气泡，普通引导不受影响。
+            if (_bannerSpriteOverride != null && _activeLayout.HasValue)
+                y += _activeLayout.Value.BubbleOffsetY;
             y = Mathf.Clamp(y, bot + half + 12f, top - half - 12f);
         }
         _bannerRt.anchoredPosition = new Vector2(x, y);

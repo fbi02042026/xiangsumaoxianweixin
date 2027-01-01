@@ -16,14 +16,16 @@ public class BattleBountyHud : MonoBehaviour
 
     const int MarkerPoolSize = 4;
     // 左侧悬赏 icon 位置（720×1280 设计口径）。
-    // 【2026-12-30 主人拍板「悬赏图标和怪的介绍重叠了」】AffixMonsterNoticeUI 左缘槽占 x 10~98，
-    // 原 IconPosX=24（icon 24~120）与词条怪头像/黄感叹号叠在一起；右移至 112 留出 14px 间隔，
-    // 倒计时同步右移到 icon 下方（x 112 起），两处都不再压住怪物介绍槽。
-    const float IconPosX = 112f;
+    // 【2026-12-30 主人报「悬赏图标和怪的介绍重叠了」】AffixMonsterNoticeUI 左缘槽占 x 10~98，
+    // 原 IconPosX=24（icon 24~120）与词条怪头像/黄感叹号叠在一起；该场景下右移至 112 留出 14px 间隔。
+    // 【2026-12-31 主人报「悬赏图标没有靠边」】无词条怪介绍槽时贴左缘（24），有槽时才让位到 112；
+    // 倒计时随 icon 根节点平移（相对偏移固定，左沿恒与 icon 对齐）。
+    const float IconPosXEdge = 24f;
+    const float IconPosXShifted = 112f;
+    const float IconTimerOffsetX = 80f;   // 宽 160 的 Text 以顶中为轴，左沿 = icon 左沿
     const float IconPosY = -300f;
     const float IconSize = 96f;
-    const float IconTimerPosX = 192f;   // 宽 160 的 Text 以顶中为轴，左沿 = 192-80 = 112，与 icon 左沿对齐
-    const float IconTimerPosY = -404f;
+    const float IconTimerPosY = -404f;   // 相对 icon 根节点的纵向偏移
     // 金币标记相对怪原点（脚底）的头顶高度（世界单位；Play 后若有偏差只调这一个常量）
     const float MarkerHeadHeight = 1.85f;
     const float TerminalHoldSeconds = 1.4f;
@@ -179,7 +181,8 @@ public class BattleBountyHud : MonoBehaviour
         _iconRoot.anchorMin = new Vector2(0f, 1f);
         _iconRoot.anchorMax = new Vector2(0f, 1f);
         _iconRoot.pivot = new Vector2(0f, 1f);
-        _iconRoot.anchoredPosition = new Vector2(IconPosX, IconPosY);
+        _iconRoot.anchoredPosition = new Vector2(IconPosXEdge, IconPosY);
+        SyncIconEdge();
 
         // icon Button：悬赏icon.png（LoadSprite 兜底，static 缓存）；点击以只读口径重开入场弹窗
         var btnGo = new GameObject("BountyIconBtn", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -205,7 +208,7 @@ public class BattleBountyHud : MonoBehaviour
 
         // icon 下方秒数 Text（白色 36 粗体 + 黑描边，显示剩余整数秒；末 _pulseSeconds 秒内红色脉冲）
         _iconTimerText = CreateText(_iconRoot, "BountyIconTimer", "", 36, TextAnchor.MiddleLeft,
-            new Vector2(IconTimerPosX - IconPosX, IconTimerPosY - IconPosY), new Vector2(160f, 48f));
+            new Vector2(IconTimerOffsetX, IconTimerPosY - IconPosY), new Vector2(160f, 48f));
         _iconTimerText.fontStyle = FontStyle.Bold;
         _iconTimerText.color = Color.white;
         var timerOutline = _iconTimerText.gameObject.AddComponent<Outline>();
@@ -229,6 +232,16 @@ public class BattleBountyHud : MonoBehaviour
             Debug.LogWarning("[BattleBountyHud] 悬赏icon.png 加载失败，左侧悬赏 icon 不显示（头顶标记与功能不受影响）。");
         }
         return _bountyIcon;
+    }
+
+    /// <summary>无词条怪介绍槽时贴左缘，有槽时右移让位（倒计时随根节点一起平移）。</summary>
+    void SyncIconEdge()
+    {
+        if (_iconRoot == null) return;
+        float x = AffixMonsterNoticeUI.HasActiveNotice ? IconPosXShifted : IconPosXEdge;
+        var pos = _iconRoot.anchoredPosition;
+        if (Mathf.Abs(pos.x - x) > 0.01f)
+            _iconRoot.anchoredPosition = new Vector2(x, pos.y);
     }
 
     static Text CreateText(Transform parent, string name, string content, int size,
@@ -275,6 +288,7 @@ public class BattleBountyHud : MonoBehaviour
             return;
 
         gameObject.SetActive(true);
+        SyncIconEdge();
         _phase = snap.Phase;
         _remainSeconds = snap.RemainingSeconds;
         _pulseSeconds = snap.LastPulseSeconds > 0f ? snap.LastPulseSeconds : 10f;
@@ -350,6 +364,8 @@ public class BattleBountyHud : MonoBehaviour
             }
             return;
         }
+
+        SyncIconEdge();
 
         // 末段倒计时红色脉冲（仅 Active；用 unscaled 时间做动画，暂停时脉冲停在当前相位也无妨）
         if (_phase == BountyPhase.Active && _iconTimerText != null)

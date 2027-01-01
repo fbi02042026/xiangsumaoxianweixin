@@ -160,7 +160,14 @@ public static class StoryPortraitPresenter
         // 【2026-12-25 主人「还是小，我要视觉上跟以前一样大」】站立立绘在按整图分辨率定尺寸后，
         // 再乘 StandingResolutionBustScale 放大回旧半身构图视觉体量；坐姿不命中、尺寸完全不变。
         // 裁切窗尺寸与 bustImgY 都吃这个 h，须在 EnsureClipMask 之前应用。
-        bool standingBust = hasFitData && clipFrac < 0.99f && StoryPortraitLayout.StandingBustFramingEnabled;
+        // 【2026-12-31 主人「剧情立绘应该都是一致的，除了引导那个」】分支判定不再依赖表内是否有该 ID：
+        // 所有非坐姿（站立）剧情立绘一律走同一套半身构图；表外 ID 只回退到「整图即内容」的默认包围盒，
+        // 不允许再因为漏登表而掉进 ResolveBottomY 旧全路径（那套不放大、裁切位不跟对话框顶 → 大小/位置飘）。
+        bool standingBust = clipFrac < 0.99f && StoryPortraitLayout.StandingBustFramingEnabled;
+        if (standingBust && !hasFitData)
+        {
+            fit = new StoryPortraitLayout.PortraitContentFit { charHeightFrac = 1f, belowFrac = 0f };
+        }
         if (standingBust)
         {
             float bustScale = StoryPortraitLayout.StandingResolutionBustScale;

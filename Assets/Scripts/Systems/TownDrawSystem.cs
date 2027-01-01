@@ -466,14 +466,16 @@ public static class TownDrawSystem
                 CharacterUI.RefreshBagIfOpen();
                 break;
             case TownDrawDefs.PrizeKind.Gold:
-                ResourceWallet.Add(ResourceWallet.ResourceType.Gold, p.Amount);
+                // 2026-12-31 用户要求「获得钻石不用单独弹toast」：抽奖结果弹窗已逐格展示奖励，
+                // 入账不再另弹「获得 XX +N」toast（金币/洗练石同属已展示项，一并静默，口径同 MailSystem.ClaimOne）。
+                ResourceWallet.Add(ResourceWallet.ResourceType.Gold, p.Amount, notify: false);
                 break;
             case TownDrawDefs.PrizeKind.Diamond:
-                ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, p.Amount);
+                ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, p.Amount, notify: false);
                 break;
             case TownDrawDefs.PrizeKind.EnchantStone:
                 // 【2026-12-27 主人拍板「史莱姆农场抽奖有几率掉」】洗练石是钱包资源，不进随身仓库
-                ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, p.Amount);
+                ResourceWallet.Add(ResourceWallet.ResourceType.EnchantStone, p.Amount, notify: false);
                 break;
         }
     }

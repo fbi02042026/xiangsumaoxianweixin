@@ -360,6 +360,8 @@ public partial class BattleUI : MonoBehaviour
 
         var items = bag.GetAllBackpackItems();
         if (items == null) return;
+        // 【2027-01-01 诊断问题②】冻结锚点链④：订阅链进来了（这是 OnBackpackChanged 唯一战斗订阅者）
+        Debug.Log($"[BattleUI] 背包刷新·收集完成 items={items.Count}");
 
         var placements = new List<BackpackGridVisual.ItemPlacement>();
         Transform grid = FindDeepChildIgnoreCase(transform, "GridContainer");
@@ -409,6 +411,8 @@ public partial class BattleUI : MonoBehaviour
         // 传入真实格子：没有 GridLayoutGroup（格子是美术手摆的）时也能算对位置
         // 【2026-10-21 主人需求】真道具/装备摆完后，把「本局获得」的天赋石、日志碎片塞进剩余空格展示
         AppendRunGainDisplays(placements, unlockedRows);
+        // 【2027-01-01 诊断问题②】冻结锚点链⑤：收集/展示位完成，即将铺格
+        Debug.Log($"[BattleUI] 背包刷新·铺格前 placements={placements.Count}");
         BackpackGridVisual.ClearAndPlace(gridRt, gridLayout, placements, FindGridCellRect, BattleLootMode.Active);
         RestoreBackpackCellVisuals();
         // 换装后同步底部 5 个装备快捷槽

@@ -61,12 +61,13 @@ public class FeatureUnlockRhythmTests
         Assert.GreaterOrEqual(stages.Count, 8, "节奏表至少 8 次解锁（8/10/12/14/16/18/20/22/24）");
         for (int i = 1; i < stages.Count; i++)
             Assert.GreaterOrEqual(stages[i] - stages[i - 1], 2, $"解锁太密：第 {stages[i - 1]} 关 → 第 {stages[i]} 关");
-        Assert.AreEqual(2, maxCount, "单关最多 2 个功能（第 8/14/20 关各 2 个）");
+        Assert.AreEqual(2, maxCount, "单关最多 2 个功能（第 3/8/14/20 关各 2 个）");
     }
 
     [Test]
     public void Rhythm_UnlockTexts_Pinned()
     {
+        Assert.AreEqual("每日登录 · 宠物", FeatureUnlock.NewlyUnlockedText(1, 2, 0), "第 3 关文案（每日登录同关开）");
         Assert.AreEqual("装备洗炼", FeatureUnlock.NewlyUnlockedText(1, 9, 0), "第 10 关 = 装备洗炼");
         Assert.AreEqual("佣兵招募 · 佣兵羁绊", FeatureUnlock.NewlyUnlockedText(1, 7, 0), "第 8 关文案（2026-12-27 拍板）");
         Assert.AreEqual("试炼场", FeatureUnlock.NewlyUnlockedText(2, 1, 0), "第 12 关 = 试炼场");

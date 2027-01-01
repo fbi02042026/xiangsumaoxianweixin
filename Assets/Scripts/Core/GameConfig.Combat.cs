@@ -161,8 +161,9 @@ public static partial class GameConfig
     /// 想回调节奏只改这里；1f = 恢复改前。
     /// 【2026-12-31 主人拍板「我方速度加快」】0.5 → 0.8：我方全体攻速 +60%（相对 12-28 口径），
     /// 玩家剑盾实际 ≈1.15 次/秒（间隔 0.87s）、佣兵 ≈0.70×表速；敌方攻速不吃本值，节奏不变。
+    /// 【2027-01-01 主人要求回退到 12-31「改战斗中切换敌人单位」之前那版】当晚 0.8→0.6→0.48 的回调一并作废，回到 0.5。
     /// </summary>
-    public const float ALLY_ATTACK_SPEED_MUL = 0.8f;
+    public const float ALLY_ATTACK_SPEED_MUL = 0.5f;
     /// <summary>
     /// 【2026-12-28】我方弹道速度倍率 0.75：只作用我方弹道（含竞技场佣兵 projectileVfxAsAlly），
     /// 敌方保持原速；与 PROJECTILE_SPEED_GLOBAL_MUL 叠乘。想调只改这里；1f = 恢复改前。
@@ -376,16 +377,21 @@ public static partial class GameConfig
 
     /// <summary>
     /// 【2026-12-31 主人拍板「第一章整体降血提爽感」】第一章（森林）主线正式关专属整体旋钮，仅 chapter==1 且主线正式关生效：
-    /// 血量 ×本值（相对现网再降 45%）；引导关 / 裂隙 / 副本 / 支线岛 / 竞技场 / 羁绊 / 终章一律 1f（formalMainRun 门禁）。
+    /// 血量 ×本值；引导关 / 裂隙 / 副本 / 支线岛 / 竞技场 / 羁绊 / 终章一律 1f（formalMainRun 门禁）。
     /// 真源唯一，改回 1f 即完全回滚；与 MONSTER_OVERALL_STAT_MUL 同层级，不插进中间乘区、不改表。
+    /// 【2027-01-01 主人报「怪太简单、一个法球全都打死、第 5 关 Boss 扛不了几下」】0.55 → 1.4：
+    /// 第一章正式关整体回抬（相对 12-31 口径 ×2.545）；12-31 的 0.55 砍过头，普通怪落到 1~3 血、被开局法球清屏。
+    /// 脆皮（1 号）仍 1 刀；耐打（2 号，见 mob_durability = 3.3）变成要打 2~3 下的厚血怪；1-5 小 Boss 约占 467→1188。
     /// </summary>
-    public const float CH1_HP_MUL = 0.55f;
+    public const float CH1_HP_MUL = 1.4f;
     /// <summary>【2026-12-31 主人拍板】第一章主线正式关攻击/魔攻/防御/魔防再降 20%。</summary>
     public const float CH1_ATK_MUL = 0.80f;
 
     /// <summary>
     /// 第一章血量整体乘子（唯一出口）：仅 chapter==1 且主线正式关（formalMainRun）生效，其余恒 1f。
-    /// 实战 Monster.Init 与战力 EnemyPowerCalc 必须调本函数（同源）；关 10 大 Boss 血量保留压迫感，由调用方排除。
+    /// 实战 Monster.Init 与战力 EnemyPowerCalc 必须调本函数（同源）。
+    /// 【2027-01-01】关 10 大 Boss 不再排除：CH1_HP_MUL 由降血改为抬血后，继续排除会让大 Boss（545）比
+    /// 小 Boss（1-5 ≈1188）还薄，故 Monster.Init / EnemyPowerCalc 两处同步取消 finalStage 排除。
     /// </summary>
     public static float ChapterHpMul(int chapter, bool formalMainRun)
         => chapter == 1 && formalMainRun ? CH1_HP_MUL : 1f;

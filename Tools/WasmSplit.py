@@ -2,6 +2,8 @@
 """
 WasmSplit.py —— 微信小游戏 Wasm 代码分包 V2（通用适配线）CLI 封装
 
+【2027-01-01 定】本项目固定不分包（整包 wasm），常规流程不要 init/split；仅保留 status/disable 排障用。
+
 背景（2026-12-28 主人拍板）：
     本项目 `Builds/minigame/game.json` 的 plugins 为 `WXGameKit`，属通用适配线，
     走 Wasm 代码分包 V2（官方 CI 工具 `wasmsplit-v2-ci`，npm 全局包）。

@@ -236,6 +236,9 @@ public partial class BattleUI : MonoBehaviour
             lootConfirmButton.onClick.RemoveListener(OnLootConfirm);
             lootConfirmButton.onClick.AddListener(OnLootConfirm);
         }
+
+        // 佣兵 / 宠物出屏边缘指示器（屏内隐藏、出屏显示头像小标指向单位）
+        OffscreenAllyPointerUI.EnsureFor(transform);
     }
 
     // ==================== 临时打点拆除记录 2026-10-27 ====================
@@ -408,6 +411,12 @@ public partial class BattleUI : MonoBehaviour
     /// <summary>战斗 HUD 全量刷新入口（章节/难度/资源/头像/背包）</summary>
     public void RefreshBattleHud()
     {
+        // 【引导局】设置入口整颗藏掉：弹窗里含「撤离」，引导战收尾由
+        // BattleManager.TriggerTutorialEvacuateWithSettlement 自动走，玩家不许手动撤离。
+        // 放全量刷新里做：StartNewRun 定 Rules 的时机晚于本类 Awake，这里每次刷新都会再对一次。
+        if (settingsButton != null && settingsButton.gameObject.activeSelf
+            && BattleManager.Instance != null && BattleManager.Instance.IsTutorialRun)
+            settingsButton.gameObject.SetActive(false);
         int chapter = ChapterManager.Instance != null ? ChapterManager.Instance.currentChapter : 1;
         int stageIdx = 0;
         // 【2026-10-06 主人拍板】左上角那格显示的是「玩家选的难度」（真源 BattleManager.BattleDifficulty，
@@ -465,6 +474,9 @@ public partial class BattleUI : MonoBehaviour
 
     public void OnOpenSettings()
     {
+        // 【引导局】设置弹窗不开（内含「撤离」）：按钮已藏，这里再兜一层防时序/其它入口
+        var bmTut = BattleManager.Instance;
+        if (bmTut != null && bmTut.IsTutorialRun) return;
         TutorialHintUI.Instance?.SetHardBlocking(false);
         var panel = SettingsPopupUI.Ensure();
         panel.Open(SettingsHost.Battle);

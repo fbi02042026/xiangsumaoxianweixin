@@ -110,9 +110,48 @@ public partial class SlimeFarmDrawUI
 
     /// <summary>【2026-12-31 主人拍板方案1】闪光史莱姆：保留原蓝色身体，背后叠一层金色光环（复用「礼物底光」图）。
     /// 之前给身体 Image.color 乘金色会把蓝图乘成绿色，已改走独立光环层。</summary>
+    static Material _shinyRimMat;
+
+    /// <summary>金边材质（纯色轮廓：只取贴图 alpha 当遮罩，颜色走 Image.color），全场共用一个实例。</summary>
+    static Material ShinyRimMaterial()
+    {
+        if (_shinyRimMat != null) return _shinyRimMat;
+        var sh = Resources.Load<Shader>("Shaders/UIAlphaTint");
+        if (sh == null)
+        {
+            Debug.LogError("[SlimeFarmDrawUI] 金边 Shader 缺失：Resources/Shaders/UIAlphaTint");
+            return null;
+        }
+        _shinyRimMat = new Material(sh);
+        return _shinyRimMat;
+    }
+
     void AddShinyHalo(RectTransform slimeRt)
     {
         if (slimeRt == null) return;
+
+        // 金边（2026-12-31 主人「不像描边 像是重影」后改法）：身体同帧贴图的纯金轮廓副本，垫在身体后面、等比放大一圈。
+        // 不用 Image+Outline：那只是把整张图（含贴图本来的深色描边）平移错色，蓝×金变绿、黑×金还是黑，看着是重影。
+        // 这里走 UIAlphaTint 只取贴图 alpha 当轮廓，逐帧由 SlimeShinySparkles 跟 Body 的当前帧同步。
+        var bodyTr = slimeRt.Find("Body");
+        var bodyImg = bodyTr != null ? bodyTr.GetComponent<Image>() : null;
+        Image rimImg = null;
+        var rimMat = ShinyRimMaterial();
+        if (bodyImg != null && rimMat != null)
+        {
+            var rimGo = new GameObject("ShinyRim", typeof(RectTransform), typeof(Image));
+            rimGo.transform.SetParent(slimeRt, false);
+            Stretch(rimGo.GetComponent<RectTransform>());
+            rimGo.transform.localScale = new Vector3(1.15f, 1.15f, 1f);
+            rimImg = rimGo.GetComponent<Image>();
+            rimImg.material = rimMat;
+            rimImg.color = new Color(1f, 0.86f, 0.24f, 1f);
+            rimImg.preserveAspect = true;
+            rimImg.raycastTarget = false;
+            rimImg.sprite = bodyImg.sprite;
+            rimGo.transform.SetSiblingIndex(bodyTr.GetSiblingIndex());   // 压在身体后面、光环前面
+        }
+
         var haloGo = new GameObject("ShinyHalo", typeof(RectTransform), typeof(Image));
         haloGo.transform.SetParent(slimeRt, false);
         haloGo.transform.SetSiblingIndex(0);   // 压在身体层后面
@@ -120,16 +159,17 @@ public partial class SlimeFarmDrawUI
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = Vector2.zero;
-        rt.sizeDelta = slimeRt.sizeDelta * 1.7f;
+        // 【2026-12-31 主人反馈「有点暗」】原 1.7 倍 + 等比缩放后横向只剩 1.3 倍，亮芯全被身体盖住；放大到 2.2 倍并铺满容器
+        rt.sizeDelta = slimeRt.sizeDelta * 2.2f;
         var img = haloGo.GetComponent<Image>();
         var sp = Resources.Load<Sprite>("UI/广告送佣兵/礼物底光");
         if (sp == null) Debug.LogError("[SlimeFarmDrawUI] 闪光光环图缺失：Resources/UI/广告送佣兵/礼物底光");
         else img.sprite = sp;
-        img.color = new Color(1f, 0.86f, 0.35f, 0.9f);
-        img.preserveAspect = true;
+        img.color = new Color(1f, 0.88f, 0.45f, 1f);
+        img.preserveAspect = false;
         img.raycastTarget = false;
-        // 【2026-12-31】光环呼吸 + 金色光点向外散发（动态闪烁）
-        slimeRt.gameObject.AddComponent<SlimeShinySparkles>().Init(rt);
+        // 【2026-12-31】光环呼吸 + 金色光点向外散发（动态闪烁）；金边逐帧跟身体当前帧
+        slimeRt.gameObject.AddComponent<SlimeShinySparkles>().Init(rt, bodyImg, rimImg);
     }
 
     bool IsShinySlot(SaveData data, int slot)

@@ -66,6 +66,9 @@ public class SaveSystem : Singleton<SaveSystem>
 
         try
         {
+            // 【2027-01-01 P0】wx 通道存档键一并清除（wx 下 File.Delete 摸不到它们）
+            if (WxSaveStore.Available)
+                WxSaveStore.DeleteAll();
             if (File.Exists(savePath)) File.Delete(savePath);
             if (File.Exists(backupPath)) File.Delete(backupPath);
             string legacy = Path.Combine(Application.persistentDataPath, "save.json");
@@ -93,26 +96,68 @@ public class SaveSystem : Singleton<SaveSystem>
         return null;
     }
 
+    /// <summary>
+    /// 【2027-01-01 P0】wx 通道载荷解析：Base64 → SecureCodec.TryReadPayload（与文件通道同一解码口径）。
+    /// </summary>
+    static string ParseWxPayload(string payloadB64)
+    {
+        if (string.IsNullOrEmpty(payloadB64)) return null;
+        try
+        {
+            byte[] blob = Convert.FromBase64String(payloadB64);
+            return SecureCodec.TryReadPayload(blob, out string json) ? json : null;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[SaveSystem][wx] 存档载荷解析失败：" + e.Message);
+            return null;
+        }
+    }
+
     public void Load()
     {
-        string json = ReadSaveJson(savePath);
-        bool primaryUnreadable = string.IsNullOrEmpty(json) && File.Exists(savePath);
-        if (string.IsNullOrEmpty(json))
-            json = ReadSaveJson(backupPath);
-        if (string.IsNullOrEmpty(json))
+        string json;
+        bool primaryUnreadable;
+        string mainB64 = null;   // 【2027-01-01】wx 主档原始载荷（坏档留证用；文件通道恒 null）
+
+        if (WxSaveStore.Available)
         {
-            string legacy = Path.Combine(Application.persistentDataPath, "save.json");
-            string legacyBak = Path.Combine(Application.persistentDataPath, "save_backup.json");
-            json = ReadSaveJson(legacy);
+            // 【2027-01-01 P0 修问题③⑤】wx 小游戏：/idbfs 永不落盘（framework.js 的 _JS_FileSystem_Sync
+            // 在 Module.IsWxGame 下直接 return），File 写的 player.dat 只活在页面内存、刷新即失。
+            // 主档/备份改读 wx 持久存储双槽（WxSaveStore，先主后备）。
+            mainB64 = WxSaveStore.ReadMain();
+            json = ParseWxPayload(mainB64);
+            primaryUnreadable = mainB64 != null && string.IsNullOrEmpty(json);
             if (string.IsNullOrEmpty(json))
-                json = ReadSaveJson(legacyBak);
+                json = ParseWxPayload(WxSaveStore.ReadBackup());
+        }
+        else
+        {
+            json = ReadSaveJson(savePath);
+            primaryUnreadable = string.IsNullOrEmpty(json) && File.Exists(savePath);
+            if (string.IsNullOrEmpty(json))
+                json = ReadSaveJson(backupPath);
+            if (string.IsNullOrEmpty(json))
+            {
+                string legacy = Path.Combine(Application.persistentDataPath, "save.json");
+                string legacyBak = Path.Combine(Application.persistentDataPath, "save_backup.json");
+                json = ReadSaveJson(legacy);
+                if (string.IsNullOrEmpty(json))
+                    json = ReadSaveJson(legacyBak);
+            }
         }
 
         if (string.IsNullOrEmpty(json))
         {
             // 【2026-10-31】文件在但读不出来（截断 / 非 JSON / 解密失败）≠ 首次安装：
             // 先把坏档留证，再建新档。首次安装（文件不存在）不会走到留证分支。
-            if (File.Exists(savePath) || File.Exists(backupPath))
+            if (WxSaveStore.Available)
+            {
+                // wx 无文件改名：有档但主/备都解析不了 → 载荷尽力留证到留证键，再清键重建
+                if (WxSaveStore.HeadExists())
+                    WxSaveStore.StashCorruptAndReset("主档与备份都无法解析", mainB64);
+            }
+            else if (File.Exists(savePath) || File.Exists(backupPath))
                 PreserveCorruptSaves("主档与备份都无法解析");
             _data = CreateFreshSave();
             RunLoadout.Clear();   // 【2026-10-29 堵「清档后中断快照残留」】同 DeleteLocalSaveAndReset
@@ -124,7 +169,13 @@ public class SaveSystem : Singleton<SaveSystem>
         // 【2026-10-31】主档读不出来、靠备份救回来的情况：必须把坏主档挪走。
         // 否则下一次 Save() 的 File.Copy(savePath → backupPath) 会把坏主档复制成"备份"，好备份当场没了。
         if (primaryUnreadable)
-            PreserveCorruptSaves("主档不可读，已用备份恢复", onlyPrimary: true);
+        {
+            if (WxSaveStore.Available)
+                // wx 双槽无需改名：下次 WriteMain 会翻转到另一槽并覆写坏槽，自愈
+                Debug.LogWarning("[SaveSystem][wx] 主档不可读，已用备份恢复（下次保存自动覆写坏槽）");
+            else
+                PreserveCorruptSaves("主档不可读，已用备份恢复", onlyPrimary: true);
+        }
 
         try
         {
@@ -141,7 +192,10 @@ public class SaveSystem : Singleton<SaveSystem>
         {
             Debug.LogWarning("[SaveSystem] 存档损坏：" + e.Message);
             // 【2026-10-31】留证后再建新档：原实现直接覆盖，坏档与备份当场消失，客服无法定位、玩家无法申诉。
-            PreserveCorruptSaves("反序列化失败：" + e.Message);
+            if (WxSaveStore.Available)
+                WxSaveStore.StashCorruptAndReset("反序列化失败：" + e.Message, json);
+            else
+                PreserveCorruptSaves("反序列化失败：" + e.Message);
             _data = CreateFreshSave();
             RunLoadout.Clear();   // 【2026-10-29 堵「清档后中断快照残留」】存档损坏重建 = 新档，旧局快照一并作废
             MercSkillMigrate.ApplyAutoCastPrefsToSave();
@@ -200,9 +254,18 @@ public class SaveSystem : Singleton<SaveSystem>
             byte[] blob = ContentProtection.SaveEncryption
                 ? SecureCodec.EncryptUtf8(json)
                 : System.Text.Encoding.UTF8.GetBytes(json);
-            if (File.Exists(savePath))
-                File.Copy(savePath, backupPath, true);
-            File.WriteAllBytes(savePath, blob);
+            if (WxSaveStore.Available)
+            {
+                // 【2027-01-01 P0 修问题③⑤】wx：文件通道不落盘，改写 wx 持久存储双槽
+                //（备份 = 被替换下来的上一版，语义对齐下面的 File.Copy 口径）
+                WxSaveStore.WriteMain(Convert.ToBase64String(blob));
+            }
+            else
+            {
+                if (File.Exists(savePath))
+                    File.Copy(savePath, backupPath, true);
+                File.WriteAllBytes(savePath, blob);
+            }
             Debug.Log("[SaveSystem] 存档保存成功");
         }
         catch (Exception e)
@@ -403,6 +466,9 @@ public class SaveSystem : Singleton<SaveSystem>
 
         try
         {
+            // 【2027-01-01 P0】wx 通道存档键一并清除（wx 下 File.Delete 摸不到它们）
+            if (WxSaveStore.Available)
+                WxSaveStore.DeleteAll();
             if (File.Exists(savePath)) File.Delete(savePath);
             if (File.Exists(backupPath)) File.Delete(backupPath);
             string legacy = Path.Combine(Application.persistentDataPath, "save.json");

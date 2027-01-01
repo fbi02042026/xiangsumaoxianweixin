@@ -265,6 +265,7 @@ public partial class FirstRunGuide
         _hiddenByStory = false;   // 上一步可能残留（完成/超时/切场景路径不会走到恢复分支）
         _holeTriggered = false;   // 2026-10-20：洞点击信号只对当前步骤有效，每步重置
         _holeHitTarget = null;    // 2026-11-23：点击目标同步作废，别拿上一步的点击压住这一步的气泡
+        _swallowTaps = 0;         // 【2027-01-01 D3】被吞点击计数按步清零
 
         // 条件已经满足（比如目标页这会儿就是开着的）→ 不用再指一遍
         if (!tapToAdvance && Safe(isDone))
@@ -397,13 +398,49 @@ public partial class FirstRunGuide
                 // IsOverlayVisible 让位检查误判，「再点进入裂隙」提示弹不出来，卡在已选中的卡上。
                 // 【2026-10-20 修复】_holeTriggered（玩家已点中目标）期间也不重弹：
                 // 否则遮罩刚收掉又被这行弹回来，防抖确认的半秒里气泡反复挂屏。
+                // 【2027-01-01 D3】被吞点击自愈收场后 SwallowReshowDelay 内不复弹，给玩家留时间点别的界面。
                 if (needTarget && liveTarget != null && !_visible && !_hiddenByStory
-                    && !PlayerJobSelectUI.IsOpen && !_holeTriggered)
+                    && !PlayerJobSelectUI.IsOpen && !_holeTriggered
+                    && Time.unscaledTime >= _suppressReshowUntil)
                 {
                     follow = liveTarget;
                     Show(follow, text, tapToAdvance, bubbleAbove, instantClose);
                 }
                 lostAccum = 0f;
+            }
+
+            // 【2027-01-01 修问题④】点击被吞自愈：遮罩在屏、还没点中目标、又不是打字机吞点击时段，
+            // 玩家每点一次却始终没触发 OnHoleClicked（没有「洞点击」日志）→ 计数；连点达到上限说明
+            // 洞点不到（被错位/被别的隐形层挡），强制收遮罩放开全界面 + 打 Error 快照（含射线顶层节点，直指遮挡物）。
+            if (_visible && !tapToAdvance && !_holeTriggered && !_typing && ScreenTapped())
+            {
+                _swallowTaps++;
+                if (_swallowTaps >= SwallowTapLimit)
+                {
+                    _swallowTaps = 0;
+                    _suppressReshowUntil = Time.unscaledTime + SwallowReshowDelay;
+                    string topInfo = "EventSystem缺失";
+                    if (EventSystem.current != null)
+                    {
+                        var ped = new PointerEventData(EventSystem.current) { position = Input.mousePosition };
+                        var hits = new List<RaycastResult>();
+                        EventSystem.current.RaycastAll(ped, hits);
+                        if (hits.Count > 0)
+                        {
+                            var c = hits[0].gameObject.GetComponentInParent<Canvas>();
+                            topInfo = hits[0].gameObject.name + "(sort=" + (c != null ? c.sortingOrder : -1) + ",层数=" + hits.Count + ")";
+                        }
+                        else topInfo = "无任何射线目标";
+                    }
+                    Debug.LogError("[Guide] 连续 " + SwallowTapLimit + " 次点击未进洞（点击被吞）→ 强制收遮罩放行 "
+                        + SwallowReshowDelay + "s。快照：stepIndex=" + _stepIndex
+                        + " target=" + (_target != null ? _target.name : "null")
+                        + " holeVis=" + (_holeRt != null && _holeRt.gameObject.activeSelf)
+                        + " holeRay=" + (_holeImg != null && _holeImg.raycastTarget)
+                        + " top=" + topInfo);
+                    Hide();
+                    if (!hideOnHoleClick) _holeTriggered = false;
+                }
             }
 
             bool done = tapToAdvance ? _tapDone : Safe(isDone);

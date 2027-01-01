@@ -29,6 +29,9 @@ public static class AffixMonsterNoticeUI
         public List<MonsterAffixId> Affixes;   // 【2026-11-12】该怪所带词条，供 OnViewed 标已读
     }
 
+    /// <summary>当前是否有左缘词条怪介绍槽（供 BattleBountyHud 让位判断）。</summary>
+    public static bool HasActiveNotice => _canvas != null && _entries.Count > 0;
+
     static Canvas _canvas;
     static RectTransform _stack;
     static readonly List<Entry> _entries = new List<Entry>();

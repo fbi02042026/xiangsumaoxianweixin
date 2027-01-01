@@ -89,7 +89,8 @@ public partial class SlimeFarmDrawUI
     {
         string f = VideoFile(ten, epic);
         if (string.IsNullOrEmpty(f)) return null;
-        string rel = f.StartsWith("CUS/") ? f.Substring(4) : f;
+        // UOS 相对路径 "CUS/video/xxx.mp4"（CUS = 云端 CustomCloudAssets 目录）→ 项目根 CustomCloudAssets/video/xxx.mp4
+        string rel = f.StartsWith("CUS/") ? "CustomCloudAssets/" + f.Substring(4) : f;
         string root = System.IO.Directory.GetParent(Application.dataPath).FullName;
         return System.IO.Path.Combine(root, rel.Replace('/', System.IO.Path.DirectorySeparatorChar));
     }

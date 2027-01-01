@@ -2,10 +2,10 @@ using NUnit.Framework;
 
 /// <summary>
 /// LevelSystem 纯逻辑单测（EditMode，只测无单例依赖的部分）。
-/// 锚定拍板口径（【2026-11-23 满级 50】+【2026-11-25 抬高前期门槛】，曲线以实现为准）：
-///   - 经验曲线 GetExpForLevel = 150 + 30×level + level²/2（1 级门槛 180、49→50 为 2,820；升到 50 级累计 64,300）
+/// 锚定拍板口径（【2026-11-23 满级 50】，曲线以实现为准；2026-12-31 前期提速改为 30+10×level+level²/2）：
+///   - 经验曲线 GetExpForLevel = 30 + 10×level + level²/2（1 级门槛 40、10 级 180；升到 50 级累计 33,920）
 ///   - 满级 50 封顶、满级溢出经验 1:5 转金币
-///   - 通关经验 = 普通 57 + 2×(章-1)，与隐藏等级经验已解耦（隐藏账另见 HiddenLevelSystem）
+///   - 通关经验 = 普通 75 + 2×(章-1)，与隐藏等级经验已解耦（隐藏账另见 HiddenLevelSystem）
 ///   - 职业倾向映射（2026-10-25 拍板）：狂战=力量、法师/牧师=智力、游侠=敏捷、剑盾/重装=体质
 ///   - 倾向展示名唯一出口（弹窗第二行）：生命/攻速/魔攻/力量，不报四维源属性名
 /// 升级落账（AddStageClearExp/AddDirectExp）依赖 SaveSystem/BattleManager 实例，归 PlayMode/人工验收（测试文档 §4.7 Q6/Q7）。
@@ -15,8 +15,8 @@ public class LevelSystemTests
     [Test]
     public void ExpCurve_Formula()
     {
-        Assert.AreEqual(180, LevelSystem.GetExpForLevel(1), "1 级门槛 = 150 + 30×1 + 1²/2 = 180");
-        Assert.AreEqual(500, LevelSystem.GetExpForLevel(10), "10 级门槛 = 150 + 30×10 + 10²/2 = 500");
+        Assert.AreEqual(40, LevelSystem.GetExpForLevel(1), "1 级门槛 = 30 + 10×1 + 1²/2 = 40");
+        Assert.AreEqual(180, LevelSystem.GetExpForLevel(10), "10 级门槛 = 30 + 10×10 + 10²/2 = 180");
     }
 
     [Test]
@@ -35,9 +35,9 @@ public class LevelSystemTests
     }
 
     /// <summary>
-    /// 数值锚点（2026-11-23/11-25 口径）：经验曲线与关卡经验供给是配套的，单改一处会静默漂移。
-    /// 累计升到 50 级 = 64,300；普通全清 80 关（路线 B：8 章 × 10 关，57+2×(章-1)）供给 5,120 → 只到 14 级，
-    /// 差 59,180 到满级（靠日常/难度档/裂隙补，主线不再是满级主来源）。
+    /// 数值锚点（2026-12-31 口径，见 LevelSystem.cs 经验曲线注释）：经验曲线与关卡经验供给是配套的，单改一处会静默漂移。
+    /// 累计升到 50 级 = 33,920；普通全清 80 关（路线 B：8 章 × 10 关，75+2×(章-1)）供给 6,560 → 到 25 级，
+    /// 差 27,360 到满级（主线全通后靠日常/难度档/裂隙补）。
     /// </summary>
     [Test]
     public void ExpCurve_TotalAndSupply_Anchored()
@@ -45,7 +45,7 @@ public class LevelSystemTests
         int cumToMax = 0;
         for (int level = 1; level < LevelSystem.MaxLevel; level++)
             cumToMax += LevelSystem.GetExpForLevel(level);
-        Assert.AreEqual(64300, cumToMax, "升到 50 级累计经验 = 64,300（2026-11-25 拍板口径）");
+        Assert.AreEqual(33920, cumToMax, "升到 50 级累计经验 = 33,920（2026-12-31 口径）");
 
         int stages = 0;
         int supply = 0;
@@ -58,9 +58,9 @@ public class LevelSystemTests
             supply += subStages * perStage;
         }
         Assert.AreEqual(80, stages, "普通难度全清关数 = 80（路线 B：8 章 × 1 座大关 × 10 关）");
-        Assert.AreEqual(5120, supply, "普通难度全清总经验供给 = 5,120（57+2×(章-1)，2026-11-23 拍板）");
+        Assert.AreEqual(6560, supply, "普通难度全清总经验供给 = 6,560（75+2×(章-1)）");
 
-        // 用同一条曲线消化这笔供给：应停在 14 级
+        // 用同一条曲线消化这笔供给：应停在 25 级
         int levelReached = 1;
         int expInLevel = supply;
         while (levelReached < LevelSystem.MaxLevel
@@ -69,9 +69,9 @@ public class LevelSystemTests
             expInLevel -= LevelSystem.GetExpForLevel(levelReached);
             levelReached++;
         }
-        Assert.AreEqual(14, levelReached, "普通全清供给 5,120 只能到 14 级");
-        Assert.AreEqual(34, expInLevel, "14 级余量 = 34");
-        Assert.AreEqual(59180, cumToMax - supply, "普通全清后距满级还差 59,180 经验（靠日常/难度档/裂隙补）");
+        Assert.AreEqual(25, levelReached, "普通全清供给 6,560 到 25 级");
+        Assert.AreEqual(396, expInLevel, "25 级余量 = 396");
+        Assert.AreEqual(27360, cumToMax - supply, "普通全清后距满级还差 27,360 经验（靠日常/难度档/裂隙补）");
     }
 
     [Test]
@@ -120,13 +120,13 @@ public class LevelSystemTests
     public void JobTendencyGainText_OneAttrPerLevel()
     {
         // 2026-11-13 主人拍板「每级只涨一个职业一个属性 / 就跟以前一样，只不过加了法师和弓手的血量」：
-        // 弹窗文案回到单属性短格式；额外加血由 ExtraVitalityPerLevel_OnlyMageAndRanger 单独断言
-        Assert.AreEqual("+2", LevelSystem.JobTendencyGainText(PlayerJobId.Mage, 1));
-        Assert.AreEqual("+1%", LevelSystem.JobTendencyGainText(PlayerJobId.Ranger, 1));
-        Assert.AreEqual("+10", LevelSystem.JobTendencyGainText(PlayerJobId.SwordShield, 1));
-        Assert.AreEqual("+2", LevelSystem.JobTendencyGainText(PlayerJobId.Priest, 1));
-        Assert.AreEqual("+1", LevelSystem.JobTendencyGainText(PlayerJobId.Berserker, 1));
-        Assert.AreEqual("+4", LevelSystem.JobTendencyGainText(PlayerJobId.Mage, 2), "连升两级按 delta 缩放");
+        // 弹窗文案保持单属性短格式；2026-12-31 每级倾向点数 1→3（TendencyPointsPerLevel=3）后各职业文案同乘 3
+        Assert.AreEqual("+6", LevelSystem.JobTendencyGainText(PlayerJobId.Mage, 1));
+        Assert.AreEqual("+3%", LevelSystem.JobTendencyGainText(PlayerJobId.Ranger, 1));
+        Assert.AreEqual("+30", LevelSystem.JobTendencyGainText(PlayerJobId.SwordShield, 1));
+        Assert.AreEqual("+6", LevelSystem.JobTendencyGainText(PlayerJobId.Priest, 1));
+        Assert.AreEqual("+3", LevelSystem.JobTendencyGainText(PlayerJobId.Berserker, 1));
+        Assert.AreEqual("+12", LevelSystem.JobTendencyGainText(PlayerJobId.Mage, 2), "连升两级按 delta 缩放");
         Assert.IsFalse(LevelSystem.JobTendencyGainText(PlayerJobId.Mage, 1).Contains("血"), "加血不并进弹窗这一行");
     }
 }

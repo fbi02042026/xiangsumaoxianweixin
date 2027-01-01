@@ -44,6 +44,8 @@ public static class ContentPaths
         public const string StageDropRule = "Data/Tables/stage_drop_rule";
         /// <summary>活动/支线/竞技场掉落规则（2026-12-27 新增，见 activity_drop.csv）：金币本/徽记本/卷轴本/礼物本/羁绊本/支线岛/竞技场；加载器 ActivityDropTable.cs。</summary>
         public const string ActivityDrop = "Data/Tables/activity_drop";
+        /// <summary>主线击杀掉落表（2027-01-01 新增，见 loot_drop.csv）：金币/洗练石/强化材料/钻石/招募卷；加载器 LootDropTable.cs。</summary>
+        public const string LootDrop = "Data/Tables/loot_drop";
         public const string TutorialBattle = "Data/Tables/tutorial_battle";
         public const string BattleQuest = "Data/Tables/battle_quest";
         /// <summary>任务表（主线 + 日常，2026-10-26 新增）：CSV → .bytes，见 quest.csv。

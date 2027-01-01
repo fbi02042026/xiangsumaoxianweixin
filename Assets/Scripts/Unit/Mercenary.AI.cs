@@ -222,6 +222,9 @@ public partial class Mercenary : UnitBase
         // 佣兵本就允许出屏（ClampToScreen 对非 Hero 直接 return），冲锋时落后出屏没关系；
         // 走 / 打怪交给正常 AI（掉队加速、拴绳、编队跟随、交战照旧），冲锋结束自然追回。
         if (CareerSkillExecutor.IsCharging) return false;
+        // 【2027-01-01 主人「玩家走的时候不要拖着其他单位走 允许其他单位出屏」】玩家摇杆手动走位期间
+        // 不触发强制回队（否则玩家一往前走，佣兵/宠物被本函数拉着跟、永远不出屏）。
+        if (Hero.Instance != null && !Hero.Instance.isDead && Hero.Instance.IsManualMove) return false;
         // 【2026-11-24】集结只驱动玩家，佣兵仍要按玩家范围自动回队，故去掉 BattleRally.Active 排除。
         if (!isAlly || _mapEnterActive || TutorialStunned) return false;
         var bm = BattleManager.Instance;
@@ -464,8 +467,10 @@ public partial class Mercenary : UnitBase
                     isMoving = true;
                 }
                 else if (rb != null) rb.velocity = Vector2.zero;
-                // 受击动画不挡出手：轮到攻击时 PlayAttack 立即打断 DAMAGED
-                if (attackCd <= 0f
+                // 【2027-01-01 主人「佣兵追着怪打一卡一卡、走路和攻击互抢」】前压走位中不出手：
+                // 走到前压停步线内站定后再攻击，避免边走边打导致 MOVE/ATTACK 动画逐帧互抢。
+                if (!pressForward
+                    && attackCd <= 0f
                     && (unitAnim == null || !unitAnim.InAttackLock))
                 {
                     Attack(target);
@@ -510,6 +515,13 @@ public partial class Mercenary : UnitBase
 
         var hero = Hero.Instance;
         if (hero == null || hero.isDead)
+        {
+            _recallingToHero = false;
+            _awayFightTimer = 0f;
+            return false;
+        }
+        // 【2027-01-01】玩家手动摇杆走位期间不拉绳回队（允许佣兵/宠物留在原地、被甩出屏幕）
+        if (hero.IsManualMove)
         {
             _recallingToHero = false;
             _awayFightTimer = 0f;
@@ -718,6 +730,14 @@ public partial class Mercenary : UnitBase
             isMoving = false;
             return;
         }
+        // 【2027-01-01 主人「玩家走的时候不要拖着其他单位走，允许其他单位出屏」】
+        // 玩家摇杆手动走位期间，佣兵/宠物不追编队位、不跟随平移，原地待命（可被甩出屏幕）。
+        if (hero.IsManualMove)
+        {
+            if (rb != null) rb.velocity = Vector2.zero;
+            isMoving = false;
+            return;
+        }
 
         float desiredX = UnitCrowd.GetMercDesiredCombatX(hero, this, ResolvePartyIndex());
         float dx = desiredX - GetCombatX(this);
@@ -747,7 +767,7 @@ public partial class Mercenary : UnitBase
             if (leadHero != null && !leadHero.isDead)
             {
                 if (leadHero.IsManualMove)
-                    heroAdvancing = leadHero.ManualDirX > 0.05f;   // 摇杆手动向右推
+                    heroAdvancing = false;   // 【2027-01-01】玩家手动走位不拖佣兵跟着推
                 else if (leadHero.rb != null)
                     heroAdvancing = leadHero.rb.velocity.x > 0.05f; // 自动模式向右推图
             }

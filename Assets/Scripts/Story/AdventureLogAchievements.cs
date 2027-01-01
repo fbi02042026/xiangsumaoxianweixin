@@ -459,6 +459,7 @@ public static class AdventureLogAchievements
         data.completedLogAchIds ??= new HashSet<string>();
         var list = AdventureLogCatalog.Achievements;
         bool any = false;
+        bool notify = false;
         for (int i = 0; i < list.Length; i++)
         {
             string id = list[i].Id;
@@ -466,18 +467,23 @@ public static class AdventureLogAchievements
             if (!CheckCondition(id)) continue;
             data.completedLogAchIds.Add(id);
             // 【2026-12-29 主人拍板「改成按成就」】里程点数改到领取成就时发放（见 Claim）：
-            // 达成时不再静默入账，否则战斗里达成（toast 被屏蔽）玩家会以为成就根本没有里程点数。
+            // 达成时不再静默入账，否则战斗里达成（提示被屏蔽）玩家会以为成就根本没有里程点数。
             any = true;
             // 【2026-10-27 主人拍板】「见习冒险者」（完成新手引导）不再弹达成提示：
-            // 它必然在引导收尾瞬间自动达成，toast 会跟「教完了」气泡/每日登录弹窗抢屏（主人截图实锤）。
+            // 它必然在引导收尾瞬间自动达成，提示会跟「教完了」气泡/每日登录弹窗抢屏（主人截图实锤）。
             // 只静默入账，冒险日志成就页照常可领。
             if (ShouldToastOnComplete(id))
-                UIManager.Instance?.ShowToast($"成就达成：{list[i].Name}（去冒险日志领取奖励与里程点数）");
+                notify = true;
         }
         if (any)
         {
             SaveSystem.Instance.Save();
             RefreshRedDots();
+            // 【2027-01-01 主人需求「改成左侧滑出来的 只写有新的成就」】达成提示改左侧滑入横幅，
+            // 文案固定「有新的成就」，不写成就名；一次扫出多个也只弹一条。
+            // 有对话/头顶气泡时沿用旧 toast 的压制口径，直接跳过（成就照常入账 + 红点）。
+            if (notify && !GlobalToastUI.AnyBubbleShowing)
+                AchievementDoneToast.Show();
         }
         else
             SaveSystem.Instance.Save();

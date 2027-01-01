@@ -291,8 +291,8 @@ public static class FeatureUnlock
         {
             switch (stageIndex0)
             {
-                case 2:                         // 全局第 3 关：宠物（营救剧情同关开；引导气泡另挂）
-                    return "宠物";
+                case 2:                         // 全局第 3 关：每日登录 + 宠物（每日登录 = 通关第 3 关开启，与 DAILY_LOGIN_SUB0 同源；宠物营救剧情同关开；引导气泡另挂）
+                    return "每日登录 · 宠物";
                 case SLIME_FARM_SUB0:           // 全局第 5 关：史莱姆农场 + 自动战斗勾选（2026-12-24）
                     return "史莱姆农场 · 自动战斗";
                 case MERC_RECRUIT_SUB0:         // 全局第 8 关（2026-12-27 主人拍板文案：佣兵招募 · 佣兵羁绊）

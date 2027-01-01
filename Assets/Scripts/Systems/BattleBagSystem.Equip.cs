@@ -324,8 +324,13 @@ public partial class BattleBagSystem
         }
 
         Hero.Instance?.RecalcAttr();
+        // 【2027-01-01 诊断问题②「失败结算换装冻结」】冻结锚点链①：日志止于「换装刷新完成」后，
+        // 第二条 RecalcAttr 未见 —— 在 OnBackpackChanged / NotifyCostumeChanged 两段各留一个界碑定位卡点。
+        Debug.Log($"[GridBackpack] EquipItem：属性重算完成，开始 OnBackpackChanged（订阅数见下一条）");
         OnBackpackChanged?.Invoke();
+        Debug.Log("[GridBackpack] EquipItem：OnBackpackChanged 完成，开始 NotifyCostumeChanged");
         NotifyCostumeChanged();
+        Debug.Log("[GridBackpack] EquipItem：完成（槽=" + item.equip.slotType + "）");
         return true;
     }
 
@@ -370,6 +375,8 @@ public partial class BattleBagSystem
             height = equip.gridHeight
         };
         if (!EquipItem(tmp)) return false;
+        // 【2027-01-01 诊断问题②】冻结锚点链②：EquipItem 完成、获得统计未开始
+        Debug.Log("[GridBackpack] TryEquipDirect：EquipItem 完成，进入获得统计/拆旧链");
 
         // 与入包穿戴同一套统计：拿到装备就算数（不进背包也要记）
         // 【2026-11-12 修「开局自动 +20 金币」】开局重发的起步武器不算「获得」，见 countsAsObtain 参数说明。

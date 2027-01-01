@@ -105,12 +105,28 @@ public partial class BattleVFXSystem
         ApplyFactionLook(SpawnVFX(vfxExplosionSmall, position, 1.5f), faction);
     }
 
+    /// <summary>
+    /// 【2027-01-01 修 N4】玩家升级特效：`VFX/Level Up` 从未入库（见 <see cref="PlayMercLevelUp"/> 注释），
+    /// 旧实现每次升级 LoadVFX 失败 → 只打一条「未找到VFX: Level Up」且什么都不播（日志缺资源刷屏）。
+    /// 现：首次找不到就记位不再重试，并复用包里现成的 `VFX/Skills/Ally/ally_atk_up`（与佣兵升级同一支），
+    /// 玩家升级终于有可见特效；若日后美术把 `Level Up` 入库，会自动优先用它，本兜底自然不再走。
+    /// </summary>
     public void PlayLevelUp(Vector3 position)
     {
-        if (vfxLevelUp == null) vfxLevelUp = LoadVFX("Level Up");
-        if (vfxLevelUp == null) return;
+        if (vfxLevelUp == null && !_vfxLevelUpMissing)
+        {
+            vfxLevelUp = LoadVFX("Level Up");
+            if (vfxLevelUp == null) _vfxLevelUpMissing = true;
+        }
+        if (vfxLevelUp == null)
+        {
+            PlayMercLevelUp(position);
+            return;
+        }
         SpawnVFX(vfxLevelUp, position, 2f);
     }
+
+    bool _vfxLevelUpMissing;
 
     GameObject _vfxMercLevelUp;
 

@@ -368,6 +368,15 @@ public partial class Monster
         // 从远处走来的怪停在 2.7 永远够不着 2.42，只能干站着（引导大波最后两只远程即此）。
         // 代价：玩家微移时远程会跟着小幅挪步 —— 主人拍板「会去找着打」优先于「防滑步」。
         bool inHoldRange = IsInBasicAttackRange(target);
+        // 【2027-01-01 主人「玩家走的时候不要拖着其他单位走，允许其他单位出屏」】玩家摇杆手动走位期间
+        // 怪物不追着玩家平移：够不着就原地站着，够得着照常站在原地打。
+        if (target == Hero.Instance && Hero.Instance != null && Hero.Instance.IsManualMove && !inHoldRange)
+        {
+            if (rb != null) rb.velocity = Vector2.zero;
+            if (unitAnim != null) unitAnim.SetMove(false, facingDir);
+            ApplyLaneY(Time.deltaTime);
+            return;
+        }
         var affix = MonsterAffix.Get(this);
 
         // 【2026-11-12 主人拍板】迅捷表定词缀怪：打一下拉开距离，再走回来打（打带跑）。

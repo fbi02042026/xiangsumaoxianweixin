@@ -110,7 +110,7 @@ public static class ResourceAdRewards
     // 【2026-10-28 主人规则重申「只要扣钻石的地方都要有二次确认」】
     // 原 TryPayDiamond（静默扣钻、无确认弹窗）已整条删除：金币/体力加号的钻石档
     // 一律先过 DiamondSpendGate.Request 通用确认门（余额不足 Toast 缺口不弹窗；
-    // 充足弹双按钮确认框，正文自动带「花费钻石 ×N（持有 X → 剩余 Y）」），
+    // 充足弹双按钮确认框，正文自动带「花费钻石 ×N」），
     // 玩家点「确认」后才扣钻发奖。以后新加扣钻路径同样必须走确认门，别再写静默扣。
 
     public static void TryClaimStamina()

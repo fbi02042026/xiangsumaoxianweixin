@@ -199,25 +199,45 @@ public class EquipReplaceConfirmUI : MonoBehaviour
             guideHint.ShowHard("点「选取」，把这件新武器装上！", ui._replaceBtn.GetComponent<RectTransform>());
         }
 
+        // 【2027-01-01 修问题①】弹窗期间暂停战斗演算（主人报「战斗继续跑，玩家站桩被怪围殴打输了 1-2」）：
+        // 与死亡结算 / 剧情冻结同一机制 UnitsCanAct=false（双方停手、掉落拾取窗口停表），
+        // 弹窗结束（玩家选择 / 超时自动选 / 剧情收窗 / 局收尾）后原值还原。
+        // 只在「本来就能行动」时挂冻结：失败结算等冻结态本来就 false，不碰也不抢还原权。
+        bool frozeUnits = false;
+        var freezeBm = BattleManager.Instance;
+        if (freezeBm != null && freezeBm.UnitsCanAct)
+        {
+            freezeBm.UnitsCanAct = false;
+            frozeUnits = true;
+        }
+
         float t = 0f;
         // 【2026-11-23】局已收尾（换关/回城/死亡/撤离）时当场退场 —— 同 WaitForContinue / CoStageShop
         // 的既有口径（`!_runClosed`），别让等待拖过换关，超时后 AutoPick 会把旧局的装备落进新局。
-        while (!ui._answered && t < TimeoutSec && !IsRunClosed)
+        // 【2027-01-01 D1 修】阵亡待复活（复活选择窗开着，_runClosed 仍 false）也算「不能再换装」：
+        // 立刻当本窗退场，出循环后按作废处理（问题②：失败结算界面点「换上新」→ 冻结）。
+        while (!ui._answered && t < TimeoutSec && !IsRunClosed && !IsReviveChoiceOpen)
         {
             t += Time.unscaledDeltaTime;
             yield return null;
         }
+        // 只在「本就该能行动」时还原冻场：局已收尾 / 已在复活选择窗（死亡冻结）时不抢还原权，
+        // 否则弹窗期间死了会把死亡冻场误解除（2027-01-01 D1 补）。
+        if (frozeUnits && BattleManager.Instance != null && !IsRunClosed && !IsReviveChoiceOpen)
+            BattleManager.Instance.UnitsCanAct = true;
         if (guideHint != null) guideHint.Hide();
         // 【2026-11-23 主人报「点下一关的时候能带到下一关替换上装备」】作废判定：
-        // ① CloseIfOpen 已标记作废；② 等不到玩家选择时局就收尾了 —— 两种都不落装备、不折币。
-        bool discarded = ui._discarded || (!ui._answered && IsRunClosed);
+        // ① CloseIfOpen 已标记作废；② 局已收尾 / 主角阵亡待复活时，不管玩家是否点过按钮，一律作废不落装备。
+        // 【2027-01-01 D1】补上 IsRunClosed / IsReviveChoiceOpen 两个无条件作废（原写法 _answered=true 时
+        // 即使局已收尾仍照常穿装 → 在阵亡/收尾态走 EquipItem 全链）。
+        bool discarded = ui._discarded || IsRunClosed || IsReviveChoiceOpen;
         bool result = discarded ? false : (ui._answered ? ui._answer : AutoPickByPower(newEq, oldEq));
         ui._discarded = false;
         // 【2026-10-12 主人报「点了换上新的，装备却没换上」】→ 三处诊断日志，下次一测就现形：
         // 看这里是「玩家选择=…」还是「超时」—— 若主人点了按钮但这里打的是超时，说明 Answer 没被触发（点击被吃/绑定丢失）。
         // ⚠️ 别把它写回跨行插值字符串：C# 9 报 CS8967（非逐字插值串里不能有换行）—— 拆成两个串再拼。
         string how = discarded
-            ? "局已收尾，本次抽奖作废"
+            ? (IsReviveChoiceOpen ? "主角阵亡待复活，本次抽奖作废" : "局已收尾，本次抽奖作废")
             : ui._answered
                 ? "玩家选择=" + (result ? "换上新的" : "留着旧的")
                 : "超时 " + TimeoutSec + "s 未选择，按战力自动选=" + (result ? "换上新的" : "留着旧的");
@@ -290,6 +310,9 @@ public class EquipReplaceConfirmUI : MonoBehaviour
 
     /// <summary>局是否已收尾（唯一判据 = <see cref="BattleManager._runClosed"/>，每局开始自动复位）。</summary>
     static bool IsRunClosed => BattleManager.Instance != null && BattleManager.Instance._runClosed;
+
+    /// <summary>主角阵亡待复活（复活选择窗开着）：战斗没正式收尾，但已不能再弹换装 / 穿装。【2027-01-01 D1】</summary>
+    static bool IsReviveChoiceOpen => BattleManager.Instance != null && BattleManager.Instance.IsReviveChoiceOpen;
 
     /// <summary>
     /// 【2026-10-16 主人原话「如果玩家没点按钮 自动替换成战力高的」】超时/未选择时的兜底方向：

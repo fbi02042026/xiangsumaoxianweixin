@@ -19,89 +19,35 @@ public partial class GuildHallUI
         }
         dailyLoginButton.onClick.RemoveAllListeners();
         dailyLoginButton.onClick.AddListener(() => DailyLoginUI.Show());
-        // 位置/显隐不在这里做：2026-12-28 起入口常显在原位，未解锁点击提示见 DailyLoginUI.Show。
+        // 显隐不在这里做：2027-01-01 起未开通（未通关第 3 关）隐藏入口，见 ApplyDailyLoginVisibility。
     }
 
     /// <summary>
-    /// 【2026-12-28 主人拍板「把位置按以前的位置恢复 功能可以按关卡开放」】
-    /// 隐藏 + 右列补位整段停用：每日登录入口常显在原位，功能仍按关卡开放
-    ///（点击 → DailyLoginUI.Show → DailyLoginSystem.IsUnlocked 拦截并弹提示）。
-    /// 置 EnableDailyLoginHideWhenLocked=true 即恢复 12-27「未开启不显示、下方上移补位」行为。
+    /// 【2027-01-01 主人「没有开通每日登录就先隐藏 功能开放前两关可以有预告」】
+    /// 2026-12-28 曾为「位置恢复原样」把入口改成常显（点击再弹锁定提示），现按主人最新口径改回
+    /// 未开通（<see cref="DailyLoginSystem.IsUnlocked"/> 为 false，= 未通关第 3 关）先隐藏入口；
+    /// 开放前两关的「解锁预告」照旧走结算界面的 <see cref="FeatureUnlock.NextUnlockedPreviewText"/>（不受影响）。
+    /// 置 false 即回到 12-28 的常显 + 点击拦截提示行为。
     /// </summary>
-    const bool EnableDailyLoginHideWhenLocked = false;
+    const bool EnableDailyLoginHideWhenLocked = true;
 
     /// <summary>
-    /// 【2026-12-27 主人「主界面的每日登录如果没有开启的话就不要显示」】
-    /// 每日登录未开启（<see cref="DailyLoginSystem.IsUnlocked"/> 为 false，= 未通关第 3 关）时：
-    /// 隐藏预制体右列的 DailyLoginButton，并把右列下方可见入口整体上移一格补位（不留空洞）；
-    /// 已开启则显示。幂等：隐藏后再调直接跳过（位置已经补过）。
-    /// 调用时机必须在全部右列入口（含列尾克隆入口）生成之后、AlignLeftColumnToRightColumn 之前。
+    /// 每日登录未开启时隐藏预制体右列的 DailyLoginButton，已开启则显示。
+    /// 补位交给 <see cref="ArrangeColumnsAsList"/>（右侧入口列表自动竖排、隐藏不占位），
+    /// 因此这里只切显隐、不再手工平移下方按钮（手工平移会污染竖排用的原位缓存）。
+    /// 调用时机：全部右列入口（含列尾克隆入口）生成之后、ArrangeColumnsAsList 之前。
     /// </summary>
     void ApplyDailyLoginVisibility()
     {
-        if (!EnableDailyLoginHideWhenLocked) return;   // 2026-12-28 位置恢复原样，入口常显
+        if (!EnableDailyLoginHideWhenLocked) return;   // 关闭开关 → 入口常显（12-28 行为）
         if (dailyLoginButton == null) return;
         var go = dailyLoginButton.gameObject;
-        if (DailyLoginSystem.IsUnlocked)
-        {
-            if (!go.activeSelf) go.SetActive(true);
-            return;
-        }
-        if (!go.activeSelf) return;   // 已隐藏（防重入）
-
-        var rt = dailyLoginButton.transform as RectTransform;
-        var rightBar = dailyLoginButton.transform.parent;
-        if (rt == null || rightBar == null)
-        {
-            go.SetActive(false);
-            return;
-        }
-
-        Canvas.ForceUpdateCanvases();
-        float y0 = rt.anchoredPosition.y;
-
-        // 同列其他可见入口里：上方最近一颗 / 下方最近一颗（右列直接子节点同锚点同轴，只比 anchoredPosition.y）
-        bool hasAbove = false, hasBelow = false;
-        float aboveY = 0f, belowY = 0f;
-        for (int i = 0; i < rightBar.childCount; i++)
-        {
-            var c = rightBar.GetChild(i);
-            if (c == rt || !c.gameObject.activeSelf) continue;
-            if (c.GetComponent<Button>() == null) continue;   // bg / 装饰跳过
-            var crt = c as RectTransform;
-            if (crt == null) continue;
-            float y = crt.anchoredPosition.y;
-            if (y > y0 + 0.5f)
-            {
-                if (!hasAbove || y < aboveY) { aboveY = y; hasAbove = true; }
-            }
-            else if (y < y0 - 0.5f)
-            {
-                if (!hasBelow || y > belowY) { belowY = y; hasBelow = true; }
-            }
-        }
-
-        // 补位格距：优先取实际相邻间距（预制体 135 / 各入口 140 同档），取不到退回 140
-        float slot;
-        if (hasAbove) slot = aboveY - y0;
-        else if (hasBelow) slot = y0 - belowY;
-        else slot = 140f;
-        if (slot <= 1f) slot = 140f;
-
-        // 下方可见入口整体上移一格补位
-        for (int i = 0; i < rightBar.childCount; i++)
-        {
-            var c = rightBar.GetChild(i);
-            if (c == rt || !c.gameObject.activeSelf) continue;
-            if (c.GetComponent<Button>() == null) continue;
-            var crt = c as RectTransform;
-            if (crt == null) continue;
-            if (crt.anchoredPosition.y < y0 - 0.5f)
-                crt.anchoredPosition += new Vector2(0f, slot);
-        }
-
-        go.SetActive(false);
-        Debug.Log($"[GuildHall] 每日登录未开启（未通关第 3 关）→ 隐藏入口，右列下方入口上移 {slot:0.#}");
+        bool open = DailyLoginSystem.IsUnlocked;
+        if (go.activeSelf == open) return;   // 幂等：状态没变不重复日志
+        go.SetActive(open);
+        Debug.Log(open
+            ? "[GuildHall] 每日登录已开启 → 显示入口"
+            : "[GuildHall] 每日登录未开启（未通关第 3 关）→ 隐藏入口，右列自动补位");
     }
 
     /// <summary>

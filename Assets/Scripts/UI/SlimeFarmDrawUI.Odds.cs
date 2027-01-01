@@ -29,9 +29,9 @@ public partial class SlimeFarmDrawUI
             new DraftPool.OddsRow { Section = DraftPool.SEC_TYPE, Label = "金币", Percent = TownDrawDefs.WeightGold, Color = RarityPalette.Gold },
             new DraftPool.OddsRow { Section = DraftPool.SEC_TYPE, Label = "钻石", Percent = TownDrawDefs.WeightDiamond, Color = RarityPalette.Get(Rarity.Legendary) },
         };
-        // 农场弹窗层 TownPopup(900)，公示须高于它；尾注一句话，不换行、不压概率行
+        // 农场弹窗层 TownPopup(900)，公示须高于它；尾注一句话，不换行、不压概率行；【2026-12-31】主人要求尾注居中
         DraftOddsPopupUI.ToggleWith(rows,
             "每 " + TownDrawDefs.PityLegendPulls + " 抽必出史诗",
-            GameConfig.UiSort.TownOddsPopup);
+            GameConfig.UiSort.TownOddsPopup, centerNote: true);
     }
 }

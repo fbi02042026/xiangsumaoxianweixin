@@ -466,11 +466,10 @@ public static partial class GameConfig
     // 【2026-11-14 主人「速度可以再快点」】1.4 → 1.9。
     // 【2026-11-15 主人「速度再快 30%」】1.9 × 1.3 = 2.47；dur = dist / (当前移速 × 本倍率)，只改这一处。
     public const float CAREER_CHARGE_SPEED_MUL = 2.72f;   // 【2026-11-16 主人「速度快 10%」】2.47 × 1.1 = 2.717；仍只改这一处（dur = dist / 移速×本倍率）
-    // 【2026-11-14 主人拍板「撞到敌人时要顿一下，把敌人撞开再继续往前」】分段破阵冲锋的节奏参数。
-    // 顿帧只停英雄自己的位移、不碰 timeScale（10-20 已砍掉全场慢放，主人嫌「一卡一卡」）。
-    public const float CAREER_CHARGE_HITSTOP = 0.10f;        // 每次撞到敌人的停顿秒数
-    public const int   CAREER_CHARGE_HITSTOP_MAX = 4;        // 整段冲锋最多顿几次（多了拖沓，其余一路冲过去）
-    public const float CAREER_CHARGE_CONTACT_GAP = 0.35f;    // 停在敌人身前这么远就顿（不穿进身体里）
+    // ⚠【2027-01-01 主人拍板「去掉顿帧，一路冲过去」】原分段顿帧参数 CAREER_CHARGE_HITSTOP(0.10s) /
+    // CAREER_CHARGE_HITSTOP_MAX(4) 已删除：冲锋撞到怪不再停顿，接触点直接结算伤害+弹开，全程连续滑行。
+    // CONTACT_GAP 含义随之变为「滑行到敌人身前这么远就结算撞击」（不穿进身体里）。
+    public const float CAREER_CHARGE_CONTACT_GAP = 0.35f;    // 停在敌人身前这么远就结算撞击（不穿进身体里）
     // 【2026-11-16 主人「玩家能推着精英往后退一段距离，但退 Boss 推不动，玩家也只是在 Boss 跟前，保持推的状态一段时间」】
     // 真 Boss：冲锋到它身前 CONTACT_GAP 就停住 + 保持顶住状态这么久，不穿过它（MarkCharging 心跳 0.6s 盖得住）。
     public const float CAREER_CHARGE_BOSS_PIN = 0.35f;
@@ -522,16 +521,33 @@ public static partial class GameConfig
     // 不动全局 firePointOffset（英雄普攻/散射箭共用，改了会一起挪）。想再调直接改这个值。
     public const float CAREER_ORB_FIRE_FORWARD = 0.8f;  // 沿当前朝向额外前移的世界单位
 
-    // ===== 三职业自带技「技能精通」形态差异（2026-11-20 主人拍板）=====
-    // 精通判定 = R_DUAL（技能精通）右列节点等级 > 0，见 CareerSkillExecutor.IsCareerMastered。
-    // 精通后一律走现有正式数值（箭数/命中读 player_skills.csv，盾/法球大小读上文倍率），不削弱现状；
-    // 未精通读下列弱化值 —— 玩家点了「技能精通」天赋，形态从弱化版切到现在的完整版。
-    // 【主人原话】「没精通前盾小，精通后盾大了一倍就是现在的大小」「游侠一开始射3个箭，精通后6个」
-    // 「法师一开始小法球打3个，精通后大的打5个」；盾/法球大小以现值为精通后基准，只加未精通弱化档。
-    public const int   CAREER_SCATTER_UNMASTERED_ARROWS = 3;       // 未精通散射箭数（精通后读 CSV projectileCount=5）
-    public const int   CAREER_ORB_UNMASTERED_MAX_TARGETS = 3;      // 未精通法球命中数（精通后读 CSV aoeMaxTargets=4）
-    public const float CAREER_ORB_UNMASTERED_SCALE_MUL = 1f;       // 未精通法球大小（精通后 = CAREER_ORB_SCALE_MUL=2）
-    public const float CAREER_CHARGE_UNMASTERED_SHIELD_MUL = 0.5f; // 未精通盾 = 精通后尺寸 × 0.5（撞击框随盾尺寸自动推导）
+    // ===== 三职业自带技「技能精通」增伤（2026-12-31 主人「精通改成伤害增多」）=====
+    // 精通判定 = R_DUAL（技能精通）右列节点等级；形态不再随精通变化（盾/箭数/法球恒用完整形态：
+    // 盾 CAREER_CHARGE_SHIELD_SCALE_MUL 0.9、箭数读表 projectileCount=5、法球 CAREER_ORB_SCALE_MUL 2），
+    // 精通改为只加自带技伤害：等级 1/2/3 → +10% / +20% / +35%。
+    // 原 2026-11-20 未精通弱化档（小盾 0.5 / 3 箭 / 小法球 1 / 目标数 3）已随本次口径停用并删除。
+    static readonly float[] CareerMasteryDamageBonuses = { 0f, 0.10f, 0.20f, 0.35f };
+    /// <summary>R_DUAL 等级 → 自带技伤害增幅（0 = 未点；等级越界取最高档）。</summary>
+    public static float CareerMasteryDamageBonus(int level)
+    {
+        if (level <= 0) return 0f;
+        int i = Mathf.Min(level, CareerMasteryDamageBonuses.Length - 1);
+        return CareerMasteryDamageBonuses[i];
+    }
+    // 【2026-12-31 主人「升级后可以让技能变大一些」→ 选「精通升级·视觉+范围」】
+    // 精通等级同时放大三个自带技的视觉与命中范围（盾/盾的撞击框、散射箭体+箭道判定半径、法球+爆炸半径）：
+    // 1/2/3 级 = 1.0 / 1.10 / 1.20 倍（0 级与 1 级同 = 1.0，不缩小）。
+    // ⚠ 例外：法球 0 级（初级/未点精通）再 × CAREER_ORB_LEVEL0_SIZE_MUL（0.5，见下），
+    // 即初级法球 = 完整倍率的一半；1/2/3 级仍按完整倍率，不受此常量影响。盾与散射箭 0 级不缩。
+    public const float CAREER_ORB_LEVEL0_SIZE_MUL = 0.5f;   // 【2026-12-31 主人「现在初级的法球有点大了 小一半」】
+    static readonly float[] CareerMasterySizeBonuses = { 0f, 0f, 0.10f, 0.20f };
+    /// <summary>R_DUAL 等级 → 自带技尺寸/范围增幅（倍率 = 1 + 本值）。</summary>
+    public static float CareerMasterySizeBonus(int level)
+    {
+        if (level <= 0) return 0f;
+        int i = Mathf.Min(level, CareerMasterySizeBonuses.Length - 1);
+        return CareerMasterySizeBonuses[i];
+    }
 
     // ---- 受击后退（2026-11-05 主人拍板：普通怪受击小退；精英/Boss 免击退；它们打玩家/俇兵把人打退）----
     public const float KNOCKBACK_MONSTER = 0.35f; // 普通怪受击退移（世界单位）

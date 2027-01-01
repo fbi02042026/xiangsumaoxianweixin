@@ -80,7 +80,11 @@ public partial class BattleManager
         _goldDungeonGoldPaid += grant;
         GrantRunGold(grant);      // 「本局获得金币」唯一出口：进 GoldEarned + 顶栏金币条
         if (m != null)
+        {
             DamageTextSystem.Instance?.SpawnGoldText(m.transform.position, grant);
+            // 【2027-01-01】金币本逐怪金币同样出地面掉落演出（发奖口径不变，只补表现）
+            SpawnLootDropFx(LootDropTable.DropKind.Gold, grant, EquipDropOrigin.From(m));
+        }
     }
 
     void TryGrantStageQuestGold()
