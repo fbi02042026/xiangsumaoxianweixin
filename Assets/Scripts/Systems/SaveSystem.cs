@@ -348,6 +348,9 @@ public class SaveSystem : Singleton<SaveSystem>
         // 【2026-12-28 主人拍板「一样的留一件就行」】老档里已堆出的同 (job, equipId) 重复装备
         // 载入即收敛成一件（优先保住 worn 穿戴件）；只改内存标记/列表，不主动 Save，后续任意一次 Save 自然落盘。
         TownEquipWearSystem.DeduplicatePool(data.legacyEquipPool);
+        // 【2027-01-01 23:45 执照七档→五档】老档 playerLicence / licenceRewardClaimed 下标换算（旧 F/E/D 折算为已过新 D），
+        // 一次性（licenceTier5Migrated），只改内存标记，随下一次 Save 落盘。
+        LicenceSystem.MigrateTierLadder(data);
     }
 
     /// <summary>

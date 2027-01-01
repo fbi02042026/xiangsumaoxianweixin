@@ -27,6 +27,8 @@ public static class LicenceChestPopupUI
     public const float ChargeSec = 1.7f;    // 心跳蓄力（预览页主人拍板「晃动缩短 30%」后的值）
     public const float OpenSec = 0.6f;      // 突然放大开盖
     public const float LightHoldSec = 0.25f; // 开盖后宝箱保持放大（1.22，与开盖末帧一致）、极短等光效 → 弹窗提前盖出挡住
+    /// <summary>白闪光晕直径：预览稿 .flash = 240px / 340px 舞台（0.7 倍）；这里舞台 420 → 取 340 让光晕大一圈。</summary>
+    public const float FlashSize = 340f;
 
     static GameObject _host;
 
@@ -111,7 +113,8 @@ public static class LicenceChestPopupUI
         chestO.rectTransform.sizeDelta = new Vector2(240f, 210f);
         chestO.preserveAspect = true;
         chestO.gameObject.SetActive(false);
-        var flash = UiImage(stage, "Flash", white, new Color(1f, 1f, 0.92f, 0f), stretch: true);
+        var flash = UiImage(stage, "Flash", GlowSprite(), new Color(1f, 1f, 1f, 0f));
+        flash.rectTransform.sizeDelta = new Vector2(FlashSize, FlashSize);
         flash.raycastTarget = false;
         var beam = UiImage(stage, "Beam", white, new Color(1f, 0.9f, 0.55f, 0f));
         beam.rectTransform.sizeDelta = new Vector2(30f, 320f);
@@ -166,7 +169,9 @@ public static class LicenceChestPopupUI
     static void FinishClaim(int wingIdx, string summary, System.Action onClosed)
     {
         if (wingIdx >= 0) LicenceAppearanceSystem.EquipWing(wingIdx);
-        UIManager.Instance?.ShowToast("领取成功 " + summary + (wingIdx >= 0 ? " 外观已装备" : ""), true);
+        // 【2027-01-02 主人「获得的奖励 toast 和这个翅膀不一致」】toast 里写明拿到的翅膀名，和奖励弹窗对得上
+        string wingTxt = wingIdx >= 0 ? " 获得外观「" + LicenceAppearanceSystem.Wings[wingIdx].name + "」并已装备" : "";
+        UIManager.Instance?.ShowToast("领取成功 " + summary + wingTxt, true);
         onClosed?.Invoke();
     }
 
@@ -193,6 +198,33 @@ public static class LicenceChestPopupUI
         if (_white == null)
             _white = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
         return _white;
+    }
+
+    static Sprite _glow;
+    /// <summary>
+    /// 【2027-01-02 主人「遮罩怎么这个颜色 还这么小」】圆形径向光晕（白芯 → 暖黄 → 透明）：
+    /// 旧白闪是 stretch 铺满 420×420 舞台的纯白方板 → 落在屏幕上就是一个发灰小方块（被当成遮罩看不惯）。
+    /// 照预览稿 .flash 的 radial-gradient（0% 纯白 / 30% 暖黄 / 72% 透明）运行时烘 96×96 贴图，不新增美术资源。
+    /// </summary>
+    static Sprite GlowSprite()
+    {
+        if (_glow != null) return _glow;
+        const int N = 96;
+        var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        var core = new Color(1f, 1f, 1f, 1f);
+        var warm = new Color(1f, 0.90f, 0.63f, 1f);
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float dx = (x + 0.5f) / N * 2f - 1f, dy = (y + 0.5f) / N * 2f - 1f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = r >= 0.94f ? 0f : Mathf.Pow(Mathf.Clamp01(1f - r / 0.94f), 1.7f);
+                var c = Color.Lerp(warm, core, Mathf.Clamp01(1f - r / 0.45f));
+                tex.SetPixel(x, y, new Color(c.r, c.g, c.b, a));
+            }
+        tex.Apply(false, true);
+        _glow = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f);
+        return _glow;
     }
 
     static RectTransform UiNode(Transform parent, string name, Vector2 anchor, Vector2 size, Vector2? pos = null)

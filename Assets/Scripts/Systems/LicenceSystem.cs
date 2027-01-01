@@ -5,7 +5,7 @@ using UnityEngine;
 /// <para>单一职责：只回答「我现在是第几档、下一档能不能考、通过了怎么记、奖励领没领」。
 /// 不碰战斗、不碰 UI（奖励发放明细在 <see cref="LicenceRewards"/>）。</para>
 /// <para>【2027-01-01 主人「考执照改成按等级解锁」】报名只看玩家等级 ≥ LicenceDefs.UnlockLevel
-/// （15/25/40/60/80/110/150）；原战力 / 通关章节 / 进度消耗条件全部停用。
+/// （2027-01-02 五档定稿 D15/C35/B60/A85/S110）；原战力 / 通关章节 / 进度消耗条件全部停用。
 /// 通过不再当场发奖：通过后记「待领取」，回执照界面点「领取奖励」才发（主人「领取执照奖励一定要在考执照的界面领取」）。</para>
 /// </summary>
 public static class LicenceSystem
@@ -18,14 +18,32 @@ public static class LicenceSystem
 
     /// <summary>
     /// 执照功能总门。【2027-01-01 主人「其他的都修改了」】原门 = 广告位 ID 配好才开放（2026-12-20，因 B/S 档报名要
-    /// 「累计看广告」）；执照已改**只按等级解锁**（F6/E20/D35/C50/B70/A90/S110，广告条件撤除），旧前提消失，
-    /// 门恒开——否则 adUnitId 为空时执照入口整块隐藏，D2 到 15 级解锁 F 档这条钩子在正式包里根本看不见。
+    /// 「累计看广告」）；执照已改**只按等级解锁**（2027-01-02 五档 D15/C35/B60/A85/S110，广告条件撤除），旧前提消失，
+    /// 门恒开——否则 adUnitId 为空时执照入口整块隐藏，D2 到 15 级解锁 D 档这条钩子在正式包里根本看不见。
     /// 属性保留（两端入口仍读它），将来要再关只改这一处。
     /// </summary>
     public static bool FeatureOpen => true;
 
     /// <summary>哨兵值：老档没有 licenceRewardClaimed 字段（旧流程通过即发奖）。</summary>
     const int ClaimUninitialized = -2;
+
+    /// <summary>
+    /// 【2027-01-01 23:45 七档→五档；2027-01-02 最优口径】老档下标换算（只跑一次，标记 licenceTier5Migrated，由存档加载调）：
+    /// 旧表 F0/E1/D2/C3/B4/A5/S6 → 新表 D0/C1/B2/A3/S4。
+    /// 旧 F/E/D（下标 0/1/2）一律折算为 0（已过新 D）—— 旧 F 考官就是马库斯（新 D 考官同为马库斯），
+    /// 已通过的人不必重考、不掉档；旧 C/B/A/S（3~6）→ 1~4。旧档 F/E 已领过奖的人 claimed 同步映射到 0，不重复发 D 奖。
+    /// 未初始化哨兵 -2 / 无执照 -1 原样保留。幂等：第二次进来标记为 true 直接返回。
+    /// </summary>
+    public static void MigrateTierLadder(SaveData data)
+    {
+        if (data == null || data.licenceTier5Migrated) return;
+        data.playerLicence = MapOldTier(data.playerLicence);
+        if (data.licenceRewardClaimed != ClaimUninitialized)
+            data.licenceRewardClaimed = MapOldTier(data.licenceRewardClaimed);
+        data.licenceTier5Migrated = true;
+    }
+
+    static int MapOldTier(int old) => old < 0 ? old : (old <= 2 ? 0 : old - 2);
 
     /// <summary>老档归一：未初始化的已领档位按「已通过的档」补齐（旧档不补领）。</summary>
     static void EnsureClaimState(SaveData data)
@@ -35,7 +53,7 @@ public static class LicenceSystem
             data.licenceRewardClaimed = data.playerLicence;
     }
 
-    /// <summary>当前已通过的最高档下标（0=F … 6=S）；-1 = 一档都没过（新档默认）。</summary>
+    /// <summary>当前已通过的最高档下标（0=D … 4=S）；-1 = 一档都没过（新档默认）。</summary>
     public static int Current
     {
         get
@@ -49,19 +67,19 @@ public static class LicenceSystem
     /// <summary>是否已取得任意一档（无执照时主界面徽章隐藏、卡片显示「尚未取得」）。</summary>
     public static bool HasAny => Current >= 0;
 
-    /// <summary>当前执照短名（名牌用），如「F级」；无执照返回「无执照」。</summary>
+    /// <summary>当前执照短名（名牌用），如「D级」；无执照返回「无执照」。</summary>
     public static string Name => HasAny ? LicenceDefs.NameOf(Current) : "无执照";
 
-    /// <summary>当前执照全称（角色页用），如「F 级冒险者」；无执照返回「尚未取得执照」。</summary>
+    /// <summary>当前执照全称（角色页用），如「D 级冒险者」；无执照返回「尚未取得执照」。</summary>
     public static string FullName => HasAny ? LicenceDefs.FullOf(Current) : "尚未取得执照";
 
     /// <summary>是否还有下一档可考（满 S 后为 false）。</summary>
     public static bool HasNext => Current < LicenceDefs.Count - 1;
 
-    /// <summary>下一档下标（满档时返回当前档，配合 HasNext 判）；无执照时 = 0（F 档）。</summary>
+    /// <summary>下一档下标（满档时返回当前档，配合 HasNext 判）；无执照时 = 0（D 档）。</summary>
     public static int NextIndex => Mathf.Min(Current + 1, LicenceDefs.Count - 1);
 
-    /// <summary>下一档考核的标题，如「E级考核 · 老兵 · 格罗姆」；已满档返回空串。</summary>
+    /// <summary>下一档考核的标题，如「C级考核 · 快弓 · 艾拉」；已满档返回空串。</summary>
     public static string NextExamTitle => HasNext ? LicenceDefs.ExamTitleOf(NextIndex) : "";
 
     /// <summary>

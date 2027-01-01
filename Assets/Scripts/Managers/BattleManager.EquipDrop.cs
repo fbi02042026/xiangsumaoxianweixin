@@ -59,6 +59,8 @@ public partial class BattleManager
     readonly List<PendingDrop> _pendingDrops = new List<PendingDrop>();
     bool _dropPumpRunning;
     bool _stageClearWaitingDrops;
+    /// <summary>道具掉落演出等待是否已超时放行（见 <see cref="CoWaitDropsThenStageClear"/>；新局复位）。</summary>
+    bool _dropFxWaitTimedOut;
     /// <summary>【2026-12-16 检查补】局代号：每次新局 <see cref="ResetEquipDropStateForNewRun"/> 时 +1，
     /// 上一局残留的掉落泵 / 等掉落协程据此自行退场，不串新局、不覆盖新局状态。</summary>
     int _dropGen;
@@ -89,6 +91,7 @@ public partial class BattleManager
         _pendingDrops.Clear();
         _dropPumpRunning = false;
         _stageClearWaitingDrops = false;
+        _dropFxWaitTimedOut = false;
         _tutorialKillCount = 0;
         _tutorialDropBeatIndex = 0;
         _tutorialFirstDropTriggered = false;
@@ -303,16 +306,29 @@ public partial class BattleManager
     }
 
     /// <summary>
-    /// 通关链等掉落队列收尾（由 <see cref="StartStageClearRewardSequence"/> 在末只怪掉落未完成时挂起）：
-    /// 掉落演出 / 替换确认 / 生效全部走完再真正进通关结算，保证 Boss / 精英的必掉装备能生效并随
-    /// <c>ClearRunEquipment → SnapshotEquippedToPersistent</c> 带出。
-    /// 超时兜底 120s（覆盖走近/1 秒自动吸附兜底 + 替换确认 60s 自动选 + 落地/吸收演出）。
+    /// 通关链等掉落收尾（由 <see cref="StartStageClearRewardSequence"/> 在末只怪还有掉落演出时挂起）：
+    /// ① 先等装备掉落队列（拾取 / 替换确认 / 生效吸收）走完，保证 Boss / 精英的必掉装备能随
+    /// <c>ClearRunEquipment → SnapshotEquippedToPersistent</c> 带出；超时兜底 120s（覆盖走近 / 1 秒自动吸附 + 替换确认 60s 自动选 + 落地 / 吸收演出）。
+    /// ② 【2027-01-02 主人拍板「都掉完了按照以前的规则替换或者出战斗结果」】再等道具掉落演出（金币 / 材料 /
+    /// 钻石 / 卷轴）全部吸完：否则结果界面一弹、清场会把还在场上飞的掉落物直接抹掉。超时兜底 <see cref="DROP_FX_WAIT_TIMEOUT"/>。
     /// </summary>
     IEnumerator CoWaitDropsThenStageClear()
     {
         int gen = _dropGen;
         _stageClearWaitingDrops = true;
         yield return CoWaitDropPumpIdle(120f);
+        float fxGuard = 0f;
+        while (gen == _dropGen && !_runClosed && EquipGroundDropFx.AliveCount > 0 && fxGuard < DROP_FX_WAIT_TIMEOUT)
+        {
+            fxGuard += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        // 等满超时仍有残留演出：记下来，后续重入通关链时不再被它挡住（防卡死，和 120s 兜底同思路）
+        if (gen == _dropGen && EquipGroundDropFx.AliveCount > 0)
+        {
+            _dropFxWaitTimedOut = true;
+            Debug.LogWarning($"[BattleManager.EquipDrop] 道具掉落演出等待超时（{DROP_FX_WAIT_TIMEOUT}s），仍有 {EquipGroundDropFx.AliveCount} 个未演完，放行通关链");
+        }
         // 等待期间已换新局（Reset 已把标志清零）：不再碰标志，也不对新局误触发通关链。
         if (gen != _dropGen) yield break;
         _stageClearWaitingDrops = false;
@@ -320,6 +336,9 @@ public partial class BattleManager
         if (CountAliveMonsters() > 0) yield break;
         StartStageClearRewardSequence();
     }
+
+    /// <summary>道具掉落演出等收尾的兜底秒数（一次道具掉落约 2.7s 吸完，留足余量不卡流程）。</summary>
+    const float DROP_FX_WAIT_TIMEOUT = 8f;
 
     /// <summary>等掉落队列（串行泵）全部跑完再返回；超时 / 局收尾即放行（不抛错、不卡流程）。</summary>
     IEnumerator CoWaitDropPumpIdle(float timeoutSec)

@@ -163,7 +163,8 @@ public static class Analytics
         => Track("quest_complete", ("quest_id", questId));
 
     // —— 【2027-01-01 留存钩子观测】Docs/《留存钩子体系》设计稿 §12 的四个数：
-    // 领箱点击率 / F 级通过率与领奖点击率 / 卡等级上限 / 章门槛被拦 / 升级 / 每日登录领取 ——
+    // 领箱点击率 / D 级通过率与领奖点击率 / 卡等级上限 / 章门槛被拦 / 升级 / 每日登录领取 ——
+    // 【2027-01-01 五档化】licence_index 语义由 0..6（F..S）改为 0..4（D..S），历史看板不可与旧档直接拼曲线
     /// <summary>挂机宝箱领取成功（领箱点击率分母 = session_start）。player_exp = 玩家实得经验，doubled = 是否双倍领取。</summary>
     public static void IdleChestClaim(int playerExp, int level, bool doubled)
         => Track("idle_chest_claim", ("player_exp", playerExp), ("level", level), ("doubled", doubled));

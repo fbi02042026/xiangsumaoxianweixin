@@ -92,6 +92,22 @@ public partial class BattleManager
     }
 
     /// <summary>
+    /// 金币本逐怪金币的地面掉落演出概率（2027-01-02 主人「不要满屏掉那个金币 偶尔掉就行」）：
+    /// 金币本每只怪都照常发金币（发奖口径不动），但演出不再每只怪都掉 —— 普通怪按这个概率偶尔掉，精英 / Boss 必出。
+    /// 只控表现、不改金币发放。
+    /// </summary>
+    const float GOLD_DUNGEON_DROP_FX_RATE = 0.10f;
+
+    /// <summary>金币本逐怪金币的地面掉落演出（偶尔掉）：发奖在 GrantGoldDungeonKillGold 已做，这里只管出不出演出。</summary>
+    void TrySpawnGoldDungeonDropFx(Monster m, int grant)
+    {
+        if (m == null || grant <= 0) return;
+        bool guaranteed = m.IsBossUnit || m.IsEliteWave;
+        if (!guaranteed && Random.value >= GOLD_DUNGEON_DROP_FX_RATE) return;
+        SpawnLootDropFx(LootDropTable.DropKind.Gold, grant, EquipDropOrigin.From(m));
+    }
+
+    /// <summary>
     /// 地面掉落演出（只表现、不发奖）：供已由既有发放口发出的击杀奖励（精英 / Boss 天赋石、敌对乱入卷轴、
     /// 金币本逐怪金币）与 <see cref="GrantLootDrop"/> 共用。缺图标只报错不兜底造图。
     /// </summary>

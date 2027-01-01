@@ -4,7 +4,10 @@ using UnityEngine;
 /// <summary>
 /// Boss 线剧情（2026-11-11 主人拍板「章节线要加上 boss 线，用 boss 线去丰富剧情」）。
 /// 与章节线 ChapterStoryBeats.TryPlayPreBattle 并列：章节线只在每章第一关播一次，
-/// boss 线在每个主线正式关 Boss 关进场时播（两句引子 + 三选一），补上 Boss 关没有剧情的空缺。
+/// boss 线在每个主线正式关 Boss 关进场时播，补上 Boss 关没有剧情的空缺。
+/// 🔴【2027-01-02 主人「去掉那个三选一 buff，直接对完话开战就行」】原「两句引子 + 三选一」的三选一已撤：
+/// 现在 AppendIntro 追加三拍（旁白 / boss 引述 / 你居中一句），播完直接开战。
+/// 文末 Lead / Answers / GrandVariants 回答列不再参与播放，留档不删。
 ///
 /// 名字口径：文案一律用图鉴外号（v2 活梗名，见 Docs/怪物命名与词缀对照_v3_2026-11-10.md §二），
 /// 正式名留给任务目标 / 成就 / 图鉴。每章两只首领都可能出场（WavePlanner.Picks.cs:250 随机取），
@@ -303,7 +306,11 @@ public static class BossStoryBeats
         return Lines[idx];
     }
 
-    /// <summary>把本章 boss 线两句引子追加到播放链（三选一之前）。grand≥2 时先加一句本关开场旁白。</summary>
+    /// <summary>把本章 boss 线引子追加到播放链（grand≥2 时先加一句本关开场旁白）。</summary>
+    /// <remarks>
+    /// 【2027-01-02 主人「去掉那个三选一 buff，直接对完话开战就行」】Boss 关战前三选一战意已撤，
+    /// AppendIntro 之后不再追加选项拍；文末 Lead / Answers / GrandVariants 回答列留档未删，不再被播放链使用。
+    /// </remarks>
     public static void AppendIntro(List<StoryBeat> beats, int chapter)
     {
         int idx = chapter - 1;
@@ -327,17 +334,12 @@ public static class BossStoryBeats
         // 把"又来一队/前面几队没回去/带头的姑娘"这条主线暗线经 boss 之口递进点出。
         // 用 Narration 不加任何立绘/名牌：boss 只是话音，避免与玩家立绘同框错配。
         beats.Add(StoryDirector.Narration(l.BossLine));
-        // 与三选一那个 beat 同构（speaker=-1 + 左侧玩家），别用 Solo：
-        // Solo 会把立绘居中，接在左侧玩家框后面会跳一下；整段保持同一个框。
-        beats.Add(new StoryBeat
-        {
-            leftName = "你",
-            leftPortraitId = StoryPortraits.Player,
-            speaker = -1,
-            text = l.YouLine
-        });
+        // 【2027-01-02 主人「去掉那个三选一 buff，直接对完话开战就行」+「人物可以还是站到中间」】
+        // 三选一撤离后，这句就是 Boss 线收口：玩家单人立绘居中（StoryDirector.Solo），
+        // 播完直接开战，不再追加带选项的引导拍、也不用左侧双人槽位。
+        beats.Add(StoryDirector.Solo("你", l.YouLine, StoryPortraits.Player));
     }
 
-    /// <summary>三选一引导语：按章收口外号，接住上面两句引子。</summary>
+    /// <summary>三选一引导语：按章收口外号，接住上面两句引子。【2027-01-02 起三选一已撤，保留留档】</summary>
     public static string GetBlessingLead(int chapter) => Get(chapter).Lead;
 }

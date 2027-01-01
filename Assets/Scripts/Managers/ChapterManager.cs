@@ -245,7 +245,7 @@ public class ChapterManager : Singleton<ChapterManager>
     /// <summary>
     /// 执照考核（2026-12-11 主人拍板「执照改为挑战考官考出来」）：单场 Elite 战斗，考官 = 该档指定单位
     /// （人形走首波口生成 / 怪物走常规 Boss 波表，见 WavePlanner.BuildLicenceExamWaves）。
-    /// 场景/怪池章 = 该档难度锚 LicenceDefs.Of(examIdx).Chapter（入参 examIdx = 考核档下标 0..6，不是章号）；
+    /// 场景/怪池章 = 该档难度锚 LicenceDefs.Of(examIdx).Chapter（入参 examIdx = 考核档下标 0..4（五档 D..S），不是章号）；
     /// 不推进主线（OnStageComplete 首行 IsFormalMainRun 短路，天然不进）。结构照抄 StartArena。
     /// </summary>
     public void StartLicenceExam(int examIdx)

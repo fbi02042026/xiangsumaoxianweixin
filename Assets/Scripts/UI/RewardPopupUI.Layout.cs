@@ -526,8 +526,9 @@ public partial class RewardPopupUI
         }
 
         // 【2027-01-01 执照外观】可选属性副行：只在 Entry.note 非空时建（绿字），其它调用方零变化
+        // 【2027-01-02 主人「属性展示到上面」】位置从「Label 正下方」移到「Icon 正上方」
         if (!string.IsNullOrEmpty(e.note) && lblT != null)
-            BuildNoteLine(cell, lblT as RectTransform, e.note, labelWrapWidth);
+            BuildNoteLine(cell, iconRt, lblT as RectTransform, e.note, labelWrapWidth);
 
         if (e.isFragment)
         {
@@ -576,21 +577,25 @@ public partial class RewardPopupUI
     }
 
     /// <summary>
-    /// 【2027-01-01 执照外观】在 Label 正下方补一行属性说明（绿字 + 深色描边）。
-    /// 几何全部相对 Label 推算（不写死面板坐标）；只有 Entry.note 非空才调用 → 老条目完全不受影响。
+    /// 【2027-01-01 执照外观；2027-01-02 主人「属性展示到上面」】在图标正上方补一行属性说明（绿字 + 深色描边）。
+    /// 几何相对 Icon 推算（锚/轴心与 Icon 一致，位置 = Icon 顶边 + NoteUpGap + 半行高，落在弹窗标题与图标之间）；
+    /// 只有 Entry.note 非空才调用 → 老条目完全不受影响；宽度跟 Label 折行宽走，多行时向下溢出即可。
     /// </summary>
-    void BuildNoteLine(Transform cell, RectTransform lblRt, string note, float labelWrapWidth)
+    void BuildNoteLine(Transform cell, RectTransform iconRt, RectTransform lblRt, string note, float labelWrapWidth)
     {
-        const float NoteGap = 22f;
+        const float NoteUpGap = 8f;    // 属性行底边到图标顶边的空隙
+        const float NoteH = 24f;
         var go = new GameObject("Note", typeof(RectTransform), typeof(Text), typeof(Outline));
         go.transform.SetParent(cell, false);
         var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = lblRt != null ? lblRt.anchorMin : new Vector2(0.5f, 0.5f);
-        rt.anchorMax = lblRt != null ? lblRt.anchorMax : new Vector2(0.5f, 0.5f);
-        rt.pivot = lblRt != null ? lblRt.pivot : new Vector2(0.5f, 0.5f);
+        rt.anchorMin = iconRt != null ? iconRt.anchorMin : new Vector2(0.5f, 0.5f);
+        rt.anchorMax = iconRt != null ? iconRt.anchorMax : new Vector2(0.5f, 0.5f);
+        rt.pivot = iconRt != null ? iconRt.pivot : new Vector2(0.5f, 0.5f);
         float w = labelWrapWidth > 0f ? labelWrapWidth : (lblRt != null ? lblRt.sizeDelta.x : 130f);
-        rt.sizeDelta = new Vector2(w, 24f);
-        rt.anchoredPosition = (lblRt != null ? lblRt.anchoredPosition : Vector2.zero) + new Vector2(0f, -NoteGap);
+        rt.sizeDelta = new Vector2(w, NoteH);
+        Vector2 iconPos = iconRt != null ? iconRt.anchoredPosition : Vector2.zero;
+        float iconH = iconRt != null ? iconRt.sizeDelta.y : 84f;
+        rt.anchoredPosition = iconPos + new Vector2(0f, iconH * 0.5f + NoteUpGap + NoteH * 0.5f);
 
         var t = go.GetComponent<Text>();
         t.font = GameFonts.GetChinese();
@@ -598,7 +603,7 @@ public partial class RewardPopupUI
         int baseSize = lblText != null && lblText.fontSize > 0 ? lblText.fontSize : 16;
         t.fontSize = Mathf.Max(12, Mathf.RoundToInt(baseSize * 0.82f));
         t.color = new Color(0.62f, 1f, 0.66f, 1f);
-        t.alignment = TextAnchor.UpperCenter;
+        t.alignment = TextAnchor.MiddleCenter;
         t.horizontalOverflow = HorizontalWrapMode.Wrap;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.lineSpacing = GameFonts.MinLineSpacing;

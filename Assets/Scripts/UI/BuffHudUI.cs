@@ -238,13 +238,10 @@ public class BuffHudUI : MonoBehaviour
         int idx = 0;
         var bm = BattleManager.Instance;
 
-        // ⓪ 【2026-11-28 主人「先选再点开始战斗，选完当然要挂到 buff 那」】进关阶段：
-        // 只亮「本关战意」这一张牌，其余（计时 buff / 强化卡）照旧收起。
-        // 牌的位置已由 SyncEntryLayout 挪到「战斗力」正上方 —— 常规位（战斗力右侧）会压住「开始战斗」按钮；
-        // 点「开始战斗」后 _onFight 清空，下一拍自动切回完整列表与常规位置。
+        // ⓪ 进关阶段（还没开始战斗）：不进常驻列表。
+        // 【2027-01-02 主人「去掉那个三选一 buff」】原「本关战意」牌随三选一一起撤掉，这里只剩收起。
         if (BattleEntryDraftPanel.IsAwaitingStartFight)
         {
-            if (bm != null && bm.HasStageBlessing) idx = RenderStageBlessingBadge(idx);
             HideFrom(idx);
             return;
         }
@@ -274,7 +271,7 @@ public class BuffHudUI : MonoBehaviour
             }
         }
 
-        // ② 常驻 buff（本局强化卡 + 本关战意的属性）：只亮牌、无倒计时
+        // ② 常驻 buff（本局强化卡 / 石像赐福 / 天气等属性类）：只亮牌、无倒计时
         if (bm != null && bm.tempBuffs != null)
         {
             _seen.Clear();
@@ -296,30 +293,7 @@ public class BuffHudUI : MonoBehaviour
             }
         }
 
-        // ③ 非属性类战意的兜底牌。
-        // 【2026-11-28】当前 6 条战意全是属性类，已由 ② 段（tempBuffs）自然亮牌，这里恒不触发；
-        // 留着是为了以后再加「只改关卡系数、不进 tempBuffs」的战意时不至于又变成「选了看不见」。
-        if (bm != null && bm.StageBlessingNeedsBadge) idx = RenderStageBlessingBadge(idx);
-
         HideFrom(idx);
-    }
-
-    /// <summary>
-    /// 亮出「本关战意」牌：图标取战意属性，点开显示「本关战意 / 暴击 +8%」。
-    /// 换关由 BattleManager.RevertBossStageBlessing 清空文案，下一拍自动消失。
-    /// </summary>
-    int RenderStageBlessingBadge(int index)
-    {
-        var bm = BattleManager.Instance;
-        if (bm == null) return index;
-        var icon = GetIcon(index);
-        icon.Root.SetActive(true);
-        ApplyStyle(icon, StyleOf(bm.StageBlessingIcon));
-        icon.Cd.gameObject.SetActive(false);
-        icon.Cg.alpha = 1f;
-        icon.TipName = "本关战意";
-        icon.TipValue = bm.StageBlessingLabel;
-        return index + 1;
     }
 
     /// <summary>把 idx 之后的牌全部收起（列表变短时复用同一段收尾逻辑）。</summary>

@@ -25,7 +25,7 @@ public static class LicenceAppearanceSystem
     {
         new WingDef { idx = 0, item = "wing_0", name = "白蓝金羽翼",   spritePath = "UI/LicenceAppearance/wing_0", glowColor = new Color(1f, 0.92f, 0.62f) },
         new WingDef { idx = 1, item = "wing_1", name = "纯白大天使之翼", spritePath = "UI/LicenceAppearance/wing_1", glowColor = new Color(0.92f, 0.96f, 1f) },
-        new WingDef { idx = 2, item = "wing_2", name = "赤金凤凰之翼",  spritePath = "UI/LicenceAppearance/wing_2", glowColor = new Color(1f, 0.55f, 0.18f) },
+        new WingDef { idx = 2, item = "wing_2", name = "霜蓝凤凰之翼",  spritePath = "UI/LicenceAppearance/wing_2", glowColor = new Color(0.62f, 0.86f, 1f) },
     };
 
     // ── 光环定义（halo_0 = 预览页挑选页 A 款「头后竖环」）──
@@ -37,10 +37,10 @@ public static class LicenceAppearanceSystem
     public const string HaloRayPath = "UI/LicenceAppearance/halo_ray";
     public static readonly Color HaloGlowColor = new Color(1f, 0.84f, 0.36f);
 
-    /// <summary>光环解锁档：执照 ≥ A（下标 5）。</summary>
-    public const int HaloUnlockLicenceIdx = 5;
-    /// <summary>战马解锁档：执照 ≥ S（下标 6）。</summary>
-    public const int HorseUnlockLicenceIdx = 6;
+    /// <summary>光环解锁档：执照 ≥ A（2027-01-01 23:45 五档表下标 3：D0/C1/B2/A3/S4）。</summary>
+    public const int HaloUnlockLicenceIdx = 3;
+    /// <summary>战马解锁档：执照 ≥ S（五档表下标 4）。</summary>
+    public const int HorseUnlockLicenceIdx = 4;
 
     // ── 存档读写 ──
     static SaveData Data => SaveSystem.Instance?.Data;

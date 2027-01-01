@@ -308,6 +308,12 @@ public static partial class GameConfig
     /// <summary>攻击特效</summary>
     public const int SORT_VFX = 50;
     /// <summary>
+    /// 主角外观叠加层（翅膀，2027-01-02）：压在全部战斗单位之上，避免被前面的人挡住。
+    /// 单位 order = SORT_UNIT - y*40，车道内最高约 235；取 250 仍低于头顶气泡(260)/弹窗(300)。
+    /// 单靠 SortingGroup 内排序出不去（组 order 随 Y 变），故翅膀挂世界根 + 独立 SortingGroup。
+    /// </summary>
+    public const int SORT_APPEARANCE_OVERLAY = 250;
+    /// <summary>
     /// 运行时建的**模态弹窗**层（装备替换确认 / 抽奖概率公示等）。
     /// 必须压在所有战斗 HUD 之上（特效 50 之上），否则玩家点不到按钮。
     /// </summary>

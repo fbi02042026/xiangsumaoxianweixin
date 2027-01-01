@@ -26,6 +26,51 @@ using UnityEngine;
 public partial class EquipGroundDropFx
 {
     /// <summary>
+    /// 【2027-01-02 主人拍板「竖光也可以根据稀有度变粗变大什么 可以分下级」】
+    /// 地面那套光（光柱 / 地面光环 / 落地爆闪副本）的尺寸与亮度按稀有度分三档：
+    /// <see cref="Rarity.Rare"/> 最细最小最暗 → <see cref="Rarity.Epic"/> 当前标准 → <see cref="Rarity.Legendary"/> 最粗最大最亮。
+    /// 普通 / 优秀整组不出光（<see cref="HasQualityGlow"/>），不进这张表。
+    /// 尺寸是世界单位；alpha 是加色混合下的基础亮度（0~1）。
+    /// </summary>
+    struct GroundLightTier
+    {
+        public float beamWidth;       // 光柱世界宽
+        public float beamHeight;      // 光柱世界高
+        public float ringWidth;       // 地面光环世界宽
+        public float ringHeight;      // 地面光环世界高
+        public float beamAlpha;       // 光柱基础亮度
+        public float ringAlpha;       // 地面光环基础亮度
+        public float flashBeamAlpha;  // 落地爆闪副本（光柱）亮度
+        public float flashRingAlpha;  // 落地爆闪副本（光环）亮度
+    }
+
+    /// <summary>稀有→最细 / 史诗→标准 / 传奇→最粗（普通、优秀不出光，走不到这里）。</summary>
+    static GroundLightTier LightTierOf(Rarity r)
+    {
+        switch (r)
+        {
+            case Rarity.Legendary:
+                return new GroundLightTier
+                {
+                    beamWidth = 1.36f, beamHeight = 7.20f, ringWidth = 2.06f, ringHeight = 0.76f,
+                    beamAlpha = 0.98f, ringAlpha = 1.00f, flashBeamAlpha = 0.92f, flashRingAlpha = 1.00f,
+                };
+            case Rarity.Epic:
+                return new GroundLightTier
+                {
+                    beamWidth = 1.05f, beamHeight = 6.40f, ringWidth = 1.62f, ringHeight = 0.60f,
+                    beamAlpha = 0.92f, ringAlpha = 0.95f, flashBeamAlpha = 0.80f, flashRingAlpha = 0.90f,
+                };
+            default:   // Rarity.Rare
+                return new GroundLightTier
+                {
+                    beamWidth = 0.80f, beamHeight = 5.60f, ringWidth = 1.28f, ringHeight = 0.48f,
+                    beamAlpha = 0.78f, ringAlpha = 0.82f, flashBeamAlpha = 0.60f, flashRingAlpha = 0.70f,
+                };
+        }
+    }
+
+    /// <summary>
     /// 本场参与亮度计算的渲染器（<b>每次 Apply 清空重填</b>）。
     /// 2026-12-12 自检遗留项：原来是 <c>_all</c> / <c>_baseAlpha</c> / <c>_alphaGroup</c> 三条平行 List，
     /// 靠 <c>NewRenderer</c> 保证同步，谁绕过它就索引错位。现在合成一条记录，索引天然对齐。

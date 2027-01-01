@@ -451,11 +451,13 @@ public class ParallaxBackground : MonoBehaviour
     /// <summary>
     /// 本次战斗背景精灵（唯一出口，2026-10-27 起按路径加载）。
     /// 竞技场 / 金币副本用专属图，不跟章节走（其余规则仍按各自玩法，与章节背景无关）；
+    /// 【2027-01-02 主人「执照考核战斗的场景用竞技场的背景」】执照考核同样走竞技场专属背景，
     /// 其余玩法按章节号取 ChapterBackgroundPaths。取不到返回 null（调用方 LogError 可见），不做任何兜底。
     /// </summary>
     static Sprite LoadChapterBackgroundSprite(int chapter)
     {
-        bool isArena = BattleManager.Instance != null && BattleManager.Instance.IsArena;
+        bool isArena = BattleManager.Instance != null
+            && (BattleManager.Instance.IsArena || BattleManager.Instance.IsLicenceExam);
         bool isGoldDungeon = BattleManager.Instance != null && BattleManager.Instance.IsGoldDungeon;
         string path = isArena
             ? ArenaBackgroundPath

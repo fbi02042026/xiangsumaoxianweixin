@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// BattleManager partial —— 天气 debuff 挂摘（《战斗昼夜天气》清单 §2 / T5）。
-/// 仿 BattleManager.BossBlessing.cs 的 _bossStageTempBuff 手法：
+/// 仿 BattleManager.BossBlessing.cs（原 _bossStageTempBuff）手法：
 /// 独立 <see cref="AttrBonusData"/> 引用字段，进关挂、换关按引用精确摘除（主角+佣兵 RecalcAttr）。
 /// 🔴 绝不 tempBuffs.Clear() —— 石像赐福 / 局内强化卡是整局 buff，不能误删。
 /// 数值口径（§2 定稿）：雪=我方移速 -5%、雨=我方攻速 -5%、晴=无；引导局由 T2 强制晴，天然无 debuff。
@@ -21,7 +21,7 @@ public partial class BattleManager
     BattleAtmosphere _weatherAtmosphere;
 
     /// <summary>
-    /// LoadStage 调一次（T5 挂点，紧邻 RevertBossStageBlessing）：订阅 BattleAtmosphere.OnChanged
+    /// LoadStage 调一次（T5 挂点，紧邻 ResetStageRunModifiers）：订阅 BattleAtmosphere.OnChanged
     /// 并立即同步当前天气。幂等：同一氛围实例只订一次；场景重进后实例更换自动改订旧的。
     /// 同时负责装配 T3/T6 表现控制器（DayNightOverlay / WeatherVfxController，懒创建、随场景销毁）。
     /// </summary>

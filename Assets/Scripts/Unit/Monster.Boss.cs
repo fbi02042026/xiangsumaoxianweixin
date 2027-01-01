@@ -193,9 +193,9 @@ public partial class Monster
     }
 
     // ============================================================
-    // 执照考核三档 Boss 机制（2026-12-20 主人拍板）
-    // D 档（idx2 秘境花王 Mechanic=3 限时回血）/ B 档（idx4 深潮之主 Mechanic=4 潮汐节拍）
-    // / S 档（idx6 冰霜守望者 Mechanic=6 三阶段）
+    // 执照考核 Boss 机制（2026-12-20 主人拍板；2027-01-02 五档化后现存两档）
+    // B 档（idx2 深潮之主 Mechanic=4 潮汐节拍）/ S 档（idx4 冰霜守望者 Mechanic=6 三阶段）
+    // （原 D 档 idx2 秘境花王 Mechanic=3 限时回血已随五档化撤出考核表，StartTimedHeal 分支保留备用）
     // 入口：OnEnable 自查 BattleManager.Instance.LicenceExamIdx + LicenceDefs.Of(idx).Mechanic，
     //       按 Mechanic 值调 StartTimedHeal / StartTideRhythm / StartThreePhase。
     // 三机制各自独立字段+协程，互不引用；非考核关（idx<0）整段不启动，零开销。
@@ -257,7 +257,7 @@ public partial class Monster
     static readonly Color IceBlue = new Color(0.45f, 0.8f, 1f, 1f);
 
     // ============================================================
-    // D 档：限时回血（秘境花王，Mechanic=3）
+    // 原 D 档：限时回血（秘境花王，Mechanic=3；五档化后已撤出考核表，分支保留备用）
     // 【2026-12-20 主人拍板】战波拆分：藤蔓杂兵改由波1提前刷（走普通杂兵波/章节杂兵池，
     // 见 WavePlanner.BuildLicenceExamWaves），Boss 战（波2）内不再召唤杂兵，只启动限时回血协程。
     // Boss 出生 15 秒后开始：每 5 秒回最大生命 15%（红色回涨光柱）。

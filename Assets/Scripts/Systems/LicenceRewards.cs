@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// 执照考核奖励发放（2027-01-01 从 BattleManager.LicenceExam 抽出，原因：主人定「通过后回执照界面点领取奖励才发」，
 /// 发奖不再发生在战斗结算里，而发生在 LicenceUI 点按钮时 → 需要一份不依赖 BattleManager 的静态发奖入口）。
-/// <para>唯一发奖真源，数据全读 LicenceDefs 表（钻 / 金币 / 卷 / 里程武器 / 传奇佣兵 / 集齐七档大奖）。</para>
+/// <para>唯一发奖真源，数据全读 LicenceDefs 表（钻 / 金币 / 卷 / 里程武器 / 传奇佣兵 / 集齐五档大奖）。</para>
 /// </summary>
 public static class LicenceRewards
 {
@@ -65,7 +65,7 @@ public static class LicenceRewards
             if (isNew) parts.Add("传奇佣兵奥蕾莉亚入队");
             else Debug.Log("[Licence] 奥蕾莉亚已在队（防御），不再重复入队");
         }
-        // 集齐七档大奖（考过 S 才触发；领奖记档位只领一次 → 天然只发一次）
+        // 集齐五档大奖（考过 S 才触发；领奖记档位只领一次 → 天然只发一次）
         if (idx == LicenceDefs.Count - 1)
             parts.Add(GrantGrandPrize());
 
@@ -125,14 +125,14 @@ public static class LicenceRewards
         return $"获得{inst.equipName}";
     }
 
-    /// <summary>集齐七档终极大奖（2026-12-11 定稿）：称号「七照通」+ 钻石 ×500 + 高级招募卷 ×5。</summary>
+    /// <summary>集齐五档终极大奖（2027-01-01 23:45 由七档改五档，数量不变）：称号「五照通」+ 钻石 ×500 + 高级招募卷 ×5。</summary>
     static string GrantGrandPrize()
     {
         ResourceWallet.Add(ResourceWallet.ResourceType.Diamond, 500, save: false, notify: false);
         ResourceWallet.Add(ResourceWallet.ResourceType.ScrollLegendary, 5, save: false, notify: false);
         TitleSystem.Unlock("seven_badges", notify: false);
-        Debug.Log("[Licence] 集齐七枚徽章：终极大奖已发（称号「七照通」+ 钻石×500 + 高级招募卷×5）");
-        return "集齐七照：钻石+500 高级招募卷+5 称号「七照通」";
+        Debug.Log("[Licence] 集齐五枚徽章：终极大奖已发（称号「五照通」+ 钻石×500 + 高级招募卷×5）");
+        return "集齐五照：钻石+500 高级招募卷+5 称号「五照通」";
     }
 
     /// <summary>钢骨盾实例（橙档；tier 显式指定）。</summary>

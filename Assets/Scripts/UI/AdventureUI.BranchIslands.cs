@@ -233,13 +233,15 @@ public partial class AdventureUI
         if (_branchIslandRoot == null) return;
         // 2026-10-23 主人「右边那几个岛在前期不会出现支线」：还没派定的岛不出现（不再摆「？？？」空岛），
         // 两个岛槽全未派定（未通关第 6 关的前期，FeatureUnlock.SideIslandOpen 未开）整组隐藏。
+        // 【2027-01-02 主人「打完的支线可以关闭」】已通关的岛自动关闭（隐藏）；全关后容器整组隐藏。
         var data = SaveSystem.Instance?.Data;
-        bool anyAssignedEarly = false;
+        bool anyOpen = false;
         for (int i = 0; i < BranchIslandCount; i++)
         {
-            if (BranchIslandIdOf(i) > 0) { anyAssignedEarly = true; break; }
+            int id = BranchIslandIdOf(i);
+            if (id > 0 && (data == null || !data.HasClearedSideIsland(id))) { anyOpen = true; break; }
         }
-        bool show = _selectedMode == 0 && anyAssignedEarly;
+        bool show = _selectedMode == 0 && anyOpen;
         // 容器由隐藏转显示（或首次建出来）的这一帧 = 岛「出现」，解锁的岛槽要播出现动效
         bool rootBecameShown = show && (firstBuild || !_branchIslandRoot.gameObject.activeSelf);
         if (_branchIslandRoot.gameObject.activeSelf != show)
@@ -253,13 +255,14 @@ public partial class AdventureUI
             var isl = unlocked ? SideIslandDefs.Get(islandId) : null;
             bool cleared = unlocked && data != null && data.HasClearedSideIsland(islandId);
 
-            // 未派定的岛槽直接隐藏（不显示「？？？」占位）
+            // 未派定 / 已通关自动关闭的岛槽直接隐藏（不显示「？？？」占位）
             var slotGo = _branchIslands[i].gameObject;
+            bool visible = unlocked && !cleared;
             // 出现时机：槽位自身由隐藏转显示，或容器这次整体刚出现 → 播出现动效
-            bool slotBecameShown = unlocked && (!slotGo.activeSelf || rootBecameShown);
-            if (slotGo.activeSelf != unlocked)
-                slotGo.SetActive(unlocked);
-            if (!unlocked) continue;
+            bool slotBecameShown = visible && (!slotGo.activeSelf || rootBecameShown);
+            if (slotGo.activeSelf != visible)
+                slotGo.SetActive(visible);
+            if (!visible) continue;
             if (slotBecameShown)
                 _branchFloater?.PlayEntry(i);
 

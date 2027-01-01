@@ -388,10 +388,11 @@ public partial class SaveData
     /// <summary>当前级已攒经验（攒满升级后扣掉本级门槛、余量结转）</summary>
     public int playerExp = 0;
 
-    /// <summary>冒险执照：已通过的最高档下标（0=F … 6=S，**-1 = 一档都没过**）。
-    /// 【2027-01-01 主人改「执照按等级解锁」】F 档要 15 级才可考，初始不再白送 F（旧档 playerLicence=0 视为已过 F）。
-    /// 唯一写入点 = LicenceSystem.Pass（考核通过）。</summary>
+    /// <summary>冒险执照：已通过的最高档下标（2027-01-01 23:45 改五档：0=D … 4=S，**-1 = 一档都没过**）。
+    /// 唯一写入点 = LicenceSystem.Pass（考核通过）。老档（7 档 F~S 下标）载入时由 LicenceSystem.MigrateTierLadder 换算。</summary>
     public int playerLicence = -1;
+    /// <summary>【2027-01-01 23:45 七档→五档】下标换算只跑一次标记（老档缺字段默认 false → 进 MigrateTierLadder）。</summary>
+    public bool licenceTier5Migrated = false;
     /// <summary>【2027-01-01 主人「到考执照的界面点领取奖励才发」】已领取奖励的最高档下标。
     /// 哨兵 -2 = 老档未初始化，首次读取时按 playerLicence 归一（老档过去通过即发奖，不再补领）。</summary>
     public int licenceRewardClaimed = -2;

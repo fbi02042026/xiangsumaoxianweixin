@@ -132,7 +132,7 @@ public partial class HeroAppearanceFx
         float rootOffY = (ryNorm - 0.5f) * _wingBoundsH;
         var heroPos = new Vector2(
             wingsLocalPos.x + _riderOffset.x + rx * wingsScale,
-            wingsLocalPos.y + _riderOffset.y + (ry + rootOffY) * wingsScale);
+            wingsLocalPos.y + _riderOffset.y + _wingWalkBobY + (ry + rootOffY) * wingsScale);
 
         var p = new WingParticle();
         p.node = _parts[slot].node;

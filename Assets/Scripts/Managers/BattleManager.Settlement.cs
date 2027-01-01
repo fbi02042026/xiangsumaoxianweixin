@@ -82,8 +82,9 @@ public partial class BattleManager
         if (m != null)
         {
             DamageTextSystem.Instance?.SpawnGoldText(m.transform.position, grant);
-            // 【2027-01-01】金币本逐怪金币同样出地面掉落演出（发奖口径不变，只补表现）
-            SpawnLootDropFx(LootDropTable.DropKind.Gold, grant, EquipDropOrigin.From(m));
+            // 【2027-01-01】金币本逐怪金币补地面掉落演出（发奖口径不变，只补表现）；
+            // 【2027-01-02 主人「不要满屏掉那个金币 偶尔掉就行」】改为偶尔掉（精英 / Boss 必出），见 TrySpawnGoldDungeonDropFx
+            TrySpawnGoldDungeonDropFx(m, grant);
         }
     }
 
@@ -111,7 +112,9 @@ public partial class BattleManager
         // 12-29 修：旧写法把 !_stageClearWaitingDrops 放在等待分支里，等待启动后的下一帧
         // Update/看门狗再调本方法就穿透进结算 → 弹结果界面、CloseIfOpen 作废替换窗、装备永久丢失。
         if (_stageClearWaitingDrops) return;
-        if (_dropPumpRunning || _pendingDrops.Count > 0)
+        // 【2027-01-02 主人拍板「都掉完了按照以前的规则替换或者出战斗结果」】道具掉落（金币 / 材料 / 卷轴）没进掉落队列，
+        // 也要等它们演完再进通关链——否则末只怪只掉道具、不掉装备时，结果界面立刻弹出把还在飞的道具抹掉。
+        if (_dropPumpRunning || _pendingDrops.Count > 0 || (!_dropFxWaitTimedOut && EquipGroundDropFx.AliveCount > 0))
         {
             StartCoroutine(CoWaitDropsThenStageClear());
             return;

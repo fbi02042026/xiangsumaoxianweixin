@@ -136,12 +136,11 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// 天降光柱用的是一套现成素材（Loot Beam Loop，见 <c>Resources/VFX/EquipDrop/loot_beam_meta.json</c>）：
     /// 64 帧 30fps 无缝循环，自带亮芯、地面光环和上升光点。
     /// 柱与环是<b>两张 sheet 同帧号播放</b>——环单独放，是为了不被柱的纵向拉伸带变形。
+    /// <para>【2027-01-02 主人拍板「竖光也可以根据稀有度变粗变大什么 可以分下级」】
+    /// 光柱 / 地面光环的尺寸与亮度按稀有度分三档（<see cref="GroundLightTier"/> / <see cref="LightTierOf"/>，
+    /// 在 <c>EquipGroundDropFx.Alpha.cs</c>）：稀有最细最小最暗 → 史诗当前标准 → 传奇最粗最大最亮。</para>
+    /// <para>柱底比环心高多少（素材里环心在柱裁切底边下方 5px，按比例换算）。</para>
     /// </summary>
-    const float BEAM_WORLD_WIDTH = 1.05f;
-    const float BEAM_WORLD_HEIGHT = 6.40f;
-    const float RING_WORLD_WIDTH = 1.62f;
-    const float RING_WORLD_HEIGHT = 0.60f;
-    /// <summary>柱底比环心高多少（素材里环心在柱裁切底边下方 5px，按比例换算）。</summary>
     const float BEAM_BASE_LIFT = 0.17f;
     /// <summary>光柱出现的时长 / 起始高度（自上方落到地面）。</summary>
     const float BEAM_DROP_SEC = 0.22f;
@@ -173,11 +172,9 @@ public partial class EquipGroundDropFx : MonoBehaviour
     const float SHADOW_APPEAR_SEC = 0.10f;
 
     /// <summary>
-    /// 光效亮度（加色混合下 alpha 就是亮度倍率，不是"半透明程度"）：光柱 / 地面光环 / 贴身外发光。
+    /// 亮芯往白提多少（0 = 纯品质色，1 = 纯白）；shader 按 alpha 三次方插值，只有最亮的芯会泛白。
+    /// 光效亮度（加色混合下 alpha 就是亮度倍率，不是"半透明程度"）按稀有度分档，见 <see cref="GroundLightTier"/>。
     /// </summary>
-    const float BEAM_ALPHA = 0.92f;
-    const float RING_ALPHA = 0.95f;
-    /// <summary>亮芯往白提多少（0 = 纯品质色，1 = 纯白）；shader 按 alpha 三次方插值，只有最亮的芯会泛白。</summary>
     const float BEAM_CORE_WHITENESS = 0.85f;
     /// <summary>呼吸：透明度幅度 / 频率（0.9 = 约 1.1 秒一个来回）。</summary>
     const float BREATH_ALPHA = 0.28f;
@@ -189,11 +186,10 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// 给倍率乘 2 会被 <c>Clamp01</c> 钳回 1.0 —— 老的 <c>LAND_FLASH_MUL = 2</c> 真实可见幅度只有 8%，
     /// 等于没闪（自检时发现的，已删）。真正能变亮的是<b>两层叠加</b>：0.92 + 0.80 = 1.72，
     /// 中心像素直接饱和到白，才是参考图里那一下白爆。</para>
-    /// <para>这一层副本只在落地后 <see cref="LAND_FLASH_SEC"/> 内活着，之后 alpha 归 0、不参与画面。</para>
+    /// <para>这一层副本只在落地后 <see cref="LAND_FLASH_SEC"/> 内活着，之后 alpha 归 0、不参与画面。
+    /// 两份副本的亮度随稀有度分档，见 <see cref="GroundLightTier"/> 的 flashBeamAlpha / flashRingAlpha。</para>
     /// </summary>
     const float LAND_FLASH_SEC = 0.26f;
-    const float FLASH_BEAM_ALPHA = 0.80f;
-    const float FLASH_RING_ALPHA = 0.90f;
     /// <summary>闪光副本的缩放：起手略大于本体，边闪边涨（爆开感），不是原地亮一下。</summary>
     const float FLASH_SCALE_FROM = 1.02f;
     const float FLASH_SCALE_TO = 1.16f;
@@ -233,6 +229,8 @@ public partial class EquipGroundDropFx : MonoBehaviour
     float _burstFootY;      // 怪的脚底 Y（落点地面高度）
     float _burstDir;        // 横向外甩方向（背离英雄）
     Color _rarityColor;
+    /// <summary>本场品质（地面光按它分档，见 <see cref="LightTierOf"/>；每场 Apply 重设，Recycle 不需要复位）。</summary>
+    Rarity _rarity;
     float _globalAlpha = 1f;
     bool _lit;
     /// <summary>本场有没有地面那套光（有光品质 + 素材齐 + 加色材质齐）。池化后光节点常驻，靠它判「这场要不要演」。</summary>
@@ -304,7 +302,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         }
 
         return SpawnCore(iconSprite, eq.equipName, eq.rarity, absorbTarget, gateBeforeAbsorb, burstFrom,
-            "EquipGroundDrop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId));
+            1f, "EquipGroundDrop_" + (string.IsNullOrEmpty(eq.templateId) ? "equip" : eq.templateId));
     }
 
     /// <summary>
@@ -321,19 +319,20 @@ public partial class EquipGroundDropFx : MonoBehaviour
             return null;
         }
         return SpawnCore(iconSprite, label, rarity, null, false, burstFrom,
-            "LootDrop_" + (string.IsNullOrEmpty(label) ? "item" : label));
+            LOOT_ITEM_SCALE, "LootDrop_" + (string.IsNullOrEmpty(label) ? "item" : label));
     }
 
     /// <summary>装备 / 道具共用的创建入口：取池实例 → 填参数 → Apply → 登记存活 → 开演。</summary>
     static EquipGroundDropFx SpawnCore(
         Sprite iconSprite, string displayName, Rarity rarity,
-        Vector3? absorbTarget, bool gateBeforeAbsorb, EquipDropOrigin? burstFrom, string goName)
+        Vector3? absorbTarget, bool gateBeforeAbsorb, EquipDropOrigin? burstFrom, float itemScale, string goName)
     {
         var fx = Rent();
         fx.gameObject.name = goName;
         fx._burstFromMonster = burstFrom.HasValue && burstFrom.Value.IsValid;
         fx._burstCenter = fx._burstFromMonster ? burstFrom.Value.Center : Vector3.zero;
         fx._burstFootY = fx._burstFromMonster ? burstFrom.Value.FootY : 0f;
+        fx._itemScale = itemScale;
         fx.Apply(iconSprite, displayName, rarity);
         fx.Rested = false;
         fx.Settled = false;
@@ -373,8 +372,8 @@ public partial class EquipGroundDropFx : MonoBehaviour
 
     void Apply(Sprite iconSprite, string displayName, Rarity rarity)
     {
-        // 图标在世界里的宽度：无框时放大（框内只占 0.74，单放会显小显空）；外发光的扩散半径也按它算
-        float iconWorldWidth = FRAME_WORLD_WIDTH * (SHOW_EQUIP_FRAME ? ICON_WIDTH_RATIO : ICON_WIDTH_RATIO_NOFRAME);
+        // 图标在世界里的宽度：无框时放大（框内只占 0.74，单放会显小显空）；道具按 _itemScale 缩（见 ItemScale 分片）；外发光的扩散半径也按它算
+        float iconWorldWidth = IconWorldWidth;
         // 落地抬多高：按<b>这张图标自己的半高</b>算，底边贴地（不再固定架空 0.5，见 DROP_GROUND_GAP 注释）
         float landLift = IconWorldHalfHeight(iconSprite, iconWorldWidth) + DROP_GROUND_GAP;
 
@@ -394,6 +393,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         // 同一波清场时多件掉落同帧落地：横向依次错开，避免全部叠在同一个点上（只错掉落点，蹦出起点不动）
         ApplyStackAvoidOffset();
         _rarityColor = RarityPalette.Get(rarity);
+        _rarity = rarity;
         _lit = HasQualityGlow(rarity);
 
         // 根节点钉在落点上不动（光柱 / 光池挂在它下面）：物品自己的下落、弹跳、吸入都只动 Item 子节点，
@@ -432,7 +432,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         }
         // 外层弥散雾：大而淡，负责「照亮周围」（glow 缺失时 Config 会自动把它关掉）
         Config(_haloFar, glowSprite, _rarityColor, _lit ? HALO_FAR_ALPHA : HALO_FAR_ALPHA_UNLIT, AlphaGroup.Halo);
-        FitSize(_haloFar, HALO_FAR_WORLD_WIDTH, HALO_FAR_WORLD_WIDTH);
+        FitSize(_haloFar, HALO_FAR_WORLD_WIDTH * _itemScale, HALO_FAR_WORLD_WIDTH * _itemScale);
 
         // ② 天降光柱 + 地面光环 + 爆闪副本：白（Common）/ 绿（Uncommon）不出，主人拍板
         ApplyGroundLight();
@@ -466,6 +466,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
     /// <summary>
     /// 地面那套光（光柱 / 光池 / 爆闪副本）。白 / 绿整组关掉；
     /// 素材或加色材质缺失时也关掉并已报错（没有加色混合的光只会是「灰糊一层」，不如不出）。
+    /// 尺寸 / 亮度按稀有度分档（<see cref="LightTierOf"/>，2027-01-02 主人拍板）：稀有最细、史诗标准、传奇最粗最大最亮。
     /// </summary>
     void ApplyGroundLight()
     {
@@ -478,30 +479,31 @@ public partial class EquipGroundDropFx : MonoBehaviour
             || _ringFrames == null || _ringFrames.Length == 0)
             return;
 
+        var tier = LightTierOf(_rarity);
         float groundLocalY = _groundPoint.y - _land.y;
 
         // 地面光环：摆在真正的地面上，尺寸算好留给出现时弹性放大
-        Config(_ring, _ringFrames[0], _rarityColor, RING_ALPHA, AlphaGroup.GroundLight);
-        FitSize(_ring, RING_WORLD_WIDTH, RING_WORLD_HEIGHT);
+        Config(_ring, _ringFrames[0], _rarityColor, tier.ringAlpha, AlphaGroup.GroundLight);
+        FitSize(_ring, tier.ringWidth, tier.ringHeight);
         _ringTargetScale = _ring.transform.localScale;
         _ring.transform.localPosition = new Vector3(0f, groundLocalY, 0f);
         _ring.transform.localScale = Vector3.zero;
 
         // 光柱：pivot 在底边，底边略高于环心（素材里环心在柱底下方一点点）
-        Config(_beam, _beamFrames[0], _rarityColor, BEAM_ALPHA, AlphaGroup.GroundLight);
-        FitSize(_beam, BEAM_WORLD_WIDTH, BEAM_WORLD_HEIGHT);
+        Config(_beam, _beamFrames[0], _rarityColor, tier.beamAlpha, AlphaGroup.GroundLight);
+        FitSize(_beam, tier.beamWidth, tier.beamHeight);
         _beamTargetScale = _beam.transform.localScale;
         _beam.transform.localPosition = new Vector3(0f, groundLocalY + BEAM_BASE_LIFT, 0f);
         _beam.transform.localScale = Vector3.zero;
 
         // 爆闪副本：与本体同图同位置，靠叠加把中心推到纯白（单层抬 alpha 抬不上去，见 LAND_FLASH_SEC 注释）
-        Config(_beamFlash, _beamFrames[0], _rarityColor, FLASH_BEAM_ALPHA, AlphaGroup.Flash);
-        FitSize(_beamFlash, BEAM_WORLD_WIDTH, BEAM_WORLD_HEIGHT);
+        Config(_beamFlash, _beamFrames[0], _rarityColor, tier.flashBeamAlpha, AlphaGroup.Flash);
+        FitSize(_beamFlash, tier.beamWidth, tier.beamHeight);
         _beamFlash.transform.localPosition = new Vector3(0f, groundLocalY + BEAM_BASE_LIFT, 0f);
         _beamFlash.transform.localScale = Vector3.zero;
 
-        Config(_ringFlash, _ringFrames[0], _rarityColor, FLASH_RING_ALPHA, AlphaGroup.Flash);
-        FitSize(_ringFlash, RING_WORLD_WIDTH, RING_WORLD_HEIGHT);
+        Config(_ringFlash, _ringFrames[0], _rarityColor, tier.flashRingAlpha, AlphaGroup.Flash);
+        FitSize(_ringFlash, tier.ringWidth, tier.ringHeight);
         _ringFlash.transform.localPosition = new Vector3(0f, groundLocalY, 0f);
         _ringFlash.transform.localScale = Vector3.zero;
 
@@ -521,7 +523,7 @@ public partial class EquipGroundDropFx : MonoBehaviour
         var sp = ResolveDropShadowSprite();
         Config(_shadow, sp, Color.black, SHADOW_ALPHA, AlphaGroup.Shadow);
         if (_shadow == null || sp == null) return;
-        FitSize(_shadow, SHADOW_WORLD_WIDTH, SHADOW_WORLD_HEIGHT);
+        FitSize(_shadow, SHADOW_WORLD_WIDTH * _itemScale, SHADOW_WORLD_HEIGHT * _itemScale);
         _shadow.transform.localPosition = new Vector3(0f, _groundPoint.y - _land.y, 0f);
     }
 

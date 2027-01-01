@@ -267,7 +267,7 @@ public class BattleBountyBriefPanel : MonoBehaviour
             Hide();
         }
 
-        _confirmText = CreateText(btnRt, "BriefConfirmText", "确 定", 30, TextAnchor.MiddleCenter,
+        _confirmText = CreateText(btnRt, "BriefConfirmText", "确 定", 36, TextAnchor.MiddleCenter,
             Vector2.zero, new Vector2(260f, 80f));
         _confirmText.color = TaskBrown;   // 暖棕字压黄按钮，比金字更可读
 

@@ -2,29 +2,28 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 考核执照弹窗 — 横向等级列表（LicenceUI 的 partial，单一职责：滑动列表 + 选中态边框）。
-/// <para>预制体：GradeRow 上挂 ScrollRect，Viewport(RectMask2D) → Content 横向排列 E F D C B A S 七个 Grade。
-/// 本文件不改预制体尺寸/排版，只做：按 LicenceSystem.Current 把 Content 滑到当前档，
-/// 给当前档 Image 挂外描边材质球（其余档清掉），把 Pointer 箭头移到当前档下方。</para>
+/// 考核执照弹窗 — 顶部档位条（LicenceUI 的 partial，单一职责：等宽槽位 + 选中态边框 + 箭头）。
+/// <para>预制体：GradeRow(ScrollRect) → Viewport(Mask) → Content 横排 GradeD..GradeS（原摆位 120 宽、间距 120）。
+/// 本文件不改 prefab 文件，只在运行时把现存的 5 个档位重排进 VisibleSlots 个等宽槽位（槽宽 = 视口宽 / VisibleSlots），
+/// 窗口外的档位 SetActive(false) 收起。</para>
+/// <para>【2027-01-01 三格窗口 → 2027-01-02 改五格】主人 2027-01-02 反馈「没有展示全」：五档徽章必须一屏全显，
+/// VisibleSlots = 5（= DisplayOrder.Length）→ 窗口起档恒为 0、不再左移，D~S 全显；槽宽 660/5=132、徽章 120 恰好放下。
+/// 窗口逻辑保留：若以后档位变多（> VisibleSlots）自动回落到「打过一档左移一格」的旧行为。</para>
 /// <para>缺节点 / 缺材质球一律 LogError，不兜底（AGENTS.md §4）。</para>
 /// </summary>
 public partial class LicenceUI
 {
     const string GradeContentPath = "Panel/GradeRow/Viewport/Content";
 
+    /// <summary>一屏可见档位数（2027-01-02 主人「没有展示全」：五档 D C B A S 全显，不再三格窗口）。</summary>
+    const int VisibleSlots = 5;
+
     ScrollRect _strip;
     RectTransform _stripContent;
     RectTransform _stripPointer;
     Material _borderMat;
-
-    /// <summary>
-    /// 【2026-12-15 修等级图标错位 / 重叠】预制体实测：Viewport 宽 660、Content 宽 840，
-    /// 可滚动量只有 180px，而 7 个图标中心跨 60→780（720px）、间距 120px。
-    /// 旧代码用 <c>tableIdx/(Count-1)</c> 当 normalized，每档只滑 30px（还用错表下标，F/E 对调），
-    /// 目标档根本对不到位、图标挤在一起。这里运行时补足 Content 可滚动量并给左侧加半屏 padding，
-    /// 让每档都能真正滑到视口正中。<b>只改运行时实例，不动 prefab 文件。</b>
-    /// </summary>
-    bool _stripPadded;
+    bool _stripLaidOut;
+    float _slotWidth;
 
     /// <summary>绑滑动列表节点；从当前档 Grade 上取边框材质球（主人摆的，代码不造）。</summary>
     bool BindGradeStrip()
@@ -51,45 +50,51 @@ public partial class LicenceUI
         return w;
     }
 
-    /// <summary>一次性补足可滚动范围：左侧加半屏 padding，Content 宽度加到最右档也能居中。</summary>
-    void EnsureStripRange()
+    /// <summary>
+    /// 一次性排版：按视口宽切 3 个等宽槽位；档位位置完全由窗口起档决定，
+    /// 关掉 ScrollRect 横纵向滚动（防手拖把档位移离槽位），Content 拉回原点。
+    /// </summary>
+    void EnsureStripLayout()
     {
-        if (_stripPadded || _gradeIcons == null || _gradeIcons.Length == 0) return;
+        if (_stripLaidOut || _gradeIcons == null || _gradeIcons.Length == 0) return;
         float viewportW = StripViewportWidth();
         if (viewportW <= 0f)
         {
-            Debug.LogError("[Licence] GradeRow 视口宽度为 0，等级条无法定位（不兜底）");
+            Debug.LogError("[Licence] GradeRow 视口宽度为 0，档位条无法排版（不兜底）");
             return;
         }
-
-        float firstX = _gradeIcons[0].rectTransform.anchoredPosition.x;
-        float lastX = _gradeIcons[_gradeIcons.Length - 1].rectTransform.anchoredPosition.x;
-        float padLeft = viewportW * 0.5f - firstX;   // 首档中心 → 视口中心
-        for (int i = 0; i < _gradeIcons.Length; i++)
-        {
-            var rt = _gradeIcons[i].rectTransform;
-            var p = rt.anchoredPosition;
-            p.x += padLeft;
-            rt.anchoredPosition = p;
-        }
-
-        // 最右档居中需要 Content 左移 (lastX + padLeft - 视口半宽)；再加 1/4 屏余量
-        float needW = viewportW + (lastX + padLeft - viewportW * 0.5f) + viewportW * 0.25f;
-        var sd = _stripContent.sizeDelta;
-        if (sd.x < needW) sd.x = needW;
-        _stripContent.sizeDelta = sd;
-        _stripPadded = true;
+        _slotWidth = viewportW / VisibleSlots;
+        _strip.horizontal = false;
+        _strip.vertical = false;
+        _strip.velocity = Vector2.zero;
+        _stripContent.anchoredPosition = new Vector2(0f, _stripContent.anchoredPosition.y);
+        _stripLaidOut = true;
     }
 
-    /// <summary>选中档：边框材质只挂该档，其余清空；Content 滑到该档正中；箭头跟随。</summary>
-    /// <param name="tableIdx">LicenceDefs 表下标（0=F … 6=S），非展示序列索引。</param>
+    /// <summary>槽位中心 X（Content 左缘为 0，槽 0 最左、槽 VisibleSlots-1 最右）。</summary>
+    float SlotCenterX(int slot) => _slotWidth * (slot + 0.5f);
+
+    /// <summary>
+    /// 窗口起始档（展示序列下标）：当前拥有档占最左格；封顶后窗口停在末三档不再左移。
+    /// 未取得执照（-1）按 D 档算，第一档始终在最左边。
+    /// </summary>
+    int StripWindowStart()
+    {
+        int cur = LicenceSystem.Current;
+        int curDisplay = cur < 0 ? 0 : FindGradeIndex(LicenceDefs.Of(cur).Id);
+        int maxStart = Mathf.Max(0, DisplayOrder.Length - VisibleSlots);
+        return Mathf.Clamp(curDisplay, 0, maxStart);
+    }
+
+    /// <summary>选中档：边框材质只挂该档，其余清空；按进度排窗口、高亮档位与箭头跟随。</summary>
+    /// <param name="tableIdx">LicenceDefs 表下标（0=D … 4=S），非展示序列索引。</param>
     void SelectGrade(int tableIdx)
     {
         if (_strip == null || _stripContent == null) return;
         tableIdx = Mathf.Clamp(tableIdx, 0, LicenceDefs.Count - 1);
-        EnsureStripRange();
-
         int displayIdx = FindGradeIndex(LicenceDefs.Of(tableIdx).Id);
+        int start = StripWindowStart();
+
         for (int i = 0; i < DisplayOrder.Length; i++)
         {
             var img = _gradeIcons[i];
@@ -99,19 +104,26 @@ public partial class LicenceUI
             img.color = isCur ? Color.white : new Color(0.72f, 0.72f, 0.72f, 1f);
         }
 
-        var target = _gradeIcons[displayIdx];
-        if (target != null)
-        {
-            var p = target.rectTransform.anchoredPosition;
-            _stripPointer.anchoredPosition = new Vector2(p.x - 2f, p.y - 48f);
+        EnsureStripLayout();
+        if (!_stripLaidOut) return;
 
-            // 先停惯性再定位：点击切档 / Refresh 重入不残留上次滑动速度
-            _strip.velocity = Vector2.zero;
-            float viewportW = StripViewportWidth();
-            float range = Mathf.Max(1f, _stripContent.sizeDelta.x - viewportW);
-            // 目标图标中心对准视口中心：Content 需左移 (centerX - viewportW/2)
-            float shift = Mathf.Max(0f, p.x - viewportW * 0.5f);
-            _strip.horizontalNormalizedPosition = Mathf.Clamp01(shift / range);
+        for (int i = 0; i < DisplayOrder.Length; i++)
+        {
+            var img = _gradeIcons[i];
+            if (img == null) continue;
+            int slot = i - start;
+            bool inWindow = slot >= 0 && slot < VisibleSlots;
+            if (img.gameObject.activeSelf != inWindow) img.gameObject.SetActive(inWindow);
+            if (!inWindow) continue;
+            var p = img.rectTransform.anchoredPosition;
+            p.x = SlotCenterX(slot);
+            img.rectTransform.anchoredPosition = p;
         }
+
+        // 箭头：指向选中档；选中档不在窗口内（预览到已移出左侧的旧档）时指最左格，不乱飘
+        int selSlot = displayIdx - start;
+        if (selSlot < 0 || selSlot >= VisibleSlots) selSlot = 0;
+        float baseY = _gradeIcons[start] != null ? _gradeIcons[start].rectTransform.anchoredPosition.y : 0f;
+        _stripPointer.anchoredPosition = new Vector2(SlotCenterX(selSlot) - 2f, baseY - 48f);
     }
 }

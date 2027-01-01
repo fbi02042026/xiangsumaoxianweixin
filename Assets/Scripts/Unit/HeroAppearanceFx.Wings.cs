@@ -10,8 +10,12 @@ using UnityEngine;
 public partial class HeroAppearanceFx
 {
     [Header("翅膀尺寸/落点（默认按主角约 1.3 世界单位身高估；美术可在编辑器直接调）")]
-    public Vector2 wingsLocalPos = new Vector2(0f, 0.55f);
+    public Vector2 wingsLocalPos = new Vector2(0f, 0.68f);
     public float wingsScale = 0.62f;
+    [Header("走路颠簸（主角走动时翅膀跟着一上一下；2027-01-02 主人加）")]
+    public float wingWalkBobAmp = 0.05f;          // 上下振幅（主角本地世界单位）
+    public float wingWalkBobHz = 2.4f;            // 步频（次/秒）
+    public float wingWalkSpeedThreshold = 0.15f;  // 判定在移动的速度阈值（世界单位/秒）
 
     class WingHalf
     {
@@ -42,6 +46,10 @@ public partial class HeroAppearanceFx
     float _wingFlapAngle;              // 当前扇动角（度；左半 + / 右半 -），粒子出生点换算用
     float _wingPxToLocal = 0.01f;      // 翅膀贴图 1px → 翅根本地单位
     float _wingBoundsH = 2.56f;        // 翅膀整图 Sprite 高（本地单位）
+    // 走路颠簸：测主角每帧位移得速度（手动改坐标/刚体/换道都算），走起来 blend→1、停下缓回 0
+    float _wingWalkPhase, _wingWalkBlend, _wingWalkBobY;
+    Vector3 _wingLastHeroPos;
+    bool _wingLastHeroPosValid;
 
     /// <summary>按当前穿戴翅膀刷新（未穿 / 无存档 → 隐藏）。</summary>
     void RefreshWings()
@@ -62,8 +70,13 @@ public partial class HeroAppearanceFx
 
         if (_wings.root == null)
         {
+            // 2027-01-02 主人报「有人挡住翅膀就不见」：翅膀挂主角 SortingGroup 内，组 order 随主角 Y 走，
+            // 前面的单位（order 更大）会整组盖住它。改挂场景世界根 + 独立 SortingGroup，固定压在全部单位之上
+            // （GameConfig.SORT_APPEARANCE_OVERLAY），每帧 LateUpdate 跟主角位置/朝向缩放。
             _wings.root = new GameObject("Appearance_Wings").transform;
-            _wings.root.SetParent(transform, false);
+            var sg = _wings.root.gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>();
+            sg.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
+            sg.sortingOrder = GameConfig.SORT_APPEARANCE_OVERLAY;
             EnsureSweepMats();
             _wings.left = BuildWingHalf(_wings.root, "Wings_L", true);
             _wings.right = BuildWingHalf(_wings.root, "Wings_R", false);
@@ -89,12 +102,38 @@ public partial class HeroAppearanceFx
             _wings.left.node.localPosition = off;
             _wings.right.node.localPosition = off;
             _wings.appliedTag = wing;
+            // 流光色跟款式走（shader 默认暖金会把蓝白翅染黄）
+            if (_sweepMatL != null) _sweepMatL.SetColor("_Color", def.glowColor);
+            if (_sweepMatR != null) _sweepMatR.SetColor("_Color", def.glowColor);
         }
 
-        _wings.root.localPosition = wingsLocalPos;
-        _wings.root.localScale = Vector3.one * wingsScale;
+        SyncWingWorldTransform();
         ApplyWingColors(_wings.left, def.glowColor);
         ApplyWingColors(_wings.right, def.glowColor);
+    }
+
+    /// <summary>翅膀世界根跟主角：位置/旋转随主角，缩放含朝向镜像（主角根 scale.x ±1）。</summary>
+    void SyncWingWorldTransform()
+    {
+        if (_wings?.root == null || !_wings.root.gameObject.activeSelf) return;
+        var local = new Vector3(wingsLocalPos.x + _riderOffset.x, wingsLocalPos.y + _riderOffset.y + _wingWalkBobY, 0f);
+        _wings.root.position = transform.TransformPoint(local);
+        _wings.root.rotation = transform.rotation;
+        Vector3 ls = transform.lossyScale;
+        _wings.root.localScale = new Vector3(ls.x * wingsScale, ls.y * wingsScale, wingsScale);
+    }
+
+    /// <summary>主角 SetActive(false)（死亡/回收）→ 世界根翅膀不在主角层级下，必须手动收起。</summary>
+    void HideWingWorld()
+    {
+        if (_wings?.root != null && _wings.root.gameObject.activeSelf)
+            _wings.root.gameObject.SetActive(false);
+    }
+
+    void DestroyWingWorld()
+    {
+        if (_wings?.root != null) Destroy(_wings.root.gameObject);
+        _wings = null;
     }
 
     void HideWings()
@@ -175,7 +214,14 @@ public partial class HeroAppearanceFx
     /// <summary>每帧：左右半绕翅根镜像扇动 + 外发光呼吸 + 流光驱动。</summary>
     void UpdateWings(float dt)
     {
-        if (_wings?.root == null || !_wings.root.gameObject.activeSelf) return;
+        if (_wings?.root == null || !_wings.root.gameObject.activeSelf)
+        {
+            _wingLastHeroPosValid = false;
+            _wingWalkBlend = 0f;
+            _wingWalkBobY = 0f;
+            return;
+        }
+        UpdateWingWalkBob(dt);
         _sweepClock += dt;
 
         float w = _phase * FlapSpeed;
@@ -200,6 +246,21 @@ public partial class HeroAppearanceFx
         UpdateSweep();
     }
 
+    /// <summary>走路颠簸：主角在动 → 翅膀按步频上下 sin 摆动（0.12s 缓入缓出，停下不硬切）。</summary>
+    void UpdateWingWalkBob(float dt)
+    {
+        Vector3 p = transform.position;
+        float speed = 0f;
+        if (_wingLastHeroPosValid && dt > 0.0001f) speed = (p - _wingLastHeroPos).magnitude / dt;
+        _wingLastHeroPos = p;
+        _wingLastHeroPosValid = true;
+
+        bool walking = speed > wingWalkSpeedThreshold;
+        _wingWalkBlend = Mathf.MoveTowards(_wingWalkBlend, walking ? 1f : 0f, dt / 0.12f);
+        if (_wingWalkBlend > 0f) _wingWalkPhase += dt * wingWalkBobHz;
+        _wingWalkBobY = Mathf.Sin(_wingWalkPhase * Mathf.PI * 2f) * wingWalkBobAmp * _wingWalkBlend;
+    }
+
     /// <summary>按预览页曲线驱动流光：1.62s 循环、1.0s 内 _SweepPos 0→1（翅根→羽尖），亮度 sin 淡入淡出。</summary>
     void UpdateSweep()
     {
@@ -222,10 +283,9 @@ public partial class HeroAppearanceFx
         _sweepMatR.SetFloat("_Glow", glow);
     }
 
-    /// <summary>骑乘时翅膀根随骑手位移（±0 时是基准落点）。</summary>
+    /// <summary>骑乘/移动后同步翅膀世界根（LateUpdate 每帧调；世界根不随主角层级自动跟）。</summary>
     void ApplyWingRiderOffset()
     {
-        if (_wings?.root == null || !_wings.root.gameObject.activeSelf) return;
-        _wings.root.localPosition = new Vector3(wingsLocalPos.x + _riderOffset.x, wingsLocalPos.y + _riderOffset.y, 0f);
+        SyncWingWorldTransform();
     }
 }

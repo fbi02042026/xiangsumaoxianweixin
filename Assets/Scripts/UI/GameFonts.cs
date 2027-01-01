@@ -86,6 +86,24 @@ public static class GameFonts
     public const float MinLineSpacing = 1.3f;
 
     /// <summary>
+    /// 【2027-01-02 主人拍板「全项目统一处理确定的字歪了」】fusion-pixel 是 12px 点阵字体：
+    /// 字号非 12 整数倍时「确」这类笔画密的中文点阵会错位发歪（同一按钮「定」字不歪）。
+    /// 含「确」字的文本把字号规整到最近的 12 倍数（下限 12），其余文本不动，避免大面积改排版。
+    /// BestFit 文本字号由系统自动缩放，跳过。
+    /// </summary>
+    const int PixelGrid = 12;
+
+    static void NormalizeQueFontSize(Text t)
+    {
+        if (t.resizeTextForBestFit) return;
+        string s = t.text;
+        if (string.IsNullOrEmpty(s) || s.IndexOf('确') < 0) return;
+        int size = t.fontSize;
+        if (size <= 0 || size % PixelGrid == 0) return;
+        t.fontSize = Mathf.Max(PixelGrid, ((size + PixelGrid / 2) / PixelGrid) * PixelGrid);
+    }
+
+    /// <summary>
     /// 给一整棵 UI 树套字体：全项目统一 fusion-pixel（含数字类控件）。
     /// </summary>
     public static void ApplyToHierarchy(Transform root)
@@ -98,6 +116,7 @@ public static class GameFonts
         {
             Text t = texts[i];
             if (t == null) continue;
+            NormalizeQueFontSize(t);
             // 【2026-11-01 主人拍板「尊重预制体字体」】预制体已指定项目中文字体（fusion-pixel）的
             // 不再按「数字规则」换成 PixelFont——同字号 PixelFont 数字明显偏小，冒险页详情面板
             // 「消耗体力 X10 / 剩余次数」就是被这条换小的。只修仍挂着默认/旧字体的节点。

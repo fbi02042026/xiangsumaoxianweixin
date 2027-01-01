@@ -28,7 +28,7 @@ public partial class LicenceUI
         SetSprite("Panel/TitleDivider", "_0009_图层-11");
         SetSprite("Panel/Title", "_0000_biaoti");
         SetSprite("Panel/CloseX", "_0010_图层-10");
-        SetSprite("Panel/Card/BigBadge", "普通F");   // Refresh 会按当前档覆盖
+        SetSprite("Panel/Card/BigBadge", "普通D");   // Refresh 会按当前档覆盖（五档首档 D）
         SetSprite("Panel/Card/CardBg", "_0012_图层-7");
         SetSprite("Panel/Card/RewardFrame", "_0011_图层-8");
         SetSprite("Panel/Card/RewardFrame/RewardIcon", "UI/Icons/Common/icon_diamond_blue");
@@ -40,7 +40,7 @@ public partial class LicenceUI
         SetSprite("Panel/ExamButton", "_0013_图层-6");          // 12:17 新版 prefab：按钮从 Card 移到 Panel
         SetSprite("Panel/GradeRow/Viewport/Content/Pointer", "_0016_jiantou");
 
-        // 七档徽章：列表用普通版，大徽章在 Refresh 按当前档换图
+        // 五档徽章（D C B A S）：列表用普通版，大徽章在 Refresh 按当前档换图（E/F 节点已收起，不再装图）
         for (int i = 0; i < DisplayOrder.Length; i++)
             SetSprite("Panel/GradeRow/Viewport/Content/Grade" + DisplayOrder[i], "普通" + DisplayOrder[i]);
     }

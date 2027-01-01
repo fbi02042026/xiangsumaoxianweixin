@@ -91,6 +91,9 @@ public static class LicencePromotionUI
         if (rootDim != null) rootDim.gameObject.SetActive(false);
         fx.gameObject.SetActive(true);
 
+        // 【2027-01-02 主人「顶部要加上恭喜提升执照什么的」】提升窗顶部补两行贺词（旧版只有徽章、没有文字）
+        AddCongratsTitle(panel, LicenceDefs.Of(newIdx));
+
         var icon1 = fx.Find(Icon1Path) != null ? fx.Find(Icon1Path).GetComponent<Image>() : null;
         var icon2 = fx.Find(Icon2Path) != null ? fx.Find(Icon2Path).GetComponent<Image>() : null;
         if (icon1 == null || icon2 == null)
@@ -147,6 +150,41 @@ public static class LicencePromotionUI
 
         var driver = _host.AddComponent<LicencePromotionMotion>();
         driver.Play(Mathf.Clamp(duration + TailBuffer, 1.5f, 8f), _host);
+    }
+
+    /// <summary>提升特效顶部贺词：主标题「恭喜提升执照！」+ 副标题「晋升为 X 级冒险者」（照 Z 序画在最上层）。</summary>
+    static void AddCongratsTitle(Transform panel, LicenceDefs.Exam exam)
+    {
+        var font = GameFonts.GetChinese();
+        if (font == null) Debug.LogError("[Licence] 提升贺词取不到中文字体（不兜底）");
+        AddTitleLine(panel, "CongratsTitle", "恭喜提升执照！", 58, 430f, new Color(1f, 0.95f, 0.68f, 1f), font);
+        if (!string.IsNullOrEmpty(exam.Full))
+            AddTitleLine(panel, "CongratsSub", "晋升为 " + exam.Full, 40, 356f, Color.white, font);
+    }
+
+    static void AddTitleLine(Transform panel, string nodeName, string text, int fontSize, float y, Color color, Font font)
+    {
+        var go = new GameObject(nodeName, typeof(RectTransform));
+        go.layer = panel.gameObject.layer;
+        go.transform.SetParent(panel, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0f, y);
+        rt.sizeDelta = new Vector2(660f, 80f);
+        var t = go.AddComponent<Text>();
+        t.font = font;
+        t.fontSize = fontSize;
+        t.fontStyle = FontStyle.Bold;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.color = color;
+        t.text = text;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.raycastTarget = false;
+        var outline = go.AddComponent<Outline>();
+        outline.effectColor = new Color(0.22f, 0.10f, 0.30f, 1f);
+        outline.effectDistance = new Vector2(3f, -3f);
     }
 
     /// <summary>关特效窗。<paramref name="owner"/> 非空时只关「自己那一窗」——重入时旧实例的驱动

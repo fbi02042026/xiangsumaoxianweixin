@@ -36,8 +36,8 @@ public static class TitleDefs
         },
         new Def
         {
-            Id = "seven_badges", Name = "七照通", Rarity = SkillRarity.Legendary,
-            Source = "执照考核：集齐 F~S 七枚徽章（2026-12-11 定稿终极大奖）"
+            Id = "seven_badges", Name = "五照通", Rarity = SkillRarity.Legendary,
+            Source = "执照考核：集齐 D~S 五枚徽章（2027-01-01 五档化；id 保留 seven_badges 兼容老档）"
         },
     };
 

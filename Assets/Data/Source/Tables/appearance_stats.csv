@@ -6,7 +6,7 @@
 item,attr,value,isPercent,note
 wing_0,MaxHp,0.06,1,白蓝金羽翼：血量+6%
 wing_1,AttackSpeed,0.06,1,纯白大天使：攻速+6%
-wing_2,CritRate,0.05,0,赤金凤凰：暴击+5%
+wing_2,CritRate,0.05,0,霜蓝凤凰：暴击+5%
 halo_0,GoldBonus,0.10,0,头后竖环：金币获取+10%
 halo_1,GoldBonus,0.12,0,背后大金环：金币获取+12%
 horse,MoveSpeed,0.08,1,战马：移速+8%

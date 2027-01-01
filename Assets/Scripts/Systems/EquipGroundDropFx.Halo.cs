@@ -112,6 +112,10 @@ public partial class EquipGroundDropFx
             float a = peak * _haloSampleWeight[i] * HALO_SHAPE_GAIN;
             Config(_haloShape[i], iconSprite, _rarityColor, a, AlphaGroup.Halo);
             FitWidth(_haloShape[i], iconWorldWidth);
+            // 外扩半径跟图标缩放走（道具缩小时光晕不该比物件还大一圈；装备 _itemScale=1 与骨架同值）
+            var d = _haloSampleDir[i];
+            _haloShape[i].transform.localPosition =
+                new Vector3(d.x * HALO_SHAPE_SPREAD * _itemScale, d.y * HALO_SHAPE_SPREAD * _itemScale, 0f);
         }
     }
 

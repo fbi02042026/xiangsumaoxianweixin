@@ -137,7 +137,7 @@ public partial class AdventureUI : MonoBehaviour, ITownPage, IBeginDragHandler, 
     public static int PendingGridWeather = -1;
 
     /// <summary>
-    /// 执照考核进本标记（2026-12-11 主人拍板「执照改为挑战考官考出来」）：值 = 考核档下标（0..6，-1=非考核局）。
+    /// 执照考核进本标记（2026-12-11 主人拍板「执照改为挑战考官考出来」）：值 = 考核档下标（0..4 五档 D..S，-1=非考核局）。
     /// 由 LicenceUI.OnExam「考核」点击置值（先 ResetPendingFlags 全清再立，照竞技场口径）；
     /// BattleManager.StartNewRunInternal 捕获进 LicenceExamIdx 后清回 -1。
     /// </summary>

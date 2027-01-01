@@ -36,6 +36,12 @@ public partial class EquipGroundDropFx
     static readonly Stack<EquipGroundDropFx> _pool = new Stack<EquipGroundDropFx>();
     static Transform _poolRoot;
 
+    /// <summary>
+    /// 场上还没演完的掉落演出数量（装备 + 道具）。
+    /// 【2027-01-02 主人拍板「都掉完了按照以前的规则替换或者出战斗结果」】通关链靠它等道具掉落演出收尾。
+    /// </summary>
+    public static int AliveCount => _alive.Count;
+
     // ── 骨架节点（一次建满，之后只换内容；字段引用恒定，不做 Find）──
     /// <summary>参与挤压 / 摆动 / 吸入缩放的节点（框 + 图标 + 外圈柔光）；光柱与光池固定在地面不跟着抖。</summary>
     Transform _itemRoot;
@@ -156,6 +162,7 @@ public partial class EquipGroundDropFx
         _burstCenter = Vector3.zero;
         _burstFootY = 0f;
         _burstDir = 0f;
+        _itemScale = 1f;
 
         // 【2026-12-13】挂起 / 外部终点状态也一律复位：否则下次复用会「一落地就被上次的放行标志直接飞走」
         Rested = false;

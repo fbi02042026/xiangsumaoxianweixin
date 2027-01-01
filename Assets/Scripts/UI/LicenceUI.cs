@@ -16,8 +16,9 @@ public partial class LicenceUI : MonoBehaviour
     const string PrefabPath = "Prefabs/UI/LicencePopup";
     const int SortOrder = GameConfig.UiSort.TownPopup;
 
-    // 七档显示顺序（与参考图一致：E F D C B A S）；LicenceDefs 表下标是 F E D C B A S。
-    static readonly string[] DisplayOrder = { "E", "F", "D", "C", "B", "A", "S" };
+    // 【2027-01-01 23:45 主人「F 的位置不对，先用 S A B C D 这 5 档」】五档显示顺序 = 低→高 D C B A S
+    // （左低右高，与 LicenceDefs 表下标 0..4 同序）。预制体里残留的 GradeE / GradeF 节点在 Bind 里隐藏不用。
+    static readonly string[] DisplayOrder = { "D", "C", "B", "A", "S" };
 
     RectTransform _panel;
     Transform _gradeRow;
@@ -73,6 +74,7 @@ public partial class LicenceUI : MonoBehaviour
         }
         if (!ui.Bind()) { Destroy(go); return null; }
         ui.Refresh();
+        ui.FitPopupToScreen();   // 竖屏自适应：按屏幕逻辑宽高缩放面板并居中（弹窗首次显示前算）
         return ui;   // 一次性弹窗：Show 即显示，Close 销毁
     }
 
@@ -98,6 +100,9 @@ public partial class LicenceUI : MonoBehaviour
             _gradeIcons[i] = Find<Image>("Panel/GradeRow/Viewport/Content/Grade" + DisplayOrder[i]);
             if (_gradeIcons[i] == null) return false;
         }
+        // 【五档化】预制体是旧七档摆的，GradeE / GradeF 节点还留在 Content 里 —— 运行时收起（不改 prefab 文件）
+        HideRetiredGrade("E");
+        HideRetiredGrade("F");
 
         _reqLabels = new Text[3];
         _reqValues = new Text[3];
@@ -122,6 +127,8 @@ public partial class LicenceUI : MonoBehaviour
             fx.gameObject.SetActive(false);
 
         ApplyArt();
+        ApplyLayoutTweaks(); // 字号 / 关闭按钮 / 奖励格自适应（只改运行时实例，不动 prefab）
+        BindRewardGrid();    // 原单个钻石格扩成 3×2 奖励网格（钻/金/卷/武器/佣兵）
         if (!BindGradeStrip()) return false;
         BindGradeClicks();   // 【12-15】等级图标可点：切该档信息/奖励预览
 
@@ -133,6 +140,13 @@ public partial class LicenceUI : MonoBehaviour
         }
         UICanvasSetup.ApplyPopup(canvas, SortOrder);
         return true;
+    }
+
+    /// <summary>旧七档被砍掉的档位（E / F）节点：节点还在就隐藏，不影响剩下的 D C B A S 排布。</summary>
+    void HideRetiredGrade(string id)
+    {
+        var t = transform.Find(GradeContentPath + "/Grade" + id);
+        if (t != null) t.gameObject.SetActive(false);
     }
 
     T Find<T>(string path) where T : Component
@@ -153,7 +167,7 @@ public partial class LicenceUI : MonoBehaviour
     }
 
     /// <summary>
-    /// 【2026-12-15】给 7 个等级图标挂点击：运行时加 Button + 开 Raycast（prefab 里原本没有、RaycastTarget=0），
+    /// 【2026-12-15】给各档等级图标挂点击（五档 = D C B A S）：运行时加 Button + 开 Raycast（prefab 里原本没有、RaycastTarget=0），
     /// 不改 prefab 文件。点当前档 = 取消预览回到默认视图。
     /// </summary>
     void BindGradeClicks()
@@ -187,60 +201,30 @@ public partial class LicenceUI : MonoBehaviour
         return -1;
     }
 
-    /// <summary>按 LicenceSystem / LicenceDefs 刷新卡片；有预览档时改显示该档信息/奖励。</summary>
+    /// <summary>
+    /// 【2027-01-02 主人「每档按自身的展示 不管标题 信息 考官 还是奖励」】卡片一律只读当前查看档
+    /// （预览档优先，否则当前拥有档；未取得执照按首档）自己的表数据：标题 / 副标题 / 徽章 / 考官 /
+    /// 考点 / 解锁等级 / 奖励全取自同一行 LicenceDefs.Of(cardIdx)，不再掺「当前执照」「档位预览」
+    /// 这类存档状态字，也不串下一档。存档状态只体现在考核按钮（领取/考核/未解锁/已满级）。
+    /// </summary>
     public void Refresh()
     {
         int cur = LicenceSystem.Current;
-        bool preview = _previewTableIdx >= 0;
-        int cardIdx = preview ? _previewTableIdx : (cur >= 0 ? cur : LicenceSystem.NextIndex);
+        int cardIdx = _previewTableIdx >= 0 ? _previewTableIdx : (cur >= 0 ? cur : LicenceSystem.NextIndex);
         var card = LicenceDefs.Of(cardIdx);
         if (_gradeName != null) _gradeName.text = LicenceDefs.FullOf(cardIdx);
-        if (_gradeSub != null) _gradeSub.text = preview ? "档位预览" : (cur < 0 ? "尚未取得执照" : "当前执照");
+        if (_gradeSub != null) _gradeSub.text = card.Desc;
         if (_bigBadge != null) _bigBadge.sprite = SpriteOf("普通" + card.Id);
 
-        if (preview)
-        {
-            // 预览态：三行 + 奖励都取所选档；附加奖励塞进 Req3 的 Value（默认态该行为空）
-            SetText(_reqLabels[0], "考官 · " + ShortExaminer(card.Examiner));
-            SetText(_reqValues[0], card.Kind == LicenceDefs.KindMerc ? "佣兵" : "首领");
-            SetText(_reqLabels[1], "考点 · " + card.Point);
-            SetText(_reqValues[1], "");
-            SetText(_reqLabels[2], "难度锚 · 第 " + card.Chapter + " 章");
-            SetText(_reqValues[2], LicenceDefs.RewardExtraOf(cardIdx));
-            SetText(_rewardQty, "×" + LicenceDefs.RewardDiamondOf(cardIdx));
-        }
-        else
-        {
-            var nextIdx = LicenceSystem.NextIndex;
-            var next = LicenceDefs.Of(nextIdx);
-            bool hasNext = LicenceSystem.HasNext;
-            if (hasNext)
-            {
-                SetText(_reqLabels[0], "考官 · " + ShortExaminer(next.Examiner));
-                SetText(_reqValues[0], next.Kind == LicenceDefs.KindMerc ? "佣兵" : "首领");
-                SetText(_reqLabels[1], "考点 · " + next.Point);
-                SetText(_reqValues[1], "");
-                // 【2027-01-01 主人「执照按等级解锁」】第三行从「难度锚」改成解锁等级：玩家一眼看到差多少级
-                SetText(_reqLabels[2], "解锁等级 · " + next.UnlockLevel + " 级");
-                SetText(_reqValues[2], "");
-                // 定稿奖励：数量 = 待领档（有待领时）/ 下一档（否则）的钻石数
-                int rewardIdx = LicenceSystem.HasPendingReward && cur >= 0 ? cur : nextIdx;
-                SetText(_rewardQty, "×" + LicenceDefs.RewardDiamondOf(rewardIdx));
-            }
-            else
-            {
-                SetText(_reqLabels[0], "已是最高级执照");
-                SetText(_reqValues[0], "");
-                SetText(_reqLabels[1], "");
-                SetText(_reqValues[1], "");
-                SetText(_reqLabels[2], "");
-                SetText(_reqValues[2], "");
-                int rewardIdx = LicenceSystem.HasPendingReward && cur >= 0 ? cur : LicenceSystem.Current;
-                SetText(_rewardQty, "×" + LicenceDefs.RewardDiamondOf(Mathf.Max(0, rewardIdx)));
-            }
-        }
+        SetText(_reqLabels[0], "考官 · " + ShortExaminer(card.Examiner));
+        SetText(_reqValues[0], card.Kind == LicenceDefs.KindMerc ? "佣兵" : "首领");
+        SetText(_reqLabels[1], "考点 · " + card.Point);
+        SetText(_reqValues[1], "");
+        SetText(_reqLabels[2], "解锁等级 · " + card.UnlockLevel + " 级");
+        SetText(_reqValues[2], "");
 
-        SelectGrade(cardIdx);   // 高亮/箭头/滑到卡片对应档（显示下标与表下标在这里统一）
+        RefreshRewards(cardIdx);   // 奖励格按该档整表展示（不再全显示钻石）
+        SelectGrade(cardIdx);   // 高亮/箭头/排窗口（显示下标与表下标在这里统一）
         RefreshExamButton();
     }
 

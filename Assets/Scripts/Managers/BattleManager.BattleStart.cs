@@ -155,12 +155,12 @@ public partial class BattleManager
             EnterLiveStartPhase();
         }
 
-        // 【2026-11-14 主人「一进战斗就开始」】会播进关剧情的关（章节战前剧情 / Boss 线引子+三选一）：
+        // 【2026-11-14 主人「一进战斗就开始」】会播进关剧情的关（章节战前剧情 / Boss 线对话）：
         // 从 BeginLive 这一帧起先把四个抽奖按钮置灰，剧情在章节卡淡出第一帧就播，播完才解冻。
         // 判据与下方提前播放共用同一个 bool（不多入口）；不播剧情的关一律不冻结、不提前，行为零变化。
         // 置灰走 BattleEntryDraftPanel.SetDrawLocked 唯一出口（_drawLocked → Refresh.cs:73），
         // 不新增遮罩 / 输入锁 / 字段；LockDrawKeepVisible 会强隐「开始战斗」+ 抬层，进关阶段不能用。
-        bool entryStoryEarly = ShouldPlayPreBattleStory() || ShouldOfferBossBlessing();
+        bool entryStoryEarly = ShouldPlayPreBattleStory() || ShouldPlayBossStoryIntro();
         if (entryStoryEarly)
             BattleEntryDraftPanel.Instance?.SetDrawLocked(true);
 
@@ -194,7 +194,7 @@ public partial class BattleManager
         if (entryStoryEarly)
         {
             yield return CoPreBattleStoryThenFirstWave();
-            yield return CoBossStageBlessingChoice();
+            yield return CoBossStoryIntro();
             BattleEntryDraftPanel.Instance?.SetDrawLocked(false);   // 剧情播完才恢复可抽
         }
 
@@ -243,13 +243,14 @@ public partial class BattleManager
             // 【2026-11-14】会播进关剧情的关已在章节卡淡出后提前播完，这里不再重播。
             yield return CoPreBattleStoryThenFirstWave();
 
-        // 【2026-11-11 主人拍板「三选一就是战前剧情之后出现的」】Boss 关的 boss 线引子 + 三选一
+        // 【2026-11-11 主人拍板「三选一就是战前剧情之后出现的」】Boss 关的 boss 线对话
         // 统一挂在章节线战前剧情之后：剧情窗收干净了才弹，不再压在剧情前面。
-        // 门槛与防卡死仍收口在 CoBossStageBlessingChoice（非主线正式关/难度局/引导局直接 yield break）；
-        // 正式关此时抽奖面板已开出但首波未刷（_preBattleStoryPlaying 压着），选完仍由「开始战斗」放行。
+        // 【2027-01-02 主人「去掉那个三选一 buff，直接对完话开战就行」】三选一已撤，这里只播 boss 线对话，播完直接开战。
+        // 门槛与防卡死仍收口在 CoBossStoryIntro（非主线正式关/难度局/引导局直接 yield break）；
+        // 正式关此时抽奖面板已开出但首波未刷（_preBattleStoryPlaying 压着），剧情播完仍由自动开打放行。
         // 【2026-11-14】entryStoryEarly 的关已在提前块里播过，这里不再重播（提前块内顺序仍是先章节线后 Boss 线）。
         if (!entryStoryEarly)
-            yield return CoBossStageBlessingChoice();
+            yield return CoBossStoryIntro();
 
         // 【2026-10-18 主人报「撤离结算下面还能点抽奖」】抽奖等待期间撤离/死亡 → 上游协程当场退场：
         // 不再 StartPartyAdvance（结算界面后面队伍乱跑），也不再走开战日志分支。
@@ -276,7 +277,7 @@ public partial class BattleManager
         {
             _liveStartFollow = follow;
             _liveStartAdvancePending = true;
-            // 【2026-12-20】去掉「开始战斗」按钮：进关演出（章节卡 / 战前剧情 / Boss 三选一）到此已全部结束，
+            // 【2026-12-20】去掉「开始战斗」按钮：进关演出（章节卡 / 战前剧情 / Boss 线对话）到此已全部结束，
             // 自动开打，不再等玩家点击。竞技场分支 OnLiveStartFight 会先播「对战」动画、播完回调 DoStartFight；
             // DoStartFight 内部解除 _preBattleStoryPlaying 压制、刷首波并消费 pending 让队伍出发，故此处不直接出发。
             // 幂等：_liveStartRequested 已置位（DoStartFight 开头）说明这一场已开打，不重复触发。

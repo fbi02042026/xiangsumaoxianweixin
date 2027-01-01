@@ -9,7 +9,8 @@ using NUnit.Framework;
 ///   3 每日登录·宠物 / 5 史莱姆农场·自动战斗 / 7 佣兵招募·佣兵羁绊 / 9 装备洗炼 / 11 试炼场 /
 ///   13 进阶升星·徽记副本 / 15 无限裂隙 / 17 金币副本 / 19 卷轴副本 / 21 礼物副本 / 23 佣兵情报 / 25 换职业；
 ///   单关最多 2 个功能（第 3/5/7/13 关各 2 个）；
-///   执照等级（LicenceDefs）：F6 / E20 / D35 / C50 / B70 / A90 / S110（F 落 D2 开局，其余与章节门槛错峰）。
+///   执照等级（LicenceDefs，2027-01-02 五档 D/C/B/A/S）：D15 / C35 / B60 / A85 / S110
+///   （D 落 D2 升 15 级上限，其余与章节门槛错峰，均 ≥ 难度锚章节门槛）。
 /// 试用包：只给有消耗口的功能（农场钻石 / 招募金币 / 洗炼石+金币），量 = 一次，幂等（位），老档补发。
 /// </summary>
 public class FeatureUnlockRhythmTests
@@ -145,9 +146,13 @@ public class FeatureUnlockRhythmTests
     [Test]
     public void LicenceLevels_PinnedAndAboveAnchorChapter()
     {
-        // F 落 D2 开局（D1 收工 5 级 99/109，领挂机升 6 级即开）；每档解锁等级必须 ≥ 其难度锚章节的等级门槛
-        int[] expect = { 6, 20, 35, 50, 70, 90, 110 };
-        Assert.AreEqual(expect.Length, LicenceDefs.Count, "执照 7 档");
+        // 【2027-01-01 23:45 五档化；2027-01-02 最优口径】D 落 D2 升 15 级上限；每档解锁等级必须 ≥ 其难度锚章节的等级门槛
+        int[] expect = { 15, 35, 60, 85, 110 };
+        Assert.AreEqual(expect.Length, LicenceDefs.Count, "执照 5 档（D C B A S）");
+        Assert.AreEqual("D", LicenceDefs.Of(0).Id, "最低档 = D");
+        Assert.AreEqual("S", LicenceDefs.Of(LicenceDefs.Count - 1).Id, "最高档 = S");
+        // 首档必须是人形考官（按主角当前等级缩放）：15 级打章 Boss（不随等级缩放）会卡死首档钩子
+        Assert.AreEqual(LicenceDefs.KindMerc, LicenceDefs.Of(0).Kind, "D 档考官必须是人形（按主角等级缩放）");
         for (int i = 0; i < expect.Length; i++)
             Assert.AreEqual(expect[i], LicenceDefs.UnlockLevelOf(i), "第 " + i + " 档执照解锁等级");
         for (int i = 0; i < LicenceDefs.Count; i++)

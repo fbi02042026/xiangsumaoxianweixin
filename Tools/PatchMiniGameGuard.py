@@ -115,6 +115,11 @@ def _patch_game_js(path):
     text = _read(path)
     if M_START in text:
         return False
+    # 新版模板（convertPluginVersion 202612250336 起）：wasm 启动已移进 wx-game-kit loader，
+    # game.js 自带 `typeof WXGameKit.loader !== 'undefined'` 守卫，无需再打补丁。
+    if "WXGameKit.loader" in text:
+        print("  [ok] %s 已是新版模板（自带 WXGameKit.loader 守卫），无需补丁" % os.path.relpath(path, ROOT))
+        return False
     old = 'GameGlobal.WXGameKit.gameInstance.Module["instantiateWasm"] = GameGlobal.instantiateWasm;'
     new = (
         "%s\n"

@@ -596,7 +596,7 @@ public partial class WavePlanner
     /// · 怪物考官（KindBoss）：isBossWave=true 走该章 Boss 段（章节池取模板，同羁绊本 Boss）；
     /// · 人形考官（KindMerc）：monsterCount=0，波不刷常规怪，考官由首波口 LicenceExamSpawner 生成佣兵实体；
     ///   该波仍占位以走清关链，人形考官死亡后 bm.monsters 清空即通关。判据 IsLicenceExam，别的模式一行不碰。
-    /// 【2026-12-20 主人拍板】D 档（秘境花王 Mechanic=3 限时回血）拆 2 波：波1 藤蔓杂兵（提前触发，
+    /// 【2026-12-20 主人拍板，2027-01-02 起暂无档位使用】原 D 档（秘境花王 Mechanic=3 限时回血）拆 2 波：波1 藤蔓杂兵（提前触发，
     /// 走普通杂兵波/章节杂兵池，玩家先清场）→ 波2 Boss（后移到终点才开 Boss 战，限时回血随 Boss 出生启动），
     /// 避免 Boss+杂兵同场挤压。波1 杂兵不再由 Boss 战内召唤（见 Monster.Boss.StartTimedHeal）。
     /// 其余档（F/E/C/B/A/S）单波口径不变。
@@ -668,7 +668,7 @@ public partial class WavePlanner
         }
         PlanStageEvents();
         _totalWaves = _waves.Count;
-        GamePerf.Log("[BattleManager] 执照考核定死波次：" + (exam.Mechanic == 3 ? "D档 2 波（波1 藤蔓杂兵 + 波2 Boss）" : "1 波")
+        GamePerf.Log("[BattleManager] 执照考核定死波次：" + (exam.Mechanic == 3 ? "2 波（波1 杂兵 + 波2 Boss）" : "1 波")
             + (human ? "人形考官（首波口生成）" : "怪物考官（章节 Boss 池）")
             + " · " + exam.Examiner);
     }

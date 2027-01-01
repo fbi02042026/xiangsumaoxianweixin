@@ -170,12 +170,17 @@ public static class LootDropTable
         }
     }
 
-    /// <summary>掉落物的品质色档：决定地面品质光 / 名字颜色（白、绿无地面光）。</summary>
+    /// <summary>
+    /// 掉落物的品质色档：决定地面品质光 / 名字颜色（白、绿无地面光）。
+    /// 【2027-01-02 主人拍板「金币不用那个竖的光 … 金币的稀有度应该算普通吧」】
+    /// 金币按<b>普通（Common）</b>算：不出竖光 / 地面光环（<see cref="EquipGroundDropFx"/> 的 HasQualityGlow 只认稀有及以上），
+    /// 只留普通档那圈很淡的白光外发光 + 贴地阴影，名字用普通档灰白。
+    /// </summary>
     public static Rarity RarityOf(DropKind kind)
     {
         switch (kind)
         {
-            case DropKind.Gold: return Rarity.Legendary;
+            case DropKind.Gold: return Rarity.Common;
             case DropKind.TalentStone: return Rarity.Epic;
             case DropKind.EnchantStone: return Rarity.Rare;
             case DropKind.DecomposeMat: return Rarity.Common;

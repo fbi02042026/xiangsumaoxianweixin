@@ -124,10 +124,9 @@ public partial class BattleManager
         PrimePlayerSkillOpeningCooldowns();
         // 上一局/上一关残留的攻击/防御/暴击增益（定时增益层）必须清掉，否则会跨关带着走
         Hero.Instance?.attr?.ClearTimedBuffs();
-        // 🔴【2026-11-12 主人拍板「必须是单关的」】上一关 Boss 三选一的战意在开场撤销：
-        // run 三件套回第一章存档基线、tempBuffs 只按引用摘掉本关那一条（石像赐福等整局 buff 不动）。
+        // 【2026-11-12 主人拍板「必须是单关的」】换关开场把 run 三件套回第一章存档基线（含存档选边重套）。
         // 必须放在下面读取 heroMaxHp 之前，否则进关回血还会按上一关加过属性的上限算。
-        RevertBossStageBlessing();
+        ResetStageRunModifiers();
         // 【战斗白夜天气 T5】本关天气 debuff 挂摘（BattleManager.WeatherBuff.cs，独立引用字段）：
         // 订阅 BattleAtmosphere.OnChanged，与下方 T2 的 ApplyForStage 同步；同时装配 T3/T6 表现控制器（懒创建，随场景销毁）。
         BindWeatherBuffToAtmosphere();
@@ -346,7 +345,7 @@ public partial class BattleManager
     CameraFollow _liveStartFollow;
     /// <summary>
     /// 【2026-11-14 修「1-5 点开始战斗无反应」】玩家**已经点过**「开始战斗」的持久标记。
-    /// <para>根因：Boss 关的 <c>CoBossStageBlessingChoice</c>（三选一）阻塞在「置 _liveStartAdvancePending」
+    /// <para>根因：Boss 关的 <c>CoBossStoryIntro</c>（原三选一，2027-01-02 起为纯 boss 线对话）阻塞在「置 _liveStartAdvancePending」
     /// 之前，玩家在那一段里点开战 → <see cref="DoStartFight"/> 当场消费不到 pending → 之后协程把 pending
     /// 置上却没人再点按钮 → 队伍永久停在开战位（Editor.log 实证：怪已刷 monsters=1，全程零「出发采样」）。</para>
     /// <para>本标记只做一件事：协程走到出发点（Waves.cs 置 pending 那处）时补消费一次。

@@ -13,8 +13,12 @@ public static class LicenceEntryUI
     /// <summary>运行时生成的入口节点名（LeftBar 下）。</summary>
     public const string NodeName = "LicenceButton";
 
-    /// <summary>入口图标（王冠羽笔认证徽章，按路径加载）。</summary>
-    const string IconPath = "UI/执照/王冠羽笔认证徽章";
+    /// <summary>
+    /// 入口图标（王冠羽笔认证徽章，按路径加载）。
+    /// 2027-01-01 修：图已在 be91f7af8 由「王冠羽笔认证徽章.png」改名为「执照.png」（内容/guid 未变），
+    /// 这里没跟着改导致 Resources.Load 恒空；以现存文件名「执照」为准，别再改回去。
+    /// </summary>
+    const string IconPath = "UI/执照/执照";
 
     /// <summary>入口文字（4 字，Label 按溢出排，不换行）。</summary>
     const string LabelText = "执照考核";

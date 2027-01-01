@@ -194,8 +194,8 @@ public partial class EquipGroundDropFx
     {
         if (!_hasName || _itemRoot == null || _nameRoot == null) return;
         Vector3 p = _itemRoot.position;
-        float y = p.y + NAME_GAP;
-        float floorY = _groundPoint.y + 0.30f;   // 保险：任何异常位置都不让名字埋进地里
+        float y = p.y + NameGap;
+        float floorY = _groundPoint.y + 0.30f * _itemScale;   // 保险：任何异常位置都不让名字埋进地里
         if (y < floorY) y = floorY;
         _nameRoot.position = new Vector3(p.x, y, p.z);
     }

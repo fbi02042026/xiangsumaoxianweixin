@@ -29,9 +29,12 @@ public partial class HeroAppearanceFx : MonoBehaviour
 
     void OnEnable() => Refresh();
 
+    void OnDisable() => HideWingWorld();
+
     void OnDestroy()
     {
         if (_instance == this) _instance = null;
+        DestroyWingWorld();
     }
 
     /// <summary>外观变化后重刷（穿戴/解锁时调用；战斗内当前局通常不变，留接口）。</summary>
@@ -57,7 +60,11 @@ public partial class HeroAppearanceFx : MonoBehaviour
     }
 
     // 骑手跟马：Animator 在 Update 阶段驱动骨架 → 挂点位置要等 LateUpdate 才拿到本帧结果
-    void LateUpdate() => UpdateMountFollow();
+    void LateUpdate()
+    {
+        UpdateMountFollow();
+        SyncWingWorldTransform();   // 翅膀在场景世界根，不随主角层级自动跟
+    }
 
     /// <summary>翅膀/光环跟着骑手位移（未骑乘时 <c>_riderOffset=0</c>，等于原地基准位）。</summary>
     void ApplyRiderOffsets()
