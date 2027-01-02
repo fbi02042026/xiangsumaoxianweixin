@@ -621,8 +621,8 @@ public class Hero : UnitBase
                 }
             }
             float spd = GetCombatMoveSpeed();
-            // 【2026-12-24 恢复虚拟摇杆】HERO_MANUAL_MOVE_X_MUL(1.8) 只给摇杆手动左右用；
-            // 集结（BattleRally.Active）借道手动通道时仍用 1 倍，保住 11-12「集结不滑步」的修复。
+            // 【2026-12-24 恢复虚拟摇杆】HERO_MANUAL_MOVE_X_MUL 只给摇杆手动左右用；集结借道手动通道走 1 倍。
+            // 【2027-01-02 主人「没战斗和打架移速不一致」】该倍率 1.8 → 1.0：手动横移与自动推图/纵向同速。
             float vx = _manualDir.x * spd * (BattleRally.Active ? 1f : GameConfig.HERO_MANUAL_MOVE_X_MUL);
 
             if (Mathf.Abs(_manualDir.x) > 0.05f)

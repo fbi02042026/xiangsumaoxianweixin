@@ -202,11 +202,7 @@ public partial class HeroCostumeManager
         // 手上空掉只可能是两种：①穿戴槽里查不到武器（看 BattleBagSystem 那条日志①）；
         // ②查到了但 spumName 解析不到贴图路径 —— 下面会先 ClearAllWeaponVisuals 再 return，表现就是「空手」。
         // 这一行把槽位 + 两件 spumName + 贴图路径是否命中一次打全，跑一次就能分清楚是哪种。
-        bool attackPathOk = !string.IsNullOrEmpty(attackSpum) && TryResolveSpumPath(attackSpum, out _);
-        Debug.Log($"[HeroCostumeManager] 武器外观刷新：rig有效={_handRig.IsValid} " +
-                  $"attackSlot={_handRig.AttackSlot} secondarySlot={_handRig.SecondarySlot}｜" +
-                  $"攻击件={attackSpum ?? "无"}(贴图{(attackSpum == null ? "—" : (attackPathOk ? "OK" : "路径缺失"))}) " +
-                  $"副手件={secondarySpum ?? "无"}");
+        // 原逐次刷新调试日志已移除（云测单场 24+ 条重复跨桥日志），下方外观应用逻辑不变。
 
         ClearAllWeaponVisuals();
         if (useMatching)

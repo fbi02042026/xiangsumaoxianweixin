@@ -26,6 +26,9 @@ public partial class TutorialDirector
             StopCoroutine(_flow);
             _flow = null;
         }
+        // 掐掉共享 _flow 时同步释放城镇忙标记，避免把未跑完的城镇收尾 busy 带进战斗后永久挂起
+        _townFlowBusy = false;
+        _townFlowBusySince = -1f;
         _battleTutorialFlowStarted = false;
         // ShowMercHud 是只读推导（2026-12-12 起真源＝RunLoadout 里塔克在不在队），这里的赋值删掉。
         WaitingEvacuate = false;
@@ -506,9 +509,10 @@ public partial class TutorialDirector
     // 获得佣兵弹窗改为点头像弹出（不再抽中默认弹，见 BattleUI.OnMercAvatarClicked /
     // MercObtainPopupUI.ShowFromEntry）。引导局在二抽（塔克入队）后高亮佣兵头像，
     // 等玩家点一次；BattleUI.OnMercAvatarClicked 点到人后回调 NotifyMercAvatarTapped()。
-    // 【2026-12-27】不再设 60s 超时放行：没点中就一直等并重新弹指引，必须亲手点中（与天赋步同口径）。
+    // 【2027-01-02 主人批准】加 20s 超时护栏：期间照旧等玩家亲手点（1.5s 重弹指引），超时未点中则自动放行防云测死等。
     // ============================================================
     bool _mercAvatarTapped;
+    const float MercAvatarTapTimeoutSec = 20f;
 
     /// <summary>BattleUI.OnMercAvatarClicked 点佣兵头像后回调（引导这一步等的就是这一下）。</summary>
     public void NotifyMercAvatarTapped() => _mercAvatarTapped = true;
@@ -522,8 +526,10 @@ public partial class TutorialDirector
         // 2026-12-13 字数统一：压到 23 字，气泡两行收尾，末行不留孤字。
         hint.ShowHard("快点点新伙伴的头像！底细如何，本小姐全打听好啦～", slotRt);
         float retryAt = Time.unscaledTime;
-        while (!_mercAvatarTapped)
+        float waitedSec = 0f;
+        while (!_mercAvatarTapped && waitedSec < MercAvatarTapTimeoutSec)
         {
+            waitedSec += Time.unscaledDeltaTime;
             // 【2026-12-27】气泡被同屏其它提示收掉时重弹（1.5s 节流），直到玩家真的点中头像
             if (hint != null && !hint.IsVisible && Time.unscaledTime - retryAt >= 1.5f)
             {
@@ -531,6 +537,11 @@ public partial class TutorialDirector
                 hint.ShowHard("快点点新伙伴的头像！底细如何，本小姐全打听好啦～", slotRt);
             }
             yield return null;
+        }
+        if (!_mercAvatarTapped)
+        {
+            MercObtainPopupUI.CloseIfOpen();
+            Debug.LogWarning($"[Guide] 点佣兵头像超过 {MercAvatarTapTimeoutSec:F0}s 未点中，超时护栏放行后续引导");
         }
         WaitingMercAvatarTap = false;  // 【2026-11-20】关闸：引导其它时刻点头像一律吞掉
     }

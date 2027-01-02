@@ -379,8 +379,6 @@ public partial class HeroCostumeManager : MonoBehaviour
 
         var ua = GetComponent<UnitAnimation>() ?? GetComponentInParent<UnitAnimation>();
         ua?.RecacheSpumFlashBaseline();
-
-        Debug.Log("[HeroCostumeManager] 换装刷新完成");
     }
 
     /// <summary>攻击动画期间 SPUM 可能改 ItemPath/贴图：只比对缓存挂点，不做全量换装。</summary>

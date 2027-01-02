@@ -131,11 +131,22 @@ public sealed class SkillCastService
         // 2026-10-18 主人拍板：攻击技在场上没有目标时不释放 ——
         // 不扣蓝、不进冷却、不播特效；治疗/增益/圣盾护盾类目标是自己人，不受此限。
         // 判空用 FindNearestEnemy（带索敌范围/屏幕过滤），与 SkillSystem 结算时的索敌同口径，屏外怪不算目标。
-        if (!isHeal && !isBuff && realId != "holy_barrier" && hero.FindNearestEnemy() == null)
+        // 【2027-01-02 主人「释放技能自动识别怪的方向，移动后也不往反方向放」】
+        // 摇杆移动后朝向残留在最后一次移动方向（Hero.cs 摇杆分支只写 facingDir 不看怪），
+        // 技能链路（SkillSystem.UseSkill / 尾部 PlaySkillVfx / fallback）全读 GetVfxFacingDir，
+        // 原样放就往反方向出。这里释放瞬间按最近怪的方位转身一次（Face 无死区，出手前纠偏），
+        // 一处转身全链路生效；治疗/增益/圣盾目标是自己人，不转身。
+        UnitBase playerAtkTarget = null;
+        if (!isHeal && !isBuff && realId != "holy_barrier")
         {
-            failReason = "场上没有可攻击的目标";
-            Debug.Log($"[SkillCast] 场上无目标，攻击技 {skill.skillName} ({realId}) 不释放（不扣蓝不进冷却）");
-            return false;
+            playerAtkTarget = hero.FindNearestEnemy();
+            if (playerAtkTarget == null)
+            {
+                failReason = "场上没有可攻击的目标";
+                Debug.Log($"[SkillCast] 场上无目标，攻击技 {skill.skillName} ({realId}) 不释放（不扣蓝不进冷却）");
+                return false;
+            }
+            hero.Face(UnitBase.GetCombatX(playerAtkTarget) >= UnitBase.GetCombatX(hero) ? 1 : -1);
         }
         // 2026-10-21 主人拍板：治疗技也给玩家上残血闸 —— 全员血量 ≥92% 且没有待救的引导眩晕
         // 佣兵时不放：不扣蓝、不进冷却、不播特效（与佣兵治疗 :174 的 0.92 闸同口径）。

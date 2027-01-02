@@ -248,17 +248,10 @@ public static class BattleLaneBounds
             return false;
         }
 
-        // 只在「范围真的变了」时打日志：map 展开 / 收回会逐帧改这个范围，
-        // 主人就是要看到它在动（原来只打第一条，看不出跟没跟）。
-        if (!_logged || Mathf.Abs(min - _lastLoggedMin) > 0.02f || Mathf.Abs(max - _lastLoggedMax) > 0.02f)
-        {
-            _logged = true;
-            _lastLoggedMin = min;
-            _lastLoggedMax = max;
-            Debug.Log($"[BattleLaneBounds] walk 可行走区：站立线 Y={ground:F3}，" +
-                      $"世界 Y={ground + min:F3} ~ {ground + max:F3}，相对偏移 {min:F3} ~ {max:F3}" +
-                      $" | walk 世界缩放={walk.lossyScale.x:F3} 框高={walk.rect.height:F1}");
-        }
+        // 【2027-01-02 云测 R5】原「范围变了打一条」日志在地图展开时逐帧触发（云测单场 104~205 条跨桥日志），已移除；数值计算不变。
+        _logged = true;
+        _lastLoggedMin = min;
+        _lastLoggedMax = max;
         return true;
     }
 

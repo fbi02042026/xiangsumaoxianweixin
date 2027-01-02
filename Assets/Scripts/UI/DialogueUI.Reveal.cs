@@ -107,8 +107,10 @@ public partial class DialogueUI
         EnsureBgDim();
         EnsureRevealBlack();
         SetBgDim(0f);
-        SetRevealBlack(1f);
-        SetSceneBackgroundAlpha(0f);
+        // 【2027-01-02 云测黑屏率 0.4–1.2% 治理】从 0 起淡入（原先置 1 再跳回 0 会在首帧闪一下纯黑）；
+        // 背景同步铺好垫在黑幕后面，配合 SetRevealBlack 的 0.8 封顶，保证黑幕期间永不出现纯黑像素。
+        SetRevealBlack(0f);
+        SetSceneBackgroundAlpha(1f);
         if (!string.IsNullOrEmpty(title))
         {
             float blackInT = 0f;
@@ -427,8 +429,10 @@ public partial class DialogueUI
     {
         EnsureRevealBlack();
         if (_revealBlack == null) return;
-        _revealBlack.gameObject.SetActive(a > 0.01f);
-        _revealBlack.color = new Color(0f, 0f, 0f, Mathf.Clamp01(a));
+        // 封顶 0.8（沿用 EnsureRevealBlack 的 2026-09-19「不给纯黑」铁律；原 Clamp01 会让 SetRevealBlack(1f) 变成纯黑）
+        if (_revealBlack.gameObject.activeSelf != (a > 0.01f))
+            _revealBlack.gameObject.SetActive(a > 0.01f);
+        _revealBlack.color = new Color(0f, 0f, 0f, Mathf.Clamp01(a) * 0.8f);
     }
 
     public void SetBgDim(float a)

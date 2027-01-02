@@ -115,13 +115,18 @@ public static class StreamingGroupPreloader
             yield return PreloadOneGroup(group, list, p => report?.Invoke(g0 + span * Mathf.Clamp01(p), group));
             // 超时/失败也记为已处理，避免每次进城镇重复等同一组；错误已在上方 LogError。
             LoadedGroups.Add(group);
+            // 【2027-01-02 R1 内存峰值】每组结束后立即卸载无引用贴图（原先是全部组跑完才卸一次，
+            // 导致 431 条资源在 RAM 里全组叠加、峰值超阈 1100MB+）。已下载文件仍在 AutoStreaming 本地缓存，
+            // 之后 Resources.Load 直接命中本地缓存换真图，不走网络；正在界面使用的资源有引用不会被卸。
+            yield return null;   // 等 PreloadOneGroup 末尾的 Destroy(root) 本帧末真正执行完
+            var groupUnload = Resources.UnloadUnusedAssets();
+            if (groupUnload != null) yield return groupUnload;
         }
 
         // 非 Resources 流式贴图（章节战斗背景 / VFX 等）：无法按路径加载，走引用挂载预制体一起预下载。
         yield return PreloadExtraRefsOnce();
 
-        // 临时引用已销毁：清一次无引用资源，避免把预下载贴图全留在内存；
-        // 已下载数据保留在本地缓存，之后 Resources.Load 直接走缓存（不再出占位图）。
+        // ExtraRefs 临时实例也已销毁（其内部 yield 过一帧）：再清一次无引用资源。
         var unload = Resources.UnloadUnusedAssets();
         if (unload != null) yield return unload;
         report?.Invoke(1f, null);
@@ -163,6 +168,7 @@ public static class StreamingGroupPreloader
             Debug.Log("[StreamingPreload] group=额外资源(非Resources) 预下载完成 用时=" + t.ToString("F1") + "s");
 
         UnityEngine.Object.Destroy(inst);
+        yield return null;   // 确保销毁在帧末生效，随后外层 UnloadUnusedAssets 才能回收引用
     }
 
     static bool CanRun()
@@ -243,81 +249,108 @@ public static class StreamingGroupPreloader
 
     static IEnumerator PreloadOneGroup(string group, List<Entry> list, Action<float> onProgress)
     {
-        // 用临时 GameObject 挂资源引用，交给 AutoStreaming.PreDownloadAsAssetAsync 预下载并等加载完成。
-        // 不挂 Canvas → Image/RawImage 不会渲染；AudioSource 不播放。
-        var root = new GameObject("StreamingPreload_" + group);
+        // 【2027-01-02 云测 R5 内存减负】单组不再一次性把 239 张全部 Resources.Load 挂在一个 root 上，
+        // 拆成每批最多 BatchSize 张装载→提交 PreDownloadAsAssetAsync→销毁临时 root 并等一帧。
+        // 预下载的组清单、完成时机（仍在 Loading 阶段全部下完）、总超时上限均不变，避免降频导致占位图模糊。
+        const int BatchSize = 40;
         int loaded = 0;
-        for (int i = 0; i < list.Count; i++)
+        float totalT = 0f;
+        bool timedOut = false;
+        bool nullOpReported = false;
+
+        for (int start = 0; start < list.Count; start += BatchSize)
         {
-            var e = list[i];
-            if (e.type == "audio")
+            if (totalT >= GroupTimeoutSeconds)
             {
-                var clip = Resources.Load<AudioClip>(e.path);
-                if (clip != null)
-                {
-                    var child = new GameObject("a");
-                    child.transform.SetParent(root.transform, false);
-                    var src = child.AddComponent<AudioSource>();
-                    src.playOnAwake = false;
-                    src.clip = clip;
-                    loaded++;
-                }
+                timedOut = true;
+                break;
             }
-            else
+            int end = Mathf.Min(start + BatchSize, list.Count);
+            // 不挂 Canvas → Image/RawImage 不会渲染；AudioSource 不播放。
+            var root = new GameObject("StreamingPreload_" + group + "_" + start);
+            for (int i = start; i < end; i++)
             {
-                var sp = Resources.Load<Sprite>(e.path);
-                if (sp != null)
+                var e = list[i];
+                if (e.type == "audio")
                 {
-                    var child = new GameObject("s", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-                    child.transform.SetParent(root.transform, false);
-                    var img = child.GetComponent<Image>();
-                    img.raycastTarget = false;
-                    img.sprite = sp;
-                    loaded++;
-                }
-                else
-                {
-                    var tex = Resources.Load<Texture2D>(e.path);
-                    if (tex != null)
+                    var clip = Resources.Load<AudioClip>(e.path);
+                    if (clip != null)
                     {
-                        var child = new GameObject("t", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                        var child = new GameObject("a");
                         child.transform.SetParent(root.transform, false);
-                        var raw = child.GetComponent<RawImage>();
-                        raw.raycastTarget = false;
-                        raw.texture = tex;
+                        var src = child.AddComponent<AudioSource>();
+                        src.playOnAwake = false;
+                        src.clip = clip;
                         loaded++;
                     }
                 }
+                else
+                {
+                    var sp = Resources.Load<Sprite>(e.path);
+                    if (sp != null)
+                    {
+                        var child = new GameObject("s", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                        child.transform.SetParent(root.transform, false);
+                        var img = child.GetComponent<Image>();
+                        img.raycastTarget = false;
+                        img.sprite = sp;
+                        loaded++;
+                    }
+                    else
+                    {
+                        var tex = Resources.Load<Texture2D>(e.path);
+                        if (tex != null)
+                        {
+                            var child = new GameObject("t", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                            child.transform.SetParent(root.transform, false);
+                            var raw = child.GetComponent<RawImage>();
+                            raw.raycastTarget = false;
+                            raw.texture = tex;
+                            loaded++;
+                        }
+                    }
+                }
             }
-            if ((i & 15) == 15)
+            onProgress?.Invoke(list.Count > 0 ? (end / (float)list.Count) * 0.1f : 0f);
+
+            AsyncOperation op = null;
+            try { op = AutoStreaming.PreDownloadAsAssetAsync(root); }
+            catch (Exception ex) { Debug.LogError("[StreamingPreload] group=" + group + " PreDownload 调用异常: " + ex); }
+
+            if (op == null && !nullOpReported)
             {
-                onProgress?.Invoke(list.Count > 0 ? (i + 1) / (float)list.Count * 0.1f : 0f);
+                nullOpReported = true;
+                Debug.LogError("[StreamingPreload] group=" + group + " AutoStreaming.PreDownloadAsAssetAsync 返回 null");
+            }
+
+            float batchT = 0f;
+            float remainBudget = Mathf.Max(1f, GroupTimeoutSeconds - totalT);
+            while (op != null && !op.isDone && batchT < remainBudget)
+            {
+                float dt = Time.unscaledDeltaTime;
+                batchT += dt;
+                totalT += dt;
+                float groupFrac = list.Count > 0 ? (start + (end - start) * Mathf.Clamp01(op.progress)) / (float)list.Count : 1f;
+                onProgress?.Invoke(0.1f + 0.9f * groupFrac);
                 yield return null;
             }
-        }
 
-        AsyncOperation op = null;
-        try { op = AutoStreaming.PreDownloadAsAssetAsync(root); }
-        catch (Exception ex) { Debug.LogError("[StreamingPreload] group=" + group + " PreDownload 调用异常: " + ex); }
-
-        float t = 0f;
-        while (op != null && !op.isDone && t < GroupTimeoutSeconds)
-        {
-            t += Time.unscaledDeltaTime;
-            onProgress?.Invoke(0.1f + 0.9f * Mathf.Clamp01(op.progress));
-            yield return null;
+            UnityEngine.Object.Destroy(root);
+            yield return null;   // 等临时 GameObject 本帧末真正销毁，单批驻留贴图降到 ≤BatchSize 张
+            if (op != null && !op.isDone)
+            {
+                timedOut = true;
+                break;
+            }
         }
 
         if (loaded <= 0)
             Debug.LogError("[StreamingPreload] group=" + group + " 清单 " + list.Count + " 条但一条也没加载到，请核对 StreamingGroups.txt 路径");
-        else if (op == null)
-            Debug.LogError("[StreamingPreload] group=" + group + " AutoStreaming.PreDownloadAsAssetAsync 返回 null，assets=" + loaded + "/" + list.Count);
-        else if (!op.isDone)
-            Debug.LogError("[StreamingPreload] group=" + group + " 预下载超时 " + GroupTimeoutSeconds + "s assets=" + loaded + "/" + list.Count + " progress=" + op.progress.ToString("F2"));
+        else if (timedOut)
+            Debug.LogError("[StreamingPreload] group=" + group + " 预下载超时 " + GroupTimeoutSeconds + "s assets=" + loaded + "/" + list.Count);
         else
-            Debug.Log("[StreamingPreload] group=" + group + " 预下载完成 assets=" + loaded + "/" + list.Count + " 用时=" + t.ToString("F1") + "s");
+            Debug.Log("[StreamingPreload] group=" + group + " 预下载完成 assets=" + loaded + "/" + list.Count + " 用时=" + totalT.ToString("F1") + "s");
 
-        UnityEngine.Object.Destroy(root);
         onProgress?.Invoke(1f);
     }
 }

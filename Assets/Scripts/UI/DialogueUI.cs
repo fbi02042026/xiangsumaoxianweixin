@@ -98,6 +98,8 @@ public partial class DialogueUI : MonoBehaviour
     RtLayout _rightPlateLayout;
     /// <summary>对话框体原始尺寸（预制体口径），放大 5% 时以此为基准，避免每句台词重复累乘。</summary>
     Vector2 _dialogueBoxBaseSize;
+    /// <summary>选项遮罩【2027-01-02 主人拍板】：出选项时不挪立绘，叠半透黑遮罩挡住人物（ShowChoices 显 / HideChoices 隐）。</summary>
+    Image _choiceMask;
 
     struct RtLayout
     {

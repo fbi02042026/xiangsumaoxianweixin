@@ -234,7 +234,35 @@ public class SaveSystem : Singleton<SaveSystem>
         }
     }
 
+    // 【2027-01-02 B5】wx 持久存储写入合批窗口：窗口内首次立即落盘，后续只置脏，到点补写最新一份。
+    // 【2027-01-02 云测 R5 加固】wx 运行态下连落盘镜像同步（SyncListsFromRuntime，每次 new 几十个 List）
+    // 也一并推迟到真正落盘前做一次；内存里的 Dictionary/HashSet 本就是运行时唯一真源，lastSaveTime 每次即更。
+    const float WxSaveCoalesceSec = 0.5f;
+    bool _savePending;
+    float _lastDiskSaveRealtime = -999f;
+
+    // 【2027-01-02 A2】1s 内 Save 调用超过 5 次时打一次带调用栈告警（每个 1s 窗口最多一条，不刷屏）。
+    float _saveBurstWindowStart = -1f;
+    int _saveBurstCount;
+
     public void Save()
+    {
+        TrackSaveBurst();
+        // 非 wx 通道 / 非运行态保持原同步落盘；wx 下用「首写立即 + 窗口内合并补尾写」防抖。
+        if (WxSaveStore.Available && Application.isPlaying && _data != null)
+        {
+            // lastSaveTime 只是标量立即刷新，保持读时间字段的逻辑零变化；重的镜像 List 同步延后到落盘前。
+            _data.lastSaveTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (_savePending || Time.realtimeSinceStartup - _lastDiskSaveRealtime < WxSaveCoalesceSec)
+            {
+                _savePending = true;
+                return;   // 窗口内合并：镜像同步/ToJson/加密/写存储全部留到落盘那一刻只跑一次
+            }
+        }
+        WriteSaveToStorage();
+    }
+
+    void PrepareSaveData()
     {
         if (_data == null)
             _data = CreateFreshSave();
@@ -249,9 +277,69 @@ public class SaveSystem : Singleton<SaveSystem>
         }
 
         _data.lastSaveTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        _data.SyncListsFromRuntime();
+    }
+
+    void TrackSaveBurst()
+    {
+        float now = Time.realtimeSinceStartup;
+        if (_saveBurstWindowStart < 0f || now - _saveBurstWindowStart >= 1f)
+        {
+            _saveBurstWindowStart = now;
+            _saveBurstCount = 0;
+        }
+        _saveBurstCount++;
+        if (_saveBurstCount == 6)
+            Debug.LogWarning("[SaveSystem] 1 秒内 Save 调用超过 5 次（窗口内已自动合并落盘与镜像同步）");
+    }
+
+    void Update()
+    {
+        if (_savePending && Time.realtimeSinceStartup - _lastDiskSaveRealtime >= WxSaveCoalesceSec)
+            FlushPendingSave();
+    }
+
+    void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus) FlushPendingSave();
+    }
+
+    void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus) FlushPendingSave();   // 小游戏切后台部分机型只发 Focus(false)
+    }
+
+    protected override void OnApplicationQuit()
+    {
+        FlushPendingSave();
+        base.OnApplicationQuit();
+    }
+
+    protected override void OnDestroy()
+    {
+        // 组件销毁前若还有 0.5s 窗口内未落盘的脏数据，尽力补写一次（重复组件销毁时 _savePending 恒 false）
+        if (_savePending && _data != null) FlushPendingSave();
+        base.OnDestroy();
+    }
+
+    /// <summary>
+    /// 把挂起的合并写立即落盘。严格只在「确有未落盘脏数据且 _data 已就绪」时写：
+    /// 绝不因切后台/退出触发了空 flush 而把 CreateFreshSave() 的新空档覆盖到玩家真存档上。
+    /// </summary>
+    public void FlushPendingSave()
+    {
+        if (!_savePending || _data == null) return;
+        WriteSaveToStorage();
+    }
+
+    void WriteSaveToStorage()
+    {
+        _savePending = false;
+        _lastDiskSaveRealtime = Time.realtimeSinceStartup;
+        // 真正落盘前才做一次全量镜像 List 同步（含 _data==null 保护，运行时集合均在内存最新）。
+        PrepareSaveData();
         try
         {
-            _data.SyncListsFromRuntime();
             string json = JsonUtility.ToJson(_data, false);
             byte[] blob = ContentProtection.SaveEncryption
                 ? SecureCodec.EncryptUtf8(json)
@@ -453,7 +541,7 @@ public class SaveSystem : Singleton<SaveSystem>
                 MercFavorSystem.EnsureRecruitBaseFavor(loaded);
                 _data = loaded;
                 MercSkillMigrate.AlignSave(_data);
-                Save();
+                WriteSaveToStorage();
                 onComplete?.Invoke(true);
             }
             catch (Exception e)
@@ -467,6 +555,7 @@ public class SaveSystem : Singleton<SaveSystem>
     /// <summary>调试用：删除本地存档和备份，内存换成新档。测剧情请清档后再进城镇。</summary>
     public void DeleteLocalSaveAndReset()
     {
+        _savePending = false;   // 取消挂起的合批写，防清档后旧数据被补写回去
         if (string.IsNullOrEmpty(savePath))
             savePath = Path.Combine(Application.persistentDataPath, "player.dat");
         if (string.IsNullOrEmpty(backupPath))
@@ -494,7 +583,7 @@ public class SaveSystem : Singleton<SaveSystem>
                               // 残留会弹「上一局意外退出」→ 点继续按旧快照跳关重打（1-1/1-2 领取后事故源头之一）
         StoryProgress.ResetRuntimeFlags();
         _data = CreateFreshSave();
-        Save();
+        WriteSaveToStorage();
         NewGameReset.ApplyAll();   // 【2026-11-02】清档统一复位：把进程级状态（引导游标/登录弹窗/进镇闸…）一起归零
 
         Debug.Log("[SaveSystem] 已清除存档，新档 tutorialDone=" + _data.tutorialDone);

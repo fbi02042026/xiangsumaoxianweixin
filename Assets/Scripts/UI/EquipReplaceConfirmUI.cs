@@ -38,6 +38,8 @@ public class EquipReplaceConfirmUI : MonoBehaviour
 {
     /// <summary>玩家多久不点就按「留着旧的」处理（防协程永远挂着）。</summary>
     const float TimeoutSec = 60f;
+    /// <summary>【2027-01-02 B4 主人批准】引导局缩短到 8s 自动按战力选（防云测干等 60s）；正常刷图仍 60s 不变。</summary>
+    const float TutorialTimeoutSec = 8f;
 
     /// <summary>
     /// 多行文本的上下行距（2026-10-10 主人：「多行字的时候字的上下间距拉开一点」）。
@@ -211,12 +213,13 @@ public class EquipReplaceConfirmUI : MonoBehaviour
             frozeUnits = true;
         }
 
+        float timeoutSec = (freezeBm != null && freezeBm.IsTutorialRun) ? TutorialTimeoutSec : TimeoutSec;
         float t = 0f;
         // 【2026-11-23】局已收尾（换关/回城/死亡/撤离）时当场退场 —— 同 WaitForContinue / CoStageShop
         // 的既有口径（`!_runClosed`），别让等待拖过换关，超时后 AutoPick 会把旧局的装备落进新局。
         // 【2027-01-01 D1 修】阵亡待复活（复活选择窗开着，_runClosed 仍 false）也算「不能再换装」：
         // 立刻当本窗退场，出循环后按作废处理（问题②：失败结算界面点「换上新」→ 冻结）。
-        while (!ui._answered && t < TimeoutSec && !IsRunClosed && !IsReviveChoiceOpen)
+        while (!ui._answered && t < timeoutSec && !IsRunClosed && !IsReviveChoiceOpen)
         {
             t += Time.unscaledDeltaTime;
             yield return null;
@@ -240,7 +243,7 @@ public class EquipReplaceConfirmUI : MonoBehaviour
             ? (IsReviveChoiceOpen ? "主角阵亡待复活，本次抽奖作废" : "局已收尾，本次抽奖作废")
             : ui._answered
                 ? "玩家选择=" + (result ? "换上新的" : "留着旧的")
-                : "超时 " + TimeoutSec + "s 未选择，按战力自动选=" + (result ? "换上新的" : "留着旧的");
+                : "超时 " + timeoutSec + "s 未选择，按战力自动选=" + (result ? "换上新的" : "留着旧的");
         Debug.Log($"[EquipReplaceConfirm] 弹窗结束：{how}｜新={newEq?.equipName} 旧={oldEq?.equipName}");
         ui.Hide();
         onDone?.Invoke(discarded ? Outcome.Discarded : result ? Outcome.Replace : Outcome.KeepOld);

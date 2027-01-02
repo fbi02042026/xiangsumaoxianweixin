@@ -39,6 +39,12 @@ public partial class HeroAppearanceFx
     // 翅根（贴背内缘点）在 256 贴图里的归一化高度（从底向上），按三款 alpha 内缘实测：
     // wing_0 内缘中心 y=109（图顶向下）→ 0.574；wing_1 y=170 → 0.336；wing_2 y=160 → 0.375
     static readonly float[] WingRootNormY = { 0.574f, 0.336f, 0.375f };
+    // 组内排序（相对主角 SortingGroup 内其它部件）：主角 wanjia 预制体部件最低 -100 → 翅膀取更低，
+    // 永远画在主角身体后面；同组共享主角 Y 排序，前后遮挡与主角本体一致。
+    const int WingOrderGlow2 = -123;
+    const int WingOrderGlow1 = -122;
+    const int WingOrderBase = -121;
+    const int WingOrderSweep = -120;
 
     WingRig _wings;
     Material _sweepMatL, _sweepMatR;   // 左右半各一份（_TipMode 1/2 → d=1-u / u）
@@ -70,13 +76,12 @@ public partial class HeroAppearanceFx
 
         if (_wings.root == null)
         {
-            // 2027-01-02 主人报「有人挡住翅膀就不见」：翅膀挂主角 SortingGroup 内，组 order 随主角 Y 走，
-            // 前面的单位（order 更大）会整组盖住它。改挂场景世界根 + 独立 SortingGroup，固定压在全部单位之上
-            // （GameConfig.SORT_APPEARANCE_OVERLAY），每帧 LateUpdate 跟主角位置/朝向缩放。
+            // 【2027-01-02 二改】主人报「翅膀跑到玩家前面了」：上一版挂场景世界根 + 独立 SortingGroup(250)
+            // 虽不再被别的单位挡住，却连主角本体也压过去了。现在挂回主角 ApplyUnitSorting 管辖的
+            // SortingGroup 下（wanjia 的 UnitRoot），组内 order 取在全部身体部件之下 → 随主角 Y 排序、
+            // 且恒在主角背后（旧版挂 Hero 根外、order=最低-1 掉出组外被全场遮挡的根因一并消除）。
             _wings.root = new GameObject("Appearance_Wings").transform;
-            var sg = _wings.root.gameObject.AddComponent<UnityEngine.Rendering.SortingGroup>();
-            sg.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
-            sg.sortingOrder = GameConfig.SORT_APPEARANCE_OVERLAY;
+            _wings.root.SetParent(ResolveSortingGroupHost(), false);
             EnsureSweepMats();
             _wings.left = BuildWingHalf(_wings.root, "Wings_L", true);
             _wings.right = BuildWingHalf(_wings.root, "Wings_R", false);
@@ -112,7 +117,16 @@ public partial class HeroAppearanceFx
         ApplyWingColors(_wings.right, def.glowColor);
     }
 
-    /// <summary>翅膀世界根跟主角：位置/旋转随主角，缩放含朝向镜像（主角根 scale.x ±1）。</summary>
+    /// <summary>翅膀挂载宿主：主角层级里的 SortingGroup（ApplyUnitSorting 维护的 Y 排序组，wanjia 在 UnitRoot）；
+    /// 没有则退回 Hero 根。</summary>
+    Transform ResolveSortingGroupHost()
+    {
+        var sg = GetComponent<UnityEngine.Rendering.SortingGroup>();
+        if (sg == null) sg = GetComponentInChildren<UnityEngine.Rendering.SortingGroup>(true);
+        return sg != null ? sg.transform : transform;
+    }
+
+    /// <summary>翅膀世界位姿跟主角：位置/旋转随主角，缩放含朝向镜像（主角根 scale.x ±1）。</summary>
     void SyncWingWorldTransform()
     {
         if (_wings?.root == null || !_wings.root.gameObject.activeSelf) return;
@@ -123,7 +137,7 @@ public partial class HeroAppearanceFx
         _wings.root.localScale = new Vector3(ls.x * wingsScale, ls.y * wingsScale, wingsScale);
     }
 
-    /// <summary>主角 SetActive(false)（死亡/回收）→ 世界根翅膀不在主角层级下，必须手动收起。</summary>
+    /// <summary>主角 SetActive(false)（死亡/回收）→ 手动收起（挂回主角组后随层级也会自动收，双保险）。</summary>
     void HideWingWorld()
     {
         if (_wings?.root != null && _wings.root.gameObject.activeSelf)
@@ -157,8 +171,11 @@ public partial class HeroAppearanceFx
         half.node = new GameObject(name).transform;
         half.node.SetParent(root, false);
         half.glow2 = AddRenderer(half.node.gameObject, name + "_Glow2");
+        half.glow2.sortingOrder = WingOrderGlow2;
         half.glow1 = AddRenderer(half.node.gameObject, name + "_Glow1");
+        half.glow1.sortingOrder = WingOrderGlow1;
         half.baseSr = AddRenderer(half.node.gameObject, name + "_Base");
+        half.baseSr.sortingOrder = WingOrderBase;
         var mat = left ? _sweepMatL : _sweepMatR;
         if (mat != null)
         {
@@ -166,7 +183,7 @@ public partial class HeroAppearanceFx
             child.transform.SetParent(half.node, false);
             var sr = child.AddComponent<SpriteRenderer>();
             sr.sortingLayerName = GameConfig.BATTLE_SORTING_LAYER;
-            sr.sortingOrder = ResolveRelOrder();
+            sr.sortingOrder = WingOrderSweep;
             sr.sharedMaterial = mat;
             half.sweep = sr;
         }

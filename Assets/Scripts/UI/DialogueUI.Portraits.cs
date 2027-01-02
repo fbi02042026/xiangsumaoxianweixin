@@ -176,6 +176,8 @@ public partial class DialogueUI
             HideChoiceDim(panel);
         }
 
+        ShowChoiceMask();
+
         for (int i = 0; i < MaxChoices; i++)
         {
             bool on = i < count && !string.IsNullOrEmpty(labels[i]);
@@ -198,9 +200,38 @@ public partial class DialogueUI
         if (existing != null) existing.gameObject.SetActive(false);
     }
 
+    /// <summary>
+    /// 【2027-01-02 主人拍板「三选一人物不用换到边上，直接加个遮罩挡住人」】
+    /// 出选项时叠一层全屏半透黑遮罩（0.45，沿用原 ChoiceDim 档），盖在立绘/背景之上、
+    /// 对话框与选项之下；不接点击（raycastTarget=false），选项按钮照常可点。幂等懒建。
+    /// </summary>
+    void ShowChoiceMask()
+    {
+        if (_choiceMask == null)
+        {
+            var existing = transform.Find("ChoiceMask");
+            _choiceMask = existing != null ? existing.GetComponent<Image>() : null;
+            if (_choiceMask == null)
+            {
+                var go = new GameObject("ChoiceMask", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                go.transform.SetParent(transform, false);
+                Stretch(go.GetComponent<RectTransform>());
+                _choiceMask = go.GetComponent<Image>();
+                _choiceMask.color = new Color(0f, 0f, 0f, 0.45f);
+                _choiceMask.raycastTarget = false;
+            }
+        }
+        // 与 PlacePortraitBehindDialogueBox 同一口径：插到对话框之下，确保立绘被盖、框体/选项露在外面
+        if (dialogueBoxImage != null)
+            _choiceMask.transform.SetSiblingIndex(dialogueBoxImage.transform.GetSiblingIndex());
+        _choiceMask.gameObject.SetActive(true);
+    }
+
     public void HideChoices()
     {
         _choicesVisible = false;
+        if (_choiceMask != null)
+            _choiceMask.gameObject.SetActive(false);
         var panel = transform.Find("ChoicePanel");
         if (panel != null) panel.gameObject.SetActive(false);
         if (choiceButtons == null) return;

@@ -116,66 +116,114 @@ public static class WeChatShare
     [NonSerialized]
     private static Action<bool> _pending;
 
-    static bool _coverTried;
+    static bool _coverDone;
+    static bool _coverRunning;
 
-    /// <summary>封面只准备一次（图不会变；每次启动重写一遍沙箱文件）。失败不重试，避免反复编码拖启动。</summary>
+    /// <summary>
+    /// 封面只准备成功一次（每次启动写一次沙箱文件）。
+    /// 封面图被 UOS AutoStreaming 标为 onDemandDownload：首次 Resources.Load 拿到的是 32×26 ASTC 占位图，
+    /// 真图异步下载后才替换进去；因此放到协程里轮询真图就绪再编码，写进沙箱后 jslib 下次转发自动带上。
+    /// </summary>
     static void PrepareCoverOnce()
     {
-        if (_coverTried) return;
-        _coverTried = true;
+        if (_coverDone || _coverRunning) return;
+        _coverRunning = true;
+        var go = new GameObject("WeChatShareCoverRunner");
+        go.hideFlags = HideFlags.HideAndDontSave;
+        UnityEngine.Object.DontDestroyOnLoad(go);
+        go.AddComponent<CoverRunner>();
+    }
 
-        // 【2026-11-02】优先用主人给的 5:4 宣传图（980×785，本来就是 5:4，不用裁）
-        var tex = Resources.Load<Texture2D>(CoverResPath);
-        if (tex == null)
+    sealed class CoverRunner : MonoBehaviour
+    {
+        System.Collections.IEnumerator Start()
         {
-            Debug.LogWarning("[WeChatShare] 5:4 封面取不到：Resources/" + CoverResPath + "，退回竖图裁剪");
-            tex = Resources.Load<Texture2D>(ShareService.ShareImageResPath);
-        }
-        if (tex == null)
-        {
-            Debug.LogError("[WeChatShare] 转发封面一张都取不到（" + CoverResPath + " / " +
-                           ShareService.ShareImageResPath + "），转发卡片将用微信默认图");
-            return;
-        }
-
-        byte[] jpg;
-        try
-        {
-            jpg = BuildFiveByFourJpg(tex);
-        }
-        catch (Exception e)
-        {
-            Debug.LogError("[WeChatShare] 封面裁成 5:4 / 编码失败（meta isReadable 没开？）：" + e.Message);
-            return;
-        }
-        if (jpg == null || jpg.Length == 0)
-        {
-            Debug.LogError("[WeChatShare] 封面编码结果为空，转发卡片将用微信默认图");
-            return;
+            try
+            {
+                for (int attempt = 0; attempt < 40; attempt++)
+                {
+                    if (attempt > 0) yield return new WaitForSecondsRealtime(0.5f);
+                    if (!TryBuildAndWriteCover(out bool retryLater))
+                    {
+                        if (retryLater) continue;
+                        break;
+                    }
+                    break;
+                }
+            }
+            finally
+            {
+                _coverRunning = false;
+                UnityEngine.Object.Destroy(gameObject);
+            }
         }
 
-        IntPtr ptr = Marshal.AllocHGlobal(jpg.Length);
-        try
+        bool TryBuildAndWriteCover(out bool retryLater)
         {
-            Marshal.Copy(jpg, 0, ptr, jpg.Length);
-            if (WXShareSetCover(ptr, jpg.Length) == 0)
-                Debug.LogError("[WeChatShare] 封面写微信沙箱失败，转发卡片将用微信默认图");
-        }
-        catch (Exception e)
-        {
-            Debug.LogError("[WeChatShare] 封面传给 jslib 失败: " + e.Message);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(ptr);
+            retryLater = false;
+
+            // 【2026-11-02】优先用主人给的 5:4 宣传图，取不到退回竖图裁剪兜底
+            var tex = Resources.Load<Texture2D>(CoverResPath);
+            if (tex == null)
+                tex = Resources.Load<Texture2D>(ShareService.ShareImageResPath);
+            if (tex == null)
+            {
+                Debug.LogWarning("[WeChatShare] 转发封面一张都取不到，转发卡片将用微信默认图");
+                return false;
+            }
+
+            // AutoStreaming 占位图最长边 32：等真图流式替换进来再编码，避免糊图/压缩格式问题
+            if (tex.width <= 32 || tex.height <= 32)
+            {
+                retryLater = true;
+                return false;
+            }
+
+            byte[] jpg;
+            try
+            {
+                jpg = BuildFiveByFourJpg(tex);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WeChatShare] 封面裁成 5:4 / 编码失败，转发卡片将用微信默认图：" + e.Message);
+                return false;
+            }
+            if (jpg == null || jpg.Length == 0)
+            {
+                Debug.LogWarning("[WeChatShare] 封面编码结果为空，转发卡片将用微信默认图");
+                return false;
+            }
+
+            IntPtr ptr = Marshal.AllocHGlobal(jpg.Length);
+            try
+            {
+                Marshal.Copy(jpg, 0, ptr, jpg.Length);
+                if (WXShareSetCover(ptr, jpg.Length) == 0)
+                {
+                    Debug.LogWarning("[WeChatShare] 封面写微信沙箱失败，转发卡片将用微信默认图");
+                    return false;
+                }
+                _coverDone = true;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WeChatShare] 封面传给 jslib 失败: " + e.Message);
+                return false;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
         }
     }
 
     /// <summary>
-    /// 居中裁成 5:4 再编码 JPG。微信转发卡片显示比例固定 5:4，
-    /// 直接把 940×1672 的竖图传上去会被横切掉大半，所以先裁再传。
-    /// 裁完再降采样到 <see cref="CoverTargetWidth"/>（微信卡片实际显示很小，500×400 足够，
-    /// 顺带把启动时的编码开销从 ~300ms 压到几十 ms）。
+    /// 居中裁成 5:4 再编码 JPG（500×400）。
+    /// 用 GPU Blit 缩放进非压缩 RenderTexture 再 ReadPixels，不直接 GetPixels 源图：
+    /// 源图在 WebGL 是 ASTC_6x6（textureFormat 50）压缩格式，GetPixels 读压缩块会抛
+    /// "writing outside the target buffer bounds"，与 meta isReadable 无关。
     /// </summary>
     static byte[] BuildFiveByFourJpg(Texture2D src)
     {
@@ -186,33 +234,27 @@ public static class WeChatShare
             h = src.height;
             w = Mathf.RoundToInt(h * 5f / 4f);
         }
-        int x0 = Mathf.Max(0, (src.width - w) / 2);
-        int y0 = Mathf.Max(0, (src.height - h) / 2);
+        float x0 = Mathf.Max(0, (src.width - w) / 2) / (float)src.width;
+        float y0 = Mathf.Max(0, (src.height - h) / 2) / (float)src.height;
 
-        // 一次读回整块（逐像素 GetPixel 会反复 GPU 回读，很慢）
-        var block = src.GetPixels(x0, y0, w, h);
+        int outW = CoverTargetWidth;
+        int outH = Mathf.RoundToInt(CoverTargetWidth * 4f / 5f);
 
-        int step = Mathf.Max(1, Mathf.RoundToInt(w / (float)CoverTargetWidth));
-        int outW = Mathf.Max(1, w / step);
-        int outH = Mathf.Max(1, h / step);
-        var dst = new Color32[outW * outH];
-        for (int j = 0; j < outH; j++)
-        {
-            int rowSrc = (j * step) * w;
-            int rowDst = j * outW;
-            for (int i = 0; i < outW; i++)
-                dst[rowDst + i] = block[rowSrc + i * step];
-        }
-
+        RenderTexture prev = RenderTexture.active;
+        RenderTexture rt = RenderTexture.GetTemporary(outW, outH, 0, RenderTextureFormat.ARGB32);
         var outTex = new Texture2D(outW, outH, TextureFormat.RGB24, false);
         try
         {
-            outTex.SetPixels32(dst);
+            Graphics.Blit(src, rt, new Vector2(w / (float)src.width, h / (float)src.height), new Vector2(x0, y0));
+            RenderTexture.active = rt;
+            outTex.ReadPixels(new Rect(0, 0, outW, outH), 0, 0);
             outTex.Apply();
             return outTex.EncodeToJPG(85);
         }
         finally
         {
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
             UnityEngine.Object.Destroy(outTex);
         }
     }

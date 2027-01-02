@@ -40,9 +40,42 @@ public partial class TutorialDirector
         OpeningIntroOverlay.Prewarm(ResolveOpeningIntroPath());
     }
 
+    float _townFlowBusySince = -1f;   // 兜底：_townFlowBusy 卡死自解锁计时起点（正常流程用完即清）
+
+    /// <summary>等待条件成立，带真实时间超时护栏（秒）；超时打现场状态并放行，防外部打断导致回调不触发而永久死等。</summary>
+    System.Collections.IEnumerator WaitGuarded(System.Func<bool> cond, float timeoutSec, string label)
+    {
+        float t = 0f;
+        while (!cond() && t < timeoutSec)
+        {
+            t += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        if (!cond())
+        {
+            bool playing = StoryDirector.Instance != null && StoryDirector.Instance.IsPlaying;
+            bool dlg = DialogueUI.Instance != null && DialogueUI.Instance.IsVisible;
+            Debug.LogWarning($"[TownFlow] {label} 等待超过 {timeoutSec:F0}s 未完成，护栏放行"
+                             + $"（StoryDirector.IsPlaying={playing} DialogueUI.Visible={dlg} ShouldHideVeil={GuildHallUI.ShouldHideTownForIntro}）");
+            // 超时说明该段剧情回调丢了或协程死了，必须走 StopPlaying 归还 timeScale / BGM 计数并关掉全屏 Dim，
+            // 否则带着 timeScale=0 或残留剧情层进入下一段/起名/选职业，后续清理会因 IsPlaying=true 而不生效。
+            if (StoryDirector.Instance != null && StoryDirector.Instance.IsPlaying)
+                StoryDirector.Instance.StopPlaying();
+        }
+    }
+
     public void NotifyTownReady()
     {
-        if (_townFlowBusy) return;
+        // 【2027-01-02 修云测 P0 黑屏】_townFlowBusy 若因剧情被打断回调不触发而永久卡死，会挡住下面的
+        // ClearTownBlockers（清黑幕/剧情窗/提示），令第二次回城后顶层剧情层残留盖满全屏。busy 超 240s 判定卡死强制放行。
+        if (_townFlowBusy)
+        {
+            float busySec = _townFlowBusySince >= 0f ? Time.realtimeSinceStartup - _townFlowBusySince : 0f;
+            if (busySec < 240f) return;
+            Debug.LogWarning($"[TownFlow] _townFlowBusy 持续 {busySec:F0}s 未释放（疑似收尾链卡死），强制解锁并执行回城清理");
+            _townFlowBusy = false;
+            _townFlowBusySince = -1f;
+        }
 
         // 首次启动的「分步强制软引导」起嗓子：城镇一就绪就从上次落盘的那一步继续
         //（自身负责高亮圈 + 半透明遮罩 + 气泡；已完成 / 已跳过则什么也不做）
@@ -66,6 +99,7 @@ public partial class TutorialDirector
         if (!StoryProgress.TutorialDone && StoryProgress.TutorialOutroPending)
         {
             _townFlowBusy = true;
+            _townFlowBusySince = Time.realtimeSinceStartup;
             _flow = StartCoroutine(TownAfterBattleRoutine());
             return;
         }
@@ -84,6 +118,7 @@ public partial class TutorialDirector
         if (!StoryProgress.TutorialDone && StoryProgress.TutorialIntroDone && !StoryProgress.TutorialBattleCleared)
         {
             _townFlowBusy = true;
+            _townFlowBusySince = Time.realtimeSinceStartup;
             _flow = StartCoroutine(TownResumeAdventureHintRoutine());
             return;
         }
@@ -275,7 +310,10 @@ public partial class TutorialDirector
             yield return null;
         }
         TownIntroVeil.ForceDestroy();
-        while (!done) yield return null;
+        // Loading 此刻才在剧情黑幕（Effects/13000 高于 Loading/Default 10000）底下收掉，
+        // 避免 Loading 早收后与地点揭示铺满之间露出 TownIntroVeil 纯黑空窗（云测瞬态黑帧来源）。
+        BattleLoadingOverlay.Hide();
+        yield return WaitGuarded(() => done, 150f, "会长复盘剧情");
 
         // 【2026-11-21 主人拍板】中途退出恢复：起过名但没定职业、且引导对话没走完（tutorialIntroDone=false）
         // 时退出再进，名字已写盘会让 justNamed=false → 误命中下方「老档补标记」直接跳过选职业。
@@ -300,7 +338,8 @@ public partial class TutorialDirector
         {
             bool named = false;
             PlayerNamingUI.Show(() => named = true);
-            while (!named) yield return null;
+            yield return WaitGuarded(() => named, 180f, "起名界面");
+            if (!named) PlayerNamingUI.HideIfOpen();   // 超时兜底：收掉可能残留的命名窗，防高层级 Dim 挡后续弹窗
         }
 
         // 【2026-11-20 主人拍板】首次定职业从「起名后直接弹」挪到下方赛琳报备段：
@@ -324,7 +363,7 @@ public partial class TutorialDirector
             };
             done = false;
             StoryDirector.Ensure().Play(sendOff, () => done = true, keepSceneArt: true);
-            while (!done) yield return null;
+            yield return WaitGuarded(() => done, 150f, "会长送客剧情");
         }
 
         // ===== 今天（回城当下）· 只有站姿赛琳（Receptionist）戏，无会长 =====
@@ -336,7 +375,7 @@ public partial class TutorialDirector
             // BlackLine 默认只能点击或等 30s 看门狗，玩家会卡在纯黑屏；转场黑幕播满即放行。
             bool todayDone = false;
             StoryDirector.Ensure().PlayOne(StoryDirector.BlackLine("今天", 2.5f).SkipReveal(), () => todayDone = true);
-            while (!todayDone) yield return null;
+            yield return WaitGuarded(() => todayDone, 60f, "黑幕「今天」");
         }
 
         // 赛琳（站姿）开场：听说试炼遇怪 + 佣兵救场 → 这事得好好查查（战内塔克救场戏的钩子）
@@ -351,7 +390,7 @@ public partial class TutorialDirector
                 .SkipReveal(),
         };
         StoryDirector.Ensure().Play(todayOpen, () => done = true, keepSceneArt: true);
-        while (!done) yield return null;
+        yield return WaitGuarded(() => done, 150f, "赛琳今天开场");
 
         // 【2026-11-20 主人拍板】首次定职业挪到前台赛琳段：先由赛琳用剧情问「想报备什么职业去裂隙」，
         // 玩家再在职业界面三选一（免费、不强制剑盾），选完接着播下面的收尾句，有引导有代入感。
@@ -396,32 +435,39 @@ public partial class TutorialDirector
                         .SkipReveal(),
                 };
                 StoryDirector.Ensure().Play(askBeats, () => askDone = true, keepSceneArt: true);
-                while (!askDone) yield return null;
+                yield return WaitGuarded(() => askDone, 150f, "赛琳报备问话");
 
                 // 【2026-11-20 修「前台说完不弹选职业界面」】报备段用 keepSceneArt:true 播完只收对话框/立绘，
                 // 剧情窗仍留在 Effects 顶层(13000)且全屏 Dim + 大厅背景还在，会把 Default 层(910) 的职业弹窗整块盖住
                 // 并吃掉点击。命名界面早就这么收（PlayerNamingUI.DisableDialogueRaycasts），首次定职这步漏了。
                 // 这里 Hide 掉剧情窗；紧接着的 todayWrap 剧情开播时 PrepareCanvas 会 SetActive(true) 自动恢复，不影响后续。
                 DialogueUI.Instance?.Hide();
+                // 【2027-01-02 云测 R5】射线已证实选职卡与确定键均在最顶层未被遮挡，撤掉对 LevelUpPopup 的 hold，恢复正常弹窗时机。
 
                 // 【2026-11-20 主人拍板】首次定职流程分两段：
                 // ① 选前（上面 askBeats）：问话 + 建议 + 日后可换；
                 // ② 选后：玩家首次点选某职业时，回调只「记录」该职业；介绍剧情交给主协程阻塞播放完再放行。
                 bool jobPicked = false;
                 PlayerJobId? introPicked = null;
-                PlayerJobSelectUI.ShowFirstPick(_ =>
+                System.Action openFirstPick = () => PlayerJobSelectUI.ShowFirstPick(_ =>
                 {
                     var d = SaveSystem.Instance != null ? SaveSystem.Instance.Data : null;
                     if (d != null) d.playerJobChosen = true;
                     jobPicked = true;
                 }, picked => introPicked = picked);   // 记录选中职业，不在回调里直接 Play
+                openFirstPick();
 
                 // 介绍框必须在主协程里消费 introPicked 触发（Show 战斗引导框，非阻塞、不切场景）：
                 // 回调侧只置 introPicked，不直接 Show，「哪个职业弹」的去重集中在 PlayerJobSelectUI._introShownJobs。
                 // 【11-21 修正】每个职业各弹一次：回调侧按职业去重，这里逐次消费 introPicked（不再全局只弹一次）。
                 // 条件带 introPicked：即便玩家同帧点了确定，也要先消费掉已触发的这次介绍再放行。
-                while (!jobPicked || introPicked.HasValue)
+                float jobGuard = 0f;
+                float jobReopenCd = 2f;
+                float jobRayDiagTimer = 10f;   // 【2027-01-02 A3】每 10s 打一次选职卡/确定按钮的射线命中，抓遮挡真凶
+                const float firstJobAutoPickSec = 45f;   // 【2027-01-02 云测 R5】45s 未选自动代选（原生路径），告别 180s 空转
+                while ((!jobPicked || introPicked.HasValue) && jobGuard < 180f)
                 {
+                    jobGuard += Time.unscaledDeltaTime;
                     if (introPicked.HasValue)
                     {
                         var picked = introPicked.Value;
@@ -429,7 +475,41 @@ public partial class TutorialDirector
                         yield return PlayFirstPickIntroAndWait(picked);
                     }
                     else
+                    {
+                        // 云测探索机器人不点该窗（射线已证无遮挡）：45s 仍未选则自动代选默认卡0并走确定回调。
+                        // 代选成功后 jobPicked 立即变 true、本条件自然不再命中；若同时触发介绍则下一轮先播完介绍再退出。
+                        if (!jobPicked && jobGuard >= firstJobAutoPickSec
+                            && PlayerJobSelectUI.Instance != null && PlayerJobSelectUI.IsOpen)
+                        {
+                            PlayerJobSelectUI.Instance.TryAutoPickFirstJobForTimeout();
+                        }
+                        // 【2027-01-02 修云测 180s 选职业空转】若弹窗被外部 Hide 关掉（IsOpen=false 且 jobPicked 仍 false），
+                        // 定时重开等玩家选，不让猴子/玩家误关后在城镇乱逛 180s（真人误关也有机会继续选）。
+                        if (!jobPicked && (PlayerJobSelectUI.Instance == null || !PlayerJobSelectUI.IsOpen))
+                        {
+                            jobReopenCd -= Time.unscaledDeltaTime;
+                            if (jobReopenCd <= 0f)
+                            {
+                                jobReopenCd = 2f;
+                                openFirstPick();
+                            }
+                        }
+                        jobRayDiagTimer -= Time.unscaledDeltaTime;
+                        if (jobRayDiagTimer <= 0f)
+                        {
+                            jobRayDiagTimer = 10f;
+                            if (PlayerJobSelectUI.Instance != null && PlayerJobSelectUI.IsOpen)
+                                PlayerJobSelectUI.Instance.DebugLogFirstPickRaycast(jobGuard);
+                            else
+                                Debug.LogWarning($"[JobSelectRay] 等待 {jobGuard:F0}s：选职窗未打开（Instance={(PlayerJobSelectUI.Instance != null ? "有" : "无")}, IsOpen={PlayerJobSelectUI.IsOpen}, jobPicked={jobPicked}）");
+                        }
                         yield return null;
+                    }
+                }
+                if (!jobPicked)
+                {
+                    Debug.LogWarning($"[TownFlow] 选职业等待超过 180s，护栏放行（jobPicked={jobPicked}）");
+                    if (PlayerJobSelectUI.Instance != null) PlayerJobSelectUI.Instance.Hide();
                 }
             }
         }
@@ -450,7 +530,7 @@ public partial class TutorialDirector
                 .SkipReveal()
         };
         StoryDirector.Ensure().Play(todayWrap, () => done = true);
-        while (!done) yield return null;
+        yield return WaitGuarded(() => done, 150f, "赛琳收尾句");
     }
 
     /// <summary>
@@ -517,6 +597,7 @@ public partial class TutorialDirector
     IEnumerator TownAfterBattleRoutine()
     {
         _townFlowBusy = true;
+        _townFlowBusySince = Time.realtimeSinceStartup;
         // 【2026-10-16 主人拍板「回城后直接出 不要出现主界面」】按住回城 Loading 不放：
         // 场景就绪、公会页打开、立绘预热的全过程都被 Loading 盖住，等塔克剧情真正弹出再收。
         BattleLoadingOverlay.KeepVisible = true;
@@ -551,8 +632,8 @@ public partial class TutorialDirector
         //（老档 intro 已完成 → ShouldHideTownForIntro=false → 不盖，零影响）。
         if (GuildHallUI.ShouldHideTownForIntro)
             TownIntroVeil.EnsureShown();
+        // Loading 的 Hide 挪进 PlayTownIntroDialogue 的 veilWait 结束（剧情揭示黑幕已铺满）之后，消除纯黑空窗。
         BattleLoadingOverlay.KeepVisible = false;
-        BattleLoadingOverlay.Hide();
         if (!StoryProgress.OpeningIntroPlayed)
         {
             yield return PlayOpeningIntroIfNeeded();
@@ -578,7 +659,21 @@ public partial class TutorialDirector
         // 由 PlayTownIntroDialogue 首拍 Play 传 introCaption（「一天前」+「会长办公室」）在
         // 同一道地点揭示黑幕里一起显示，只过一道黑幕。黑幕「今天」与今天段（站姿赛琳）仍在
         // PlayTownIntroDialogue 末尾。
-        yield return PlayTownIntroDialogue();
+        // 【2027-01-02 云测 R5】城镇引导连播剧情临时开启 AUTO（打字完停 1.5s 自动翻页；玩家点屏仍立即翻页），
+        // 治「无人点击时每句干等 30s 看门狗、6 段连播吃掉约 120s」。台词/立绘/顺序/音乐全不变，不动 StoryDirector 的 30s 安全网；
+        // 用 try/finally 保证协程正常结束或被外部 StopCoroutine 时都把 AutoPlay 还原成进入前的值。
+        bool prevTownAutoPlay = StoryDirector.AutoPlay;
+        StoryDirector.AutoPlay = true;
+        try
+        {
+            yield return PlayTownIntroDialogue();
+        }
+        finally
+        {
+            StoryDirector.AutoPlay = prevTownAutoPlay;
+        }
+        if (StoryDirector.Instance != null && StoryDirector.Instance.IsPlaying)
+            StoryDirector.Instance.StopPlaying();   // 尾段剧情若超时残留：先归 timeScale/BGM/剧情窗，再往下走引导与收尾
         GameBgm.Play(GameBgm.Track.Town);
         StoryProgress.MarkTutorialIntroDone();
         DialogueUI.Instance?.Hide();

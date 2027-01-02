@@ -183,6 +183,7 @@ public static class SceneLoadingCoordinator
                     _displayProgress = 0f;
                     _tickRunning = false;
                     Debug.Log("[LoadDiag] End（正常走完 100%）");
+                    ReportGameStartOnce();
                     yield break;
                 }
             }
@@ -191,6 +192,28 @@ public static class SceneLoadingCoordinator
         }
 
         _tickRunning = false;
+    }
+
+    static bool _gameStartReported;
+
+    /// <summary>
+    /// 官方启动留存上报：首次 Loading 走完、玩家进入核心玩法（新手引导/大厅）时上报一次 WX.ReportGameStart，
+    /// 供 Loader 启动漏斗收口（不调用则插件打印「请使用自定义上报能力 WX.ReportGameStart」且启动完成留存缺失）。
+    /// </summary>
+    static void ReportGameStartOnce()
+    {
+#if UNITY_WECHATMINIGAME && !UNITY_EDITOR
+        if (_gameStartReported) return;
+        _gameStartReported = true;
+        try
+        {
+            WeChatWASM.WX.ReportGameStart();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning("[SceneLoadingCoordinator] WX.ReportGameStart 上报失败（已吞掉）：" + e.Message);
+        }
+#endif
     }
 
     static LoadingProgressRunner EnsureRunner()

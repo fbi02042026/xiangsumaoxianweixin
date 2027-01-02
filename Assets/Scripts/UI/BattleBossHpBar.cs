@@ -11,6 +11,7 @@ using UnityEngine.UI;
 public class BattleBossHpBar : MonoBehaviour
 {
     static BattleBossHpBar _inst;
+    static bool _fieldRefreshDirty;   // 【2027-01-02】RefreshFromField 同帧去重标记（LateUpdate 合并刷一次）
 
     Transform _root;
     RectTransform _fillRt;
@@ -95,11 +96,10 @@ public class BattleBossHpBar : MonoBehaviour
             var ui = BattleUI.Instance != null ? BattleUI.Instance.transform : null;
             Ensure(ui);
         }
-        // 【2026-10-15 排查日志】主人报血条仍不出现 —— 先让链路说话：
-        // 看不到这行 = 出场路径根本没调进来（ eliteWave 旗标/调用点问题）；
-        // 看到这行但没有「锁定目标」那行 = PickTarget 挑失败；都有还看不见 = 视觉被盖/位置问题。
-        Debug.Log("[BattleBossHpBar] RefreshFromField 触发（精英/Boss 出场）");
-        _inst?.Refresh();
+        // 【2027-01-02 云测慢帧优化】原每只怪出生/受伤阈值/死亡各立即 Refresh 一次 + 打一条跨桥 Debug.Log，
+        // 同帧齐刷/塔克 14 只同帧判死时会重复扫场 + 反复改血条 UI（iPhone11 清场单帧 4.4s）。
+        // 改为本帧 LateUpdate 合并刷一次（渲染前生效，玩家看到的画面一致）；锁定目标变化时仍走下方 _lastLoggedPick 日志。
+        _fieldRefreshDirty = true;
     }
 
     public static void SetKillCamHidden(bool hidden)
@@ -284,6 +284,12 @@ public class BattleBossHpBar : MonoBehaviour
         // （DontDestroyOnLoad 常驻，不受页面隐藏影响），但战斗单例只由 AutoGameInitializer
         // 在战斗场景装配：非战斗场景直接跳过，否则每帧摸 BattleManager.Instance 刷 Singleton Error。
         if (BattleManager.InstanceQuiet == null) return;
+
+        if (_fieldRefreshDirty)
+        {
+            _fieldRefreshDirty = false;
+            Refresh();
+        }
 
         // 【2026-10-15 主人报「预制体里血条没隐藏，运行时却被藏了」】自愈：
         // 血条此刻是藏的、又不是击杀镜头在藏 → 重挑目标并重放可见性。

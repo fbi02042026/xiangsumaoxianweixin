@@ -98,9 +98,10 @@ public partial class UnitBase
     /// <summary>残血加成（R1）普攻额外暴击率（绝对值）。默认 0。仅 Hero 覆写。</summary>
     protected virtual float GetLowHpCritRateBonus() => 0f;
 
-    /// <summary>友军连杀加速后的移速。
+    /// <summary>战斗移速（唯一真源 attr.GetAttr(MoveSpeed)）。
     /// 【2026-11-06】改 virtual，只给 Mercenary 覆写「新入队冲刺 / 掉队追赶」倍率；
-    /// 玩家与怪物的取速逻辑一字未变。</summary>
+    /// 玩家与怪物的取速逻辑一字未变。
+    /// 【2027-01-02】移速不再乘连杀加速 KillComboSpeedMul（连杀奖励只兑现攻速，见下方注释）。</summary>
     protected virtual float GetCombatMoveSpeed()
     {
         float spd = attr != null ? attr.GetAttr(AttrType.MoveSpeed) : 1f;
@@ -113,15 +114,19 @@ public partial class UnitBase
         // 敌方佣兵（竞技场机器人）/ 怪物 / 玩家自身取速一字不动。
         // Hero 不可用（玩家阵亡 / 结算 / 传送门）属合法暂态：沿用自身基础值，不刷 Error，
         // 与 FollowHeroOrIdle 的同款处理一致。
-        // ⚠ 连杀加速仍在下方统一乘，这里不抄第二份（同语义单一出口）。
         if (isAlly && this is Mercenary)
         {
             var hero = Hero.Instance;
             if (hero != null && hero.attr != null)
                 spd = hero.attr.GetAttr(AttrType.MoveSpeed);
         }
-        if (isAlly && BattleManager.Instance != null)
-            spd *= BattleManager.Instance.KillComboSpeedMul;
+        // 【2027-01-02 主人报「刚进战斗时移动很慢，战斗一会后移速正常了」】删除原来的
+        // `if (isAlly && BattleManager.Instance != null) spd *= BattleManager.Instance.KillComboSpeedMul;`：
+        // 连杀加速（窗口 3.2s、每连 +5%、11 连封顶 +50%）的设计口径是「奖励仅攻速最多 +50%」
+        //（Docs/GAMEPLAY_AND_ARCH_PLAN.md §1.2；攻速侧仍保留在 GetAttackCooldown），误乘进移速后：
+        // 刚进战斗 / 波间无连杀 = 表值（剑盾 38.25 → 0.734），打起来连杀叠到 1.25~1.5 倍（最高 1.10）→
+        // 玩家体感就是「开局很慢、打一会才正常」（也与当天「没战斗和打架移速不一致」同源）。
+        // 移速唯一真源 = attr.MoveSpeed：玩家 / 佣兵 / 怪物谁快谁慢只看各自配表列，战斗中恒定不随连杀浮动。
         // 【2026-10-11 主人拍板：删除玩家 10% 加速】原 2026-09-28「玩家行走速度再加快 10%」（只加玩家、佣兵不动）
         // 已作废 —— 主人反馈「玩家的移动速度要和佣兵的一致」，这条补丁本身就是两边不一致的来源之一。
         // 现在玩家 / 佣兵 / 怪物都只吃 attr.MoveSpeed 一个真源，谁快谁慢只看各自配表列，代码不再偷偷加成。

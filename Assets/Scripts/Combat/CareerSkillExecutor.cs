@@ -92,6 +92,10 @@ public static class CareerSkillExecutor
 
         UnitBase target = PickTarget(hero);
         if (target == null) return false;
+        // 【2027-01-02 主人「释放技能自动识别怪的方向，移动后也不往反方向放」】
+        // 三个演出协程（冲锋/散射/法球）的方向真源都是 hero.GetVfxFacingDir()，
+        // 出手前按目标方位转身一次，摇杆移动后的朝向残留不再让职业技能往反方向放。
+        hero.Face(UnitBase.GetCombatX(target) >= UnitBase.GetCombatX(hero) ? 1 : -1);
 
         SkillCastNotifyController.PushPlayerSkill(skillId, skill.skillName);
 

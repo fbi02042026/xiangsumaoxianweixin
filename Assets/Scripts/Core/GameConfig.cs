@@ -20,12 +20,11 @@ public static partial class GameConfig
     // 减去站立线得到上下偏移。要调范围请在团结里挪 / 缩 walk 框，代码里没有第二个入口。
     public const float BATTLE_LANE_MOVE_SPEED = 1.35f;
     /// <summary>摇杆左右移速倍率（相对 GetCombatMoveSpeed）。
-    /// 【2026-11-12 主人拍板「摇杆先注释，不要删」】摇杆自 2026-10-05 起整条链路停用
-    /// （BattleJoystick.EnsureOn 已注释，Instance 恒 null），本常量现<b>零引用</b> ——
-    /// Hero.cs 里唯一那行 `_manualDir.x * spd * HERO_MANUAL_MOVE_X_MUL` 已注释留档，没删。
-    /// ⚠ 恢复摇杆时放开 Hero.cs 那行即可；<b>集结等非摇杆路径不得再乘本倍率</b>：
-    /// 位移会被放大到 1.8 倍，而 MOVE 动画速率是固定常量 → 脚频追不上 = 滑步。</summary>
-    public const float HERO_MANUAL_MOVE_X_MUL = 1.8f;
+    /// 【2027-01-02 主人「没有战斗的时候和打架的时候玩家移速不一致」】1.8 → 1.0：
+    /// 摇杆横移不再额外放大（旧 1.8 只在手动分支生效，自动推图/并道/手动纵向都是 1 倍，打架比走路快 1.8 倍）。
+    /// 现在手动 / 自动 / 上下同一速度，全吃 player_job_base_stats 表值。
+    /// </summary>
+    public const float HERO_MANUAL_MOVE_X_MUL = 1f;
     /// <summary>松摇杆后短暂停自动追怪，避免与手动抢方向。</summary>
     public const float HERO_MANUAL_RELEASE_HOLD = 0.25f;
     /// <summary>近战出手允许的车道 Y 误差：走到目标水平对面，上下可略偏，避免错位砍刀光发飘。</summary>
@@ -307,12 +306,6 @@ public static partial class GameConfig
     public const int SORT_UNIT = 15;
     /// <summary>攻击特效</summary>
     public const int SORT_VFX = 50;
-    /// <summary>
-    /// 主角外观叠加层（翅膀，2027-01-02）：压在全部战斗单位之上，避免被前面的人挡住。
-    /// 单位 order = SORT_UNIT - y*40，车道内最高约 235；取 250 仍低于头顶气泡(260)/弹窗(300)。
-    /// 单靠 SortingGroup 内排序出不去（组 order 随 Y 变），故翅膀挂世界根 + 独立 SortingGroup。
-    /// </summary>
-    public const int SORT_APPEARANCE_OVERLAY = 250;
     /// <summary>
     /// 运行时建的**模态弹窗**层（装备替换确认 / 抽奖概率公示等）。
     /// 必须压在所有战斗 HUD 之上（特效 50 之上），否则玩家点不到按钮。

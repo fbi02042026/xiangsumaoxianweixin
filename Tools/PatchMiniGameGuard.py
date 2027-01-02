@@ -9,10 +9,17 @@ PatchMiniGameGuard.py —— 修复 iOS<16 被版本门拦住时 wx-game-kit 空
   仍无条件访问它们 → TypeError: undefined is not an object，整局黑屏 + JSError。
   本脚本给这些访问包一层存在性守卫：版本门仍按 SDK 原意弹「请升级至 iOS 16.0」并退出，只是不再抛异常。
 
-幂等；做两件事：
+幂等；依次做：
   1) 打 Builds/minigame 当前产物（修完可直接上传复测）
   2) 打 SDK 包模板（Library/PackageCache/com.qq.weixin.minigame@*/Runtime/wechat-default），
      让后续「转换」出的新包自动带上守卫
+  3) 关掉体验版「最佳实践检测」优化建议弹窗（config.json develop.monitor 两个开关 → false）
+  4) 【2027-01-02 云测试 -cNc】iPhone 13 Pro Max(iOS 15.1) 黑屏 97.5%：把 wx-game-kit/check-version.js
+     的 iOS 最低版本门槛 '16.0' → '15.0'（提示文案同步），iOS 15.x 不再被弹窗拦下黑屏
+  5) 【2027-01-02】运行时兜底关闭最佳实践检测：wx-game-kit/plugin.js 在 initialize 前把
+     config.develop.monitor 两开关钉 false，并预置 GameGlobal.unityNamespace.monitorConfig
+     （官方文档：unity-namespace.js 里 enableMonitor/showSuggestModal 是开关；本产物旧管线残留的
+     unity-namespace.js 未被执行，故在 plugin.js 里直接补一份）
 
 用法：python Tools/PatchMiniGameGuard.py
 """
@@ -21,6 +28,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import shutil
 import sys
 
 try:
@@ -166,6 +174,104 @@ def _patch_monitor_modal():
     return 1
 
 
+IOS_MIN_OLD = "compareVersion(systemVersion, '16.0')"
+IOS_MIN_NEW = "compareVersion(systemVersion, '15.0')"
+IOS_TXT_OLD = "请升级至iOS 16.0及以上版本后进行游戏"
+IOS_TXT_NEW = "请升级至iOS 15.0及以上版本后进行游戏"
+
+MON_START = "/* PATCH-MONITOR-OFF-START (Tools/PatchMiniGameGuard.py) */"
+MON_END = "/* PATCH-MONITOR-OFF-END */"
+MON_BLOCK = (
+    "%s\n"
+    "try {\n"
+    "  if (config && config.develop && config.develop.monitor) {\n"
+    "    config.develop.monitor.enable = false;\n"
+    "    config.develop.monitor.showSuggestModal = false;\n"
+    "  }\n"
+    "} catch (e) {}\n"
+    "try {\n"
+    "  if (typeof GameGlobal !== 'undefined') {\n"
+    "    GameGlobal.unityNamespace = GameGlobal.unityNamespace || {};\n"
+    "    GameGlobal.unityNamespace.monitorConfig = {\n"
+    "      showSuggestModal: false,\n"
+    "      enableMonitor: false,\n"
+    "      fps: 10,\n"
+    "      showResultAfterLaunch: true,\n"
+    "      monitorDuration: 30000\n"
+    "    };\n"
+    "  }\n"
+    "} catch (e) {}\n"
+    "%s\n"
+) % (MON_START, MON_END)
+
+
+def _patch_ios_min_version(path):
+    """iOS 最低版本门槛 16.0 → 15.0（含弹窗文案）；幂等。"""
+    if not os.path.isfile(path):
+        return False
+    text = _read(path)
+    new = text.replace(IOS_MIN_OLD, IOS_MIN_NEW).replace(IOS_TXT_OLD, IOS_TXT_NEW)
+    if new == text:
+        return False
+    _write(path, new)
+    print("  [patched] %s（iOS 最低版本门槛 16.0 → 15.0）" % os.path.relpath(path, ROOT))
+    return True
+
+
+def _patch_monitor_runtime(path):
+    """plugin.js 在 loadConfig/init 前强制关掉最佳实践检测（config + legacy unityNamespace.monitorConfig）。幂等。"""
+    if not os.path.isfile(path):
+        return False
+    text = _read(path)
+    if MON_START in text:
+        return False
+    anchor = "GameGlobal.WXGameKit.loadConfig(config);"
+    if anchor not in text:
+        print("  [skip] %s 未找到 loadConfig 锚点（模板已变？请人工核对）" % os.path.relpath(path, ROOT))
+        return False
+    _write(path, text.replace(anchor, MON_BLOCK + anchor, 1))
+    print("  [patched] %s（运行时强制关闭最佳实践检测/建议弹窗）" % os.path.relpath(path, ROOT))
+    return True
+
+
+# 【2027-01-02 启动注入/主包瘦身】新管线（game.js → wx-game-kit/index）模块图遍历证实：
+# 转换产物根目录下面这 7 处旧管线残留 JS（约 388KB / 55 个 js）不可达、且无任何动态字符串引用；
+# 注意只清 Builds/minigame 根目录这几项，wx-game-kit/ 下的同名文件（如 wx-game-kit/check-version.js、
+# wx-game-kit/weapp-adapter.js）都在执行链上，绝不动。产物可经菜单 13 重生成，零源码风险。
+LEGACY_ROOT_JS_FILES = (
+    "check-version.js",
+    "events.js",
+    "plugin-config.js",
+    "texture-config.js",
+    "unity-namespace.js",
+    "weapp-adapter.js",
+)
+LEGACY_ROOT_JS_DIRS = ("unity-sdk",)
+
+
+def _clean_legacy_root_js(build_dir):
+    removed = 0
+    saved = 0
+    for name in LEGACY_ROOT_JS_DIRS:
+        p = os.path.join(build_dir, name)
+        if os.path.isdir(p):
+            for dp, _, fs in os.walk(p):
+                saved += sum(os.path.getsize(os.path.join(dp, f)) for f in fs if f.endswith(".js"))
+            shutil.rmtree(p)
+            removed += 1
+            print("  [cleaned] 旧管线目录 %s" % os.path.relpath(p, ROOT))
+    for name in LEGACY_ROOT_JS_FILES:
+        p = os.path.join(build_dir, name)
+        if os.path.isfile(p):
+            saved += os.path.getsize(p)
+            os.remove(p)
+            removed += 1
+            print("  [cleaned] 旧管线文件 %s" % os.path.relpath(p, ROOT))
+    if removed:
+        print("  合计清理旧管线 JS 约 %.1f KB（%d 项）" % (saved / 1024.0, removed))
+    return removed
+
+
 def main():
     total = 0
     print("── 1) 当前构建产物 ──")
@@ -191,6 +297,23 @@ def main():
 
     print("── 3) 关掉体验版优化建议弹窗（云测黑屏来源） ──")
     total += _patch_monitor_modal()
+
+    print("── 4) 放开 iOS15 版本门（iPhone 13 Pro Max iOS15.1 黑屏 97.5%） ──")
+    total += 1 if _patch_ios_min_version(os.path.join(BUILD_KIT, "check-version.js")) else 0
+    for tpl in PKG_TEMPLATES:
+        total += 1 if _patch_ios_min_version(os.path.join(tpl, "wx-game-kit", "check-version.js")) else 0
+
+    print("── 5) 运行时兜底关闭最佳实践检测/建议弹窗 ──")
+    total += 1 if _patch_monitor_runtime(os.path.join(BUILD_KIT, "plugin.js")) else 0
+    for tpl in PKG_TEMPLATES:
+        total += 1 if _patch_monitor_runtime(os.path.join(tpl, "wx-game-kit", "plugin.js")) else 0
+
+    print("── 6) 清理主包旧管线不可达 JS（只清 Builds/minigame 产物根目录） ──")
+    build_root = os.path.join(ROOT, "Builds", "minigame")
+    if os.path.isdir(build_root):
+        _clean_legacy_root_js(build_root)
+    else:
+        print("  [skip] 未找到 %s" % build_root)
 
     print("完成：本次改写 %d 个文件" % total)
     return 0

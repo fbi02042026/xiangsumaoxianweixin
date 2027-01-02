@@ -15,7 +15,7 @@
         "com.unity.nuget.newtonsoft-json": "3.0.2",
         "com.unity.test-framework": "1.1.31"
       },
-      "hash": "81542a7e86292b5c4c21b1782c5af23b567f45ce"
+      "hash": "885664f096d710e3f60d06e5592f0ce209904301"
     },
     "com.google.external-dependency-manager": {
       "version": "file:com.google.external-dependency-manager@1.2.179",

@@ -98,10 +98,18 @@ public static class LevelUpPopup
     /// </summary>
     public static void FlushPending()
     {
+        if (IsHoldActive()) return;   // 【2027-01-02 B6】首次定职期间按住不弹，队列原样保留（带 200s 自解锁兜底）
         if (_host != null) return;   // 已有窗在显示：等玩家点黑幕，由 OnDimClicked 续弹，绝不覆盖
         // 【2026-11-23】获得奖励窗在屏时让位：不清队列、只不弹，由它的关窗回调再拉一次
         // （QuestRewardClaim.ClaimMain 传 LevelUpPopup.FlushPending）。防升级窗 996 压到奖励窗 905 上。
         if (RewardPopupUI.IsShowing) return;
+        if (_heldCurrent.HasValue)
+        {
+            var hc = _heldCurrent.Value;
+            _heldCurrent = null;
+            Show(hc.Key, hc.Value);
+            return;
+        }
         if (_pending.Count == 0) return;
         var e = _pending.Dequeue();
         Show(e.Key, e.Value);
@@ -110,6 +118,11 @@ public static class LevelUpPopup
     /// <summary>弹恭喜升级（升级前 beforeLevel → 升级后 afterLevel）。连升整段一窗（2026-11-22 合并）；不同来源的多次升级由队列逐条弹。</summary>
     public static void Show(int beforeLevel, int afterLevel)
     {
+        if (IsHoldActive())   // 自检补齐：直接调 Show 的外部入口也走同一条 hold 约束，不绕过
+        {
+            QueueForTown(beforeLevel, afterLevel);
+            return;
+        }
         var prefab = Resources.Load<GameObject>(PrefabPath);
         if (prefab == null)
         {
@@ -119,6 +132,8 @@ public static class LevelUpPopup
         }
 
         Close();   // 重入保护：旧窗先收（连过关/连升级重弹时保证只有一个）
+        _currentBefore = beforeLevel;
+        _currentAfter = afterLevel;
         _host = Object.Instantiate(prefab);
         _host.name = "LevelUpPopup";
         Object.DontDestroyOnLoad(_host);   // 弹窗开着时结算链可能切场景，防误杀（先例 StaminaConfirmPopup）
@@ -197,9 +212,55 @@ public static class LevelUpPopup
         FlushPending();
     }
 
+    static bool _holdForFirstJobPick;
+    static float _holdStartedRealtime = -1f;
+    static KeyValuePair<int, int>? _heldCurrent;
+    static int _currentBefore, _currentAfter;
+
+    /// <summary>
+    /// 【2027-01-02 B6 自检加固】查询是否仍处于按住状态；带 200s 实时自解锁兜底——
+    /// 防选职协程被外部 StopCoroutine(_flow)（如重进引导战 ResetBattleTutorialRuntime）强杀后，
+    /// 后面的 SetHoldForFirstJobPick(false) 跑不到，导致升级窗被永久锁死。
+    /// </summary>
+    static bool IsHoldActive()
+    {
+        if (!_holdForFirstJobPick) return false;
+        if (Time.realtimeSinceStartup - _holdStartedRealtime <= 200f) return true;
+        Debug.LogWarning("[LevelUpPopup] 首次定职 hold 超过 200s 未解除，触发自解锁兜底（疑协程被外部强停）");
+        SetHoldForFirstJobPick(false);
+        return false;
+    }
+
+    /// <summary>【2027-01-02 B6 主人批准 + 自检加固】首次免费定职期间按住升级窗不弹：
+    /// 已在屏的升级窗不 SetActive(false)（那会杀掉 LevelUpPopupMotion 协程导致恢复后卡在半路透明态），
+    /// 而是记下等级区间后 Close() 销毁，解除时重新 Show 完整播一遍动效；队列与当前窗都不丢。</summary>
+    public static void SetHoldForFirstJobPick(bool hold)
+    {
+        if (hold)
+        {
+            if (_holdForFirstJobPick) return;
+            _holdForFirstJobPick = true;
+            _holdStartedRealtime = Time.realtimeSinceStartup;
+            if (_host != null)
+            {
+                _heldCurrent = new KeyValuePair<int, int>(_currentBefore, _currentAfter);
+                Close();
+            }
+        }
+        else
+        {
+            _holdForFirstJobPick = false;
+            _holdStartedRealtime = -1f;
+            FlushPending();
+        }
+    }
+
     /// <summary>【2026-11-02 清档硬规则】进程级 static 状态复位：清挂起队列 + 收窗。由 NewGameReset.ApplyAll 调用。</summary>
     public static void ResetForNewGame()
     {
+        _holdForFirstJobPick = false;
+        _holdStartedRealtime = -1f;
+        _heldCurrent = null;
         _pending.Clear();
         _deferred.Clear();
         Close();

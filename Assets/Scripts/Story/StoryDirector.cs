@@ -110,6 +110,7 @@ public class StoryDirector : Singleton<StoryDirector>
     /// <summary>异常残留播放态时强制结束，便于回城收尾剧情再次触发。</summary>
     public void StopPlaying()
     {
+        bool hadActivePlay = _play != null || IsPlaying;
         if (_play != null)
         {
             StopCoroutine(_play);
@@ -119,7 +120,7 @@ public class StoryDirector : Singleton<StoryDirector>
         ResumeGame();
         RestoreBattleSkillBar();
         SpeechBubbleTalker.SetSuppressed(false);
-        GameBgm.EndBattleStory();
+        if (hadActivePlay) GameBgm.EndBattleStory();
         // 【2026-10-19 修复】强制终止剧情必须把对话窗收干净：此前只停协程不 Hide，
         // DialogueUI.IsVisible（activeSelf）常驻 true → FirstRunGuide.StoryBusy 误判「剧情在播」
         // → 引导让位分支无超时，在「点角色」等步骤静默卡死（切出回来触发城镇流程重入最易踩）。
@@ -185,7 +186,18 @@ public class StoryDirector : Singleton<StoryDirector>
     {
         _keepSceneArt = keepSceneArt;
         _introCaption = introCaption;
-        if (_play != null) StopCoroutine(_play);
+        if (_play != null)
+        {
+            StopCoroutine(_play);
+            _play = null;
+            // 【2027-01-02 修隐患】被 StopCoroutine 掐掉的旧 PlayRoutine 不会走自己的 Finish：
+            // 必须归还它已 Begin 的 BGM 剧情计数、气泡抑制与技能槽状态，否则每次重播漏一次 EndBattleStory，
+            // _storyHold 只增不减 → 回城后大厅曲恢复不了。
+            // timeScale 保持暂停态交给新 PlayRoutine（其 Finish / StopPlaying 统一 ResumeGame），避免中间闪一帧非暂停。
+            SpeechBubbleTalker.SetSuppressed(false);
+            GameBgm.EndBattleStory();
+            RestoreBattleSkillBar();
+        }
         _play = StartCoroutine(PlayRoutine(beats, onDone, onChoice, hideFullDim));
     }
 
@@ -365,7 +377,9 @@ public class StoryDirector : Singleton<StoryDirector>
                     advanced = true;
                     skipRest = true;
                 },
-                soloCentered: b.soloCentered,
+                // 【2027-01-02 主人拍板「三选一人物不用换到边上」】带选项的拍子不切左右分立布局，
+                // 立绘沿用前一句 Solo 的居中位；遮住人物的半透遮罩由 DialogueUI.ShowChoices 负责。
+                soloCentered: b.soloCentered || (hasChoices && !string.IsNullOrEmpty(b.leftPortraitId)),
                 initiatorPortraitId: b.leftPortraitId,
                 otherPortraitId: b.rightPortraitId,
                 animateEntrance: i == 0);

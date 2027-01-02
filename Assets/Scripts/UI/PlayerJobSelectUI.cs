@@ -228,6 +228,10 @@ public partial class PlayerJobSelectUI : MonoBehaviour
         // 2026-10-15 主人拍板 每次开界面都补一次右上角关闭按钮 —— 机理：预制体路径和运行时白模路径都在 BuildIfNeeded 之后汇合到这一行，
         // 所以无论走哪条构建路线都一定有关闭按钮。
         EnsureCloseButton(FindDeep(transform, "Panel") ?? transform);
+        // 【2027-01-02 云测 4 台选职业卡满 180s 根因】FirstFree 是必经定职步骤：点关闭只 Hide 不回调 onPicked，
+        // 主协程会空等 jobPicked（真人也无处重新打开）。此模式隐藏关闭按钮；DDOL 复用，其它模式恢复显示。
+        if (_closeBtn != null)
+            _closeBtn.gameObject.SetActive(_opts.Mode != PickMode.FirstFree);
         RollOffers(forceSwordFirst: opts.TutorialForceSwordFirst);
 
         // 【2026-10-18 主人拍板】默认勾选上次职业：每次出战都重新三选一再点「进入裂隙」太重复，
@@ -735,6 +739,98 @@ public partial class PlayerJobSelectUI : MonoBehaviour
     {
         if (_enterBtn != null)
             _enterBtn.interactable = _selected.HasValue;
+    }
+
+    /// <summary>【2027-01-02 A3 云测选职 180s 零点击诊断】对职业卡与「确定职业」按钮中心做射线检测，
+    /// 打印排在最上面的命中对象及其 Canvas 排序，定位遮挡物（只打日志，不改任何状态/视觉参数）。</summary>
+    public void DebugLogFirstPickRaycast(float waitedSec)
+    {
+        // 自检加固：纯诊断代码任何异常都不许打断外部选职协程
+        try { DebugLogFirstPickRaycastInner(waitedSec); }
+        catch (Exception e) { Debug.LogWarning("[JobSelectRay] 诊断异常（已吞，不影响流程）：" + e.Message); }
+    }
+
+    void DebugLogFirstPickRaycastInner(float waitedSec)
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null)
+        {
+            Debug.LogWarning($"[JobSelectRay] 等待 {waitedSec:F0}s：EventSystem.current 为 null，无法做射线");
+            return;
+        }
+        var canvas = GetComponentInParent<Canvas>();
+        var cam = (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay) ? canvas.worldCamera : null;
+        DebugLogRayTarget(es, cam, "职业卡0", _cards.Count > 0 && _cards[0].Button != null ? _cards[0].Button.gameObject : null, waitedSec);
+        DebugLogRayTarget(es, cam, "确定按钮", _enterBtn != null ? _enterBtn.gameObject : null, waitedSec);
+    }
+
+    static void DebugLogRayTarget(UnityEngine.EventSystems.EventSystem es, Camera cam, string label, GameObject target, float waitedSec)
+    {
+        if (target == null || !target.activeInHierarchy)
+        {
+            Debug.LogWarning($"[JobSelectRay] 等待 {waitedSec:F0}s｜{label}：目标不存在或 inactive（target={(target != null ? "inactive" : "null")}）");
+            return;
+        }
+        var rt = target.transform as RectTransform;
+        Vector3 worldCenter = rt != null ? rt.TransformPoint(rt.rect.center) : target.transform.position;
+        Vector2 screenPos = RectTransformUtility.WorldToScreenPoint(cam, worldCenter);
+        var ped = new UnityEngine.EventSystems.PointerEventData(es) { position = screenPos };
+        var results = new List<UnityEngine.EventSystems.RaycastResult>();
+        es.RaycastAll(ped, results);
+
+        int selfIdx = -1;
+        for (int i = 0; i < results.Count; i++)
+        {
+            var go = results[i].gameObject;
+            if (go == target || (go != null && go.transform.IsChildOf(target.transform))) { selfIdx = i; break; }
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"[JobSelectRay] 等待 {waitedSec:F0}s｜{label}({target.name}) active={target.activeInHierarchy} canvas=[{DescribeCanvas(target.transform)}] 屏坐标={screenPos} 命中数={results.Count} 自身首个命中序号={selfIdx}｜前5命中：");
+        for (int i = 0; i < results.Count && i < 5; i++)
+        {
+            var go = results[i].gameObject;
+            if (go == null) continue;
+            string parentName = go.transform.parent != null ? go.transform.parent.name : "-";
+            sb.Append($" {i + 1}){parentName}/{go.name}(canvas:[{DescribeCanvas(go.transform)}])");
+        }
+        Debug.Log(sb.ToString());
+    }
+
+    static string DescribeCanvas(Transform t)
+    {
+        var c = t != null ? t.GetComponentInParent<Canvas>() : null;
+        if (c == null) return "none";
+        var root = c.rootCanvas != null ? c.rootCanvas : c;
+        return $"rootSort={root.sortingOrder},ownOrder={c.sortingOrder},override={c.overrideSorting},enabled={c.enabled},active={c.gameObject.activeInHierarchy}";
+    }
+
+    bool _autoPicking;
+
+    /// <summary>
+    /// 【2027-01-02 云测 R5】首次定职超时自动代选（仅 FirstFree）：
+    /// 完整模拟玩家正常「点职业卡 → 点确定」路径（先 OnCardClicked 触发选卡与首次介绍回调，再 OnEnterRift 走原生确定），
+    /// 不跳步骤、不改存档/奖励字段，后续介绍剧情与回调由主协程按原流程消费。
+    /// 返回 true 表示本次已触发代选。
+    /// </summary>
+    public bool TryAutoPickFirstJobForTimeout()
+    {
+        if (_autoPicking || _opts.Mode != PickMode.FirstFree || _onPicked == null) return false;
+        if (!gameObject.activeInHierarchy || _offer.Count == 0) return false;
+        _autoPicking = true;
+        try
+        {
+            if (!_selected.HasValue)
+                OnCardClicked(0);
+            if (!_selected.HasValue) return false;
+            Debug.LogWarning($"[JobSelect] 首次定职超时未手动选择，自动代选={_selected.Value}（走原生确定回调）");
+            OnEnterRift();
+            return true;
+        }
+        finally
+        {
+            _autoPicking = false;
+        }
     }
 
     void OnEnterRift()
